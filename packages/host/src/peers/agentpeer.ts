@@ -36,6 +36,7 @@ import { findTarget } from "../repos.js";
 import { newOutboxPath } from "../files.js";
 import type { ServerCtx } from "../server/ctx.js";
 import { PeerClient } from "./client.js";
+import { slot } from "../slot.js";
 import { setPeerJobsLedger } from "./routes.js";
 import { PeerJobs, type PeerJobRec } from "./jobs.js";
 
@@ -182,11 +183,12 @@ export function makePeerAgentHandler(d: PeerAgentDeps) {
 
 // ── the seam api.ts mounts, and the boot wiring main.ts calls ────────────────
 
-let registered: ReturnType<typeof makePeerAgentHandler> | undefined;
+const registered = slot<ReturnType<typeof makePeerAgentHandler>>("peers/agentpeer");
 
 /** Mounted in `api.ts`; a no-op until `startPeerJobs` has run (and under `--doctor`, forever). */
 export async function handlePeerAgent(req: IncomingMessage, res: ServerResponse, path: string, url: URL, io: PeerAgentIo): Promise<boolean> {
-  return registered ? registered(req, res, path, url, io) : false;
+  const h = registered.peek();
+  return h ? h(req, res, path, url, io) : false;
 }
 
 /** The bytes of a peer's artifact into the repo's outbox as `peer-<peer>-<stem>`; the repo-relative path. */
@@ -231,14 +233,14 @@ export function startPeerJobs(ctx: ServerCtx): PeerJobs | null {
     notify: (n) => ctx.notify("backlog", { ...n, level: "attention" }),
     log: (m) => console.warn(m),
   });
-  registered = makePeerAgentHandler({
+  registered.set(makePeerAgentHandler({
     jobs,
     containRepoDir: (x) => ctx.containRepoDir(x),
     repoDir: async (id) => (await findTarget(ctx.ROOT, id))?.worktreePath ?? null,
     sessionCwd: (id) => { const s = ctx.sessions.get(id); return s && s.running ? s.cwd : null; },
     runningSessionFor: (dir) => ctx.sessions.runningSessionFor(dir),
     sessionLabel: (id) => { const s = ctx.sessions.get(id); return s ? sessionPickLabel(s) : null; },
-  });
+  }));
   // The phone's read of this ledger (`GET /api/peerjobs`, trusted path — `routes.ts`).
   setPeerJobsLedger(() => jobs.ledger());
   jobs.start();

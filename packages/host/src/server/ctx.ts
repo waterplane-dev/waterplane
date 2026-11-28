@@ -21,7 +21,7 @@ import type { WebSocket } from "ws";
 import type { AssessNote, BuildRun, ClientMessage, Intent, NewImage } from "@waterplane/shared";
 import type { HostCtx } from "../routes/types.js";
 import type { DeliveryResult } from "../deliver.js";
-import type { PushManager } from "../push.js";
+import type { PushManager } from "../webpush.js";
 import type { OnboardManager } from "../onboard.js";
 import type { SetupWatcher } from "../setupwatch.js";
 import type { CliHealthStore } from "../clihealth.js";

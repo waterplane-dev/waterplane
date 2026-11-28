@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pushTransport } from "../dist/pushsend.js";
-import { PushManager, pushPayloadText, pushPayloadFit, PUSH_BUDGET, PUSH_FLOOR } from "../dist/push.js";
+import { PushManager, pushPayloadText, pushPayloadFit, PUSH_BUDGET, PUSH_FLOOR } from "../dist/webpush.js";
 
 const dirs = [];
 const realSend = pushTransport.sendNotification;

@@ -42,7 +42,7 @@ export class FireSlice {
    */
   async fire(
     row: Intent,
-    opts: { sessionId?: string; occurrence?: number; late?: boolean; missing?: string[]; spendOccurrence?: boolean },
+    opts: { sessionId?: string; occurrence?: number; late?: boolean; missing?: string[]; spendOccurrence?: boolean; byHand?: boolean },
   ): Promise<string | void> {
     // ── The claim is the ONE gate, so it is asked here ──────────────────────
     //
@@ -114,6 +114,9 @@ export class FireSlice {
     this.core.inflight.set(row.id, now);
     row.state = "starting";
     row.startedAt = now;
+    // Who started THIS run — rewritten every start, so a row a person once
+    // ran by hand and the queue later re-ran says the queue (`Intent.startedBy`).
+    row.startedBy = opts.byHand ? "hand" : undefined;
     row.blockReason = undefined;
     row.blockDetail = undefined;
     row.sessionId = opts.sessionId ?? row.sessionId;
@@ -247,7 +250,7 @@ export class FireSlice {
     const seenStop = this.core.stopSeen.get(row.id);
     const preBase = this.core.stopBase.get(row.id);
     if (!res.ok && !res.retry && (res.step ?? 0) === 0 && seenStop != null && preBase != null && seenStop > preBase) {
-      this.core.complete(row, "its turn finished — the hook confirmed it even though the screen never echoed", at);
+      this.core.completeTurn(row, "its turn finished — the hook confirmed it even though the screen never echoed", at);
       return;
     }
     row.attempts = undefined;
@@ -264,7 +267,7 @@ export class FireSlice {
       this.core.deps.onChange(row);
       const seen = this.core.stopSeen.get(row.id);
       const base = this.core.stopBase.get(row.id) ?? 0;
-      if (seen != null && seen > base) this.core.complete(row, "its turn finished");
+      if (seen != null && seen > base) this.core.completeTurn(row, "its turn finished");
       return;
     }
     this.core.stopBase.delete(row.id);

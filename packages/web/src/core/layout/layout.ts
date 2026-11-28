@@ -63,12 +63,27 @@ export interface LayoutRoot { setAttribute(name: string, value: string): void }
  * attribute together. Returns the unsubscribe. Called once at module load in a
  * browser (below); exported so the test can drive it with fakes.
  */
+/** The pin and the installed writer to re-run when it moves (a latch, not watched state). */
+const pin: { layout: Layout | null; rewrite: () => void } = { layout: null, rewrite: () => {} };
+
+/**
+ * Holds the layout at one value whatever the width (`null` lets the width
+ * decide again). For a frame that is never on a phone: the VS Code tab is a
+ * desktop surface, so it is wide even when the tab is narrow
+ * (R-integrations-010). Takes effect at once, through the same writer.
+ */
+export function pinLayout(layout: Layout | null): void {
+  pin.layout = layout;
+  pin.rewrite();
+}
+
 export function startLayout(mq: LayoutQuery | null, root: LayoutRoot | null): () => void {
   const write = () => {
-    const next: Layout = mq?.matches ? "wide" : "phone";
+    const next: Layout = pin.layout ?? (mq?.matches ? "wide" : "phone");
     layoutStore.set(next);
     try { root?.setAttribute(LAYOUT_ATTR, next); } catch { /* a document being torn down */ }
   };
+  pin.rewrite = write;
   write();
   if (!mq) return () => {};
   if (mq.addEventListener) {

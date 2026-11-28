@@ -183,13 +183,16 @@ test("package.json: both commands, and the browser one only while the app tab ha
   assert.equal(pkg.contributes.configuration.properties["waterplane.desktopUrl"].scope, "machine");
   // Its way in is the tree's first row (below), once: not also an icon in the view's title.
   assert.ok(!menus["view/title"].some((m) => m.command === "waterplane.openApp"));
+  // A preview, off by default: the palette offers it only once turned on (R-integrations-011).
+  assert.equal(pkg.contributes.configuration.properties["waterplane.appTab"].default, false);
+  assert.equal(menus.commandPalette.find((x) => x.command === "waterplane.openApp").when, "config.waterplane.appTab");
   for (const menu of ["editor/title", "commandPalette"]) {
     const m = menus[menu].find((x) => x.command === "waterplane.openAppInBrowser");
     assert.match(m.when, /activeWebviewPanelId == 'waterplane\.app'/);
   }
 });
 
-test("the tree's first row opens the app, live or idle (R-integrations-008)", async () => {
+test("the tree's first row opens the app, live or idle, and only while the preview is on (R-integrations-008, R-integrations-011)", async () => {
   const VSCODE = `
     class EventEmitter { event = () => {}; fire() {} dispose() {} }
     class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
@@ -205,7 +208,10 @@ test("the tree's first row opens the app, live or idle (R-integrations-008)", as
   const mod = { exports: {} };
   vm.runInThisContext(`(function (module, exports, require) {${out.outputFiles[0].text}\n})`)(mod, mod.exports, createRequire(import.meta.url));
   for (const live of [true, false]) {
-    const tree = new mod.exports.NavTree(() => ({ folders: [], live }), () => {}, { get: () => undefined, update: async () => {} });
+    const offTree = new mod.exports.NavTree(() => ({ folders: [], live }), () => {}, { get: () => undefined, update: async () => {} });
+    assert.ok(offTree.getChildren().every((n) => n.kind !== "app"), "no app row while waterplane.appTab is off");
+    offTree.dispose();
+    const tree = new mod.exports.NavTree(() => ({ folders: [], live, appTab: true }), () => {}, { get: () => undefined, update: async () => {} });
     const [first, ...rest] = tree.getChildren();
     const item = tree.getTreeItem(first);
     assert.equal(item.label, "Open waterplane");

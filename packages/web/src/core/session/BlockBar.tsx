@@ -3,7 +3,7 @@ import { KeyRound, LogIn, PlugZap, ToggleLeft, WifiOff, X } from "lucide-react";
 import { NET_RETRY_NOW_NOTE, blockOf, netRetryLine, type SessionInfo, type SessionLogin, type SessionNetRetry } from "@waterplane/shared";
 import { ago } from "../../format";
 import { Stowable, StowButton } from "../../Stowable";
-import { LinkActions } from "../../LinkActions";
+import { LinkActions } from "./LinkActions";
 import { copyLink, openLink } from "../../features/clipboard";
 import { pasteLoginCode } from "../../features/hostTools";
 import { netRetryCancel, netRetryNow, netRetryTurnOff } from "../../netRetryCfg";

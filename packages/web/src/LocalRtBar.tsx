@@ -124,6 +124,7 @@ export function HeldSpark({ series, ceiling, w = W, h = H }: { series: readonly 
 /** The first resident model's name, with how many more beside it. */
 function modelNames(models: readonly LoadedModel[]): string {
   const [first, ...rest] = models;
+  if (!first) return "";
   return rest.length ? `${first.name} +${rest.length}` : first.name;
 }
 

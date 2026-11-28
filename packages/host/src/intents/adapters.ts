@@ -132,7 +132,7 @@ export function intentToLaunch(i: Intent): LaunchIntent {
     id: i.id,
     cwd: i.cwd,
     repoName: basename(i.cwd),
-    prompt: i.payload.kind === "prompt" ? i.payload.steps[0] : "",
+    prompt: i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "",
     needs: i.trigger.kind === "files" ? i.trigger.needs : [],
     createdAt: i.createdAt,
     deadlineAt: i.trigger.kind === "files" ? i.trigger.deadlineAt : i.createdAt + LAUNCH_WAIT_MS,
@@ -144,7 +144,7 @@ export function intentToLaunch(i: Intent): LaunchIntent {
     // that is not there, and somebody has to be able to work out why it could
     // not.
     reason: state === "done" && i.missing?.length
-      ? `opened without ${i.missing.length === 1 ? basename(i.missing[0]) : `${i.missing.length} files`}`
+      ? `opened without ${i.missing.length === 1 ? basename(i.missing[0] ?? "") : `${i.missing.length} files`}`
       : reason,
     openedAt: state === "done" ? i.settledAt ?? i.startedAt : undefined,
     settledAt: i.settledAt,
@@ -240,7 +240,7 @@ export function scheduleToIntent(raw: unknown, now: number): IntentDraft | null 
   const graceMin = Number.isFinite(g) ? Math.min(7 * 24 * 60, Math.max(0, g)) : DEFAULT_GRACE_MIN;
   const name = typeof e.name === "string" && e.name.trim()
     ? e.name.trim().slice(0, 120)
-    : scheduleActionText(action).split("\n")[0].slice(0, 120);
+    : (scheduleActionText(action).split("\n")[0] ?? "").slice(0, 120);
   // `waitUntilFree` is one tick on the sheet but two gates on the intent: this
   // repo (`serial`, already the store's own per-cwd rule) and the whole host
   // (`holdForHost`, new — see `IntentFacts.hostBusy`). Set together, never one
@@ -345,7 +345,7 @@ export function scheduleToIntent(raw: unknown, now: number): IntentDraft | null 
 export function intentToSchedule(i: Intent): ScheduleEntry | null {
   if (i.trigger.kind !== "at") return null;
   if (isTimedWorkRow(i)) return null;
-  const text = i.payload.kind === "prompt" ? i.payload.steps[0] : "";
+  const text = i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "";
   const build = i.payload.kind === "build" && i.origin === ORIGIN_SCHEDULE_BUILD ? i.payload : null;
   // The chain rides back out as well as in. An edit of the rule's NAME goes
   // through this function and `scheduleToIntent` again, so a chain read back as
@@ -368,7 +368,7 @@ export function intentToSchedule(i: Intent): ScheduleEntry | null {
     };
   return {
     id: i.id,
-    name: i.title || scheduleActionText(action).split("\n")[0].slice(0, 120),
+    name: i.title || (scheduleActionText(action).split("\n")[0] ?? "").slice(0, 120),
     // "Is anything armed": false for a PAUSED rule (`trigger.paused`, which
     // always comes with `nextAt: null`) and for a spent one-off alike. The
     // sheet tells the two apart by recurrence; the host by `intentPaused`.
@@ -417,7 +417,7 @@ export function schedulesToDrafts(raw: unknown[], now: number): IntentDraft[] {
 
 /** One line for logs and notifications: what fired, and on what rule. */
 export function describeSchedule(i: Intent): string {
-  const name = i.title || (i.payload.kind === "prompt" ? i.payload.steps[0].split("\n")[0].slice(0, 60) : i.id);
+  const name = i.title || (i.payload.kind === "prompt" ? (i.payload.steps[0] ?? "").split("\n")[0]?.slice(0, 60) ?? "" : i.id);
   return i.trigger.kind === "at" ? `${name} (${describeRule(i.trigger.rule)})` : name;
 }
 
@@ -462,7 +462,7 @@ export function intentToBacklogItem(i: Intent, review?: ReviewSidecar): BacklogI
   const lastRequeue = i.requeues?.length ? i.requeues[i.requeues.length - 1] : undefined;
   return {
     id: i.id,
-    text: i.payload.kind === "prompt" ? i.payload.steps[0] : "",
+    text: i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "",
     status,
     repoDir: i.cwd,
     targetSessionId: i.target.kind === "session" ? i.target.sessionId : undefined,

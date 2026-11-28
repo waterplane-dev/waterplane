@@ -41,9 +41,10 @@ export function rowsOf(blocks: TranscriptBlock[]): Row[] {
   const rows: Row[] = [];
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
+    if (!b) continue;
     if (b.kind !== "tool") { rows.push({ kind: "block", block: b, i }); continue; }
     let j = i;
-    while (j + 1 < blocks.length && blocks[j + 1].kind === "tool") j++;
+    while (j + 1 < blocks.length && blocks[j + 1]?.kind === "tool") j++;
     if (j > i) { rows.push({ kind: "tools", blocks: blocks.slice(i, j + 1) as ToolBlock[], i }); i = j; }
     else rows.push({ kind: "block", block: b, i });
   }

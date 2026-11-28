@@ -104,11 +104,15 @@ const MAX_ENTRY_CHARS = 1_000;
 
 /** A router is a map, not a reference. ~2k tokens on every task in the area.
  *  9_020, not 9_000 (2026-11-11): the host router's persistence rule gained "unreadable" and
- *  "no raw parse in a saving file" (storereads ratchet); trimming "mode before bytes" to fit was wrong. */
-const MAX_ROUTER_CHARS = 9_020;
+ *  "no raw parse in a saving file" (storereads ratchet); trimming "mode before bytes" to fit was wrong.
+ *  10_700 (2026-11-27): the host map names EVERY flat host module ("every flat host module has an
+ *  owner", below). 117 of 230 had none, so the map grew by their names (~1.6k chars, ~400 tokens). */
+const MAX_ROUTER_CHARS = 10_700;
 
-/** And a sub-skill is a slice, not the whole file again. */
-const MAX_SUBSKILL_CHARS = 28_000;
+/** And a sub-skill is a slice, not the whole file again.
+ *  28_200 (2026-11-27): host-core and host-machine went past 28_000 only by putting each unowned
+ *  module's name on a bullet head (the owner check below); no rule text was added to them. */
+const MAX_SUBSKILL_CHARS = 28_200;
 const INDEX_MODULES = 4;
 
 function entries(doc) {
@@ -398,14 +402,20 @@ test("a router stays a router", () => {
   );
 });
 
+// docs/notes/*.md plus one level of area folders (docs/notes/web/*.md).
+function noteFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? noteFiles(join(dir, e.name))
+      : e.name.endsWith(".md") ? [join(dir, e.name)] : []);
+}
+
 test("every module named in CLAUDE.md is described in docs/notes", () => {
   // The structural rule the other two rest on: if the only description of a
   // module is the one in CLAUDE.md, then trimming that entry LOSES it, and the
   // budget can only be met by deleting knowledge. Notes first, then the line here.
   const notesDir = join(ROOT, "docs", "notes");
-  const notes = readdirSync(notesDir)
-    .filter((f) => f.endsWith(".md"))
-    .map((f) => readFileSync(join(notesDir, f), "utf8"))
+  const notes = noteFiles(notesDir)
+    .map((f) => readFileSync(f, "utf8"))
     .join("\n");
   const named = new Set();
   const all = [MD, ...skills().map((s) => s.text)].join("\n");
@@ -426,14 +436,40 @@ test("the reasoning lives in docs/notes, and it is bigger than the rules", () =>
   // size of the notes, the explaining has moved back into the file that is
   // loaded on every turn.
   const notesDir = join(ROOT, "docs", "notes");
-  const notesSize = readdirSync(notesDir)
-    .filter((f) => f.endsWith(".md"))
-    .reduce((n, f) => n + readFileSync(join(notesDir, f), "utf8").length, 0);
+  const notesSize = noteFiles(notesDir)
+    .reduce((n, f) => n + readFileSync(f, "utf8").length, 0);
   const rules = MD.length + skills().reduce((n, s) => n + s.text.length, 0);
   assert.ok(
     notesSize > rules * 3,
     `docs/notes is ${notesSize} chars against ${rules} of rules (CLAUDE.md + skills).\n` +
     `The reasoning is supposed to live in the notes; if this ratio collapses it has\n` +
     `moved back into the documents that get loaded.`,
+  );
+});
+
+/**
+ * Every flat host module has an owner the router names.
+ *
+ * The 2026-11-19 architecture pass found 230 flat files in packages/host/src and proposed domain
+ * folders. Measured on 2026-11-27: 117 of them were named by no sub-skill, so an agent editing one
+ * found no rule and no pointer. The move was declined (docs/notes/host-architecture.md, "Considered
+ * and declined"); this check is what was done instead. A module counts as owned when the host router
+ * names it: through the generated map (a sub-skill bullet head), the hand-kept `heuristics` line, or
+ * the frame and security paragraphs. A NEW flat file fails here until a sub-skill's bullet head
+ * names it (then regenerate the map) or the router's frame names it.
+ */
+test("every flat host module has an owner the router names", () => {
+  const router = skills().find((s) => s.name === "host")?.text ?? "";
+  const src = join(ROOT, "packages", "host", "src");
+  const flat = readdirSync(src).filter((f) => f.endsWith(".ts"));
+  const orphans = flat.filter((f) => {
+    const re = new RegExp("(?<![\\w/.-])" + f.replace(/[.-]/g, "\\$&") + "\\b");
+    return !re.test(router);
+  });
+  assert.deepEqual(
+    orphans, [],
+    `A flat packages/host/src module that the host router never names, so no agent is sent to the\n` +
+    `rules that hold it. Name it on a bullet HEAD of the host-* sub-skill whose area it is in, then\n` +
+    `regenerate the map (see the map test above); frame modules go in the router's frame list.`,
   );
 });

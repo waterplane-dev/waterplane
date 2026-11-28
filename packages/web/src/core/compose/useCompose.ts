@@ -22,29 +22,33 @@ import { askChoice, askConfirm, askConfirmRemember } from "../../Confirm";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from "react";
 import {
-  answeredOnlyInCli, budgetReasonText, cliRestartDue, cliRestartSendAsk, cliRestartView, isLocalCommand, sessionBudgetHeld,
-  sessionBudgetText,
+  answeredOnlyInCli, budgetReasonText, cliRestartSendAsk, cliRestartView, isLocalCommand, sessionBudgetText,
 } from "@waterplane/shared";
 import type { ClientMessage, LaunchOpts, RepoTarget, SessionInfo } from "@waterplane/shared";
 import { resumeIdOf } from "../../sessionFacts";
 import { restartOfferClosed } from "../Banners";
 import {
-  PAD_EMPTY_TOAST, PAD_KEPT_TOAST, WHERE_UNPICKED_TOAST, sendModeToast, whereGoneToast, type SendMode, type SendWhere,
+  PAD_EMPTY_TOAST, PAD_KEPT_TOAST, sendModeToast, type SendMode, type SendWhere,
   busyPastBudgetToast, busySendAsk, busySendRememberedToast, busySendRoute,
   dictationSendAsk, DICTATION_ARMED_ASK, DICTATION_SEND_TOAST,
 } from "../../composeSend";
 import { hardSendAsk } from "../../budgetInput";
-import { recallMode, recallScreenAim, recallWhen, recalledWhenNote } from "../../sendMemory";
-import type { SendTarget } from "../../sendIntent";
+import { recallWhen } from "../../sendMemory";
 import { addPadNote, loadAdoptions, loadDraft, padNoteId, saveDraft } from "../../outbox";
 import { adoptedSession } from "../queue/adoptions.ts";
 import { PIPE_PAD, decodePipe, keyToBytes } from "../../cliKeys";
 import { useChord } from "./useChord";
+import { composeDraftStore, composeNow } from "./draftStore.ts";
+import { useStore } from "../../sdk/store.ts";
 import { NAMED_KEY, type ChordMod } from "./chordState.ts";
+import { historyStep, historyWith } from "./composeHistory.ts";
+import { aimedSessionOf, composeAimOf, composeSendSeed, screenAim, type ComposeAim } from "./composeAim.ts";
+import { hardBudgetAsks, idleBacklogRow, inputKind, restartDueFor, sendHolder, unreadLanding } from "./composeGates.ts";
+import { seedPlan } from "./composeSeed.ts";
+import { composeKeyAction } from "./composeShortcut.ts";
 import { CMD_HISTORY_MAX, loadCmdHistory } from "../../localState";
 import type { HeaderCmd } from "../../headerCmds";
 import { useVoice } from "../../useVoice";
-import { baseName } from "../../format";
 import { LS, lsSetJsonUser } from "../../storage";
 import { prefRef, setPref } from "../prefs.ts";
 import { showToast } from "../../toast";
@@ -52,7 +56,7 @@ import { track } from "../../usage";
 import type { HostConnection } from "../../ws";
 import { useLatest } from "../../sdk/hooks.ts";
 import type { SecretFillContext, SeedOutcome } from "../../sdk/types.ts";
-import { secretAsk } from "../../secretAsk";
+import { secretAsk } from "./secretAsk";
 import { isShellBackend } from "../../backendCaps";
 import { isLaterId } from "../queue/logic.ts";
 import type { QueueApi, SendApi } from "../send/useSend";
@@ -75,20 +79,11 @@ const restartPassed = new Set<string>();
  * `useQueue`, which reads and restores the box.
  */
 export function useComposeDraft() {
-  const [compose, setCompose] = useState("");
-  /**
-   * The compose box's CURRENT text, by ref.
-   *
-   * Dictation reads it at the moment transcribed words arrive, which since
-   * `dictateQueue.ts` can be minutes after the microphone closed — a recording
-   * made on a dead tunnel is held and read when it comes back. A closure over
-   * the `compose` of that older render would append onto text the person has
-   * since gone on writing, i.e. delete it (`local/no-draft-clobber`'s failure,
-   * reached by a different lever). It is also the queue's `composeTextRef`
-   * (async upload finalizers) — one mirror, not two.
-   */
-  const composeNow = useRef("");
-  composeNow.current = compose;
+  const compose = useStore(composeDraftStore);
+  /** Stable, takes an updater: the store's own `set` (`draftStore.ts`). */
+  const setCompose = composeDraftStore.set;
+  // `composeNow` (imported) is the store's read-only view: current the moment
+  // `setCompose` returns, so no ref mirror is kept here.
   /** Set by `useCompose`, read by the queue's upload finalizer — the draft is
    *  made before the queue, the microphone after it. */
   const dictationGate = useRef<DictationGate | null>(null);
@@ -138,10 +133,9 @@ export function useComposeDraft() {
 
   /** Record a sent command for up/down history and reset the browse cursor. */
   function pushHistory(text: string) {
-    const t = text.trim();
-    if (!t) return;
+    if (!text.trim()) return;
     setCmdHistory((prev) => {
-      const next = [...prev.filter((x) => x !== t), t].slice(-CMD_HISTORY_MAX);
+      const next = historyWith(prev, text, CMD_HISTORY_MAX) ?? prev;
       lsSetJsonUser(LS.cmdHistory, next, "command history");
       return next;
     });
@@ -331,7 +325,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     composeSessionRef.current = activeId;
     setCompose(loadDraft(activeId));
     setSendMenu(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setCompose is the draft hook's useState setter (stable)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setCompose is the draft store's set (stable)
   }, [activeId]);
   /**
    * The armed mode follows the REPO (`sendMemory.ts`), not the message.
@@ -342,16 +336,11 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
    * is set to *when it's free*.
    */
   useEffect(() => {
-    // `+ later`: there is no session on screen to aim at, and nothing to
-    // remember — the screen exists to queue a NEW session for when it's free.
-    if (later) { setSendMode("idle"); setSendWhere("new"); setSendWhereSid(null); return; }
-    setSendMode(recallMode(sendMemRef.current, active?.cwd));
-    // The aim follows the repo too, and the session `other` named does NOT:
-    // it belonged to the repo you were in, and carrying it across would aim
-    // this repo's next prompt at a conversation in another one.
-    // A `+ new` screen IS the new session: its words go into it, never into
-    // yet another one an aim from another screen would post (`recallScreenAim`).
-    setSendWhere(recallScreenAim({ later, pending }, sendMemRef.current, active?.cwd));
+    // `+ later` arms `when it's free` into a new session (`screenAim`). The aim
+    // follows the repo too, and the session `other` named does NOT.
+    const armed = screenAim({ later, pending }, sendMemRef.current, active?.cwd);
+    setSendMode(armed.mode);
+    setSendWhere(armed.where);
     setSendWhereSid(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sendMemRef is a ref; the repo is the key
   }, [active?.cwd, later, pending]);
@@ -367,7 +356,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   const voice = useVoice({
     read: () => composeNow.current,
     // The mirror too: the next clip, or a picture's path, must land on these words, not under them.
-    write: (txt) => { composeNow.current = txt; setCompose(txt); },
+    write: (txt) => { setCompose(txt); },
     key: () => activeIdRef.current ?? "",
   });
 
@@ -394,15 +383,10 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     chord.clear();
     const onScreen = activeIdRef.current === sid;
     const cur = onScreen ? draft.composeNow.current : (loadDraft(sid) ?? "");
-    // The same words twice (a second tap on the same button) are one copy, not two.
-    const already = text.trim() !== "" && cur.includes(text.trim());
-    const joined = cur.trim() !== "";
-    if (already) return { leftCli, already, joined };
-    if (opts.ownLine) {
-      const next = joined ? `${cur.replace(/\s+$/, "")}\n${text}` : text;
-      if (onScreen) draft.setCompose(next); else saveDraft(sid, next);
-    } else if (onScreen) draft.insertCompose(text);
-    else saveDraft(sid, cur ? `${cur}${cur.endsWith(" ") ? "" : " "}${text}` : text);
+    // The same words twice (a second tap on the same button) are one copy, not two (`seedPlan`).
+    const { already, joined, write } = seedPlan(cur, text, { ownLine: opts.ownLine, onScreen });
+    if (write?.kind === "insert") draft.insertCompose(text);
+    else if (write) { if (onScreen) draft.setCompose(write.text); else saveDraft(sid, write.text); }
     return { leftCli, already, joined };
   }
 
@@ -410,7 +394,6 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
    *  what the last key left, so a person's words stop it (`local/no-draft-clobber`). */
   function typeOn(from: string, to: string): boolean {
     if (draft.composeNow.current !== from) return false;
-    draft.composeNow.current = to;
     draft.setCompose(to);
     return true;
   }
@@ -485,19 +468,12 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   function stepHistory(dir: -1 | 1) {
     if (cmdHistory.length === 0) return;
     setClearArmed(false);
-    if (histIdx === -1) {
-      if (dir > 0) return; // already on the live draft — nothing newer
-      histStash.current = compose; // remember the draft we're leaving
-      const idx = cmdHistory.length - 1;
-      setHistIdx(idx);
-      setCompose(cmdHistory[idx]);
-      return;
-    }
-    const idx = histIdx + dir;
-    if (idx < 0) { setHistIdx(0); setCompose(cmdHistory[0]); return; } // clamp at oldest
-    if (idx >= cmdHistory.length) { setHistIdx(-1); setCompose(histStash.current); return; } // back to draft
-    setHistIdx(idx);
-    setCompose(cmdHistory[idx]);
+    // `historyStep`: null on the live draft stepping newer; `stash` only when browsing starts.
+    const step = historyStep({ history: cmdHistory, idx: histIdx, compose, stash: histStash.current }, dir);
+    if (!step) return;
+    if (step.stash !== undefined) histStash.current = step.stash; // remember the draft we're leaving
+    setHistIdx(step.idx);
+    setCompose(step.text);
   }
   /** Clear the compose box. First tap arms; second (within the armed window) clears. */
   function clearCompose() {
@@ -582,42 +558,29 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   }
   /** Return in the compose box = send, when `enterSends` is on.
    *  Modifier+Return always inserts a newline (the default action), and an IME
-   *  composition Return (Japanese/Chinese candidate pick) must never submit. */
+   *  composition Return (Japanese/Chinese candidate pick) must never submit
+   *  (`composeKeyAction`). */
   function onComposeKey(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
-    // Cmd/Ctrl+Enter sends whatever `enterSends` says — the desktop habit from
-    // every other chat box, and the one way to send with Enter set to newline.
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+    const act = composeKeyAction({
+      key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey,
+      keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing,
+    }, enterSends);
+    // Cmd/Ctrl+Enter sends whatever `enterSends` says.
+    if (act === "mod") {
       e.preventDefault();
       if (compose.trim() || besidePicture() || voice.pending) sendCompose();
       return;
     }
-    if (e.key !== "Enter" || !enterSends) return;
-    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (act !== "enter") return;
     e.preventDefault();
     if (!compose.trim() && !besidePicture()) return;
     sendCompose();
   }
-  /**
-   * **The session the compose bar is aimed at, or the reason it is not.**
-   *
-   * One reader for the send, the aim line and the *elsewhere* errand, so the
-   * sentence on screen and the place the words land cannot be two answers. A
-   * refusal is returned rather than thrown: it becomes a toast with the words
-   * left in the box.
-   */
-  function composeAim(): { target: Extract<SendTarget, { kind: "session" } | { kind: "repo" }> } | { refuse: string } {
-    if (!active) return { refuse: "" };
-    if (sendWhere === "new") return { target: { kind: "repo", cwd: active.cwd } };
-    if (sendWhere === "other") {
-      if (!sendWhereSid) return { refuse: WHERE_UNPICKED_TOAST };
-      const s = sessions.find((x) => x.id === sendWhereSid && x.running);
-      // It closed while it was armed. Never silently fall back to the session
-      // on screen: that is a different answer to the question somebody asked.
-      if (!s) return { refuse: whereGoneToast(sessions.find((x) => x.id === sendWhereSid)?.title ?? null) };
-      return { target: { kind: "session", sessionId: s.id, cwd: s.cwd } };
-    }
-    return { target: { kind: "session", sessionId: active.id, cwd: active.cwd } };
+  /** **The session the compose bar is aimed at, or the reason it is not**
+   *  (`composeAimOf`): one reader for the send, the aim line and the
+   *  *elsewhere* errand, over this render's aim. */
+  function composeAim(): ComposeAim {
+    return composeAimOf(active, sendWhere, sendWhereSid, sessions);
   }
   /** The aim, back on the session you are looking at. Used by the aim line's
    *  one tap and by every refusal that had nowhere left to point. */
@@ -628,9 +591,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     noteSendAim(active?.cwd, { where: "this" });
   }
   /** The session `other` names right now, for the aim line and the strip. */
-  const aimedSession = sendWhere === "other" && sendWhereSid
-    ? sessions.find((s) => s.id === sendWhereSid && s.running) ?? null
-    : null;
+  const aimedSession = aimedSessionOf(sendWhere, sendWhereSid, sessions);
 
   /**
    * The compose bar's primary button: send it to this session, now — or, with
@@ -661,13 +622,11 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   useEffect(() => {
     if (!unread || unread.landed === null) return;
     setUnread(null);
-    if (!active || active.id !== unread.sid) { showToast(DICTATION_SEND_TOAST.left); return; }
-    if (!unread.landed) { showToast(DICTATION_SEND_TOAST.lost); return; }
-    const came = compose.trim() !== unread.base.trim();
-    // They landed while the question was up: what it offered is no longer what is in the box.
-    if (unread.typedOnly && came) { showToast(DICTATION_SEND_TOAST.landed); return; }
-    if (!unread.typedOnly && !came) { showToast(DICTATION_SEND_TOAST.empty); return; }
-    if (!unread.typedOnly) track("action:compose.dictation.sent");
+    // Left the session, lost, landed while asked, or nothing came: a toast, nothing sent (`unreadLanding`).
+    const land = unreadLanding(unread, active?.id ?? null, compose);
+    if (!land) return;
+    if ("toast" in land) { showToast(DICTATION_SEND_TOAST[land.toast]); return; }
+    if (land.counted) track("action:compose.dictation.sent");
     if (typeof unread.resume === "function") unread.resume(); else sendCompose(...unread.resume);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fires once per landing; `active`/`compose` are read as of that render on purpose
   }, [unread]);
@@ -697,7 +656,6 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   // the send waits for the answer. Already armed by a Send: that one takes them.
   draft.dictationGate.current = ({ sid, box, go }) => {
     if (!active || active.id !== sid || !(unread || voice.pending)) return false;
-    composeNow.current = box;
     setCompose(box);
     if (unread) { setUnread({ ...unread, base: box }); showToast(DICTATION_SEND_TOAST.joined); }
     else askUnread(sid, box, go);
@@ -774,7 +732,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     // never ask; a local command starts no turn; `when it's free` is held by
     // the desktop's budget rung already.
     const budget = active.budget;
-    if (!budgetAsked && how === "now" && sendWhere === "this" && budget?.cfg.hard && sessionBudgetHeld(active) && !isLocalCommand(compose)) {
+    if (budget && hardBudgetAsks({ asked: budgetAsked, how, where: sendWhere, active, text: compose })) {
       void askConfirm(hardSendAsk(sessionBudgetText(budget.verdict))).then((yes) => {
         track(yes ? "action:compose.hardbudget.send" : "action:compose.hardbudget.keep");
         if (yes) sendCompose(mode, true, how, pastBudget, true);
@@ -787,8 +745,9 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     // Yes relaunches the same conversation with these words as its first
     // prompt, one op; the other answer sends here and is not asked again for
     // that version. A tap outside keeps the words in the box.
-    const due = !restartAsked && how === "now" && sendWhere === "this" && !pending && !isLocalCommand(compose)
-      ? cliRestartDue(active.cliVersion, deps.cliInstalled) : null;
+    const due = restartDueFor({
+      asked: restartAsked, how, where: sendWhere, pending, text: compose, running: active.cliVersion, installed: deps.cliInstalled,
+    });
     const restartKey = due ? `${active.id}|${due.installed}` : "";
     if (due && !restartOfferClosed(active.id, due.installed) && !restartPassed.has(restartKey)) {
       const v = cliRestartView(due, {
@@ -859,14 +818,10 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
       return;
     }
     const localCmd = isLocalCommand(text);
-    // A pending session is the phone's to hold; a live one is the desktop's.
-    const holder: "desktop" | "phone" = how === "idle" && !pending && !localCmd ? "desktop" : "phone";
+    // A pending session is the phone's to hold; a live one is the desktop's (`sendHolder`).
+    const holder = sendHolder(how, pending, localCmd);
     if (how === "idle" && holder === "desktop") {
-      const offline = queueBacklog({
-        text: text.trim(), repoDir: active.cwd, label: text.trim().slice(0, 40),
-        targetSessionId: active.id, autoFire: true,
-        ...(pastBudget ? { pastBudget: true } : {}),
-      });
+      const offline = queueBacklog(idleBacklogRow(text, active, pastBudget));
       // null = refused (it names an upload that will never arrive). The words
       // stay in the box: `guardUploadRefs` has already said which file and why.
       if (offline === null) return;
@@ -880,7 +835,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
       afterSend();
       return;
     }
-    if (!submitInput(active.id, active.cwd, text, text.trimStart().startsWith("/") ? "command" : "prompt", how === "idle")) return;
+    if (!submitInput(active.id, active.cwd, text, inputKind(text), how === "idle")) return;
     pushHistory(text);
     setCompose(""); // draft is cleared by the compose effect; text now lives in the outbox until acked
     const said = sendModeToast(how, { online, holder, phoneHold: localCmd ? "opens-a-view" : "session-not-open" });
@@ -906,24 +861,13 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   function openComposeSend() {
     if (!active) return;
     track("action:compose.options");
-    // How this repo was last sent — a wall-clock rule included, which is the
-    // one answer the split button may not carry; SAID in the origin line
-    // (`recalledWhenNote`) because the WHEN row opens collapsed.
+    // How this repo was last sent, and the aim the strip is ON (`composeSendSeed`).
     const recalled = recallWhen(sendMemRef.current, active.cwd, Date.now());
-    // Seeded to the aim the strip is ON, not to the session on screen. An
-    // `other` aim whose session has gone falls back here rather than refusing.
     const aim = composeAim();
     const from = active.id;
     const words = compose;
     openSend({
-      prompts: compose ? [compose] : [""],
-      target: "target" in aim ? aim.target : { kind: "session", sessionId: active.id, cwd: active.cwd },
-      cwdHint: active.cwd,
-      repoId: repoForCwd(active.cwd)?.id ?? null,
-      ...(recalled ? { when: recalled } : {}),
-      origin: recalled && recalled.kind !== "now"
-        ? `${active.title} · ${recalledWhenNote(repoForCwd(active.cwd)?.repoName ?? baseName(active.cwd))}`
-        : active.title,
+      ...composeSendSeed({ compose, aim, active, repo: repoForCwd(active.cwd), recalled }),
       // Clears the draft the sheet was opened FROM, never whichever box is up
       // when it posts: the seed outlives the overlay (the annotator round trip
       // lands back on `send`), so by then another session may be on screen.
@@ -970,7 +914,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     if (!active) return;
     track("action:hdrcmd.send");
     const text = c.text;
-    if (!submitInput(active.id, active.cwd, text, text.trimStart().startsWith("/") ? "command" : "prompt")) return;
+    if (!submitInput(active.id, active.cwd, text, inputKind(text))) return;
     pushHistory(text);
     // The chip is a single tap with no keyboard and, in reader view, no visible
     // echo — say what happened, and say it honestly when the link is down.

@@ -514,7 +514,7 @@ function routeHook(core: SessionCore, payload: ClaudeHookPayload): Session | nul
     const now = Date.now();
     const cleared = [...core.sessions.values()].filter((s) => s.info.running && s.info.cwd === cwd && s.clearedAt !== undefined
       && now - s.clearedAt <= CLEAR_FOLLOW_MS && claudeHookWatched(s.info.id));
-    return cleared.length === 1 ? cleared[0] : null;
+    return cleared.length === 1 ? cleared[0] ?? null : null;
   }
   let best: Session | null = null;
   let bestNoId: Session | null = null;
@@ -662,7 +662,10 @@ function noteSubmittedPrompt(s: Session, prompt: unknown): void {
 export function lastSubmittedPrompt(core: SessionCore, id: string, since: number): string | null {
   const s = core.sessions.get(id);
   if (!s) return null;
-  for (let i = s.submits.length - 1; i >= 0; i--) if (s.submits[i].at >= since) return s.submits[i].prompt;
+  for (let i = s.submits.length - 1; i >= 0; i--) {
+    const sub = s.submits[i];
+    if (sub && sub.at >= since) return sub.prompt;
+  }
   return null;
 }
 

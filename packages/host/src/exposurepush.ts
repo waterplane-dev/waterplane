@@ -26,6 +26,7 @@ import { exposureWatchedDirs } from "./exposurewatch.js";
 import { readJsonGuardedDetail, writeJsonAtomic } from "./jsonstore.js";
 import type { Notify } from "./notifytypes.js";
 import { discoverTargets } from "./repos.js";
+import { slot } from "./slot.js";
 
 const BOOT_DELAY_MS = 30_000;
 const SWEEP_MS = 10 * 60_000;
@@ -97,7 +98,7 @@ export class ExposurePush {
         } catch (e) { console.log(`${logTag} exposure push · could not save pushed.json (${e instanceof Error ? e.message : String(e)}); pushing nothing`); return; }
       }
       if (!plan.push.length) return;
-      const targets = await (this.deps.repoIdFor ? null : discoverTargets(rootForDiscovery).catch(() => []));
+      const targets = await (this.deps.repoIdFor ? null : discoverTargets(rootForDiscovery.peek() ?? "").catch(() => []));
       for (const p of plan.push) {
         const repoId = this.deps.repoIdFor
           ? await this.deps.repoIdFor(p.dir).catch(() => undefined)
@@ -122,9 +123,9 @@ export class ExposurePush {
   stop(): void { if (this.timer) { clearTimeout(this.timer); clearInterval(this.timer); this.timer = null; } }
 }
 
-let rootForDiscovery = "";
+const rootForDiscovery = slot<string>("exposurepush.root", { initial: () => "" });
 
 export function createExposurePush(root: string, notify: Notify, resolveAttention?: (key: string, note: string) => number): ExposurePush {
-  rootForDiscovery = root;
+  rootForDiscovery.set(root);
   return new ExposurePush({ notify, resolveAttention });
 }

@@ -161,7 +161,7 @@ export function serveFileStream(
       if (m[2]) end = parseInt(m[2], 10);
     } else {
       // `bytes=-N` — the trailing N bytes.
-      start = size - parseInt(m[2], 10);
+      start = size - parseInt(m[2] ?? "", 10);
     }
     if (!Number.isFinite(start) || start < 0) start = 0;
     if (!Number.isFinite(end) || end >= size) end = size - 1;

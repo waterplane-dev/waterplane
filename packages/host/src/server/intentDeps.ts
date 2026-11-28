@@ -13,6 +13,7 @@
 import { basename } from "node:path";
 import { autoSlotsWaitText, blockOf, budgetHoldText, isAutomaticOrigin, laneStateOf, needsSlot, netRetryStalls, pendingProposals, scheduleItemOrigin, sessionBudgetHeld, sessionOriginOfIntent, waitedSessionName, LOCAL_SESSIONS_KEY, type Intent, type LaunchOpts } from "@waterplane/shared";
 import { BACKLOG_SESSIONS_MAX, REAP_CEILING_MS, chainDeliveryError, isBacklogTitle, retryableStep } from "../backlog.js";
+import { backgroundWorkText, readRunningAgents } from "../agents.js";
 import { FANOUT_CONCURRENCY } from "../fanout.js";
 import type { IntentDeps } from "../intents/manager.js";
 import {
@@ -181,6 +182,17 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
     reapCeilingMs: () => REAP_CEILING_MS,
     sessionNetStalled: (id) => netRetryStalls(ctx.sessions.get(id)?.netRetry),
     sessionSignedOut: (id) => { const s = ctx.sessions.get(id); return !!s && blockOf(s)?.kind === "auth"; },
+    // Background work left running when the main loop's turn ended — what holds a
+    // row `running` past its Stop (`WatchSlice.completeTurn`). The agents are read
+    // FRESH as well as off the poll: an Agent launched in a turn's last seconds is
+    // on disk before the next 5 s poll publishes it. A throw reads as none.
+    sessionBackgroundWork: (id) => {
+      const s = ctx.sessions.get(id);
+      if (!s?.running) return null;
+      let fresh = null;
+      if (s.claudeSessionId) { try { fresh = readRunningAgents(s.cwd, s.claudeSessionId); } catch { fresh = null; } }
+      return backgroundWorkText(s, Date.now(), fresh);
+    },
     groupConcurrency: () => FANOUT_CONCURRENCY,
     knownDirs: knownRepoDirs,
     // The reset instants and percentages a `window` rule is measured against.
@@ -259,7 +271,7 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
           ctx.intents.noteSession(i.id, sessionId);
           const where = `${basename(i.cwd)} · a session of its own`;
           if (!steps.length) return { ok: true, detail: `opened a session in ${basename(i.cwd)}`, sessionId };
-          let last = await ctx.startPrompt(sessionId, steps[0], { rescue: false });
+          let last = await ctx.startPrompt(sessionId, steps[0] ?? "", { rescue: false });
           // Which STEP stopped, not only what happened to it — see below.
           let failedStep = 0;
           if (last === "ok" && steps.length > 1) {

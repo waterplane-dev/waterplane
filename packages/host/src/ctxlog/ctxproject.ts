@@ -26,10 +26,10 @@ export function modelOrder(cur: SeriesCursor): { models: string[]; at: number[] 
   const idx = cur.models.map((_, i) => i);
   // Ties broken by the id, so two models with identical totals do not swap
   // places (and swap colours) between one read and the next.
-  idx.sort((a, b) => (cur.modelTok[b] - cur.modelTok[a]) || (cur.models[a] < cur.models[b] ? -1 : 1));
+  idx.sort((a, b) => ((cur.modelTok[b] ?? 0) - (cur.modelTok[a] ?? 0)) || ((cur.models[a] ?? "") < (cur.models[b] ?? "") ? -1 : 1));
   const at: number[] = new Array(cur.models.length);
   idx.forEach((from, to) => { at[from] = to; });
-  return { models: idx.map((i) => cur.models[i]), at };
+  return { models: idx.map((i) => cur.models[i] ?? ""), at };
 }
 
 /** Project a cursor into the document a client gets. */
@@ -163,7 +163,8 @@ export function sparkOf(
     let idx = 0;
     // Nearest reading by time. Linear, over at most sixteen points.
     for (let i = 1; i <= last; i++) {
-      if (Math.abs(pts[i].t - e.t) < Math.abs(pts[idx].t - e.t)) idx = i;
+      const pi = pts[i], px = pts[idx];
+      if (pi && px && Math.abs(pi.t - e.t) < Math.abs(px.t - e.t)) idx = i;
     }
     marks.push({ at: last ? idx / last : 0, kind: e.kind });
   }

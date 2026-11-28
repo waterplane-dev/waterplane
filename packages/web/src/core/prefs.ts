@@ -41,6 +41,7 @@ import {
 } from "../dictateLang.ts";
 import { onSettingsChange } from "../settings.ts";
 import type { RepoOrder } from "./launcher/model.ts";
+import { HOME_FACTS, HOME_FACTS_DEFAULT, parseRowFacts, TAB_FACTS_DEFAULT, type RowFact } from "../rowFacts.ts";
 import { track } from "../usage.ts";
 import { loadAgentWarn, saveAgentWarn, type AgentWarnCfg } from "../agentCount.ts";
 
@@ -89,6 +90,8 @@ export interface DevicePrefs {
   closeKbOnSend: boolean;
   /** The open-tabs count on the launcher's logo (`TabsLogo`). Default ON, per device. */
   logoCount: boolean;
+  /** The count badges on header buttons — bell, ☰, counted keys. Default ON, per device. */
+  buttonCounts: boolean;
   /** Hold Ctrl/⌘/Alt alone → the shortcut card (`ShortcutCard.tsx`). Default ON, per device. */
   shortcutCard: boolean;
   /** After a `/btw` sent from the reader: ask, or the remembered answer. Per device. */
@@ -118,6 +121,9 @@ export interface DevicePrefs {
   /** The order and open history follow every device (default on). Per device. */
   tabsSync: boolean;
   tabsMax: number;
+  /** Extra facts on an open-tabs row and on a launcher card (`rowFacts.ts`). Per device. */
+  tabFacts: RowFact[];
+  homeFacts: RowFact[];
   /** How much of a tool call the reader shows/downloads. Synced. */
   toolsMode: ReaderToolsMode;
   /** Light / dark / follow the OS. Per device. */
@@ -140,6 +146,16 @@ function flag(key: string, parse: (raw: string | null) => boolean, synced = fals
     save: (v) => lsSet(key, flagText(v)),
     keys: synced ? [key] : undefined,
   };
+}
+
+/** The count badges hide by one attribute on `<html>` (CSS `.notif-badge`, `.count-badge`), so no
+ *  badge site has to remember the switch. Returns the value so `load` can apply it at boot. */
+function applyButtonCounts(on: boolean): boolean {
+  if (typeof document !== "undefined") {
+    if (on) document.documentElement.removeAttribute("data-counts");
+    else document.documentElement.setAttribute("data-counts", "off");
+  }
+  return on;
 }
 
 /** Typing room is OFF until a person turns it on (journey D8: tapping the box must not hide
@@ -210,6 +226,10 @@ export const prefs = createPrefs<DevicePrefs>({
   },
   closeKbOnSend: flag(LS.closeKbOnSend, onUnlessZero),
   logoCount: flag(LS.logoCount, onUnlessZero),
+  buttonCounts: {
+    load: () => applyButtonCounts(onUnlessZero(lsGet(LS.buttonCounts))),
+    save: (v) => { lsSet(LS.buttonCounts, flagText(v)); applyButtonCounts(v); },
+  },
   shortcutCard: flag(LS.shortcutCard, onUnlessZero),
   btwToCli: {
     load: () => { const v = lsGet(LS.btwToCli); return v === "switch" || v === "stay" ? v : ""; },
@@ -240,6 +260,8 @@ export const prefs = createPrefs<DevicePrefs>({
   tabsSort: { load: tabsOrder, save: setTabsOrder, keys: [LS.tabOrderShared] },
   tabsSync: { load: tabsSynced, save: setTabsSynced },
   tabsMax: { load: tabsLimit, save: setTabsLimit },
+  tabFacts: rowFactsPref(LS.tabRowFacts, undefined, TAB_FACTS_DEFAULT),
+  homeFacts: rowFactsPref(LS.homeRowFacts, HOME_FACTS, HOME_FACTS_DEFAULT),
   toolsMode: { load: readerToolsMode, save: setReaderToolsMode, keys: [LS.readerTools] },
   theme: { load: themeChoice, save: setThemeChoice },
   txtScale: { load: textScale, save: setTextScale },
@@ -298,3 +320,12 @@ onSettingsChange((key) => { prefs.adopt(key); });
 // The microphone's pill writes dictation's three mid-recording; Settings
 // redraws from the same store.
 subscribeDictateLang(() => { for (const k of ["dictLang", "dictLangCodes", "dictTerms"] as const) prefs.reload(k); });
+
+/** A row-facts pick: the default is never written back (an empty key reads as it). */
+function rowFactsPref(key: string, allowed: readonly RowFact[] | undefined, dflt: readonly RowFact[]): PrefDef<RowFact[]> {
+  return {
+    load: () => parseRowFacts(lsJson<unknown>(key, null), allowed) ?? [...dflt],
+    save: (v) => { if (sameList(v, dflt)) lsDel(key); else lsSetJson(key, v); },
+    same: sameList,
+  };
+}

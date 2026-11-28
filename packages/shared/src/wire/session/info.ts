@@ -6,7 +6,7 @@ import type { StandingRule, DetectedPrompt } from "./promptbox.js";
 import type { Effort, PermissionMode, SessionLimit, SessionNetRetry, SessionSignInWait, SessionLogin, ShellLink, SessionAgent, SessionAsk, SessionShell } from "./launch.js";
 import type { ContextSpark } from "./contextspark.js";
 import type { KeyHint } from "../../keyhint.js";
-import type { Bookmark } from "./archive.js";
+import type { Bookmark, SessionOrigin } from "./archive.js";
 
 /** A drivable Claude Code session, bound to a working directory. */
 export interface SessionInfo {
@@ -373,6 +373,10 @@ export interface SessionInfo {
    */
   backendSessionId?: string;
   createdAt: number;
+  /** How this session was opened (`SessionOrigin`). Absent on a host from
+   *  before the field, or a session it re-attached without a record — the row
+   *  then says nothing, never "opened by you". */
+  origin?: SessionOrigin;
   /**
    * When the CLI last wrote a turn for this conversation — the mtime of its own
    * conversation log.

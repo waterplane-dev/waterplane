@@ -30,3 +30,31 @@ export function registerComposeShortcut(doc: Document = document): () => void {
     when: () => composeSendLive(doc.activeElement as HTMLTextAreaElement | null, primaryButton(doc) != null),
   });
 }
+
+/** The slice of a keydown in the compose box that decides a send. */
+export interface ComposeKey {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  keyCode: number;
+  isComposing: boolean;
+}
+
+/**
+ * What a key in the compose box does (`useCompose.ts`'s `onComposeKey`):
+ * `mod` = Cmd/Ctrl+Return, which sends whatever `enterSends` says — the
+ * desktop habit from every other chat box, and the one way to send with Enter
+ * set to newline; `enter` = a plain Return with `enterSends` on; `null` = the
+ * key's default action. Modifier+Return otherwise inserts a newline, and an
+ * IME composition Return (Japanese/Chinese candidate pick) never submits.
+ * Either send preventDefaults; whether there is anything to send is the hook's.
+ */
+export function composeKeyAction(e: ComposeKey, enterSends: boolean): "mod" | "enter" | null {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.isComposing) return "mod";
+  if (e.key !== "Enter" || !enterSends) return null;
+  if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.isComposing || e.keyCode === 229) return null;
+  return "enter";
+}

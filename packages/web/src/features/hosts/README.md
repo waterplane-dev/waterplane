@@ -55,7 +55,7 @@ Several desktops on one phone (Android shell only). Storage, parking and the boo
   (`addAndActivate`); a desktop with a password opens the pair form on its address and says to run
   `<slug> pair` there. The typed address stays the fallback. `HostQrSheet` also shows the link and
   the code as selectable text with Copy and (when `navigator.share` exists) Share
-  (`../../PairCopyRows.tsx`, `../../pairShare.ts`); no secure context ⇒ a sentence, never a grey.
+  (`PairCopyRows.tsx`, `pairShare.ts`, beside it); no secure context ⇒ a sentence, never a grey.
 - **A desktop's encrypted link** (`../../lanLink.ts`, `../../lanRoute.ts`): the Wi-Fi address is typed
   PLAIN (`192.168.0.64` or `http://192.168.0.64:8770`); with a pin the app dials `https://<ip>:8771`
   itself. A typed `https://` bare IP is dialled as written and never matched to the pin, so the screen

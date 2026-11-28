@@ -10,7 +10,7 @@
  */
 
 import { ChevronDown, ChevronUp, X } from "lucide-react";
-import { ANN_CONTROLS, DEFAULT_LAYOUT, isDefaultLayout, moveControl, toggleHidden, type AnnPlace } from "../annLayout";
+import { ANN_CONTROLS, DEFAULT_LAYOUT, isDefaultLayout, moveControl, toggleHidden, type AnnPlace } from "./annLayout";
 import type { AnnModel } from "./useAnnotator";
 import { useDialogStep } from "../backStep";
 import { Button } from "../kit/Button";

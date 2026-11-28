@@ -32,21 +32,22 @@ import {
 } from "@waterplane/shared";
 import { resolveStateDir } from "./branddirs.js";
 import { writeJsonAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 const TAIL_BYTES = 256 * 1024;
 const WHOLE_FILE_MAX = 16 * 1024 * 1024;
 
-let dirOverride: string | null = null;
+const dirOverride = slot<string>("exposure.dir");
 /** Tests: read and write this dir instead of `<state dir>/exposure`. `null` restores the default. */
 export function setExposureDir(dir: string | null): void {
-  dirOverride = dir;
+  dirOverride.set(dir);
   rowCache.clear();
   lastGood.clear();
 }
 /** The exposure state dir (`<state dir>/exposure`, or the test override) — also where `targets.json` lives. */
 export function exposureDir(): string { return seriesDir(); }
 function seriesDir(): string {
-  return dirOverride ?? join(resolveStateDir().dir, "exposure");
+  return dirOverride.peek() ?? join(resolveStateDir().dir, "exposure");
 }
 
 const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };

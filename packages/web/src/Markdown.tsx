@@ -239,21 +239,23 @@ function inline(text: string, q: string, key: string, files?: FileRefCtx): (stri
     else if (m[3] !== undefined) out.push(<i key={`${key}i${n++}`}>{inline(m[3], q, `${key}i${n}`, files)}</i>);
     else if (m[4] !== undefined) {
       // ![alt](.claude/outbox/x.png) / [label](…) pointing at a transport file.
-      const asFile = wholeFileRef(m[5]) ? fileNode(m[5], `${key}f${n++}`) : null;
+      const m5 = m[5] ?? "";
+      const asFile = wholeFileRef(m5) ? fileNode(m5, `${key}f${n++}`) : null;
       // An IMAGE link in a document (a README's hero) is the picture itself,
       // resolved against that document's folder; the alt text is its label.
-      const img = !asFile && bang && files?.docPath != null ? docImageRef(m[5], files.docPath) : null;
+      const img = !asFile && bang && files?.docPath != null ? docImageRef(m5, files.docPath) : null;
       out.push(asFile ? asFile.node
         : img && files ? <FileRefNode key={`${key}f${n++}`} fref={{ ...img, raw: m[4] }} ctx={files} q={q} wide />
-        : linkNode(m[5], m[4], q, `${key}a${n++}`, files));
+        : linkNode(m5, m[4], q, `${key}a${n++}`, files));
     }
     else if (m[6] !== undefined) out.push(<a key={`${key}u${n++}`} href={m[6]} target="_blank" rel="noreferrer">{hl(m[6], q)}</a>);
     else {
-      const asFile = fileNode(m[7], `${key}f${n++}`);
+      const m7 = m[7] ?? "";
+      const asFile = fileNode(m7, `${key}f${n++}`);
       if (asFile) {
         out.push(asFile.node);
         if (asFile.rest) out.push(<span key={`${key}t${n++}`}>{hl(asFile.rest, q)}</span>);
-      } else out.push(<span key={`${key}t${n++}`}>{hl(m[7], q)}</span>);
+      } else out.push(<span key={`${key}t${n++}`}>{hl(m7, q)}</span>);
     }
     last = m.index + m[0].length;
   }
@@ -302,8 +304,8 @@ function rowCells(line: string): string[] {
     cur += ch;
   }
   cells.push(cur);
-  if (cells.length && !cells[0].trim() && s.startsWith("|")) cells.shift();
-  if (cells.length && !cells[cells.length - 1].trim() && s.endsWith("|")) cells.pop();
+  if (cells.length && !cells[0]?.trim() && s.startsWith("|")) cells.shift();
+  if (cells.length && !cells[cells.length - 1]?.trim() && s.endsWith("|")) cells.pop();
   return cells.map((c) => c.trim());
 }
 
@@ -350,7 +352,7 @@ function docSlugs(parts: string[]): Set<string> {
   const out = new Set<string>();
   parts.forEach((p, i) => {
     if (i % 2) return;
-    for (const m of p.matchAll(/^#{1,6}\s+(.*?)\s*$/gm)) out.add(headingSlug(m[1]));
+    for (const m of p.matchAll(/^#{1,6}\s+(.*?)\s*$/gm)) out.add(headingSlug(m[1] ?? ""));
   });
   return out;
 }
@@ -445,9 +447,9 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
           : <ul className="tr-list tr-sub" key={key}>{lis}</ul>;
       };
       const items = L.items.map((it, i) => (
-        <li {...(lineTag ? tag(start + L.at[i], start + L.to[i], "") : {})} key={i}>
+        <li {...(lineTag ? tag(start + (L.at[i] ?? 0), start + (L.to[i] ?? 0), "") : {})} key={i}>
           {inlineDoc(it, q, `${k}i${i}`, files)}
-          {L.subs[i].map((S, si) => subList(S, `${k}i${i}s${si}`))}
+          {(L.subs[i] ?? []).map((S, si) => subList(S, `${k}i${i}s${si}`))}
         </li>
       ));
       nodes.push(L.ordered
@@ -457,7 +459,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
     };
     for (let li = 0; li < lines.length; li++) {
       const k = `${pi}-${li}`;
-      const line = lines[li].replace(/\s+$/, "");
+      const line = (lines[li] ?? "").replace(/\s+$/, "");
       const aligns = line.includes("|") ? delimAligns(lines[li + 1] ?? "") : null;
       if (aligns) {
         // header row + delimiter + body rows until a line without a pipe
@@ -465,7 +467,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
         const header = rowCells(line);
         const body: string[][] = [];
         let j = li + 2;
-        for (; j < lines.length && lines[j].includes("|"); j++) body.push(rowCells(lines[j]));
+        for (; j < lines.length && (lines[j] ?? "").includes("|"); j++) body.push(rowCells(lines[j] ?? ""));
         nodes.push(
           <MdTable key={`tw${k}`} outer={tag(start + li, start + j - 1, "tr-table-block")} header={header} body={body} aligns={aligns}
             cell={(text, r, c) => inline(text, q, r < 0 ? `th${k}-${c}` : `td${k}-${r}-${c}`, files)} />,
@@ -481,15 +483,15 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
       const quote = /^>\s?(.*)$/.exec(line);
       if (head) {
         flushPara(`p${k}`); flushList(`l${k}`);
-        nodes.push(<div {...tag(start + li, start + li, `tr-h tr-h${head[1].length}`)} data-slug={files?.slugs ? headingSlug(head[2]) : undefined} key={`h${k}`}>{inline(head[2], q, `h${k}`, files)}</div>);
+        nodes.push(<div {...tag(start + li, start + li, `tr-h tr-h${(head[1] ?? "").length}`)} data-slug={files?.slugs ? headingSlug(head[2] ?? "") : undefined} key={`h${k}`}>{inline(head[2] ?? "", q, `h${k}`, files)}</div>);
       } else if (bullet || ordered) {
         flushPara(`p${k}`);
         const isOrdered = !!ordered;
-        const item = (bullet ?? ordered)![1];
+        const item = (bullet ?? ordered)?.[1] ?? "";
         const n0 = num ? Number(num[1]) : 1;
         if (list && list.items.length && indent > list.indent) {
           const n = list.items.length - 1;
-          const subs = list.subs[n];
+          const subs = list.subs[n] ?? [];
           const last = subs[subs.length - 1];
           if (last && last.ordered === isOrdered) last.items.push(item);
           else subs.push({ ordered: isOrdered, start: n0, items: [item] });
@@ -507,9 +509,9 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
         // README hard-wraps its callouts, and a quote per line drew every
         // wrapped line as a separate boxed paragraph.
         flushPara(`p${k}`); flushList(`l${k}`);
-        const body = [quote[1]];
+        const body = [quote[1] ?? ""];
         let j = li + 1;
-        for (let m; j < lines.length && (m = /^>\s?(.*)$/.exec(lines[j].replace(/\s+$/, ""))); j++) body.push(m[1]);
+        for (let m; j < lines.length && (m = /^>\s?(.*)$/.exec((lines[j] ?? "").replace(/\s+$/, ""))); j++) body.push(m[1] ?? "");
         nodes.push(
           <blockquote {...tag(start + li, start + j - 1, "tr-quote")} key={`q${k}`}>
             <Markdown src={body.join("\n")} q={q} onCopy={onCopy} files={files} />
@@ -522,7 +524,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
         // An indented line straight under an item continues it — a README
         // hard-wraps its bullets, and a new paragraph there broke each one in two.
         const n = list.items.length - 1;
-        const subs = list.subs[n];
+        const subs = list.subs[n] ?? [];
         const last = subs[subs.length - 1];
         if (last) last.items[last.items.length - 1] += "\n" + line.trim();
         else list.items[n] += "\n" + line.trim();

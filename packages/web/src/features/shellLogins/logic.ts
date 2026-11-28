@@ -73,7 +73,7 @@ export const LOGIN_ROWS: readonly LoginRow[] = [
 
 /** The sentence under a row — its note, plus the localhost warning when it applies. */
 export function rowWords(r: LoginRow): string {
-  return r.redirectsToLocalhost ? `${r.note} ${LOCALHOST_WARNING[0].toUpperCase()}${LOCALHOST_WARNING.slice(1)}.` : r.note;
+  return r.redirectsToLocalhost ? `${r.note} ${LOCALHOST_WARNING.charAt(0).toUpperCase()}${LOCALHOST_WARNING.slice(1)}.` : r.note;
 }
 
 /** How many rows carry the warning — the sheet's one count, and it is a filter

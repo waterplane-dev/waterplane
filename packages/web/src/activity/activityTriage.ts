@@ -1,4 +1,4 @@
-import type { ActivityRow } from "./activityTypes.ts";
+import type { ActivityBucket, ActivityRow } from "./activityTypes.ts";
 
 // ── Triage: getting through eighty-four rows ────────────────────────────────
 //
@@ -129,8 +129,10 @@ export interface ActivityGroup {
   key: string;
   /** In the order they were given; the first is what the collapsed group shows. */
   rows: ActivityRow[];
-  /** Same words, outside this filter. `done > 0` is "you already ran this". */
-  elsewhere: { done: number; other: number };
+  /** Same words, outside this filter. `done > 0` is "you already ran this".
+   *  The keys are what a tap on either count opens (a count is a filter), and
+   *  `otherBuckets` names where the not-done copies sit, distinct, in row order. */
+  elsewhere: { done: number; other: number; doneKeys: string[]; otherKeys: string[]; otherBuckets: ActivityBucket[] };
   /** Repos these words were written for, named, deduplicated, in row order.
    *  A group spanning three repos is three work items, and the confirm says so. */
   cwds: string[];
@@ -179,7 +181,7 @@ export function groupActivity(
     const g: ActivityGroup = {
       key,
       rows: [r],
-      elsewhere: { done: 0, other: 0 },
+      elsewhere: { done: 0, other: 0, doneKeys: [], otherKeys: [], otherBuckets: [] },
       cwds: r.cwd ? [r.cwd] : [],
       oldestAt: r.at,
       newestAt: r.at,
@@ -191,14 +193,17 @@ export function groupActivity(
   // `elsewhere` is computed against the group's OWN membership, so a row that
   // is in view is never also counted as being somewhere else.
   for (const g of groups) {
-    const text = activityTextKey(g.rows[0]);
+    const first = g.rows[0];
+    const text = first ? activityTextKey(first) : null;
     if (!text) continue;
     const mine = new Set(g.rows.map((r) => r.key));
     for (const r of byText.get(text) ?? []) {
       if (mine.has(r.key)) continue;
       if (r.dismissedAt != null) continue;   // filed rows are not evidence of anything
-      if (r.bucket === "done") g.elsewhere.done += 1;
-      else g.elsewhere.other += 1;
+      const e = g.elsewhere;
+      if (r.bucket === "done") { e.done += 1; e.doneKeys.push(r.key); continue; }
+      e.other += 1; e.otherKeys.push(r.key);
+      if (!e.otherBuckets.includes(r.bucket)) e.otherBuckets.push(r.bucket);
     }
   }
   return groups;

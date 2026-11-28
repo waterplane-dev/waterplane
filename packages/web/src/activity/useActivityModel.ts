@@ -15,15 +15,22 @@ import type { ActivitySheetProps } from "./activitySheetTypes";
  * order the single component used to declare them (hook order is behaviour).
  * The region components below read this and hold no hooks of their own.
  */
+/** The sheet's shortlist; `prev` is the one it was opened from, if any. */
+export interface ActivityFocus { keys: ReadonlySet<string>; label: string; prev?: ActivityFocus }
+
 export function useActivityModel(p: ActivitySheetProps) {
   /** The chip a person tapped; `null` until they tap one (see `filter` below). */
   const [picked, setFilter] = useState<ActivityFilter | null>(null);
   /** The caller's shortlist, until the person drops it. Seeded once — a prop
    *  that kept re-asserting itself would make "show everything" a button that
    *  undoes itself on the next render. */
-  const [focus, setFocus] = useState<{ keys: ReadonlySet<string>; label: string } | null>(
+  const [focus, setFocus] = useState<ActivityFocus | null>(
     () => (p.focus && p.focus.keys.length ? { keys: new Set(p.focus.keys), label: p.focus.label } : null),
   );
+  /** A tap on a group's count: exactly those rows, remembering the shortlist it
+   *  was tapped from so the way back is one tap, not "show everything". */
+  const focusOn = (f: { keys: readonly string[]; label: string }) =>
+    setFocus((cur) => ({ keys: new Set(f.keys), label: f.label, prev: cur ?? undefined }));
   /**
    * Triage state — deliberately NOT persisted.
    *
@@ -134,7 +141,7 @@ export function useActivityModel(p: ActivitySheetProps) {
   const restorable = pickedRows.filter((r) => r.dismissedAt != null);
 
   return {
-    filter, setFilter, focus, setFocus, selecting, setSelecting, selected, setSelected, grouped, setGrouped,
+    filter, setFilter, focus, setFocus, focusOn, selecting, setSelecting, selected, setSelected, grouped, setGrouped,
     hideDebris, setHideDebris, sort, setSort, now, rows, counts, shown, groups, headline, headlineCut, PeerJobs, debrisCount,
     focusMissing, pickedRows, toggleRow, toggleGroup, selectVisible, clearSelection, refire, file, restorable,
   };

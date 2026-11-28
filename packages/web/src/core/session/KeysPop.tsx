@@ -30,6 +30,7 @@ export function KeysPop({ sendInput, onClose }: { sendInput: (data: string) => v
   }, [onClose]);
   function press(i: number) {
     const s = CLI_SHORTCUTS[i];
+    if (!s) return;
     const writes = shortcutWrites(s);
     if (!writes) { showToast(`${s.name} has no terminal bytes. Nothing was sent.`); return; }
     track("action:keys.send");

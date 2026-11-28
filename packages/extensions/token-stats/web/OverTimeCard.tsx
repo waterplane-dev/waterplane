@@ -200,7 +200,7 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
           <div className="section section-head" data-ev="requests">
             <span>Cost per request <ScopeTag>{rangeWords}</ScopeTag></span>
           </div>
-          <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0].day} to={reqSpan?.to ?? days[days.length - 1].day} compare={!!reqSpan} width={width} table={false} />
+          <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0]?.day ?? ""} to={reqSpan?.to ?? days[days.length - 1]?.day ?? ""} compare={!!reqSpan} width={width} table={false} />
         </>}
 
         {/* ── how often the work fans out ─────────────────────────────── */}
@@ -286,7 +286,7 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
             <div className="section section-head">
               <span>Cost per request <ScopeTag>{rangeWords}</ScopeTag></span>
             </div>
-            <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0].day} to={reqSpan?.to ?? days[days.length - 1].day} compare={!!reqSpan} width={width} table />
+            <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0]?.day ?? ""} to={reqSpan?.to ?? days[days.length - 1]?.day ?? ""} compare={!!reqSpan} width={width} table />
           </>}
         </>}
         <div className="section section-head">

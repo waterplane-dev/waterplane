@@ -105,3 +105,8 @@ The build fails when a module bundled into the VS Code extension imports code it
 - asked: 2026-11-22
 - shipped: 588c3265e
 
+### R-ci-cd-023 · shipped
+Every repository guard check fails when a path in its hand-maintained list no longer matches any file, so a guard cannot silently stop firing.
+- asked: 2026-11-26
+- shipped: 2f121e618
+

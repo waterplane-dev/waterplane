@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { cleanRepoDisplayName, shownTitle, type RepoTarget } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 const key = (primary: string): string => {
   try { return realpathSync(primary); } catch { return primary; }
@@ -66,23 +67,23 @@ export class RepoNamesStore {
   }
 }
 
-let current: RepoNamesStore | null = null;
+const s = slot<RepoNamesStore>("reponames", { boot: true });
 
 export function installRepoNames(root: string): void {
-  current = new RepoNamesStore(root);
+  s.set(new RepoNamesStore(root));
 }
 
 export function setRepoNamesStore(store: RepoNamesStore | null): void {
-  current = store;
+  s.set(store);
 }
 
 export function repoNamesStore(): RepoNamesStore | null {
-  return current;
+  return s.peek();
 }
 
 /** The display name for the clone whose primary checkout is `primary` — undefined without a store or a name. */
 export function displayNameOf(primary: string): string | undefined {
-  return current?.of(primary);
+  return s.peek()?.of(primary);
 }
 
 // ── What a notification calls a repo ──────────────────────────────────────────

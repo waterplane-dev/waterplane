@@ -47,7 +47,7 @@ holds the pure repo/original/thumb/view URL helpers so the listing hook can warm
 Held: one `DownloadButton` component (three call sites, no `<a download>`), the unfiltered-only cache
 write, no write over typed words (nothing is typed here but the search). Proven by server-rendering 41
 cases (every tab, every viewer kind) before and after: byte-identical, digests in
-`tools/webclientpins.golden.json`. `scripts/e2e-gallery.mjs` reads the facade plus `gallery/*`.
+`tools/webclientpins.golden.json`. `packages/web/src/gallery/offline.test.mjs` reads the facade plus `gallery/*`.
 
 ## repoHealthWords.ts → `repoHealthWords/`
 

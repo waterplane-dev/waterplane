@@ -4,9 +4,9 @@ import { doc, persist, persistNow } from "./linkDoc";
 import { emit, invalidate } from "./linkBus";
 import { noteSocketDown } from "./hostRestart";
 
-export let connectedSince: number | null = null;
+let connectedSince: number | null = null;
 
-export let status: LinkStatus = "connecting";
+let status: LinkStatus = "connecting";
 
 /**
  * The transport's status changed. **The single entry point for online-ness** —
@@ -76,4 +76,5 @@ export function linkStatus(): LinkStatus { return status; }
  * — and not a socket's `readyState`, which stays `OPEN` under a tunnel that has
  * already died until the heartbeat notices.
  */
+export function connectedSinceAt(): number | null { return connectedSince; }
 export function linkOnline(): boolean { return status === "open"; }

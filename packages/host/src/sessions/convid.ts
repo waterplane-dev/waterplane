@@ -62,7 +62,7 @@ export function transcriptTail(transcriptPath: string, sinceMs: number): { model
     const lines = buf.toString("utf8").split("\n");
     if (start > 0) lines.shift(); // first line may be a partial record
     for (let i = lines.length - 1; i >= 0 && (!model || !version); i--) {
-      const ln = lines[i].trim();
+      const ln = (lines[i] ?? "").trim();
       if (!ln) continue;
       let o: any;
       try { o = JSON.parse(ln); } catch { continue; }

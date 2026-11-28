@@ -30,8 +30,8 @@
 // without typing the text a second time. Do not retry without that ledger.
 
 import {
-  adoptPad, draftToRescue, parsePad, padFullText, removeNotes, serializePad, upsertNote,
-  PAD_BYTES, PAD_CAP, PAD_WRITE_REFUSED,
+  adoptPad, draftToRescue, parsePad, removeNotes, serializePad,
+  PAD_WRITE_REFUSED,
   type ClientMessage, type PadDoc, type PadNote, type Rescued, type SendView, type SessionBudget, type LaunchOpts,
 } from "@waterplane/shared";
 import { LS, lsGet, lsSetChecked, lsStore } from "./storage";
@@ -39,9 +39,11 @@ import { readGuarded, writeChecked, type Reading } from "./storedGuard";
 import { clearLoss, reportLoss } from "./lossNotice";
 import { announceSetting, onAdopt } from "./settings";
 import { randId } from "./randId";
-import { parsePendingId } from "./core/queue/pendingId";
 import { adoptedSession, recordAdoption, redirectDraftWrite, type Adoptions } from "./core/queue/adoptions";
-import { isRelayedLive } from "./relayedRow";
+import { deadUploadIn, deadUploadMap, deadUploadsOf, withDeadUpload, withoutDeadUpload } from "./core/queue/outboxDeadUploads";
+import { appendFirstStep, withDraft } from "./core/queue/outboxDrafts";
+import { padAddVerdict, padRemoveRefusal, padUpdateVerdict } from "./core/queue/outboxPad";
+import { rescueStranded } from "./core/queue/outboxStranded";
 import { noteAskAdopted } from "./lastAsk";
 import { rescuedFiledToast } from "@waterplane/shared";
 import { rescueWords, RESCUE_WHY, type RescueFiler, type RescueOutcome } from "./rescueFile";
@@ -380,39 +382,25 @@ export interface OutboxEntry {
 export const MAX_SEND_ATTEMPTS = 8;
 
 // ── Uploads that will never arrive ───────────────────────────────────
-//
-// A queue entry can be failed, discarded or evicted; the PATH it was going to
-// land at does not disappear with it — it was copied into the compose draft (or
-// a backlog item, or the clipboard) the moment the image was attached, and the
-// draft outlives the queue. Sending that text later points the agent at a file
-// nothing is uploading any more, and there is no entry left to notice.
-//
-// So the paths that died are remembered on their own: a bounded, per-device
-// list consulted at send time. Bounded because it is only ever needed while the
-// text that names one is still sitting in a box.
+// Why the list exists, its shape and its cap: `core/queue/outboxDeadUploads.ts`
+// (the list maths; every read goes through `deadUploadsOf`). Here: the read and the write.
 const DEAD_UPLOADS_KEY = LS.deadUploads;
-const DEAD_UPLOADS_CAP = 40;
 
 export function noteDeadUpload(relPath: string, reason: string): void {
-  const all = read<{ p: string; r: string }[]>(DEAD_UPLOADS_KEY, []);
-  write(DEAD_UPLOADS_KEY, [...all.filter((x) => x.p !== relPath), { p: relPath, r: reason }].slice(-DEAD_UPLOADS_CAP));
+  const all = deadUploadsOf(read<unknown>(DEAD_UPLOADS_KEY, []));
+  write(DEAD_UPLOADS_KEY, withDeadUpload(all, relPath, reason));
 }
 
 /** Why this inbox path is never going to exist, or null if nothing says so. */
 export function deadUploadReason(text: string): { relPath: string; reason: string } | null {
-  for (const x of read<{ p: string; r: string }[]>(DEAD_UPLOADS_KEY, [])) {
-    if (text.includes(x.p)) return { relPath: x.p, reason: x.r };
-  }
-  return null;
+  return deadUploadIn(deadUploadsOf(read<unknown>(DEAD_UPLOADS_KEY, [])), text);
 }
 
 /** The whole record, path → reason. `deadUploadReason` answers "may this text be
  *  sent"; the attachment check needs the set itself, one entry per file it is
  *  reporting on. */
 export function deadUploads(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const x of read<{ p: string; r: string }[]>(DEAD_UPLOADS_KEY, [])) out[x.p] = x.r;
-  return out;
+  return deadUploadMap(deadUploadsOf(read<unknown>(DEAD_UPLOADS_KEY, [])));
 }
 
 /**
@@ -424,8 +412,8 @@ export function deadUploads(): Record<string, string> {
  * nothing else can make a dead path live.
  */
 export function clearDeadUpload(relPath: string): void {
-  const all = read<{ p: string; r: string }[]>(DEAD_UPLOADS_KEY, []);
-  write(DEAD_UPLOADS_KEY, all.filter((x) => x.p !== relPath));
+  const all = deadUploadsOf(read<unknown>(DEAD_UPLOADS_KEY, []));
+  write(DEAD_UPLOADS_KEY, withoutDeadUpload(all, relPath));
 }
 
 const isArray = (v: unknown) => Array.isArray(v);
@@ -476,9 +464,7 @@ export function saveDraft(sessionId: string, text: string): boolean {
   // A write aimed at a pending id that became a session goes to the session (`adoptions.ts`).
   const via = redirectDraftWrite(all, loadAdoptions(), sessionId, text);
   if (via.sid) return write(DRAFTS_KEY, via.drafts);
-  if (text) all[sessionId] = text;
-  else delete all[sessionId];
-  return write(DRAFTS_KEY, all);
+  return write(DRAFTS_KEY, withDraft(all, sessionId, text));
 }
 /** Every pending-to-session adoption still remembered (bounded: `adoptions.ts`). */
 export function loadAdoptions(): Adoptions {
@@ -495,16 +481,9 @@ export function noteAdopted(createAck: string, sessionId: string): void {
 /**
  * **Words typed on a `pending:<createAck>` screen that nothing can reach any more.**
  *
- * A draft is keyed by the screen it was written on, and a pending screen's id
- * lives only as long as its queued create: the X drops it, a retry mints a new
- * one, and an open acked while the person stood elsewhere is adopted without
- * them (`adoptPendingSession` carries the draft only from the screen on top).
- * In each case the words stayed under an id no screen will ever load again —
- * reported 2026-11-12 as words written offline after `+ now` that were simply
- * gone. So a draft under a pending id that `isLive` no longer names becomes a
- * PAD NOTE, and is cleared only once the pad holds it; a refusal leaves it
- * where it is to be tried again. `pending:later:` is excluded: that screen is
- * per repo and finds its draft again by design.
+ * Each such draft becomes a rescued row (or a pad note) and is cleared only once it
+ * landed; the rule and its history are `core/queue/outboxStranded.ts`'s. Here: one
+ * read of the drafts and the adoptions, and this file's own write and rescue.
  */
 export function rescueStrandedPendingDrafts(
   isLive: (screenId: string) => boolean,
@@ -512,32 +491,7 @@ export function rescueStrandedPendingDrafts(
 ): { moved: number; refused: number; adopted: { sessionId: string; n: number }[]; filed: { cwd: string; n: number; offline: boolean }[] } {
   const all = read<Record<string, string>>(DRAFTS_KEY, {});
   const adoptions = loadAdoptions();
-  let moved = 0, refused = 0;
-  const adopted: { sessionId: string; n: number }[] = [];
-  const filed: { cwd: string; n: number; offline: boolean }[] = [];
-  for (const [id, text] of Object.entries(all)) {
-    if (!parsePendingId(id) || isLive(id)) continue;
-    const keep = draftToRescue(text, "");
-    if (!keep) { saveDraft(id, ""); continue; }
-    // The session DID open: the words belong in its draft box, not on the pad.
-    const sid = adoptedSession(adoptions, id);
-    if (sid) {
-      if (saveDraft(id, text)) {
-        const hit = adopted.find((a) => a.sessionId === sid);
-        if (hit) hit.n++; else adopted.push({ sessionId: sid, n: 1 });
-      } else refused++;
-      continue;
-    }
-    // Never opened: the words go to THAT repo's backlog as a rescued row (`rescueFile.ts`),
-    // and the draft is cleared only once the row is queued (or the pad holds it).
-    const out = rescueAuto({ ...keep, cwd: cwdOf(id), why: RESCUE_WHY.neverOpened });
-    if (out.where === "pad" && out.refusal) { refused++; continue; }
-    saveDraft(id, "");
-    if (out.where === "pad") { moved++; continue; }
-    const hit = filed.find((f) => f.cwd === out.cwd);
-    if (hit) { hit.n++; hit.offline ||= out.offline; } else filed.push({ cwd: out.cwd, n: 1, offline: out.offline });
-  }
-  return { moved, refused, adopted, filed };
+  return rescueStranded(all, adoptions, { isLive, cwdOf, saveDraft, rescue: rescueAuto });
 }
 
 // ── Automatic rescue: the backlog of the words' repo, not the pad ────────
@@ -655,34 +609,23 @@ export function loadPad(): PadDraft[] {
 }
 
 /**
- * Add a note — or REFUSE, in words, and change nothing.
- *
- * This used to shed the oldest notes to make room and report the loss
- * afterwards, which deleted words for being old; a note is old exactly when
- * nobody has dealt with it yet. Refusing is better in every case that matters,
- * because the caller here is an editor: the words are still in its persisted
- * buffer, on screen, and the person who wrote them decides what goes.
+ * Add a note — or REFUSE, in words, and change nothing (never shed one: the cap
+ * check and why are `core/queue/outboxPad.ts`'s `padAddVerdict`).
  *
  * Returns the REASON when it refused (a sentence from `shared/pad.ts`), or
  * `null` when the note landed.
  */
 export function addPadNote(note: PadNote): string | null {
-  const doc = loadPadDoc();
-  const full = () => padFullText(doc.notes.length, Math.round(serializePad(doc).length / 1024));
-  if (!doc.notes.some((n) => n.id === note.id) && doc.notes.length >= PAD_CAP) return full();
-  const next = upsertNote(doc, note);
-  if (serializePad(next).length > PAD_BYTES) return full();
-  return writePadDoc(next) ? null : PAD_WRITE_REFUSED;
+  const v = padAddVerdict(loadPadDoc(), note);
+  if (!v.ok) return v.refusal;
+  return writePadDoc(v.next) ? null : PAD_WRITE_REFUSED;
 }
 
-/** Rewrite an existing note. The count cannot move, so only the bytes are
- *  checked — an edit that shrinks a note must never be refused for a cap it is
- *  not pushing against. */
+/** Rewrite an existing note — only the bytes are checked (`padUpdateVerdict`). */
 export function updatePadNote(note: PadNote): string | null {
-  const doc = loadPadDoc();
-  const next = upsertNote(doc, note);
-  if (serializePad(next).length > PAD_BYTES) return padFullText(doc.notes.length, Math.round(serializePad(doc).length / 1024));
-  return writePadDoc(next) ? null : PAD_WRITE_REFUSED;
+  const v = padUpdateVerdict(loadPadDoc(), note);
+  if (!v.ok) return v.refusal;
+  return writePadDoc(v.next) ? null : PAD_WRITE_REFUSED;
 }
 
 /**
@@ -694,11 +637,11 @@ export function updatePadNote(note: PadNote): string | null {
  * phone is sent a second time from the desktop. It is the one place this
  * merge could produce a duplicate delivery, so PadSheet's trash, "emptied =
  * deleted", App's `retireSendSource`, the Send sheet's discard and *file it*
- * all come through here.
+ * all come through here. Returns the REASON when the store refused it (`padRemoveRefusal`), else null.
  */
-export function removePadNotes(ids: readonly string[]): void {
-  if (!ids.length) return;
-  writePadDoc(removeNotes(loadPadDoc(), ids, Date.now()));
+export function removePadNotes(ids: readonly string[]): string | null {
+  if (!ids.length) return null;
+  return writePadDoc(removeNotes(loadPadDoc(), ids, Date.now())) ? null : padRemoveRefusal(ids.length);
 }
 
 /**
@@ -723,54 +666,9 @@ export function removePadNotes(ids: readonly string[]): void {
 // before a socket exists, so no merge can land ahead of it.
 onAdopt(PAD_KEY, (incoming, current) => adoptPad(incoming, current, Date.now()).value);
 
-/**
- * May this queued entry's text be rewritten in the queue sheet?
- *
- * Text entries and work items: always. An OP is a payload, not prose — a
- * `build.run` names a saved command by id, so "tap to rewrite" there could only
- * corrupt it. A fan-out run or follow-up IS carried by its text, and so is a
- * `session.create` that carries a first prompt: what a queued open is FOR is
- * the prompt that runs once the CLI is up, and a queue you cannot put that
- * prompt into (or fix, once the link has been down for twenty minutes) is a
- * queue holding an empty terminal. The caller rewrites the payload field
- * alongside `text` — `op.text` for a fan-out, `op.prompt` for a create.
- */
-export function isEditableEntry(e: OutboxEntry): boolean {
-  if (e.status !== "queued") return false;
-  // The background link already wrote this one: the desktop holds the OLD words.
-  if (isRelayedLive(e)) return false;
-  // An upload is bytes, not prose: its `text` is a label ("file · shot.jpg").
-  if (e.mode === "upload") return false;
-  // An answer is a KEYSTROKE ("2\r", "\x1b") bound to one question box by
-  // fingerprint. There is nothing to edit — the meaning is the option that was
-  // tapped, not the character — and a hand-typed replacement would be delivered
-  // against a fingerprint it no longer matches. Change your mind by discarding
-  // it and tapping another option.
-  if (e.answer) return false;
-  if (e.mode !== "op") return true;
-  const t = e.op?.t;
-  return t === "fanout.run" || t === "fanout.followup" || t === "session.create";
-}
-
-/** Is this the op that OPENS a session? Its lane (`create:<cwd>`) is where the
- *  prompts meant to run afterwards queue up, so the queue UI needs to tell it
- *  apart from a fan-out or a build. */
-export function isCreateOp(e: OutboxEntry): boolean {
-  return e.mode === "op" && e.op?.t === "session.create";
-}
-
-/**
- * Would running this entry start WORK in a repo — i.e. is it a candidate for
- * "one at a time in this repo"?
- *
- * A create that carries a first prompt, and nothing else. A bare open is an
- * empty terminal (no tokens, no edits); a fan-out is parallel across repos by
- * definition and has its own concurrency cap host-side; a build runs no agent;
- * ordinary text is already serialized by the lane rule of the session it names.
- */
-export function isSerializable(e: OutboxEntry): boolean {
-  return isCreateOp(e) && !!(e.op as { prompt?: string } | undefined)?.prompt && !!e.cwd;
-}
+// What a row IS, read off its fields (may it be rewritten, does it open a session,
+// does it start work in a repo) — pure, in `core/queue/outboxEntry.ts`.
+export { isEditableEntry, isCreateOp, isSerializable } from "./core/queue/outboxEntry";
 
 /** Random id that works in a NON-secure context (plain http over Tailscale) —
  *  crypto.randomUUID is unavailable there, but getRandomValues is not. */
@@ -858,19 +756,9 @@ export function seedSheetDraftDetailed(key: string, text: string, cwd?: string |
   saveSheetDraft(key, text);
   return out.where === "backlog" ? { result: "kept", filed: { cwd: out.cwd, offline: out.offline } } : { result: "kept" };
 }
-/**
- * Append to a draft's FIRST step, leaving the rest of the chain alone.
- *
- * \f separates the chain, so a second or third step written before an image was
- * attached has to survive the round trip through the annotator. It lives beside
- * the store that defines that separator rather than at the two call sites that
- * used to each re-split it.
- */
+/** Append to a draft's FIRST step, leaving the rest of the chain alone (`appendFirstStep`). */
 export function appendSheetDraft(key: string, ref: string): void {
-  const parts = loadSheetDraft(key).split("\f");
-  const head = parts[0] ?? "";
-  parts[0] = head ? `${head}${/\s$/.test(head) ? "" : " "}${ref}` : ref;
-  saveSheetDraft(key, parts.join("\f"));
+  saveSheetDraft(key, appendFirstStep(loadSheetDraft(key), ref));
 }
 /** Throw a draft away — the user saying so, which is the only safe way to lose
  *  one. Distinct from `seedSheetDraft` on purpose: this one does not rescue. */
@@ -879,10 +767,8 @@ export function clearSheetDraft(key: string): void {
 }
 export function saveSheetDraft(key: string, text: string): void {
   const all = read<Record<string, string>>(SHEET_KEY, {});
-  if (text) all[key] = text;
-  else delete all[key];
   // Never evicts: a cap here once deleted the oldest unsent draft without a word.
   // Drafts are sheet-keyed text and leave with their send; a person's last
   // copy is not a cache.
-  write(SHEET_KEY, all);
+  write(SHEET_KEY, withDraft(all, key, text));
 }

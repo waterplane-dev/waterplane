@@ -1,3 +1,4 @@
+import { dateTimeText } from "./dateFmt";
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCheck, CircleCheck, CloudOff, CornerDownLeft, Ellipsis, FilePenLine, Hourglass, Image as ImageIcon, ListOrdered, Loader, MessageCircleQuestion, Play, Plus, SendHorizontal, RotateCw, Shuffle, Trash2, X } from "lucide-react";
 import { describeLaunch, type LaunchIntent, type RepoTarget, type SessionInfo } from "@waterplane/shared";
@@ -621,7 +622,7 @@ export function QueueSheet({ entries, laneLabel, sessions, repos, goneLanes, onE
                     <span className="queue-meta">
                       <CloudOff size={12} /> {describeLaunch(l)}
                       {l.repoName ? ` · ${l.repoName}` : ""}
-                      {` · gives up ${new Date(l.deadlineAt).toLocaleString()}`}
+                      {` · gives up ${dateTimeText(l.deadlineAt)}`}
                     </span>
                   </div>
                   <div className="queue-row-acts">
@@ -670,7 +671,9 @@ export function QueueSheet({ entries, laneLabel, sessions, repos, goneLanes, onE
               // so a message with two files reads as a message with two files
               // rather than as three unrelated queue entries.
               const files = g.rows.length - 1;
-              if (!files) return <div key={g.key}>{renderRow(g.rows[0].e, g.rows[0].i, lane.items)}</div>;
+              const firstRow = g.rows[0];
+              const lastE = g.rows[g.rows.length - 1]?.e;
+              if (!files) return firstRow ? <div key={g.key}>{renderRow(firstRow.e, firstRow.i, lane.items)}</div> : null;
               return (
                 <div key={g.key} className="queue-bundle">
                   <div className="queue-bundle-head">
@@ -678,7 +681,7 @@ export function QueueSheet({ entries, laneLabel, sessions, repos, goneLanes, onE
                   </div>
                   {/* The message is the LAST row of the bundle — the files it
                       names go out before it. */}
-                  {g.rows.map((r) => renderRow(r.e, r.i, lane.items, g.rows[g.rows.length - 1].e))}
+                  {g.rows.map((r) => renderRow(r.e, r.i, lane.items, lastE))}
                 </div>
               );
             })}

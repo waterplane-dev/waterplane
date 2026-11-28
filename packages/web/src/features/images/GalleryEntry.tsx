@@ -5,8 +5,8 @@
  */
 import { sweepResultText } from "@waterplane/shared";
 import { Gallery } from "../../Gallery";
-import { FilesSheet } from "../../FilesSheet";
-import { SweepSheet } from "../../SweepSheet";
+import { FilesSheet } from "./FilesSheet";
+import { SweepSheet } from "./SweepSheet";
 import { SheetHead } from "../../Sheet";
 import { Empty } from "../../Empty";
 import { api } from "../../api";

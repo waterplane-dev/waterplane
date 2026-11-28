@@ -25,7 +25,7 @@ export async function which(bin: string): Promise<string | null> {
   if (bin.includes("/")) return existsSync(bin) ? bin : null;
   const began = Date.now();
   const { out, ok } = await run("/bin/sh", ["-c", 'command -v -- "$1"', "sh", bin], WHICH_TIMEOUT_MS);
-  if (ok && out) return out.split("\n")[0].trim();
+  if (ok && out) return (out.split("\n")[0] ?? "").trim();
   // An answer that took the whole leash is no answer: with the event loop held up (WSL reading a
   // Windows drive), the timer fires on an exited child and its stdout comes back EMPTY, which read
   // as "not found" for a claude, git and curl that were all there. Ask the PATH directly instead —

@@ -46,5 +46,6 @@ export function proposalsCutLabel(n: number, repoName: string): string {
 /** Who proposed, for a repo's door: one name, or how many scripts. */
 export function proposersWords(names: readonly string[]): string {
   if (!names.length) return "a script";
-  return names.length === 1 ? names[0] : `${names.length} scripts`;
+  const only = names[0];
+  return names.length === 1 && only !== undefined ? only : `${names.length} scripts`;
 }

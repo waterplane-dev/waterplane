@@ -91,8 +91,9 @@ test("rateKey keys on X-Forwarded-For only for a loopback socket with a proxy he
   assert.equal(rateKey(req("127.0.0.1")), "127.0.0.1");
   assert.equal(rateKey(req("127.0.0.1", { "x-forwarded-for": "100.64.1.2" })), "100.64.1.2");
   assert.equal(rateKey(req("::ffff:127.0.0.1", { "x-forwarded-for": "evil, 100.64.1.9" })), "100.64.1.9");
-  assert.equal(rateKey(req("127.0.0.1", { "x-forwarded-for": "not-an-ip" })), "127.0.0.1");
-  assert.equal(rateKey(req("127.0.0.1", { "tailscale-user-login": "a@b" })), "127.0.0.1");
+  // proxied with no usable source: a bucket of its own, never the desktop's
+  assert.equal(rateKey(req("127.0.0.1", { "x-forwarded-for": "not-an-ip" })), "proxied:127.0.0.1");
+  assert.equal(rateKey(req("127.0.0.1", { "tailscale-user-login": "a@b" })), "proxied:127.0.0.1");
   assert.equal(rateKey(req("192.168.1.5", { "x-forwarded-for": "100.64.1.2" })), "192.168.1.5");
 });
 

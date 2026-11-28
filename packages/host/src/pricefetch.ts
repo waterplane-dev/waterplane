@@ -30,6 +30,7 @@ import {
   type ComplianceCheck, type Rate,
 } from "@waterplane/shared";
 import { env } from "./env.js";
+import { slot } from "./slot.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
 import { onPriceGap } from "./pricegap.js";
 
@@ -231,7 +232,8 @@ export function createPriceFetch(deps: PriceFetchDeps): PriceFetch {
       // Keyed by the canonical alias, as the page's rates are, so a read that prices the model clears it.
       const id = normalizeModel(model) ?? model;
       const gaps = (st.gaps ??= {});
-      if (!(gaps[id] >= usedAt)) { gaps[id] = usedAt; save(); }
+      const prevGap = gaps[id];
+      if (prevGap === undefined || !(prevGap >= usedAt)) { gaps[id] = usedAt; save(); }
       // At most one read an hour, counted from the last try of ANY kind (boot, daily, a gap) and
       // persisted with it, so a restart does not reset the limit.
       if (!enabled() || t - (st.lastTryAt ?? 0) < PRICE_GAP_MIN_MS) return;
@@ -281,13 +283,13 @@ export function priceListRow(st: PriceListState, enabled: boolean, now = Date.no
 
 // ── The daemon's one instance ──────────────────────────────────────────────
 
-let live: PriceFetch | null = null;
+const liveSlot = slot<PriceFetch>("pricefetch");
 
 /** Boot: create the instance, listen for gaps, install the cache and maybe fetch. Never throws. */
 export function startPriceFetch(stateDir: string): PriceFetch {
-  live?.stop();
-  live = createPriceFetch({ stateDir });
-  const pf = live;
+  liveSlot.peek()?.stop();
+  const pf = createPriceFetch({ stateDir });
+  liveSlot.set(pf);
   onPriceGap((model, usedAt) => pf.noteGap(model, usedAt));
   void pf.start().catch(() => undefined);
   return pf;
@@ -301,5 +303,6 @@ export function welcomePrices(): { prices?: { rates: Record<string, Rate>; longP
 
 /** The desktop row, or null when the daemon did not start the reader (a test, `--doctor`). */
 export function livePriceListRow(): ComplianceCheck | null {
+  const live = liveSlot.peek();
   return live ? priceListRow(live.state(), live.enabled()) : null;
 }

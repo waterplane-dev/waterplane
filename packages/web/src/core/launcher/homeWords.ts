@@ -45,7 +45,7 @@ export function setupLine(setup?: { issues: number }): string {
 }
 
 /** An extension's menu label as a line in a titled menu: first letter upper case, the rest kept. */
-export const capFirst = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
+export const capFirst = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 /** The extensions whose repo ⋯ line is WORK (the rest group under "Set up"). */
 export const WORK_EXT: ReadonlySet<string> = new Set(["requirements"]);

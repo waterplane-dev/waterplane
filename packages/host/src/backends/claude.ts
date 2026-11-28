@@ -60,7 +60,7 @@ export function hookSettingsArg(port: number, askRules: readonly string[] = []):
   const cmd = `curl -sS -m 2 -X POST ${url} -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true`;
   const h = [{ hooks: [{ type: "command", command: cmd, timeout: 5 }] }];
   const hooks = { SessionStart: h, UserPromptSubmit: h, Stop: h, StopFailure: h, Notification: h, SessionEnd: h,
-    PreToolUse: [{ matcher: "AskUserQuestion", hooks: h[0].hooks }] };
+    PreToolUse: [{ matcher: "AskUserQuestion", hooks: h.flatMap((x) => x.hooks) }] };
   // Ask rules (agent-authority §2): a flag-passed `permissions.ask` stops the matching
   // command under every permission mode, `bypassPermissions` included, and outranks the
   // repo's own settings files. No rules ⇒ no key, so the blob is exactly what it was.

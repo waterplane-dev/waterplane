@@ -7,7 +7,7 @@
  * the HTTP routes as tables").
  */
 import { realpathSync } from "node:fs";
-import { healthSpendWeeks } from "@waterplane/shared";
+import { healthSpendDays, healthSpendWeeks } from "@waterplane/shared";
 import { repoOfWorktree } from "../tokenstats.js";
 import { agentLedger, agentReadingsFor, agentReadingsStore } from "../agentreadings.js";
 import { REPOHEALTH_TIMEOUT_MS, backfillOwnReadings, readRepoHealth, refreshRepoHealth } from "../repohealth.js";
@@ -69,13 +69,16 @@ export const REPO_HEALTH_ROUTES: readonly ApiEntry<RepoReq>[] = [
   route<RepoReq>("GET", "healthindex", async ({ res, wt }, ctx) => {
     const r = ctx.health ? ctx.health.respond(wt) : { series: null, move: null, words: null, lastRefresh: null, reason: "health index unavailable" };
     let spend;
+    let spendDays;
     try {
       let real = wt;
       try { real = realpathSync(wt); } catch { /* the path as given */ }
       const doc = await ctx.tokenStats.read(5 * 60_000);
-      spend = healthSpendWeeks(doc.days, [...new Set([wt, real].map(repoOfWorktree))]);
-    } catch { spend = undefined; }
-    json(res, spend ? { ...r, spend } : r);
+      const keys = [...new Set([wt, real].map(repoOfWorktree))];
+      spend = healthSpendWeeks(doc.days, keys);
+      spendDays = healthSpendDays(doc.days, keys);
+    } catch { spend = undefined; spendDays = undefined; }
+    json(res, spend ? { ...r, spend, spendDays } : r);
     return true;
   }),
   // Agent readings (`agentreadings.ts`): what only this desktop's conversation

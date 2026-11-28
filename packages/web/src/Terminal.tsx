@@ -248,9 +248,10 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     };
     const onTouchStart = (e: TouchEvent) => {
       cancelPress();
-      if (e.touches.length !== 1) { scrolling = false; return; }
-      touchY = e.touches[0].clientY;
-      touchX = e.touches[0].clientX;
+      const t0 = e.touches[0];
+      if (e.touches.length !== 1 || !t0) { scrolling = false; return; }
+      touchY = t0.clientY;
+      touchX = t0.clientX;
       accumPx = 0;
       scrolling = false;
       const x = touchX, y = touchY;
@@ -263,9 +264,10 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       }, LONG_PRESS_MS);
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
-      const dy = e.touches[0].clientY - touchY;
-      const dx = e.touches[0].clientX - touchX;
+      const t0 = e.touches[0];
+      if (e.touches.length !== 1 || !t0) return;
+      const dy = t0.clientY - touchY;
+      const dx = t0.clientX - touchX;
       if (pressTimer !== undefined && Math.hypot(dx, dy) > 8) cancelPress();
       if (!scrolling) {
         if (Math.abs(dy) < 8 || Math.abs(dx) > Math.abs(dy)) return; // not a vertical pan yet
@@ -273,7 +275,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       }
       e.preventDefault();
       accumPx -= dy;
-      touchY = e.touches[0].clientY;
+      touchY = t0.clientY;
       const ch = cellH();
       const lines = Math.trunc(accumPx / ch);
       if (lines !== 0) {
@@ -323,7 +325,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     if (!term) return;
     if (writtenRef.current >= pending.length) return;
     const stick = atBottom();
-    for (let i = writtenRef.current; i < pending.length; i++) term.write(pending[i]);
+    for (const chunk of pending.slice(writtenRef.current)) term.write(chunk);
     writtenRef.current = pending.length;
     if (stick) term.scrollToBottom();
     // Read the grid once the repaint settles. The alt screen only: a normal

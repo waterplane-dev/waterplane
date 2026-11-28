@@ -93,7 +93,8 @@ export function agentAtPoint(bars: AgentLane[], laneH: number, plotY: number, x:
   const lane = Math.floor((y - plotY) / laneH);
   const dist = (b: AgentLane) => (x < b.x ? b.x - x : x > b.x + b.w ? x - (b.x + b.w) : 0);
   const pool = bars.some((b) => b.lane === lane) ? bars.filter((b) => b.lane === lane) : bars;
-  return pool.reduce((m, b) => (dist(b) < dist(m) ? b : m), pool[0]);
+  const first = pool[0];
+  return first ? pool.reduce((m, b) => (dist(b) < dist(m) ? b : m), first) : null;
 }
 
 /** Most agents running at the same instant, measured in time (a lane count
@@ -126,18 +127,17 @@ export function agentReadout(a: AgentRun, models: string[] | undefined, span: nu
  * long, and which one was dear (the outlined bar).
  */
 export function agentSummary(agents: AgentRun[], models: string[] | undefined): string {
-  if (!agents.length) return "No subagents — every turn here ran in this conversation.";
+  const first = agents[0]; if (!first) return "No subagents — every turn here ran in this conversation.";
   // A running agent's span so far is not its length: finished ones only.
   const spans = agents.filter((a) => !a.running && a.endAt > a.at);
-  const busiest = agents.reduce((m, a) => (a.tok > m.tok ? a : m), agents[0]);
+  const busiest = agents.reduce((m, a) => (a.tok > m.tok ? a : m), first);
   const parts = [`${agents.length} subagent${agents.length > 1 ? "s" : ""}`];
   const live = agents.filter((a) => a.running).length;
   if (live) parts.push(`${live === agents.length && live > 1 ? "all" : live} still running (fading out at the right)`);
   const most = agentConcurrency(agents);
   if (most > 1) parts.push(`up to ${most} at once`);
   if (spans.length) {
-    const med = spans.map((a) => a.endAt - a.at).sort((a, b) => a - b)[Math.floor(spans.length / 2)];
-    parts.push(`median ${fmtGap(med)} each`);
+    const med = spans.map((a) => a.endAt - a.at).sort((a, b) => a - b)[Math.floor(spans.length / 2)]; if (med != null) parts.push(`median ${fmtGap(med)} each`);
   }
   const who = models && busiest.model != null ? models[busiest.model] : null;
   parts.push(`dearest ${fmtTokens(busiest.tok)}${who ? ` on ${modelLabel(who)}` : ""}${agents.length > 1 ? " (outlined)" : ""}`);
@@ -164,13 +164,13 @@ export function agentUndatedText(agents: AgentRun[], agentTok: number | null | u
 export function agentLines(p: Plot, agents: AgentRun[]): { id: string; d: string }[] {
   const n = f1;
   return agents
-    .filter((a) => (a.ctx?.length ?? 0) > 0)
-    .map((a) => ({
-      id: a.id,
-      d: a.ctx!.length === 1
-        ? `M${n(p.px(a.ctx![0][0]) - 1)},${n(p.py(a.ctx![0][1]))}h2`
-        : `M${a.ctx!.map(([t, v]) => `${n(p.px(t))},${n(p.py(v))}`).join("L")}`,
-    }));
+    .flatMap((a) => {
+      const ctx = a.ctx, only = ctx?.[0]; if (!ctx || !only) return [];
+      const d = ctx.length === 1
+        ? `M${n(p.px(only[0]) - 1)},${n(p.py(only[1]))}h2`
+        : `M${ctx.map(([t, v]) => `${n(p.px(t))},${n(p.py(v))}`).join("L")}`;
+      return [{ id: a.id, d }];
+    });
 }
 
 /** The largest window any one agent held, or null when none reported one. */

@@ -52,7 +52,9 @@ export function orderRepos(repos: RepoTarget[], home?: string | null): RepoTarge
   if (!home) return repos;
   const at = repos.findIndex((r) => r.worktreePath === home);
   if (at < 0) return repos;
-  return [repos[at], ...repos.slice(0, at), ...repos.slice(at + 1)];
+  const homeRepo = repos[at];
+  if (!homeRepo) return repos;
+  return [homeRepo, ...repos.slice(0, at), ...repos.slice(at + 1)];
 }
 
 /** The title a repo row carries: its name, or its branch when it is a worktree. */

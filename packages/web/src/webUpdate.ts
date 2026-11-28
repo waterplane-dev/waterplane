@@ -160,8 +160,10 @@ const B64_CHUNK = 8192;
  *  dependency for a feature only the APK can use — and through `shellBridge`,
  *  so a shell of either identity (`ShellUpdate`, or a legacy APK's name) is
  *  found. */
-function plugin(): Record<string, (opts?: unknown) => Promise<any>> | null {
-  const p = nativePlugin<Record<string, (opts?: unknown) => Promise<any>>>("Update");
+type UpdateFn = (opts?: unknown) => Promise<any>;
+type UpdatePlugin = Record<"info" | "markHealthy" | "beginBundle" | "writeFile" | "finishBundle" | "stage" | "applyNow" | "revertToBuiltIn", UpdateFn>;
+function plugin(): UpdatePlugin | null {
+  const p = nativePlugin<UpdatePlugin>("Update");
   return p && typeof p.info === "function" ? p : null;
 }
 
@@ -536,6 +538,7 @@ class UpdateManager {
       let bytes = 0;
       for (let i = 0; i < ok.files.length; i++) {
         const f = ok.files[i];
+        if (!f) throw new Error("update manifest file list changed mid-download");
         // The route can move mid-download; a bundle never finishes over plain HTTP.
         if (plainHostRoute()) throw new Error(PLAIN_ROUTE_NO_UPDATE);
         // `v` is the build id, so the URL changes when the build does — the host

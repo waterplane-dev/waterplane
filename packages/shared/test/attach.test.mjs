@@ -63,3 +63,19 @@ test("the strip's queue key moves when an upload dies or lands, not on a progres
   // Order in the queue is not a fact either.
   assert.equal(sendingUploadsKey([up("b.jpg", "queued"), up("a.jpg", "queued")]), sendingUploadsKey([up("a.jpg", "queued"), up("b.jpg", "queued")]));
 });
+
+// Moved from scripts/e2e-attach.mjs. Each branch is a different sentence shown to someone
+// holding a phone. Calling a file MISSING when the host simply couldn't be asked tells
+// someone their photo is gone while it sits in the repo (they re-attach: a second copy);
+// calling a prompt SENDABLE when the file behind it was canceled points the agent at a path
+// nothing will ever write. Neither shows up in a stack trace.
+test("an offline device still knows what its own queue is holding", () => {
+  assert.equal(attachState(P, facts({ onHost: null, sending: [P] })), "sending",
+    "the host UNASKED must not hide a file the local queue is uploading");
+});
+
+test("already-there plus on-its-way is sendable as written, with nothing to decide first", () => {
+  const ready = attachStatuses(["a", "b"], facts({ onHost: ["a"], sending: ["b"] }));
+  assert.ok(attachmentsReady(ready), "already-there plus on-its-way is sendable as written");
+  assert.equal(attachBlockers(ready).length, 0, "...and has nothing to decide first");
+});

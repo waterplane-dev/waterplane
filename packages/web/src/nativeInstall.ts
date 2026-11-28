@@ -27,6 +27,7 @@ import { PLAIN_ROUTE_NO_APK } from "@waterplane/shared";
 import { NO_INSTALL, shellDistribution, type InstallCaps, type InstallSources } from "./installPolicy";
 import { LS, lsJson, lsSetJson } from "./storage";
 import { onSettingsChange } from "./settings";
+import { createInstallAllow } from "./core/settings/installAllow";
 
 interface NativeInstallPlugin {
   /** `distribution` and `self` are absent on a shell older than the dev/play
@@ -154,7 +155,7 @@ export function readInstallAllow(): string[] {
 export function writeInstallAllow(packages: string[]): void {
   lsSetJson(LS.installAllow, packages);
   void pushInstallAllow(packages);
-  for (const fn of [...allowListeners]) fn();
+  allowState.reread();
 }
 
 /**
@@ -163,15 +164,14 @@ export function writeInstallAllow(packages: string[]): void {
  * ADOPTED from another phone (the settings event). A reader that stays mounted for the page's life
  * (the launcher's count) hears both, rather than re-reading only when it next mounts.
  */
-const allowListeners = new Set<() => void>();
+const allowState = createInstallAllow(readInstallAllow);
 let adoptHeard = false;
 export function onInstallAllowChange(fn: () => void): () => void {
   if (!adoptHeard && typeof window !== "undefined") {
     adoptHeard = true;
-    onSettingsChange(() => { for (const f of [...allowListeners]) f(); }, [LS.installAllow]);
+    onSettingsChange(() => allowState.reread(), [LS.installAllow]);
   }
-  allowListeners.add(fn);
-  return () => { allowListeners.delete(fn); };
+  return allowState.store.subscribe(fn);
 }
 
 /** Push whatever is stored at the shell at boot, and again whenever the synced

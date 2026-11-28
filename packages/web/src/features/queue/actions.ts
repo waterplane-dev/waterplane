@@ -1,6 +1,6 @@
 /**
  * The queue sheet's writers. It owns no store: the send queue is the core's
- * (`core/queue`, ref-authoritative), and every verb here is one of its verbs.
+ * (`core/queue`, a store), and every verb here is one of its verbs.
  */
 import { core } from "../../sdk";
 import type { OutboxEntry } from "../../outbox";

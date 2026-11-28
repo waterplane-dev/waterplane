@@ -222,8 +222,8 @@ FeedbackPlatform and realestatecalc are not made public; TalkingPictures is publ
 - asked: 2026-10-30
 
 ### R-distribution-047 · shipped
-One wp build button runs the whole release train in order: next version and notes, media generation (an optional parameter, off by default, commits regenerated media with the release), tag, public mirror, GitHub release and APK, npm, VS Code extension, and site.
-- asked: 2026-11-02
+One wp build button runs the whole release train in order: next version and notes, media generation (an optional parameter, off by default, commits regenerated media with the release), tag, public mirror, GitHub release and APK, npm, VS Code extension (a choice, off by default), and site. A train that leaves the extension out keeps its live listing's pictures, and its changes go with the next train that includes it.
+- asked: 2026-11-02, 2026-11-25
 - shipped: 03d096ef, 353f8a66
 
 ### R-distribution-048 · shipped

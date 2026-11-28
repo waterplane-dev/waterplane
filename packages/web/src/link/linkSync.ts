@@ -1,7 +1,7 @@
 import { hhmm } from "../format";
 import type { LinkSync, SyncPart } from "./linkTypes";
 import { doc, persistNow } from "./linkDoc";
-import { connectedSince } from "./linkStatus";
+import { connectedSinceAt } from "./linkStatus";
 import { emit, invalidate } from "./linkBus";
 
 const PARTS: SyncPart[] = ["sessions", "repos"];
@@ -55,6 +55,7 @@ export function noteSynced(part: SyncPart): void {
 }
 
 export function syncSnapshot(): LinkSync {
+  const connectedSince = connectedSinceAt();
   const online = connectedSince != null;
   // A part counts as current only if it refreshed AFTER this socket came up.
   // Nothing else is honest: the session list from the previous connection is

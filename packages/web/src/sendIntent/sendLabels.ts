@@ -37,7 +37,7 @@ export function targetWords(t: SendTarget, n: SendNames, w?: SendWhen): string {
       + flag
       + launchClause(t.launch)
       + (t.budget ? `, budget ${sessionBudgetLabel(t.budget)}` : "");
-    case "repos": return (t.dirs.length === 1 ? n.repoName(t.dirs[0]) : `${t.dirs.length} repos`)
+    case "repos": return (t.dirs.length === 1 && t.dirs[0] !== undefined ? n.repoName(t.dirs[0]) : `${t.dirs.length} repos`)
       + flag
       + launchClause(t.launch)
       + (t.budget ? `, budget ${sessionBudgetLabel(t.budget)}` : "");
@@ -91,7 +91,7 @@ function sendLabelBase(i: SendIntent, n: SendNames, preview: number | null): str
       // this arm at all. The button now says what the send does.
       case "repos": {
         const many = i.target.dirs.length;
-        return `Fan out to ${many === 1 ? n.repoName(i.target.dirs[0]) : `${many} repos`} ${a}`;
+        return `Fan out to ${many === 1 && i.target.dirs[0] !== undefined ? n.repoName(i.target.dirs[0]) : `${many} repos`} ${a}`;
       }
       // Never reached with the button live — `sendBlocker` refuses it in words
       // first — but a label is drawn beside that refusal, so it says the same
@@ -118,7 +118,7 @@ function sendLabelBase(i: SendIntent, n: SendNames, preview: number | null): str
         : `Start in ${n.repoName(i.target.cwd)}`;
     case "repos": {
       const many = i.target.dirs.length;
-      const where = many === 1 ? n.repoName(i.target.dirs[0]) : `${many} repos`;
+      const where = many === 1 && i.target.dirs[0] !== undefined ? n.repoName(i.target.dirs[0]) : `${many} repos`;
       return i.sequential ? `Queue in ${where}` : `Fan out to ${where}`;
     }
     case "shell":

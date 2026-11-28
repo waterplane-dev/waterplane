@@ -104,9 +104,9 @@ export function levelWords(kind: NotificationKind): string {
   return notifyLevel(kind) === "attention" ? "needs you" : "information — failures of a run are needs you";
 }
 
-/** The badge's words: the count, or `9+` past nine. */
+/** The badge's words: the whole count, never capped — "9+" hid whether it was 10 or 200 (owner, 2026-11-26). */
 export function badgeText(n: number): string {
-  return n > 9 ? "9+" : String(n);
+  return String(n);
 }
 
 /**
@@ -121,7 +121,8 @@ export function backlogRepoFor(title: string, repos: readonly { worktreePath: st
   const name = title.split("·").pop()?.trim() ?? "";
   if (!name) return null;
   const hit = repos.filter((r) => r.worktreePath.split("/").filter(Boolean).pop() === name);
-  return hit.length === 1 ? hit[0].worktreePath : null;
+  const only = hit[0];
+  return hit.length === 1 && only ? only.worktreePath : null;
 }
 
 /**

@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { SessionInfo } from "@waterplane/shared";
-import { chromeMode, fullScreenTap, trackKeyboard, KEYBOARD_SETTLE_MS, type KbTrack } from "../../chromeMode";
+import { chromeMode, fullScreenTap, trackKeyboard, KEYBOARD_SETTLE_MS, type KbTrack } from "./chromeMode";
 import { usePref } from "../prefs";
 import { track } from "../../usage";
 import { installFullScreenKey } from "./fullScreenKey";

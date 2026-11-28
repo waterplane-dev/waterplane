@@ -35,8 +35,8 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { WORKFLOW_DIR_RE } from "./agentlogs.js";
-import type { SessionAgent, SourceAgent, SourceSession } from "@waterplane/shared";
-import { MCP_TASK_TYPE } from "@waterplane/shared";
+import type { SessionAgent, SessionInfo, SourceAgent, SourceSession } from "@waterplane/shared";
+import { MCP_TASK_TYPE, shellBucket } from "@waterplane/shared";
 import type { BackendDescriptor } from "./backends/types.js";
 import { claudeConfigDir, claudeProjectDir } from "./claudeconfig.js";
 import { env } from "./env.js";
@@ -152,9 +152,11 @@ export function notifiedAt(parentTail: string | null): Map<string, number> {
       // No parseable timestamp still retires the agent — `0` compares as "older
       // than any write", which is the conservative half: it can only leave an
       // agent looking alive, never kill a live one off.
-      const prev = out.get(m[1]);
+      const id = m[1];
+      if (id === undefined) continue;
+      const prev = out.get(id);
       const val = Number.isFinite(at) ? at : 0;
-      if (prev === undefined || val > prev) out.set(m[1], val);
+      if (prev === undefined || val > prev) out.set(id, val);
     }
   }
   return out;
@@ -173,7 +175,7 @@ export function lastActivity(tail: string | null): string | null {
   if (!tail) return null;
   const lines = tail.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const line = (lines[i] ?? "").trim();
     if (!line || !line.startsWith("{")) continue;
     let rec: { type?: string; message?: { content?: unknown } };
     try { rec = JSON.parse(line); } catch { continue; }
@@ -183,7 +185,7 @@ export function lastActivity(tail: string | null): string | null {
     for (let j = content.length - 1; j >= 0; j--) {
       const block = content[j] as { type?: string; name?: string; text?: string };
       if (block?.type === "tool_use" && block.name) return cap(block.name, 40);
-      if (block?.type === "text" && block.text?.trim()) return cap(block.text.trim().split("\n")[0], 80);
+      if (block?.type === "text" && block.text?.trim()) return cap(block.text.trim().split("\n")[0] ?? "", 80);
     }
   }
   return null;
@@ -248,7 +250,7 @@ export function workflowTaskIds(parentTail: string | null): Map<string, string> 
   for (const line of (parentTail ?? "").split("\n")) {
     if (!line.includes("Transcript dir:") || !line.includes("/subagents/workflows/")) continue;
     const m = WORKFLOW_LAUNCH_RE.exec(line);
-    if (m) out.set(m[2], m[1]);
+    if (m && m[1] !== undefined && m[2] !== undefined) out.set(m[2], m[1]);
   }
   return out;
 }
@@ -261,12 +263,13 @@ function freshAgents(dir: string, now: number, workflow?: string): LiveAgent[] {
   const out: LiveAgent[] = [];
   for (const name of names) {
     const m = AGENT_FILE_RE.exec(name);
-    if (!m) continue;
+    const agentId = m?.[1];
+    if (agentId === undefined) continue;
     const file = join(dir, name);
     let st;
     try { st = statSync(file); } catch { continue; }
     if (now - st.mtimeMs > STALE_MS) continue; // nothing to ask the parent about
-    out.push({ file, dir, id: m[1], lastWriteAt: st.mtimeMs, workflow });
+    out.push({ file, dir, id: agentId, lastWriteAt: st.mtimeMs, workflow });
   }
   return out;
 }
@@ -377,7 +380,9 @@ export function agentsChanged(a: SessionAgent[] | undefined, b: SessionAgent[]):
   const x = a ?? [];
   if (x.length !== b.length) return true;
   for (let i = 0; i < b.length; i++) {
-    if (x[i].id !== b[i].id || x[i].doing !== b[i].doing || x[i].what !== b[i].what) return true;
+    const xi = x[i], bi = b[i];
+    if (!xi || !bi) return true;
+    if (xi.id !== bi.id || xi.doing !== bi.doing || xi.what !== bi.what) return true;
   }
   return false;
 }
@@ -410,7 +415,7 @@ export function pickCliSession(
   }
   if (!conversationId) return null;
   const same = live.filter((r) => r.sessionId === conversationId);
-  return same.length === 1 ? same[0] : null;
+  return same.length === 1 ? (same[0] ?? null) : null;
 }
 
 
@@ -468,11 +473,12 @@ export function mcpTasksIn(parentTail: string | null, since: number): SessionAge
     if (!Number.isFinite(at) || at < since) continue;
     for (const text of toolResultTexts(rec.message?.content)) {
       const m = MCP_BG_RE.exec(text);
-      if (!m || seen.has(m[2])) continue;
-      seen.add(m[2]);
-      const ended = notified.get(m[2]);
+      const [, server, taskId] = m ?? [];
+      if (server === undefined || taskId === undefined || seen.has(taskId)) continue;
+      seen.add(taskId);
+      const ended = notified.get(taskId);
       if (ended !== undefined && ended >= at) continue;
-      out.push({ id: m[2], what: cap(`MCP ${m[1]}`, 120), type: MCP_TASK_TYPE, startedAt: at, lastWriteAt: at });
+      out.push({ id: taskId, what: cap(`MCP ${server}`, 120), type: MCP_TASK_TYPE, startedAt: at, lastWriteAt: at });
     }
   }
   out.sort((x, y) => y.startedAt - x.startedAt);
@@ -548,4 +554,36 @@ function asCliRecord(r: CliSessionRecord): CliRecord | null {
  *  the record's other fields. */
 export function readCliStatus(sessionId: string, tmuxName: string | null, conversationId: string | undefined): string | null {
   return readCliRecord(sessionId, tmuxName, conversationId)?.status ?? null;
+}
+
+/**
+ * What a session still has running in the BACKGROUND after its main loop's turn
+ * ended, as a clause ("2 background agents are still running: …"), or null.
+ *
+ * The question a running row asks at its Stop (`IntentDeps.sessionBackgroundWork`,
+ * `WatchSlice.completeTurn`): is the WORK over, or only the turn? Counted: a
+ * background agent (`info.agents` — the Agent tool's and a Workflow's subagents,
+ * MCP tasks; `fresh` is a read taken at this instant, unioned with the polled
+ * list because the poll may lag a Stop by `AGENT_POLL_MS`) and a background
+ * shell still WORKING. Not counted, unlike `slotBusy`: a `serverLike` shell — a
+ * dev server left up is running by design and never finishes, so a row behind
+ * it would only ever settle on the bound — and a `foreground` one (the turn's
+ * own command, gone with the turn). Heuristic, so it degrades to null: no
+ * reading is "nothing known to be running", and the Stop completes as before.
+ */
+export function backgroundWorkText(
+  info: Pick<SessionInfo, "agents" | "shellList"> | undefined, now: number, fresh?: readonly SessionAgent[] | null,
+): string | null {
+  if (!info) return null;
+  const agents = new Map<string, SessionAgent>();
+  for (const a of fresh ?? []) agents.set(a.id, a);
+  for (const a of info.agents ?? []) if (!agents.has(a.id)) agents.set(a.id, a);
+  const first = agents.values().next().value;
+  if (first) {
+    const n = agents.size;
+    return `${n === 1 ? "a background agent is" : `${n} background agents are`} still running: ${first.what}`;
+  }
+  const shell = info.shellList?.find((sh) => !sh.foreground && !sh.serverLike && shellBucket(sh, now) === "working");
+  if (shell) return `a background shell is still working: ${shell.description || shell.command.slice(0, 60)}`;
+  return null;
 }

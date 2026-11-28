@@ -34,6 +34,7 @@ import {
 } from "@waterplane/shared";
 import type { PeerKind } from "@waterplane/shared";
 import { requestPeerKind } from "../net.js";
+import { slot } from "../slot.js";
 import type { PeerPublic, PeerStore } from "./store.js";
 import type { PeerReply, PeerTarget } from "./client.js";
 
@@ -46,27 +47,27 @@ export type PeerServe = (
   peer: PeerPublic,
 ) => Promise<boolean>;
 
-let registeredServe: PeerServe | undefined;
+interface PeerSeams { serve: PeerServe | undefined; jobs: (() => PeerJobLedgerRow[]) | undefined; selfAddr: string | null }
+/** One record: all three unset (no serve handler => those routes 404, no ledger => empty list, no addr => null). */
+const seams = slot<PeerSeams>("peers/routes", { initial: () => ({ serve: undefined, jobs: undefined, selfAddr: null }) });
 /**
  * WP3 (inbound) registers its `/api/peer/jobs…` handler here at boot — a
  * late-bound seam, so `routes.ts` and `api.ts` need no edit when it lands.
  * Called from `main.ts`, never at import.
  */
-export function setPeerServe(fn: PeerServe | undefined): void { registeredServe = fn; }
+export function setPeerServe(fn: PeerServe | undefined): void { seams.update({ serve: fn }); }
 
-let jobsLedger: (() => PeerJobLedgerRow[]) | undefined;
 /**
  * The asking side's job ledger, for the phone's `GET /api/peerjobs` (`peers/agentpeer.ts`
  * registers it at boot). Unset ⇒ an empty list: no ledger is no jobs, never an error.
  */
-export function setPeerJobsLedger(fn: (() => PeerJobLedgerRow[]) | undefined): void { jobsLedger = fn; }
+export function setPeerJobsLedger(fn: (() => PeerJobLedgerRow[]) | undefined): void { seams.update({ jobs: fn }); }
 
-let selfAddr: string | null = null;
 /**
  * This daemon's own tailnet `ip:port`, from `main.ts` once the binds are known; null when it is not
  * bound on a tailnet IP. Never a LAN address, never a guess: the phone pairs with it.
  */
-export function setPeerSelfAddr(addr: string | null): void { selfAddr = addr; }
+export function setPeerSelfAddr(addr: string | null): void { seams.update({ selfAddr: addr }); }
 
 export interface PeerRouteDeps {
   store: PeerStore;
@@ -118,7 +119,7 @@ export function hostVersion(): string {
 /** `Authorization: Bearer <tok>` only — a peer never rides a cookie or a ws subprotocol. */
 export function peerBearer(h: IncomingMessage["headers"]): string | null {
   const m = /^Bearer\s+([A-Za-z0-9._~+/=-]{1,256})\s*$/i.exec(typeof h.authorization === "string" ? h.authorization : "");
-  return m ? m[1] : null;
+  return m ? m[1] ?? null : null;
 }
 
 /** Answers `/api/peers*` and `/api/peer/*`; true when it did, false for any other path. */
@@ -137,7 +138,7 @@ export async function handlePeerRoutes(
   if (path === "/api/peerjobs") {
     if (!deps.canManage(kind)) { deps.json(res, { ok: false, error: "not allowed from this connection" }, 403); return true; }
     if (method !== "GET") { res.writeHead(405, { allow: "GET" }).end(); return true; }
-    const jobs = deps.jobs ?? jobsLedger;
+    const jobs = deps.jobs ?? seams.peek()?.jobs;
     deps.json(res, { ok: true, jobs: jobs ? jobs() : [] });
     return true;
   }
@@ -146,7 +147,7 @@ export async function handlePeerRoutes(
   if (path === "/api/peers" || path.startsWith("/api/peers/")) {
     if (!deps.canManage(kind)) { deps.json(res, { ok: false, error: "not allowed from this connection" }, 403); return true; }
     if (path === "/api/peers") {
-      if (method === "GET") { deps.json(res, { ok: true, peers: deps.store.list(), self: { addr: deps.selfAddr !== undefined ? deps.selfAddr : selfAddr } }); return true; }
+      if (method === "GET") { deps.json(res, { ok: true, peers: deps.store.list(), self: { addr: deps.selfAddr !== undefined ? deps.selfAddr : (seams.peek()?.selfAddr ?? null) } }); return true; }
       if (method === "POST") {
         const b = await deps.readJson(req);
         const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -235,7 +236,7 @@ export async function handlePeerRoutes(
       deps.json(res, await deps.weekSpend(span.from, span.to));
       return true;
     }
-    const serve = deps.serve ?? registeredServe;
+    const serve = deps.serve ?? seams.peek()?.serve;
     if (serve && await serve(req, res, path, url, peer)) return true;
     deps.json(res, { ok: false, error: "not found" }, 404);
     return true;

@@ -21,6 +21,7 @@ import { claudeCliRow, autoCompactFor, autoCompactMachineFor, copilotFact, healt
 import { efficiencyFact } from "../efficiencywrite.js";
 import { findingSeenLedger } from "./seen.js";
 import { runSetupCheck, sweepRepos, type CollectDeps, type RepoOutcome, type SetupCheckDoc, type SweepRepo } from "./collect.js";
+import { slot } from "../slot.js";
 
 export const SETUP_CHECK_WAIT_MS = 8_000;
 export const SETUP_CHECK_FRESH_MS = 60_000;
@@ -171,8 +172,8 @@ export class SetupCheckStore {
   }
 }
 
-let shared: SetupCheckStore | null = null;
-export function setupCheckStore(make: () => CollectDeps): SetupCheckStore { return (shared ??= new SetupCheckStore(make)); }
-export function resetSetupCheckStore(): void { shared = null; }
+const s = slot<SetupCheckStore>("setupcheck");
+export function setupCheckStore(make: () => CollectDeps): SetupCheckStore { return s.getOr(() => new SetupCheckStore(make)); }
+export function resetSetupCheckStore(): void { s.reset(); }
 /** A person changed something this check reads: re-run on the next read. A no-op before the first read. */
-export function invalidateSetupCheck(): void { shared?.invalidate(); }
+export function invalidateSetupCheck(): void { s.peek()?.invalidate(); }

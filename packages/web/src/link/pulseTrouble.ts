@@ -47,7 +47,8 @@ export function troubleReasons(i: TroubleInput): TroubleReason[] {
   const recent = i.samples.slice(-RECENT_N);
   if (i.status === "open" && recent.some((s) => s.ms == null)) out.push("lossy");
   const good = recent.filter((s) => s.ms != null).map((s) => s.ms as number).sort((a, b) => a - b);
-  if (good.length && good[Math.floor((good.length - 1) / 2)] > SLOW_MS) out.push("slow");
+  const med = good[Math.floor((good.length - 1) / 2)];
+  if (med !== undefined && med > SLOW_MS) out.push("slow");
   if (i.insecure) out.push("insecure");
   if (i.stuckSends > 0) out.push("stuck");
   if (i.restarting) out.push("restart");

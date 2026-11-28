@@ -53,7 +53,7 @@ export function skillRows(p: Plot, own: SkillLoad[] | undefined, agents: AgentRu
     let row = at.get(load.name);
     if (row == null) { row = rows.length; at.set(load.name, row); rows.push({ name: load.name, marks: [] }); }
     const x = Math.max(p.x, Math.min(p.x + p.w, p.px(load.t)));
-    rows[row].marks.push({ load, ...(agent ? { agent } : {}), x, row });
+    rows[row]?.marks.push({ load, ...(agent ? { agent } : {}), x, row });
   }
   return rows;
 }
@@ -70,9 +70,11 @@ export const SKILL_MARK_DY = 17;
  */
 export function skillAtPoint(rows: SkillRow[], plotY: number, x: number, y: number): SkillMark | null {
   const r = Math.floor((y - plotY) / SKILL_ROW_H);
-  const pool = rows[r]?.marks.length ? rows[r].marks : rows.flatMap((w) => w.marks);
-  if (!pool.length) return null;
-  return pool.reduce((m, k) => (Math.abs(k.x - x) < Math.abs(m.x - x) ? k : m), pool[0]);
+  const own = rows[r]?.marks;
+  const pool = own?.length ? own : rows.flatMap((w) => w.marks);
+  const first = pool[0];
+  if (!first) return null;
+  return pool.reduce((m, k) => (Math.abs(k.x - x) < Math.abs(m.x - x) ? k : m), first);
 }
 
 /** "≈2.1k tokens" off a character count — the estimate, always with its sign. */

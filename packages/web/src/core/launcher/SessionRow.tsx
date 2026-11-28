@@ -35,6 +35,9 @@ import { FlagIcon, FollowUpLine, followUpButtonTitle, followUpClass } from "../s
 import { RowTitle, RowSub } from "../../kit/Row";
 import { gitWords, newFilesWords } from "./homeWords";
 import { Tag } from "../../kit/Tag";
+import { dateFmt } from "../../dateFmt";
+import { rowFactsOf } from "../../rowFacts";
+import { usePref } from "../prefs";
 
 const ICON = 16;
 
@@ -61,6 +64,7 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
   const { pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, closeSession } = p.verbs;
   const { dragSid, dragRef, armRowDrag, sessionRowBranch, sessionRepoName, sessionRepoLabel, sessionRowTitle, sessionRepo, repliesBySession, sessionNumbers } = m;
   const limitAuto = useLimitAuto();
+  const homeFacts = usePref("homeFacts");
   // The row badge is a FILTER control here — the one list that has a filter.
   const tagFilter: TagFilter = { isOn: (st) => m.statusFilterActive(st), toggle: (st) => m.toggleStatusFilter(st) };
   // Hint: the first and the latest prompt, verbatim, as two parts
@@ -104,7 +108,10 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
               so every row that ran the default binary is exactly
               the string it has always been. */}
           <RowSub className={`row-launch${backendMark(backends, s.backend) ? " row-foreign" : ""}`}>{launchLabel(liveLaunch(s), backendMark(backends, s.backend), backends)}</RowSub>
-          {s.createdAt && s.running && <RowSub title={`session open for ${dur(s.createdAt)}`}><Clock size={11} /> {dur(s.createdAt)}</RowSub>}
+          {/* The facts a person picked in Settings (`home-facts`); the open-for clock alone by default. */}
+          {rowFactsOf(s, homeFacts, Date.now(), dateFmt(), (id) => { const o = p.sessions.find((x) => x.id === id); return o ? (o.tabTitle || o.title) : undefined; }).map((f) => (
+            <RowSub key={f.key} title={f.title}>{f.key === "openFor" ? <><Clock size={11} /> {dur(s.createdAt)}</> : f.text}</RowSub>
+          ))}
         </span>
         </span>
         {/* The prompt: the card's left column. The buttons and readings are

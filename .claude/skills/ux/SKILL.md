@@ -50,7 +50,7 @@ Where it already holds, as patterns to copy:
   element's `title`. A good `title` is the floor for every button. It is NOT seen
   on a phone without that press, so it is never the only place a reason lives.
 - **`HintChip`**: a `?` for a TERM (a percentile, a rate). Text in the shared
-  catalog (`shared/hints.ts`), checked by `e2e-hints.mjs`. No catalog entry = no chip.
+  catalog (`shared/hints.ts`), checked by `packages/shared/test/hints.test.mjs`. No catalog entry = no chip.
 - **`Explain`**: a `?` for a sentence about THIS screen's state. Closed by default.
 - **Explain mode** (header `?`): the relearn route once everything was dismissed.
 - **A refusal is never a hint.** A verb that cannot run says why in text, always

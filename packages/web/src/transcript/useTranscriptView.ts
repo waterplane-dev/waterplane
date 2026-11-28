@@ -380,7 +380,7 @@ export function useTranscriptView(p: TranscriptViewProps) {
     const next = (hitIdx + delta + marks.length) % marks.length;
     setHitIdx(next);
     marks.forEach((m, i) => m.classList.toggle("on", i === next));
-    marks[next].scrollIntoView({ block: "center", behavior: "smooth" });
+    marks[next]?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
   const goTurn = (n: number) => {

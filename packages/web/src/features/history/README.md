@@ -2,7 +2,7 @@
 
 The `history` sheet: every prompt, slash command and filed backlog item sent into the session on
 screen, newest last, with *resend* (drops it back into the composer) and *pin* (makes an entry the
-session's overview label). The sheet is the flat `HistorySheet.tsx`, wrapped by
+session's overview label). The sheet is `HistorySheet.tsx`, wrapped by
 `PromptHistorySheet.tsx`.
 
 **Owns** (`store.ts`, one writer — `noteHistory` in `actions.ts`): `history`, a map of session id →

@@ -106,14 +106,15 @@ export class FanoutManager {
     const body = text.trim();
     if (!body) return { error: "nothing to run" };
     const targets = await this.validate(dirs);
-    if (!targets.length) return { error: "no known repos selected" };
+    const first = targets[0];
+    if (!first) return { error: "no known repos selected" };
     const id = opts.id || randomUUID();
     const posted = this.intents.post({
       id,
       // A sweep has no single repo; the first target is the nominal cwd, which
       // is what the row names itself by. Every dir it touches is in
       // `target.dirs` and is validated there and again at fire time.
-      cwd: targets[0].dir,
+      cwd: first.dir,
       payload: { kind: "prompt", steps: [body] },
       target: { kind: "repos", dirs: targets.map((t) => t.dir) },
       trigger: { kind: "now" },
@@ -140,7 +141,7 @@ export class FanoutManager {
    * children exist, because "started" is all a sweep's own row ever claimed.
    */
   async sweep(i: Intent, dirs: string[]): Promise<ExecutorResult> {
-    const body = i.payload.kind === "prompt" ? i.payload.steps[0] : "";
+    const body = i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "";
     const targets = await this.validate(dirs);
     if (!targets.length) return { ok: false, detail: "none of those repos is still there" };
     // A direct `fanout.run` IS its run — the id the receipt named, so a replay
@@ -180,7 +181,7 @@ export class FanoutManager {
    * not that claim.
    */
   async runTarget(i: Intent): Promise<ExecutorResult> {
-    const text = i.payload.kind === "prompt" ? i.payload.steps[0] : "";
+    const text = i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "";
     let sessionId: string;
     try {
       const info = await this.sessions.create(i.cwd, {
@@ -255,7 +256,7 @@ export class FanoutManager {
    * second look, and `unconfirmed` must never be re-sent.
    */
   async followUpTarget(i: Intent, sessionId: string): Promise<ExecutorResult> {
-    const text = i.payload.kind === "prompt" ? i.payload.steps[0] : "";
+    const text = i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "";
     const kind = text.startsWith("/") ? "command" : "prompt";
     const audit = { audit: { source: "fanout-followup" as const, actor: "auto" as const, detail: `follow-up in run ${i.groupId}` } };
     let res = await deliverPrompt(this.sessions, sessionId, text, kind, audit);

@@ -5,7 +5,7 @@
  * unchanged and `ImageAnnotator.tsx` composes it.
  */
 
-import { clipMark } from "../annClip";
+import { clipMark } from "./annClip";
 import { LS, lsSetBool } from "../storage";
 import { MARKER_DEFAULT, type AnnCtx, type Shape, type Tool } from "./annTypes";
 

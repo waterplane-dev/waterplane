@@ -107,8 +107,8 @@ export function GitMediaDiff({ repoId, path, staged, zoom, onZoom }: {
   }, [zoom]);
 
   const pair = () => {
-    const p = [...ptrs.current.values()];
-    return p.length >= 2 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1 : null;
+    const [a, b] = [...ptrs.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) || 1 : null;
   };
   function down(e: React.PointerEvent) {
     if (e.pointerType !== "touch") return;
@@ -124,9 +124,10 @@ export function GitMediaDiff({ repoId, path, staged, zoom, onZoom }: {
     if (!d || !pinch.current || !el) return;
     const next = clampMediaZoom(pinch.current.z * (d / pinch.current.dist));
     if (Math.abs(next - zoomRef.current) < 0.02) return;
-    const p = [...ptrs.current.values()];
+    const [p0, p1] = [...ptrs.current.values()];
+    if (!p0 || !p1) return;
     const r = el.getBoundingClientRect();
-    anchor.current = { mx: (p[0].x + p[1].x) / 2 - r.left, my: (p[0].y + p[1].y) / 2 - r.top, ratio: next / zoomRef.current };
+    anchor.current = { mx: (p0.x + p1.x) / 2 - r.left, my: (p0.y + p1.y) / 2 - r.top, ratio: next / zoomRef.current };
     zoomRef.current = next;
     onZoom(next);
   }

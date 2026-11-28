@@ -84,7 +84,7 @@ export function appHeadline(r: AppReadiness): string {
   const steps = appSteps(r);
   if (r.blocker) {
     const i = steps.findIndex((s) => s.id === STEP_OF[r.blocker!.id]);
-    return `not by itself yet — stops at step ${i + 1}, ${steps[i].title}`;
+    return `not by itself yet — stops at step ${i + 1}, ${steps[i]?.title ?? r.blocker.id}`;
   }
   const unread = steps.filter((s) => s.state === "unknown");
   if (unread.length) return `nothing stops it that this device can see — ${unread.map((s) => s.title).join(" and ")} cannot be checked here`;

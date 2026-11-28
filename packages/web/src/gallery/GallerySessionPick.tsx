@@ -33,9 +33,10 @@ function go(p: PickArgs, sessionId: string | null) {
 export function SessionPickButtons(p: PickArgs) {
   if (!p.props.onContinueInSession) return null;
   const targets = targetsOf(p);
+  const only = targets[0];
   return (
     <>
-      {targets.length === 1 && <Button title="put this file's path in that session's prompt" onClick={() => go(p, targets[0].id)}><ArrowRight size={16} /> {targets[0].label}</Button>}
+      {targets.length === 1 && only && <Button title="put this file's path in that session's prompt" onClick={() => go(p, only.id)}><ArrowRight size={16} /> {only.label}</Button>}
       {targets.length > 1 && <Button title="pick which live session gets this file's path" onClick={() => p.setPicking(!p.picking)}><ArrowRight size={16} /> session · {targets.length}</Button>}
       <Button title="start a new session in this repo with this file's path in its prompt" onClick={() => go(p, null)}><Plus size={16} /> new session</Button>
     </>

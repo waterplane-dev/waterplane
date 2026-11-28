@@ -86,7 +86,7 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   const repo = /^\/api\/repos\/([^/]+)\/(artifacts|inbox)(?:\/(seen))?$/.exec(path);
   if (repo) {
     const [, rawId, kind, seen] = repo;
-    const id = decodeURIComponent(rawId);
+    const id = decodeURIComponent(rawId ?? "");
     const target = repoTargets(m).find((r) => r.id === id);
     if (!target) return json({ error: "That is not one of the demo's repos." }, 404);
     if (seen && method === "POST") {
@@ -195,7 +195,7 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   // Skills & plugins: a tiny fictional inventory and the one checklist row that opens it, only where the scenario opts in.
   const sk = /^\/api\/repos\/([^/]+)\/(skills|compliance)$/.exec(path);
   if (sk && method === "GET" && m.numbers?.skills) {
-    const id = decodeURIComponent(sk[1]);
+    const id = decodeURIComponent(sk[1] ?? "");
     const target = repoTargets(m).find((r) => r.id === id) as { repoName?: unknown } | undefined;
     if (!target) return json({ error: "no such repo" }, 404);
     return json(sk[2] === "skills" ? demoSkills(id, now) : demoCompliance(id, String(target.repoName ?? id)));
@@ -217,8 +217,8 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   // Slow jobs (the checklist and the skills reads): every run is already done — see `demoSlowJob`.
   const sj = /^\/api\/repos\/([^/]+)\/jobs\/([^/]+)$/.exec(path);
   if (sj && (method === "GET" || method === "POST") && (m.numbers?.skills || sj[2] === "setup.check")) {
-    const id = decodeURIComponent(sj[1]);
-    const kind = decodeURIComponent(sj[2]);
+    const id = decodeURIComponent(sj[1] ?? "");
+    const kind = decodeURIComponent(sj[2] ?? "");
     if (!isSlowJobKind(kind)) return json({ error: "unknown job kind" }, 400);
     const target = repoTargets(m).find((r) => r.id === id) as { repoName?: unknown } | undefined;
     if (!target) return json({ error: "no such repo" }, 404);
@@ -231,7 +231,7 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   // Opt-ins: the catalog answered once; a choice is refused in words, since the demo stores nothing.
   const oi = /^\/api\/repos\/([^/]+)\/optins(\/choice|\/seen)?$/.exec(path);
   if (oi && (oi[2] ? method === "POST" : method === "GET")) {
-    const id = decodeURIComponent(oi[1]);
+    const id = decodeURIComponent(oi[1] ?? "");
     const target = repoTargets(m).find((r) => r.id === id) as { repoName?: unknown } | undefined;
     if (!target) return json({ error: "no such repo" }, 404);
     // The seen mark is the one write that may say yes: forgetting it costs nothing.
@@ -245,7 +245,7 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   // Repo health: a fictional series for the demo repos, only where the scenario opts in.
   const health = /^\/api\/repos\/([^/]+)\/repohealth$/.exec(path);
   if (health && method === "GET" && m.numbers?.repoHealth) {
-    const id = decodeURIComponent(health[1]);
+    const id = decodeURIComponent(health[1] ?? "");
     const target = repoTargets(m).find((r) => r.id === id) as { repoName?: unknown } | undefined;
     const view = typeof target?.repoName === "string" ? demoRepoHealth(target.repoName, now) : null;
     if (!view) return json({ error: "no repo-health series for that repo" }, 404);
@@ -255,7 +255,7 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   // The health index: the same fictional repos, scored through the real shared arithmetic.
   const hix = /^\/api\/repos\/([^/]+)\/healthindex$/.exec(path);
   if (hix && method === "GET" && m.numbers?.repoHealth) {
-    const id = decodeURIComponent(hix[1]);
+    const id = decodeURIComponent(hix[1] ?? "");
     const target = repoTargets(m).find((r) => r.id === id) as { repoName?: unknown } | undefined;
     const doc = typeof target?.repoName === "string" ? demoHealthIndex(target.repoName, now) : null;
     if (!doc) return json({ error: "no health index for that repo" }, 404);
@@ -347,7 +347,7 @@ function transcriptDoc(m: DemoModel, id: string, now: number) {
     };
   });
   // A turn played live has no stored answer: it is read off the PTY, which may still be moving.
-  const live = rows.length > 0 && !rows[rows.length - 1].output;
+  const live = rows.length > 0 && !rows[rows.length - 1]?.output;
   const updatedAt = live || !rows.length ? now : Math.max(...rows.map((h) => h.outputAt ?? h.sentAt));
   return { sessionId: id, source: "history" as const, turns, truncated: false, bytes: 0, updatedAt, detail: "lite" as const };
 }

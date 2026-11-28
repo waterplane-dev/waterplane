@@ -14,6 +14,7 @@ import { branchRules, invalidateBranchRules } from "./branchrules.js";
 import { pushFailureText, pushRefusedByRule, refsLockedAt } from "./pushverdict.js";
 import { landedAlready, recordLanded } from "./pushlanded.js";
 import { hookTestsCommit, isOutgoing, pushDestination, runCheck } from "./prepushcheck.js";
+import { slot } from "./slot.js";
 
 
 export interface GitFile {
@@ -245,7 +246,8 @@ export async function gitStatus(wt: string): Promise<GitStatus> {
     let path = line.slice(3);
     let from: string | undefined;
     if (code[0] === "R" && path.includes(" -> ")) {
-      [from, path] = path.split(" -> ");
+      const [a, b] = path.split(" -> ");
+      if (a !== undefined && b !== undefined) { from = a; path = b; }
     }
     status.files.push({ path, code, staged: code[0] !== " " && code[0] !== "?", from });
   }
@@ -530,7 +532,7 @@ export async function gitBranches(wt: string): Promise<GitBranch[]> {
     const out: GitBranch[] = [];
     for (const line of stdout.split("\n")) {
       if (!line.trim()) continue;
-      const [name, upstream, head, track = ""] = line.split("\t");
+      const [name = "", upstream, head, track = ""] = line.split("\t");
       const path = inUse.get(name);
       out.push({
         name,
@@ -728,12 +730,12 @@ export interface PushHead { branch: string; sha: string }
 /** Which repo/worktree a run was for, as the route resolved it (`RepoTarget`). */
 export interface GitRepoRef { id: string; name: string; branch?: string }
 
-let outcomeSink: ((o: GitOutcome) => void | Promise<void>) | null = null;
+const outcomeSink = slot<(o: GitOutcome) => void | Promise<void>>("git.outcomeSink", { boot: true });
 /** Install (or, with null, remove) the one listener for git outcomes. */
-export function setGitOutcomeSink(fn: ((o: GitOutcome) => void | Promise<void>) | null): void { outcomeSink = fn; }
+export function setGitOutcomeSink(fn: ((o: GitOutcome) => void | Promise<void>) | null): void { outcomeSink.set(fn); }
 function report(o: GitOutcome): void {
   const said = (e: unknown) => console.error(`[git] outcome sink threw: ${(e as Error)?.message ?? e}`);
-  try { void Promise.resolve(outcomeSink?.(o)).catch(said); } catch (e) { said(e); }
+  try { void Promise.resolve(outcomeSink.peek()?.(o)).catch(said); } catch (e) { said(e); }
 }
 
 /** What a job does beside a plain push: only the commits up to `upTo`, or `check` (the hook alone,

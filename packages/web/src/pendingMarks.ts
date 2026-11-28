@@ -86,14 +86,16 @@ export function reconcileMarks(pending: PendingMarks, live: SessionInfo[], dropM
   const out: PendingMarks = {};
   let changed = false;
   for (const id of ids) {
+    const p = pending[id];
+    if (p === undefined) continue;
     const s = byId.get(id);
     if (!s) {
       if (dropMissing) { changed = true; continue; }
-      out[id] = pending[id];
+      out[id] = p;
       continue;
     }
-    if (mark.has(s) === pending[id]) { changed = true; continue; }
-    out[id] = pending[id];
+    if (mark.has(s) === p) { changed = true; continue; }
+    out[id] = p;
   }
   return changed ? out : null;
 }

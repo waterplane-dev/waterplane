@@ -1,4 +1,5 @@
 /** The stacked day chart: one day as a token-kind or model stack, as bars, an area or normalised. */
+import { dayText } from "@waterplane/sdk";
 import { useCallback, useRef, useState } from "react";
 import {
   fmtCount, normalizeModel, TOKEN_KINDS, type TokenDay, tokenTotal, type TokenTotals,
@@ -146,7 +147,7 @@ export function MixChart({ rows, width, normalize, maxColW, slots = false, shape
           the one kind of wrong that looks completely finished. */}
       <div className="ctx-readout">
         {shown
-          ? `${new Date(shown.t).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · ${kinds
+          ? `${dayText(shown.t)} · ${kinds
               .map((k) => `${k.name} ${pctOfSeries(k, shown, kinds)}`).join(" · ")}`
           : "drag across the chart to read a day’s split"}
       </div>

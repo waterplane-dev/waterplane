@@ -43,6 +43,7 @@ import {
   refireBlocker,
   sortActivity,
 } from "./activityRows.ts";
+import { groupElsewhereWords } from "./activity/activityGroupWords.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -1000,6 +1001,25 @@ test("the fact that decides “already done” is counted against the WHOLE list
   assert.equal(groups.length, 1);
   assert.equal(groups[0].elsewhere.done, 1);
   assert.equal(groups[0].rows.length, 1);
+});
+
+test("a group's counts open exactly the copies they count, and say which chip the others sit under", () => {
+  const rows = activityRows(input({
+    outbox: [dead({ ackId: "g1", text: "ship the release notes" }), dead({ ackId: "g2", text: "ship the release notes" })],
+    intents: [item({ payload: { kind: "prompt", steps: ["ship the release notes"] }, state: "done", createdAt: NOW - 7200_000, settledAt: NOW - 7200_000 })],
+  }));
+  const shown = [rows.find((r) => r.key.includes("g1"))];
+  const g = groupActivity(shown, rows, { group: true })[0];
+  const w = groupElsewhereWords(g);
+  const done = rows.filter((r) => r.bucket === "done").map((r) => r.key);
+  const other = rows.filter((r) => r.key.includes("g2"));
+  assert.deepEqual(w.ran.focus.keys, done);
+  assert.equal(w.ran.text, "one of these already ran");
+  assert.deepEqual(w.more.focus.keys, other.map((r) => r.key));
+  const where = ACTIVITY_FILTERS.find((f) => f.id === other[0].bucket).label;
+  assert.equal(w.more.text, `1 more · ${where}`);
+  assert.match(w.more.focus.label, new RegExp(`other copy of these words \\(${where}\\)`));
+  assert.deepEqual(groupElsewhereWords(groupActivity(rows, rows, { group: true })[0]), { ran: null, more: null });
 });
 
 test("a row in view is never also counted as being somewhere else", () => {

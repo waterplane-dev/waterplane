@@ -14,7 +14,7 @@ is a bug someone already paid for.
 | [assurance-case.md](assurance-case.md) | why the security requirements are met: threat model, trust boundaries, secure design principles and the common weaknesses countered, with the code and tests behind each |
 | [forge.md](forge.md) | the forge seam: the `Forge` interface behind every `gh` call (rules, PRs, merge, checks log, `local-ci` status), `github.ts` as its only implementation, the guard that keeps it so, and how a GitLab (`glab`) plugin would contribute one (not built) |
 | [testing-and-ops.md](testing-and-ops.md) | every `scripts/e2e-*.mjs` and what it pins, the e2e runner, stub TUI modes, env pins, restart mechanics, full env-knob list, and why the repo-specific rules are lint rules |
-| [host.md](host.md) | workspaces, `packages/app` (Android shell), and one entry per `packages/host/src/*.ts` |
+| [host.md](host.md) | index; one file per area under `host/` (frame, core, screen, work, spenders, ledgers, machine, shared): workspaces, `packages/app` (Android shell), and one entry per `packages/host/src/*.ts` |
 | [web.md](web.md) | one entry per `packages/web/src/*` — send queue, pull queue, offline caches, gallery, reader view, hints, settings sync |
 | [web-architecture.md](web-architecture.md) | the web client's `core/` + `sdk/` + `features/` split: `CoreApi` and why it is a singleton, the manifest and registry, `local/feature-boundary`, the `App.tsx` line ratchet, and adding a feature step by step |
 | [refactoring.md](refactoring.md) | how a big file is split here without changing behaviour: target doc first, ratchets and pins before moves, parallel builders with serial integration, clean-worktree verification (`scripts/verify-rev.sh`), and what went wrong splitting `App.tsx` |
@@ -44,17 +44,17 @@ is a bug someone already paid for.
 | [vs-competitors.md](vs-competitors.md) | not a subsystem note — the outside view: the full feature list in one place, an honest three-way comparison against Happy and Paseo (SDK vs real-CLI-in-PTY), and why the relay it suggests is not being built |
 
 Each per-module entry CLAUDE.md was trimmed of is kept **verbatim** under a `###` heading named for
-the module, in *CLAUDE.md entries in full* ([host](host.md#claudemd-entries-in-full),
-[web](web.md#claudemd-entries-in-full)); CLAUDE.md's per-entry links point straight at them. The
+the module, in *CLAUDE.md entries in full* ([host](host/frame.md#claudemd-entries-in-full),
+[web](web/core.md#claudemd-entries-in-full)); CLAUDE.md's per-entry links point straight at them. The
 same holds for the passages that were not per-module:
 
 - [the rough map of the e2e suite](testing-and-ops.md#the-rough-map), plus the three scripts
-  nothing else described (`e2e-intent`, `e2e-offlinelists`, `e2e-settlesweep`)
+  nothing else described (`e2e-intent`, `packages/web/src/offlineLists.test.mjs`, `e2e-settlesweep`)
 - [why the repo-specific rules are lint rules and not paragraphs](testing-and-ops.md#why-these-rules-are-lint-rules-and-not-paragraphs)
 - [the tmux substrate and the locale that broke prompt detection](protocol-and-security.md#the-tmux-substrate-and-the-locale-that-broke-prompt-detection)
 - [what counts as a miss, in full](protocol-and-security.md#what-counts-as-a-miss-in-full) — the CLI
   health record's two false alarms
-- [`convfork.ts`, `assess.ts` and `clihealth.ts`](host.md#modules-claudemd-links-here-for-and-this-file-never-covered),
+- [`convfork.ts`, `assess.ts` and `clihealth.ts`](host/frame.md#modules-claudemd-links-here-for-and-this-file-never-covered),
   written from the modules' own headers
 
 Grep them (`grep -n 'holdUntilIdle' docs/notes/*.md`) rather than reading whole files — `web.md` and

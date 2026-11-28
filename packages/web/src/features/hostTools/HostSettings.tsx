@@ -19,7 +19,7 @@ import { usePhoneSetup } from "../../usePhoneSetup";
 import { setupSummary } from "../../phoneSetup";
 import { SetupStepRows } from "./PhoneSetupSheet";
 import { isNativeShell } from "../../hostUrl";
-import { AppUpdateSection } from "../../AppUpdate";
+import { AppUpdateSection } from "./AppUpdate";
 import { showToast } from "../../toast";
 import { refreshShellLink, togglePush, toggleShellLink, useShellLinkPoll } from "./actions";
 import { NO_BACKGROUND_ALERTS, endpoints, serveCmd } from "./logic";

@@ -6,6 +6,7 @@
  * the normal variation between repeats. Where a probe comes from is shared `probeSourceText()`,
  * said once on the card and in its `?`.
  */
+import { dateText } from "./dateFmt.ts";
 import { fmtCount, probeDrawKey, probeSourceText, SHARE_MODEL_RE } from "@waterplane/shared";
 import type { ProbeAnalysis, ProbeArmSummary, ProbeKind, ProbePairedFigure, ProbeResult, ProbeStatus, SetupShareProbe } from "@waterplane/shared";
 
@@ -66,7 +67,7 @@ export function probeResultsUnreadLine(loading: boolean, error?: string | null):
 }
 
 export function probeAgainstWhich(base: ProbeResult): string {
-  return `Against the baseline of ${dayOf(base.finishedAt ?? base.startedAt)} on ${base.arms[0]?.model ?? "its model"} (${plural(base.questions.length, "question")}, ${plural(base.repeats, "repeat")}).`;
+  return `Against the baseline of ${dateText(base.finishedAt ?? base.startedAt)} on ${base.arms[0]?.model ?? "its model"} (${plural(base.questions.length, "question")}, ${plural(base.repeats, "repeat")}).`;
 }
 
 /** The two-tap's second label: the price, in dollars when priced, tokens beside. */
@@ -86,7 +87,7 @@ export function probeStatusLine(s: ProbeStatus): string {
 
 /** The result's heading: kind and day. */
 export function probeResultTitle(r: ProbeResult): string {
-  return `${PROBE_KIND_SHORT[r.kind] ?? r.kind}, ${dayOf(r.finishedAt ?? r.startedAt)}`;
+  return `${PROBE_KIND_SHORT[r.kind] ?? r.kind}, ${dateText(r.finishedAt ?? r.startedAt)}`;
 }
 
 /** The arm labels the card uses: model ids, or before/now for a rerun against a baseline. */

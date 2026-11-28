@@ -107,7 +107,7 @@
  * marks both copies, and this row measures whether a test NAMES a module, not
  * whether it exercises one. `App.tsx` and `main.tsx` are "mentioned" because
  * `packages/web/src/createOp.test.mjs` `readFileSync`s `./App.tsx` and
- * `scripts/e2e-gallery.mjs` reads `packages/web/src/main.tsx` — true, and a
+ * `packages/web/src/gallery/offline.test.mjs` reads `packages/web/src/main.tsx` — true, and a
  * weaker claim than coverage. This row is evidence, not an accusation.
  *
  * ── Why the corpus is tokenised once ────────────────────────────────────────

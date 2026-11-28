@@ -19,7 +19,7 @@ import { fixNeedsConfirm } from "../../setupRemedy";
 import { useSlowJob } from "../../slowJobs";
 import {
   NO_REPO_WORDS, PENDING_WORDS, SCOPE_EXPLAIN, SCOPE_WORDS, absentWords, cutBarWords, installHead, notCheckedHead, passedHead, ruleCutWords, screenCutWords, waivedHead,
-} from "../../setupCheckWords";
+} from "./setupCheckWords";
 import { clearCut, setRepo, setScope, stepBack, waive } from "./actions";
 import { AllRepos } from "./AllRepos";
 import { chipCountOf, headCounts, scopeChips, viewOf } from "./logic";

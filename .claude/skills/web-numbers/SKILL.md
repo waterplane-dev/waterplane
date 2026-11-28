@@ -111,7 +111,7 @@ Context, tokens, money and repo health as things a person reads: the context win
   light and a crosshair answers for ONE day. **No *open the drawn page* button**:
   `.claude/outbox/repohealth.html` is a SENTENCE naming the full path (`drawnPageWords`).
   **Every metric carries a `?`** (`HintChip.tsx`, ids `repohealth.<series key>`): a missing entry is
-  a failing test in `tools/repohealth.test.mjs` and `scripts/e2e-hints.mjs`, because a chip with no
+  a failing test in `tools/repohealth.test.mjs` and `packages/shared/test/hints.test.mjs`, because a chip with no
   def renders NOTHING. **No coloured band, zone, grade or red region, and no `--warn`/`--dead` on
   the series tiles**: the slope is a glyph in `currentColor` with its word (rising LOC and rising
   hatches are opposite news); **every tile says which way is better** (`repoHealthWordsAim.ts`, R-metrics-075) — per METRIC,

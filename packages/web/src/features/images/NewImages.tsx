@@ -18,7 +18,7 @@ import { Button, Tag } from "../../kit";
 /** The folder a document sits in, for its tile: the last path segment before the name. */
 function docFolder(relPath: string): string {
   const parts = relPath.split("/");
-  return parts.length > 1 ? parts[parts.length - 2] : "";
+  return parts.length > 1 ? (parts[parts.length - 2] ?? "") : "";
 }
 
 /** The session screen's strip, or its folded pill; nothing with no new files.

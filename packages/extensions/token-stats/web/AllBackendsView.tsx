@@ -7,6 +7,7 @@
  * opens that backend's own tab — the card is a door, not a filter, so it
  * carries no count of its own.
  */
+import { dateText } from "@waterplane/sdk";
 import { fmtCount, fmtExact, type BackendTokensDoc, type LocalUsageDoc, type TokenStatsDoc } from "@waterplane/shared";
 import { ledgers } from "@waterplane/sdk";
 import { Empty, useRemoteResource, Button } from "@waterplane/kit";
@@ -21,7 +22,7 @@ const KIND_NAME: Record<string, string> = {
   input: "input", output: "output", reasoning: "reasoning", cacheRead: "cache read", cacheWrite: "cache write",
 };
 
-const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmtDay = (d: string) => dateText(new Date(`${d}T00:00:00`).getTime());
 
 /** A card's head: the backend's name and its door. `.section` gives it the
  *  padding and the band that separates one card from the next. */

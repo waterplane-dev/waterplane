@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
+import { useStoreSelect, type Readable } from "../sdk/store.ts";
 import type { LinkSnapshot } from "./linkTypes";
-import { dirty, emit, invalidate, listeners, setSnapshotBuilder, type Listener } from "./linkBus";
+import { dirty, emit, invalidate, linkView, setSnapshotBuilder } from "./linkBus";
 import { doc } from "./linkDoc";
-import { status } from "./linkStatus";
-import { pulseOn, pulseWhen, samples } from "./linkPulse";
+import { linkStatus } from "./linkStatus";
+import { pulseEnabled, pulseSamples, pulseWhenMode } from "./linkPulse";
 import { syncSnapshot } from "./linkSync";
 import { trafficSnapshot } from "./linkTraffic";
-import { everOutstanding, outstanding, rollup, stuckSends } from "./linkLog";
+import { everOutstandingNow, outstandingNow, rollup, stuckSendsNow } from "./linkLog";
 import { ops } from "./linkOps";
 
 // The dirty set, the listeners and `emit` are `linkBus.ts`'s, so the slices
@@ -16,20 +17,21 @@ let snap: LinkSnapshot | null = null;
 export function linkSnapshot(): LinkSnapshot {
   if (snap && !dirty.size) return snap;
   const prev = snap;
+  const status = linkStatus();
   const built: LinkSnapshot = {
     status,
     online: status === "open",
-    now: clockNow,
-    pulse: prev && !dirty.has("pulse") && !dirty.has("status") ? prev.pulse : { enabled: pulseOn, when: pulseWhen, status, samples: samples.slice() },
+    now: clockNow(),
+    pulse: prev && !dirty.has("pulse") && !dirty.has("status") ? prev.pulse : { enabled: pulseEnabled(), when: pulseWhenMode(), status, samples: pulseSamples().slice() },
     sync: prev && !dirty.has("sync") && !dirty.has("status") ? prev.sync : syncSnapshot(),
     traffic: prev && !dirty.has("traffic") ? prev.traffic : trafficSnapshot(),
     log: prev && !dirty.has("log") && !dirty.has("status") ? prev.log : rollup(),
     ops: prev && !dirty.has("ops") ? prev.ops : ops.slice(),
-    stuckSends,
-    outstanding,
+    stuckSends: stuckSendsNow(),
+    outstanding: outstandingNow(),
     // Either this page has had work in flight, or this device has ever sent
     // anything at all. The second is what makes the reading survive a reload.
-    everOutstanding: everOutstanding || doc.log.sent > 0,
+    everOutstanding: everOutstandingNow() || doc.log.sent > 0,
   };
   dirty.clear();
   snap = built;
@@ -38,14 +40,21 @@ export function linkSnapshot(): LinkSnapshot {
 
 setSnapshotBuilder(linkSnapshot);
 
+/** Readers read `linkSnapshot` (its memo the only cache: `linkView.get()` would miss un-emitted sync stamps). */
+const linkRead: Readable<LinkSnapshot> = { get: linkSnapshot, subscribe: linkView.subscribe };
+
 let ticker: number | null = null;
-export let clockNow = Date.now();
+let clockTime = Date.now();
+let liveWatchers = 0;
+
+/** The clock the last tick read (what `now` in the snapshot is). */
+export function clockNow(): number { return clockTime; }
 
 /** The once-a-second clock. Rebuilds the top-level object so time-since labels
  *  move, without touching a section — a consumer watching one section still
  *  does not re-render. */
 function tickClock(): void {
-  clockNow = Date.now();
+  clockTime = Date.now();
   // The three sections that move without an event of their own: `traffic`'s
   // rates decay back to zero when nothing arrives (a readout that never reads
   // zero cannot say "nothing is happening"), `log`'s offline share grows for as
@@ -58,7 +67,7 @@ function tickClock(): void {
 }
 
 function retimeTicker(): void {
-  const wantsClock = [...listeners].some((l) => l.live);
+  const wantsClock = liveWatchers > 0;
   if (wantsClock && ticker == null) ticker = window.setInterval(tickClock, 1000);
   if (!wantsClock && ticker != null) { window.clearInterval(ticker); ticker = null; }
 }
@@ -73,14 +82,19 @@ function retimeTicker(): void {
  * exactly the cost this file is supposed to be measuring, not paying.
  */
 export function subscribeLink(fn: (s: LinkSnapshot) => void, live = false): () => void {
-  const l: Listener = { fn, live };
-  listeners.add(l);
-  retimeTicker();
+  const off = linkRead.subscribe(() => { try { fn(linkSnapshot()); } catch (e) { console.error("[link] a subscriber threw", e); } });
+  const unlive = holdLive(live);
   fn(linkSnapshot());
-  return () => {
-    listeners.delete(l);
-    retimeTicker();
-  };
+  return () => { off(); unlive(); };
+}
+
+/** Register one `live` watcher (the 1 s ticker runs while any exists); the returned call releases it. */
+function holdLive(live: boolean): () => void {
+  if (!live) return () => {};
+  let held = true;
+  liveWatchers++;
+  retimeTicker();
+  return () => { if (held) { held = false; liveWatchers--; retimeTicker(); } };
 }
 
 /**
@@ -98,15 +112,8 @@ export function subscribeLink(fn: (s: LinkSnapshot) => void, live = false): () =
  * loop, not a slow path.
  */
 export function useLink<T>(select: (s: LinkSnapshot) => T, live = false): T {
-  const sel = useRef(select);
-  sel.current = select;
-  const [v, setV] = useState<T>(() => select(linkSnapshot()));
-  useEffect(() => subscribeLink((s) => {
-    const next = sel.current(s);
-    // Identity, not deep equality: sections are memoized above precisely so this
-    // comparison can be the cheap one. React bails out of the re-render when the
-    // value is unchanged.
-    setV((prev) => (Object.is(prev, next) ? prev : next));
-  }, live), [live]);
-  return v;
+  // `useStoreSelect` keeps an Object.is-equal result's identity, so a selector must return a
+  // primitive or a held section (`s.ops`, `s.pulse`): a fresh object re-renders on every emit.
+  useEffect(() => holdLive(live), [live]);
+  return useStoreSelect(linkRead, select);
 }

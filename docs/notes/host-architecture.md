@@ -493,6 +493,54 @@ the set of names on `ctx` does not change after M1. (Today's `HostCtx` literal a
 once, after every definition; the incremental object is equivalent because nothing reads `ctx`
 before `main()`, and the late-binding rule is what keeps it so.)
 
+## Module singletons: `slot.ts`
+
+`packages/host/src/slot.ts` (no imports) is the only place a module-level mutable singleton may
+live: `slot<T>(name)` is a named, resettable cell with `set`/`peek`/`get`/`getOr`/`update`/`reset`.
+An installed store is a slot holding the store (`setX` = `s.set`, the nullable getter = `s.peek`,
+so every caller keeps its `?.`); a module with several injected functions keeps ONE typed record
+in one slot and swaps a field with `update`. Read a slot at call time, never at import time.
+`resetSlots()` is the test seam. After `slotBootBegin()` (daemon only) an early `peek()` of a
+`boot: true` slot warns once; return values never change.
+
+A top-level `let` migrates only when another module or a test assigns it through an exported
+function. Everything else stays:
+
+| class | criterion | examples |
+|---|---|---|
+| memo | derived from inputs, safe to drop, nobody outside assigns it | TTL and in-flight caches |
+| state | the module's own runtime state, changed by its own domain functions | `halt.ts`, `wincpu.ts` |
+| boot | assigned once during import from env | `env.ts` |
+| constant | a Map/Set never mutated after its literal | ALL-CAPS lookup tables |
+| registry | keyed `registerX(name, impl)` returning its own unregister | `sysstat.ts`, `answergate.ts` |
+| owner-hung | WeakMap keyed by a Session or core | `sessions/timers.ts` |
+
+Migrated (finished state): every installed store (`askrules`, `clihealth`, `contextlimits`,
+`opendeliveries`, `reponames`, `sentlog`, `setupprefs`), every injected sink or source
+(`explainjob.sink`, `git.outcomeSink`, `localrt.sessionModels`, `spendwall.source`,
+`sysstat.sessionPanes`, the `prs.ts`, peer and local-runner seam records), and the test dirs and
+boot values of `slot.ts`'s clients. The hand-written `let current|shared … | null = null` store
+pattern is at 0.
+
+Left as they are on purpose, each with its reason: `origin.ts` (the allowed-origin and front-door
+sets are re-read until MagicDNS is known; `main.ts` configures them, the module owns the
+precedence), `jsonstore.ts` (the persistence rule's own write counters; a slot there would import
+into the layer every store sits on), `pricegap.ts` (shared with the VS Code bundle, so a slot
+costs a bundle change), `cli/selfupdate.ts` (a CLI tool, never in the daemon). Per-entity state
+Maps (`prs.watches`, `repohealth` runs, `git` pushes, `explainjob`, `settle`: 19 in all) are out of
+scope: fixing them means an owning class per module, a second refactor of similar size.
+
+`tools/hostsingletons.test.mjs` ratchets the per-file top-level `let` count: 62 in all, which is
+the plan's 61 plus `slot.ts`'s own single `let` (the plan counted it separately). Lower the
+number in the commit that migrates one; raising it is a decision.
+
+Boot report: `main.ts` calls `slotBootBegin()` right after `DOCTOR` is known (not in a doctor run)
+and logs `slotBootReport()` once at the end of `main()`, after listen, as one `console.warn`:
+`[waterplane] slots: read before install [..]; never installed [..]`. It is silent when both
+lists are empty. A name under "read before install" is a boot-order bug to fix by moving the
+`setX` call earlier; a name under "never installed" is a store this daemon runs without. Warn, not
+throw: a silent no-op turned into a daemon that does not start was the owner's call against.
+
 ## Caps and ratchets: `tools/hostshape.test.mjs`
 
 Runs in `npm run test:unit` — its glob is already `"tools/*.test.mjs"`, so the file only has to
@@ -1524,3 +1572,28 @@ health observation and their ORDER is the same text. Pins: the export surface of
 `SLICE_DIRS` at the 500 cap with a `deliver.ts` ratchet, `hostpins`' delivery and `noteHealth`
 maps (paths only), and the untouched `deliverecho`/`deliversubmit`/`settle` host tests plus every
 e2e that delivers text.
+
+## Considered and declined: domain folders for the flat modules (2026-11-27)
+
+An architecture pass (2026-11-19) proposed moving the flat `src/*.ts` files into folders that
+match the `host-*` sub-skills (core, work, spenders, ledgers, machine), one package at a time.
+Measured on 2026-11-27 (plan and full numbers: `docs/analysis/host-domain-folders-plan.md`), the
+move was declined:
+
+- **No conflicts to fix.** 854 commits touched a flat file in 60 days, and no commit subject in
+  that span names a conflict. The cost of the flat layout is finding things, not merging them.
+- **The move would rewrite about 4,800 references.** That is 1,524 intra-host imports, 531
+  imports in `packages/host/test`, about 2,600 `host/src`/`host/dist` paths in ~225 code files
+  (`scripts/`, `tools/`, vscode, opencode) and 170 in Markdown. A file moved under a live
+  session strands that session's edits, and several sessions share this checkout.
+- **The folders would not have matched the sub-skills.** 117 of the 230 files were named by no
+  sub-skill, so the move needed four more domains first (git, notify, LAN, frame).
+- **The large files stay large.** `main.ts`, `sessions/core.ts`, `git.ts`, `repohealth.ts` and the
+  rest would only change folder. Each is held by a `hostshape` ratchet and is split by subject
+  when its next change needs room.
+
+What was done instead: every flat module now has an owner the router names. A sub-skill bullet
+head names it, or the router's frame or security paragraph does (`claudemd.test.mjs`, "every flat
+host module has an owner the router names"). That cost about 1.6k characters on the router. The
+one naming trap was fixed with a rename: `push.ts` (Web Push) is now `webpush.ts`, so `push*.ts`
+means git push. Revisit if conflicts in the flat directory start showing up in the log.

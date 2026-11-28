@@ -74,6 +74,7 @@ export function noteTraffic(dir: TrafficDir, bytes: number, via: TrafficVia): vo
   seriesBytes(dir, via, n);
   const slot = Math.floor(Date.now() / BUCKET_MS);
   const b = buckets[slot % BUCKETS];
+  if (!b) return;
   if (b.slot !== slot) { b.slot = slot; b.up = 0; b.down = 0; }
   if (dir === "up") b.up += n; else b.down += n;
   persist();

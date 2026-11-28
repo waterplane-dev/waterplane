@@ -1,6 +1,6 @@
 import type { ClientMessage, HostMessage } from "@waterplane/shared";
 import { StallRecorder, type StallContext, type WireHandle } from "./stallRecorder.ts";
-import { status } from "./linkStatus";
+import { linkStatus } from "./linkStatus";
 import { labelForUrl } from "./linkOps";
 
 /**
@@ -32,7 +32,7 @@ try {
 function context(): StallContext {
   const now = Date.now();
   const c: StallContext = {};
-  const ws: StallContext["ws"] = { open: status === "open" };
+  const ws: StallContext["ws"] = { open: linkStatus() === "open" };
   if (lastPongAt != null) ws.pongAgeMs = Math.max(0, now - lastPongAt);
   if (lastRtt != null) ws.rttMs = lastRtt;
   c.ws = ws;

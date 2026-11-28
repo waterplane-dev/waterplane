@@ -13,7 +13,7 @@ import { isAnnotatable } from "../../media";
 import { effectiveMaxWidth, scaleForUpload } from "../../uploadScale";
 import { LS, lsSetJson } from "../../storage";
 import { SEND_DRAFT } from "../../sendIntent";
-import type { SwipeItem } from "../../ImageSwiper";
+import type { SwipeItem } from "./ImageSwiper";
 import { core } from "../../sdk";
 import {
   ann, boxReturn, collage, flow, newImages, swipe,
@@ -86,7 +86,8 @@ export function routeFiles(files: File[], repoId: string, opts?: { annotate?: bo
   // references come out in the order they were picked.
   if (rest.length) void uploadMany(rest, repoId);
   if (!images.length) return;
-  if (images.length === 1) { openAnnotator({ source: images[0], repoId }); return; }
+  const [onlyImage] = images;
+  if (images.length === 1 && onlyImage) { openAnnotator({ source: onlyImage, repoId }); return; }
   // Same offer as `onPickImage`, and the same fallback: backlog and other
   // non-session targets never annotate, they just want the paths.
   offerCollage(images, repoId, (ordered) => {
@@ -98,7 +99,8 @@ function onPickImage(input: HTMLInputElement): void {
   const pick = takePick(input);
   if (!pick) return;
   const { files, repoId } = pick;
-  if (files.length === 1) { openAnnotator({ source: files[0], repoId }); return; }
+  const [onlyFile] = files;
+  if (files.length === 1 && onlyFile) { openAnnotator({ source: onlyFile, repoId }); return; }
   // Many images: one picture or several? Declining resumes what this flow did
   // before — a batch through the annotator for a session, a plain multi-upload
   // for the backlog and the other non-annotating targets.
@@ -140,7 +142,9 @@ function openAnnotator(a: { source: AnnSource; repoId: string; facts?: string })
 }
 /** Start a multi-image batch: the annotator, one picture at a time. */
 export function annBatch(files: AnnSource[], repoId: string): void {
-  ann.set({ source: files[0], repoId, rest: files.slice(1), total: files.length, index: 1 });
+  const [first] = files;
+  if (!first) return;
+  ann.set({ source: first, repoId, rest: files.slice(1), total: files.length, index: 1 });
   core().nav.open("image");
 }
 /**
@@ -162,6 +166,7 @@ function advanceBatch(): void {
   const cur = ann.get();
   if (cur?.rest && cur.rest.length) {
     const [next, ...rest] = cur.rest;
+    if (!next) return;
     ann.set({ source: next, repoId: cur.repoId, rest, total: cur.total, index: (cur.index ?? 1) + 1 });
     return;
   }
@@ -470,7 +475,8 @@ export function annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pa
   if (!files.length) return;
   flow.ret = returnTo;
   if (returnTo === "send") flow.sendRepo = repo; else flow.padRepo = repo;
-  if (files.length === 1) { openAnnotator({ source: files[0], repoId: repo.id }); return; }
+  const [onlyFile] = files;
+  if (files.length === 1 && onlyFile) { openAnnotator({ source: onlyFile, repoId: repo.id }); return; }
   offerCollage(files, repo.id, (ordered) => annBatch(ordered, repo.id));
 }
 

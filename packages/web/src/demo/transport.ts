@@ -421,7 +421,7 @@ function keepUpload(u: URL, body: unknown, res: DemoHttpResponse): void {
   if (!repo || res.status !== 200 || typeof Blob === "undefined" || !(body instanceof Blob)) return;
   try {
     const saved = (JSON.parse(res.body) as { saved?: { name?: string }[] }).saved?.[0]?.name;
-    if (saved) rememberDemoUpload(decodeURIComponent(repo[1]), saved, URL.createObjectURL(body));
+    if (saved && repo[1] !== undefined) rememberDemoUpload(decodeURIComponent(repo[1]), saved, URL.createObjectURL(body));
   } catch { /* not the answer shape: nothing to keep */ }
 }
 

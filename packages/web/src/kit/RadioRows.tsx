@@ -37,7 +37,8 @@ export function RadioRows<K extends string>({ options, value, onChange, label, c
     e.preventDefault();
     const j = (i + step + options.length) % options.length;
     refs.current[j]?.focus();
-    onChange(options[j].key);
+    const o = options[j];
+    if (o) onChange(o.key);
   };
   return (
     <div role="radiogroup" aria-label={label} className={className ? `radio-rows ${className}` : "radio-rows"}>

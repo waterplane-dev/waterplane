@@ -14,6 +14,7 @@
  * plain, and neither can drift from the other's wording. `App.tsx`'s
  * `statusTags`/`contextTag` are the wrappers; `SessionFacts` is the plain one.
  */
+import { dateTimeText } from "./dateFmt";
 import type { ReactNode } from "react";
 import { Bot, Brain, CircleDot, Plug, Clock, Hourglass, Link2, Loader, LogIn, Terminal, TrendingUp, WifiOff } from "lucide-react";
 import type { RepoTarget, SessionCostReading, SessionInfo } from "@waterplane/shared";
@@ -367,7 +368,7 @@ export function SessionFacts({ s, repoLabel, backendLabel, backends }: {
         {origin && <Tag className={origin.cls} title={origin.title}>{origin.body}</Tag>}
         <RowSub className="row-launch">{launchLabel(liveLaunch(s), backendLabel, backends)}</RowSub>
         {s.createdAt && s.running && (
-          <RowSub title={`session open for ${dur(s.createdAt)} — started ${new Date(s.createdAt).toLocaleString()}`}>
+          <RowSub title={`session open for ${dur(s.createdAt)} — started ${dateTimeText(s.createdAt)}`}>
             <Clock size={11} /> {dur(s.createdAt)}
           </RowSub>
         )}

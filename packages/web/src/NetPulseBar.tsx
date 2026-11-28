@@ -1,3 +1,4 @@
+import { dateText } from "./dateFmt";
 import { ArrowDown, ArrowUp, CircleCheck, CloudUpload, Globe, RefreshCcw, Router } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { restartLine, restartView, subscribeRestart } from "./link/hostRestart";
@@ -105,6 +106,7 @@ function Spark({ samples, ceiling }: { samples: readonly PulseSample[]; ceiling:
   let run: string[] = [];
   for (let i = 0; i < shown.length; i++) {
     const s = shown[i];
+    if (!s) continue;
     if (s.ms == null) { if (run.length > 1) runs.push(run.join(" ")); run = []; continue; }
     run.push(`${x(i).toFixed(1)},${y(s.ms).toFixed(1)}`);
   }
@@ -113,8 +115,8 @@ function Spark({ samples, ceiling }: { samples: readonly PulseSample[]; ceiling:
   // as a point so it isn't silently dropped.
   const dots = shown
     .map((s, i) => (s.ms != null
-      && (i === 0 || shown[i - 1].ms == null)
-      && (i === shown.length - 1 || shown[i + 1].ms == null) ? { i, ms: s.ms } : null))
+      && (i === 0 || shown[i - 1]?.ms == null)
+      && (i === shown.length - 1 || shown[i + 1]?.ms == null) ? { i, ms: s.ms } : null))
     .filter((d): d is { i: number; ms: number } => d != null);
 
   return (
@@ -139,7 +141,7 @@ function Traffic({ t }: { t: LinkTraffic }) {
       className="np-traf"
       role="button"
       data-hint="net.pulse.data"
-      title={`downloaded ${fmtTotal(t.down)} · uploaded ${fmtTotal(t.up)} since ${new Date(t.since).toLocaleDateString()} — tap for the breakdown`}
+      title={`downloaded ${fmtTotal(t.down)} · uploaded ${fmtTotal(t.up)} since ${dateText(t.since)} — tap for the breakdown`}
       onClick={(e) => openHealth("data", e)}
     >
       <span className={`np-tr${dn ? " live" : ""}`}>
@@ -347,7 +349,7 @@ function Strip() {
       className={`net-pulse np-${status}${sum.misses ? " np-lossy" : ""}`}
       role="status"
       data-hint="net.pulse"
-      title={`connection: ${status}${sum.median != null ? ` · median ${Math.round(sum.median)} ms` : ""}${sum.misses ? ` · ${sum.misses} of the last ${Math.min(samples.length, PULSE_CAP)} pings unanswered` : ""} · ${fmtTotal(s.traffic.down)} down / ${fmtTotal(s.traffic.up)} up since ${new Date(s.traffic.since).toLocaleDateString()} · last connected ${whenText(s.sync.lastSeenAt)} · last full sync ${whenText(s.sync.syncedAt ?? lastSyncEver())} — tap for connection health`}
+      title={`connection: ${status}${sum.median != null ? ` · median ${Math.round(sum.median)} ms` : ""}${sum.misses ? ` · ${sum.misses} of the last ${Math.min(samples.length, PULSE_CAP)} pings unanswered` : ""} · ${fmtTotal(s.traffic.down)} down / ${fmtTotal(s.traffic.up)} up since ${dateText(s.traffic.since)} · last connected ${whenText(s.sync.lastSeenAt)} · last full sync ${whenText(s.sync.syncedAt ?? lastSyncEver())} — tap for connection health`}
       onClick={() => openHealth("link")}
     >
       <span className="np-led" />

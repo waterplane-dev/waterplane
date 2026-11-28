@@ -6,21 +6,23 @@
 // repo through an `https://` URL that `insteadOf` rewrites to the local bare repo (`remoteKey`
 // refuses a bare path, and the URL must be read AS WRITTEN on both ends).
 //
-// Pinned, in order:
-//   1.  pairing over loopback with symmetric tokens and DIFFERENT names ("pc" lists B, "mac" lists
-//       A); `GET /api/peers` carries no token and a `self.addr` of the right shape
-//   2.  the peer routes refuse: no/unknown token 403, wrong or missing `x-…-peer-api` 409
-//   3.  a job from A's agent route: B gets the row (`origin: peer:mac`), a DETACHED worktree at the
-//       pushed sha carrying the marker and the pushed file, B's own clone untouched; the stub
-//       answers naming `.claude/outbox/result.txt`; A's originating session gets exactly ONE prompt
-//       starting `[report from peer pc]`, and the file lands in A's outbox as `peer-pc-*`
+// Pinned here, in order (what needs two real daemons and the real wire):
+//   1.  pairing over loopback with symmetric tokens and DIFFERENT names; `GET /api/peers` carries
+//       no token and a `self.addr` of the right shape
+//   2.  the peer routes as served: right token 200, wrong version 409, unknown/no token 403
+//   3.  a job from A's agent route: B gets the row, a worktree at the pushed sha, the stub answers
+//       naming `.claude/outbox/result.txt`; A's originating session gets exactly ONE prompt
+//       starting `[report from peer pc]`, the file lands in A's outbox as `peer-pc-*`
 //   4.  the same key again ⇒ `existing`, one row, still one report
 //   5.  B DOWN when the job is posted ⇒ A reports `unreachable`; B back on the same port ⇒ it
 //       completes and reports (an unreachable peer is never a verdict)
-//   6.  a repo B has no clone of ⇒ the refusal's sentence is the report, delivered as a prompt
-//   7.  A's agent route refuses a browser (Origin) and a proxied request (403)
-//   8.  self-maintenance: the delegated prompt runs `scripts/restart.sh` IN THE JOB WORKTREE ⇒
+//   6.  self-maintenance: the delegated prompt runs `scripts/restart.sh` IN THE JOB WORKTREE ⇒
 //       refused with the marker's sentence, and B's daemon is the same process, still serving
+//
+// The rest is pinned without a host: host/test/peersserve.test.mjs (detached worktree + marker,
+// clone match / no clone, route refusals), peersjobs.test.mjs (forward once, unreachable backoff,
+// refused sentence as the report, Origin / proxy 403 on the agent route), peersstore.test.mjs
+// (hello and version gate, /api/peers).
 //
 // Never port 8770, never the live daemon: both hosts are children of this script, tmux and
 // preflight pinned off.
@@ -32,7 +34,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { freePort, waitForHost } from "./lib-e2e.mjs";
-import { E, SLUG, STATE, rootEnv } from "./lib-brand.mjs";
+import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 import { PEER_API_HEADER } from "../packages/shared/dist/peer.js";
 
 let failed = false;
@@ -68,7 +70,6 @@ const mkRemote = (name) => {
   return { bare, url: `https://example.test/acme/${name}.git` };
 };
 const projRemote = mkRemote("proj");
-const otherRemote = mkRemote("other");
 const clone = (root, name, remote) => {
   const dir = join(root, name);
   execFileSync("git", ["clone", "-q", remote.bare, dir], { stdio: "ignore" });
@@ -109,7 +110,6 @@ const stop = async (n) => { if (n.host && n.host.exitCode === null && n.host.sig
 const A = mkNode("a"), B = mkNode("b");
 const cloneA = clone(A.root, "proj", projRemote);
 const cloneB = clone(B.root, "proj", projRemote);
-const otherA = clone(A.root, "other", otherRemote); // B has NO clone of this one
 
 const http = (n, path, { method = "GET", body, headers = {} } = {}) => new Promise((resolve, reject) => {
   const data = body == null ? null : Buffer.from(JSON.stringify(body));
@@ -188,8 +188,6 @@ async function main() {
   check(hello.status === 200 && hello.json?.you === "mac", `hello with the right token and version names the caller (${hello.status} ${hello.text.slice(0, 80)})`);
   const wrongVer = await http(B, "/api/peer/hello", { headers: { ...goodH, [PEER_API_HEADER]: "99" } });
   check(wrongVer.status === 409 && /99/.test(wrongVer.json?.error ?? "") && /1/.test(wrongVer.json?.error ?? ""), `wrong version header ⇒ 409 naming both numbers (${wrongVer.json?.error})`);
-  const noVer = await http(B, "/api/peer/hello", { headers: { authorization: goodH.authorization } });
-  check(noVer.status === 409, "a missing version header ⇒ 409");
   const badTok = await http(B, "/api/peer/hello", { headers: { authorization: "Bearer nope", [PEER_API_HEADER]: "1" } });
   check(badTok.status === 403, "an unknown token ⇒ 403");
   const noTok = await http(B, "/api/peer/jobs/x", { headers: { [PEER_API_HEADER]: "1" } });
@@ -211,15 +209,9 @@ async function main() {
   check(/pc/.test(first.json?.fires ?? ""), `…and says where it went (${first.json?.fires})`);
 
   const row = await until(async () => (await pb.intents()).find((i) => i.id === "peer-mac-k1"), 15_000);
-  check(!!row && row.origin === "peer:mac", `B's intent list holds the row, origin peer:mac (${row?.origin})`);
+  check(!!row, "B's intent list holds the delegated row");
   const wt = join(cloneB, ".claude", "worktrees", "peer-mac-k1");
   check(existsSync(wt) && git(wt, "rev-parse", "HEAD") === sha, "B made a worktree at the pushed sha");
-  let detached = false;
-  try { git(wt, "symbolic-ref", "-q", "HEAD"); } catch { detached = true; }
-  check(detached, "…detached (no branch checked out under it)");
-  check(existsSync(join(wt, STATE, "peer-job.json")), "…carrying the peer-job marker");
-  check(existsSync(join(wt, "peer-marker.txt")), "…and the pushed file");
-
   const k1done = await until(async () => (await jobState("peer-pc-k1")) === "done", 40_000);
   if (!k1done) {
     console.log("  A's view:", JSON.stringify((await http(A, "/api/agent/peer/pc/intents/peer-pc-k1")).json));
@@ -262,26 +254,7 @@ async function main() {
   check(!!(await until(async () => (await jobState("peer-pc-k2")) === "done", 60_000, 500)), "B back on the same port: the job completes");
   check(!!(await until(() => markCount(A.stubLog, MARK) >= 2, 15_000)), "…and its report arrives");
 
-  // ── 6. a repo B has no clone of ────────────────────────────────────────────
-  const sidOther = await pa.create(otherA);
-  check(!!sidOther, "A has a live session in the other repo");
-  git(otherA, "checkout", "-q", "-b", "feat-o");
-  writeFileSync(join(otherA, "o.txt"), "o\n"); git(otherA, "add", "-A"); git(otherA, "commit", "-qm", "o"); git(otherA, "push", "-q", "origin", "feat-o");
-  const shaO = git(otherA, "rev-parse", "HEAD");
-  const noClone = await http(A, "/api/agent/peer/pc/intents", { method: "POST", body: { key: "k3", dir: otherA, branch: "feat-o", commit: shaO, prompt: "STUB_SAY never" } });
-  check(noClone.json?.ok === true, "a job for a repo B has no clone of is accepted by A");
-  check(!!(await until(async () => (await jobState("peer-pc-k3")) === "refused", 25_000)), "…B refuses it");
-  check(!!(await until(() => /no clone of/.test(read(A.stubLog)), 20_000)), "…and the sentence (no clone of … clone it here first) arrives as the report prompt");
-
-  // ── 7. who may call A's agent route ────────────────────────────────────────
-  const body7 = (key) => ({ key, dir: cloneA, branch: "feat-x", commit: sha, prompt: "x" });
-  const withOrigin = await http(A, "/api/agent/peer/pc/intents", { method: "POST", body: body7("k4"), headers: { origin: `http://127.0.0.1:${A.port}` } });
-  check(withOrigin.status === 403, "an Origin header (a browser) ⇒ 403");
-  const proxied = await http(A, "/api/agent/peer/pc/intents", { method: "POST", body: body7("k5"), headers: { "x-forwarded-for": "100.64.0.9" } });
-  check(proxied.status === 403, "a proxied request (x-forwarded-for) ⇒ 403 — the non-loopback case a loopback-bound host can reach");
-  check((await http(A, "/api/agent/peer/pc/intents/peer-pc-k4")).status === 404 && (await http(A, "/api/agent/peer/pc/intents/peer-pc-k5")).status === 404, "…and neither left a job behind");
-
-  // ── 8. self-maintenance ────────────────────────────────────────────────────
+  // ── 6. self-maintenance ────────────────────────────────────────────────────
   const bPid = B.host.pid;
   const maint = await post("k6", "STUB_RUN bash scripts/restart.sh\nSTUB_SAY ran the restart");
   check(maint.json?.ok === true, "a delegated prompt that runs scripts/restart.sh posts");

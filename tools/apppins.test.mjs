@@ -125,7 +125,7 @@ test("P1: App.tsx exports exactly App", () => {
 const ORDER = [
   "useConnection", "useAuthGate", "usePref", "usePref", "usePref", "useSessionVerbs", "useRoute",
   "useTermFeed", "useComposeDraft", "usePref", "usePref", "useSchedules", "usePullRecords",
-  "useActivityFiled", "useActivityConfirmedDone", "useGitRoute", "useBacklog", "useRepoColors",
+  "useActivityFiled", "useActivityConfirmedDone", "useGitRoute", "useBacklog", "useRepoColors", "useDateFmt",
   "useEffect:installSettingsSync[]", "useUsedOrderSnapshot", "useUsage", "useBilling", "useQueue", "useLaunch", "useSend",
   "useCompose", "useSessionChrome", "useTransportIndex", "useEffect:setDocTitle[focusRepo,repos]", "useViewport",
   "useEffect:setInterval[]", "useEffect:track[overlay]", "useEffect:on[]", "useEffect:refreshRepos[status]",

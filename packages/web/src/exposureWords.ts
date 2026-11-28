@@ -1,6 +1,7 @@
 // The exposure watch's sentences on the phone — pure, so a test pins them and the card, the
 // accept form and the counts say the same thing. The rows themselves are the host's
 // (`ComplianceCheck` with `exposure` / `accepted`); nothing here measures anything.
+import { dayText } from "./dateFmt.ts";
 import { EXPOSURE_SUMMARY_ID, triageWords, type ComplianceAcceptRequest, type ComplianceCheck, type ComplianceTriageRequest, type ExposureTriage, crashOfGroup, crashOfSubject, crashTitle } from "@waterplane/shared";
 export { crashOfGroup, crashOfSubject, crashTitle };
 
@@ -287,7 +288,6 @@ export const MARKED_UNCHECKED_WORDS = "not checked today — the crash list coul
 /** A fixed mark's short line: "fixed in 1.0.9 · 27 Oct" (the commit is in the note and the triage file). The note goes on its own quiet line. */
 export function markShort(t: ExposureTriage): string {
   const d = Date.parse(t.at);
-  const day = Number.isFinite(d) ? `${new Date(d).getUTCDate()} ${MONTHS[new Date(d).getUTCMonth()]}` : "";
+  const day = Number.isFinite(d) ? dayText(d) : "";
   return [t.state === "fixed" ? `fixed${t.fixedIn ? ` in ${t.fixedIn}` : ""}` : t.state, day].filter(Boolean).join(" · ");
 }
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -281,7 +281,9 @@ export function useSendSheet(props: SendSheetProps) {
     track("action:send.post");
     const final = promptsRef.current.map((p) => p.trim()).filter(Boolean);
     // This sheet's *model* row IS the launch question: never asked again on top.
-    if (!onSend({ prompts: final, target, when, sequential, launchChosen: true })) return;
+    const went = onSend({ prompts: final, target, when, sequential, launchChosen: true });
+    // false: refused, all of it stays; a keep: part was queued, only the rest stays (`sendCut.ts`).
+    if (went !== true) { if (went) { updatePrompts(went.prompts); setTarget(went.target); setWhen(went.when); } return; }
     if (!retime) saveSheetDraft(draftKey, "");
     onClose();
   }

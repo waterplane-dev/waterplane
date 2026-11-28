@@ -25,7 +25,8 @@ export function mixedVersionWords(
   button = false,
 ): string | null {
   const list = versions ?? [];
-  const stale = list.length === 1 && !!current && list[0].version !== current;
+  const only = list.length === 1 ? list[0] : undefined;
+  const stale = !!only && !!current && only.version !== current;
   if (list.length < 2 && !stale) return null;
   const named = list.map((v) => `${v.version}${v.version === current ? " (current)" : ""}: ${v.rows} row${v.rows === 1 ? "" : "s"}`).join(", ");
   const remedy = button
@@ -35,8 +36,8 @@ export function mixedVersionWords(
     : "To re-cut the whole history under the current definition, ask the desktop for the command — " +
       "this engine did not print one, and the line that re-cuts a repo deletes a file, so a guess " +
       "written down here is not offered.";
-  const what = stale
-    ? `every row in the series was measured under ${list[0].version} (${list[0].rows} row${list[0].rows === 1 ? "" : "s"}), and the engine now measures under ${current}`
+  const what = stale && only
+    ? `every row in the series was measured under ${only.version} (${only.rows} row${only.rows === 1 ? "" : "s"}), and the engine now measures under ${current}`
     : `the series holds rows measured under ${list.length} definitions of the same metric — ${named}`;
   return (
     `${what}. ` +

@@ -73,9 +73,10 @@ export function onStatus(msg: Extract<HostMessage, { t: "updates.status" }>): vo
 
 export function onResult(msg: Extract<HostMessage, { t: "updates.result" }>): void {
   const cur = applies.get();
-  const key = Object.keys(cur).find((k) => cur[k].reqId === msg.reqId);
-  if (!key) return;
-  applies.set({ ...cur, [key]: { reqId: msg.reqId, target: cur[key].target, pending: false, ok: msg.ok, message: msg.message, restart: msg.restart } });
+  const key = Object.keys(cur).find((k) => cur[k]?.reqId === msg.reqId);
+  const prev = key ? cur[key] : undefined;
+  if (!key || !prev) return;
+  applies.set({ ...cur, [key]: { reqId: msg.reqId, target: prev.target, pending: false, ok: msg.ok, message: msg.message, restart: msg.restart } });
   core().say.toast(msg.message);
 }
 

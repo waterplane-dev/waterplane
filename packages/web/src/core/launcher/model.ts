@@ -418,8 +418,9 @@ export function queuedChipCut(keys: readonly string[], intents: readonly Intent[
   const keySet = new Set(keys);
   const rows = intents.filter((i) => keySet.has(intentRowKey(i.id)));
   const cwds = new Set(rows.map((i) => i.cwd));
-  if (rows.length === keys.length && cwds.size === 1 && rows[0].cwd && rows.every(isBacklogRow)) {
-    return { kind: "backlog", cwd: rows[0].cwd, ids: rows.map((i) => i.id) };
+  const first = rows[0];
+  if (rows.length === keys.length && cwds.size === 1 && first?.cwd && rows.every(isBacklogRow)) {
+    return { kind: "backlog", cwd: first.cwd, ids: rows.map((i) => i.id) };
   }
   return { kind: "activity" };
 }

@@ -414,7 +414,8 @@ export class RosterSlice {
     if (!s && !closed && !keys.some((k) => this.followUps.has(k))) return false;
     if (f) {
       for (const k of keys.slice(1)) this.followUps.delete(k);
-      this.followUps.set(keys[0], f);
+      const k0 = keys[0];
+      if (k0 !== undefined) this.followUps.set(k0, f);
     } else {
       let had = false;
       for (const k of keys) had = this.followUps.delete(k) || had;

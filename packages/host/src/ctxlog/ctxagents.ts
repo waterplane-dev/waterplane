@@ -153,8 +153,10 @@ const AGENT_CTX_RAW = 2_000;
 function halveMax(pts: [number, number][]): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i < pts.length; i += 2) {
+    const a = pts[i];
+    if (!a) continue;
     const b = pts[i + 1];
-    out.push(b && b[1] > pts[i][1] ? b : pts[i]);
+    out.push(b && b[1] > a[1] ? b : a);
   }
   return out;
 }
@@ -163,7 +165,10 @@ function halveMax(pts: [number, number][]): [number, number][] {
  *  already contains the earlier one's spend. */
 function halveLast(pts: [number, number][]): [number, number][] {
   const out: [number, number][] = [];
-  for (let i = 0; i < pts.length; i += 2) out.push(pts[i + 1] ?? pts[i]);
+  for (let i = 0; i < pts.length; i += 2) {
+    const p = pts[i + 1] ?? pts[i];
+    if (p) out.push(p);
+  }
   return out;
 }
 
@@ -175,7 +180,11 @@ export function thinMax(pts: [number, number][], max: number): [number, number][
     const lo = Math.floor((b * pts.length) / max);
     const hi = Math.floor(((b + 1) * pts.length) / max);
     let best = pts[lo];
-    for (let i = lo + 1; i < hi; i++) if (pts[i][1] > best[1]) best = pts[i];
+    if (!best) continue;
+    for (let i = lo + 1; i < hi; i++) {
+      const c = pts[i];
+      if (c && c[1] > best[1]) best = c;
+    }
     out.push(best);
   }
   return out;
@@ -399,13 +408,16 @@ export function agentCumOf(use: AgentUsage, max = AGENT_CUM_POINTS): [number, nu
     if (last && last[0] === t) last[1] = run;
     else pts.push([t, run]);
   }
-  if (undated > 0) pts[pts.length - 1][1] += undated;
-  if (pts[pts.length - 1][1] <= 0) return null;
+  const tail = pts[pts.length - 1];
+  if (!tail) return null;
+  if (undated > 0) tail[1] += undated;
+  if (tail[1] <= 0) return null;
   if (pts.length <= max) return pts;
   const out: [number, number][] = [];
   for (let b = 0; b < max; b++) {
     const hi = Math.floor(((b + 1) * pts.length) / max);
-    out.push(pts[hi - 1]);
+    const p = pts[hi - 1];
+    if (p) out.push(p);
   }
   return out;
 }
@@ -426,7 +438,7 @@ export function agentSpendAt(times: number[], use: AgentUsage): number[] | null 
   let j = 0;
   let run = 0;
   for (const t of times) {
-    while (j < cum.length && cum[j][0] <= t) run = cum[j++][1];
+    for (let c = cum[j]; c && c[0] <= t; c = cum[j]) { run = c[1]; j++; }
     out.push(run);
   }
   out[out.length - 1] = use.tok;
@@ -462,7 +474,7 @@ export function liveAgentOf(use: AgentUsage, now: number): { tok: number; at: nu
 export function agentEnvelope(times: number[], runs: { ctx?: [number, number][] }[]): number[] | null {
   if (!times.length) return null;
   const env = times.map(() => 0);
-  const mids = times.slice(1).map((t, i) => (times[i] + t) / 2);
+  const mids = times.slice(1).map((t, i) => ((times[i] ?? t) + t) / 2);
   let any = false;
   for (const r of runs) {
     for (const [t, v] of r.ctx ?? []) {
@@ -470,8 +482,9 @@ export function agentEnvelope(times: number[], runs: { ctx?: [number, number][] 
       // The first boundary past `t` is the bucket's index. Sixteen readings:
       // a linear walk is cheaper than being clever.
       let i = 0;
-      while (i < mids.length && t >= mids[i]) i++;
-      if (v > env[i]) env[i] = v;
+      while (i < mids.length && t >= (mids[i] ?? Infinity)) i++;
+      const cur = env[i];
+      if (cur !== undefined && v > cur) env[i] = v;
       any = true;
     }
   }

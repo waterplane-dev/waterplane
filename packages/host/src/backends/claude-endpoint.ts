@@ -136,9 +136,10 @@ export function withSettings(args: readonly string[], extra: Record<string, unkn
   const out = [...args];
   const at = out.indexOf("--settings");
   if (at >= 0 && at + 1 < out.length) {
+    const cur = out[at + 1] ?? "";
     let base: Record<string, unknown> = {};
-    try { base = JSON.parse(out[at + 1]) as Record<string, unknown>; } catch { /* not JSON: a path — leave it, add ours beside */ }
-    if (Object.keys(base).length || out[at + 1].trim().startsWith("{")) {
+    try { base = JSON.parse(cur) as Record<string, unknown>; } catch { /* not JSON: a path — leave it, add ours beside */ }
+    if (Object.keys(base).length || cur.trim().startsWith("{")) {
       out[at + 1] = JSON.stringify({ ...base, ...extra });
       return out;
     }

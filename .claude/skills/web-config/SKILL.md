@@ -21,7 +21,7 @@ How this app is configured and what it is allowed to launch: the Settings screen
   refuses permission/plan/trust/destructive boxes. A toggle flipped back to its default is sent as
   `null`. The decision log's source chips are filters that say "n of N" (`cutDecisions`).
 - `SettingsKit.tsx` + `settingsIndex.ts` — **the Settings screen: one component per KIND of
-  decision, and a catalogue of what is on it** (why: [web.md](../../../docs/notes/web.md#moved-out-of-skill-web-config-2026-10-17)). **An ACTION is never a bare `.key`** — it would be
+  decision, and a catalogue of what is on it** (why: [web.md](../../../docs/notes/web/config.md#moved-out-of-skill-web-config-2026-10-17)). **An ACTION is never a bare `.key`** — it would be
   pixel-identical to a switch that is off. `SetSwitch` (label left, `on`/`off` pinned RIGHT, whole row
   the target) · `SetChoice` (chips, never a `<select>` — a drop-down hides the alternatives) · `SetPick`
   (the ONE place a `<select>` is right: a long or open list) · `SetMulti` (SEVERAL of a closed set —
@@ -81,7 +81,7 @@ How this app is configured and what it is allowed to launch: the Settings screen
   does, from the same catalog, with the same text. Long press suits a toolbar of icons, not a screen of
   TERMS. It carries the id on
   `data-hint` as well as in the handler so the press route still works on the chip itself, and
-  renders **nothing** for an id with no entry — never a dead tap. `scripts/e2e-hints.mjs` scans
+  renders **nothing** for an id with no entry — never a dead tap. `packages/shared/test/hints.test.mjs` scans
   `<HintChip id="…">` and the `hint="…"` prop components hand down to one, because a bare
   `data-hint={id}` tells that scan nothing.
 - `LinkActions.tsx` + `openExternal.ts` — signing in from a phone: *open*, *copy*, *paste code*, plus a

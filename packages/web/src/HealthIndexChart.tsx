@@ -34,7 +34,7 @@ import {
   olderHostSeries, olderHostWords, ownComparableWords, ownEntryName, signedTenths, thinnedWords, treeGrowthWords, trendWords, type HealthAxisMode, type IndexLineGeom,
 } from "./healthIndexWords";
 import {
-  SPEND_METHOD_WORDS, SPEND_STEP_WORDS, spendCoverageWords, spendLeadWords, spendLineGeom, spendReadoutWords, spendStepGeom, spendTick,
+  SPEND_METHOD_WORDS, SPEND_STEP_DAY_WORDS, SPEND_STEP_WORDS, spendCoverageWords, spendLeadWords, spendLegendWords, spendLineGeom, spendReadoutWords, spendStepGeom, spendTick,
 } from "./healthSpendWords";
 import { ringGeom } from "./healthRingWords";
 import {
@@ -101,16 +101,17 @@ export function HealthIndexChart({ view, empty, onAsk, onAskTrend, onQualityRun,
   const last = points[points.length - 1] ?? null;
   const prev = points[points.length - 2] ?? null;
   const spend = view?.spend;
+  const spendDays = view?.spendDays;
   // What the x runs over in this mode: the weeks, or every drawn commit.
   const xs: readonly { week: string }[] = mode === "commits" ? commitPts! : points;
   const n = xs.length;
   // Width-free probe: whether the line exists, and where it starts, do not depend on pixels.
-  const spendProbe = mode === "commits" ? spendStepGeom(xs, spend, 1, 1) : spendLineGeom(xs, spend, 1, 1);
+  const spendProbe = mode === "commits" ? spendStepGeom(commitPts!, spend, 1, 1, spendDays) : spendLineGeom(xs, spend, 1, 1);
   const hasSpend = !!spendProbe;
   const plotW = Math.max(1, width - GUTTER - (hasSpend ? RGUTTER : 0));
   const cg = mode === "commits" && width > 0 ? indexCommitGeom(commitPts!, plotW, LINE_H) : null;
   const g: IndexLineGeom | null = series && width > 0 ? (mode === "commits" ? cg : indexLineGeom(points, plotW, LINE_H)) : null;
-  const sg = g ? (mode === "commits" ? spendStepGeom(xs, spend, plotW, LINE_H) : spendLineGeom(xs, spend, plotW, LINE_H)) : null;
+  const sg = g ? (mode === "commits" ? spendStepGeom(commitPts!, spend, plotW, LINE_H, spendDays) : spendLineGeom(xs, spend, plotW, LINE_H)) : null;
   const spendAbsence = series ? spendCoverageWords(spendProbe, xs, spend) : null;
   const atIdx = picked != null && picked < n ? picked : n - 1;
   // The week the bars and the ask follow: the picked week, or the picked commit's week.
@@ -176,7 +177,7 @@ export function HealthIndexChart({ view, empty, onAsk, onAskTrend, onQualityRun,
       const c = atCommit;
       if (!c) return "";
       const v = sg ? sg.vals[atIdx] ?? null : null;
-      return `${indexReadoutWords("commits", c)}${c.gap ? ` (${COMMIT_GAP_NOTE})` : ""}${sg ? ` · ${commitSpendClause(spendReadoutWords(v), v !== null)}` : ""}`;
+      return `${indexReadoutWords("commits", c)}${c.gap ? ` (${COMMIT_GAP_NOTE})` : ""}${sg ? ` · ${commitSpendClause(spendReadoutWords(v), v !== null, sg.per)}` : ""}`;
     }
     const p = points[atIdx];
     if (!p) return "";
@@ -227,7 +228,7 @@ export function HealthIndexChart({ view, empty, onAsk, onAskTrend, onQualityRun,
             <div className="hix-hero-side">
               <div className="hix-of">{OUT_OF_100}</div>
               {(() => {
-                const t = trendWords(last.index, points[0], points.length < 2, delta, last.week, currentWeek);
+                const t = trendWords(last.index, points[0] ?? last, points.length < 2, delta, last.week, currentWeek);
                 const vs = indexVsWords(vsLast);
                 return t || vs ? <div className="hix-vs">{t}{t && vs ? " · " : null}{vs}</div> : null;
               })()}
@@ -269,7 +270,7 @@ export function HealthIndexChart({ view, empty, onAsk, onAskTrend, onQualityRun,
           {sg ? (
             <div className="hix-legend" aria-hidden>
               <span><svg width={18} height={6}><line x1={1} x2={17} y1={3} y2={3} stroke="currentColor" strokeOpacity={0.55} strokeWidth={2} strokeLinecap="round" /></svg> score, left axis</span>
-              <span><svg width={18} height={6}><line x1={1} x2={17} y1={3} y2={3} stroke="var(--chart-2)" strokeWidth={1.5} strokeDasharray="0.1 4" strokeLinecap="round" /></svg> tokens per request, right axis</span>
+              <span><svg width={18} height={6}><line x1={1} x2={17} y1={3} y2={3} stroke="var(--chart-2)" strokeWidth={1.5} strokeDasharray="0.1 4" strokeLinecap="round" /></svg> {spendLegendWords(sg.per)}</span>
             </div>
           ) : null}
           {g ? (
@@ -399,7 +400,7 @@ export function HealthIndexChart({ view, empty, onAsk, onAskTrend, onQualityRun,
             {last.coverage ? <p>{COVERAGE_METHOD_WORDS}</p> : null}
             {at && at.scores && bars?.bars.length ? <p>{barsCaptionWords(at.week)}</p> : null}
             {tree ? <p>{tree}</p> : null}
-            {sg ? <p>{spendLeadWords(last.values?.context).more}{mode === "commits" ? ` ${spendStepNote(SPEND_STEP_WORDS)}` : ""}</p> : null}
+            {sg ? <p>{spendLeadWords(last.values?.context).more}{mode === "commits" ? ` ${spendStepNote(sg.per === "day" ? SPEND_STEP_DAY_WORDS : SPEND_STEP_WORDS)}` : ""}</p> : null}
             {sg ? <p>{SPEND_METHOD_WORDS}</p> : null}
             {view?.lastRefresh ? <p>Last weekly refresh {view.lastRefresh.slice(0, 10)}.</p> : null}
           </details>

@@ -54,7 +54,7 @@ const HINT_RE = /(?:^|\()\s*(shift\+tab|ctrl\+[a-z]|[a-z0-9])\s+(?:to|for)\s+([a
 /** Words that continue the row above: a lower-case start that is not itself
  *  a hint (`session only · Esc to cancel`). */
 function continuesAbove(row: string): boolean {
-  const first = row.trim().split(SEGMENT_SPLIT)[0];
+  const first = row.trim().split(SEGMENT_SPLIT)[0] ?? "";
   return /^[a-z]/.test(first) && !ANY_HINT_RE.test(first);
 }
 
@@ -70,13 +70,13 @@ function rowHints(row: string): { hints: KeyHint[]; lastAtEnd: boolean } {
     const at = seg.indexOf("(");
     const m = HINT_RE.exec(at > 0 ? seg.slice(at) : seg);
     if (!m) continue;
-    const raw = m[1];
+    const raw = m[1] ?? ""; // both groups are mandatory in HINT_RE
     const key = raw.toLowerCase();
     const bare = key.length === 1;
     // A bare key is drawn lower case by the CLI (`s for …`); a capital is a word.
     if (bare && (raw !== key || !keyLine)) continue;
     if (!keyHintBytes(key)) continue;
-    const verb = m[2].trim();
+    const verb = (m[2] ?? "").trim();
     if (!verb || verb.includes("…")) continue;
     out.push({ key, verb });
     lastAtEnd = i === segs.length - 1 && !seg.trimEnd().endsWith(")");
@@ -102,7 +102,7 @@ export function readKeyHints(screen: string): KeyHint[] {
   const out: KeyHint[] = [];
   for (const [i, row] of scan.entries()) {
     const { hints, lastAtEnd } = rowHints(row);
-    if (lastAtEnd && i + 1 < scan.length && continuesAbove(scan[i + 1])) hints.pop();
+    if (lastAtEnd && i + 1 < scan.length && continuesAbove(scan[i + 1] ?? "")) hints.pop();
     for (const h of hints) {
       if (seen.has(h.key)) continue;
       seen.add(h.key);

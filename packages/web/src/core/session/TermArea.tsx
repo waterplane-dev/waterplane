@@ -23,11 +23,11 @@ import { backendIdOf, cliSetupDone, cliSetupHold, isShellBackend, runsClaudeTui,
 import { ago } from "../../format";
 import { LOGIN_CMD } from "../../loginCmd";
 import { BlockBar } from "./BlockBar";
-import { ShellLinksBar } from "../../ShellLinksBar";
-import { hasShellBar } from "../../shellLinks";
+import { ShellLinksBar } from "./ShellLinksBar";
+import { hasShellBar } from "./shellLinks";
 import { ZoomPair } from "../../ZoomPair";
 import { sized } from "../../media";
-import { ReplyBar } from "../../ReplyBar";
+import { ReplyBar } from "./ReplyBar";
 import { CliSuggestion } from "../../CliSuggestion";
 import { absorb as absorbScreenLog, hasScrollback } from "../../screenlog";
 import { resumeHint, resumeIdOf } from "../../sessionFacts";
@@ -37,14 +37,15 @@ import { TranscriptView } from "../../TranscriptView";
 import { CliPeek } from "./CliPeek";
 import { PromptAnswer } from "../../PromptAnswer";
 import { termAnswersBox } from "./termAnswers";
+import { cliSuggestionShown, queuedAnswersFor, replyBarShown, setupHoldStep, termOverlayKind, turnBusy } from "./termAreaView.ts";
 import { ModelWheel } from "./ModelWheel";
 import { StowCorner } from "../../Stowable";
 import { KeysPop } from "./KeysPop";
 import { KeyRow } from "./KeyRow";
 import { ModeGlyph } from "./ModeSection";
-import { badgeMode, modeTitle, ultraState } from "../../modePick";
+import { badgeMode, modeTitle, ultraState } from "./modePick";
 import { tallyTitle, turnTally } from "../sessions/tags";
-import { TermCostStrip } from "../../TermCostStrip";
+import { TermCostStrip } from "./TermCostStrip";
 import { nextReaderZoom, nextTermZoom, readerScale } from "../../uiScale";
 import { track } from "../../usage";
 import { UnavailableFold } from "../../Unavailable";
@@ -352,11 +353,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
   // Answers queued for THIS box — matched on the FINGERPRINT, not the session: one queued for a box
   // that has since been replaced is not this one's. A list because a checkbox box collects several
   // (toggle, toggle, Submit); `failed` rows are excluded — those are the recovery bar's.
-  const queuedAnswers = active.prompt
-    ? outbox
-        .filter((e) => e.answer?.fingerprint === promptFingerprint(active.prompt!) && e.status !== "failed")
-        .map((e) => ({ label: e.answer!.label }))
-    : [];
+  const queuedAnswers = queuedAnswersFor(active.prompt ? promptFingerprint(active.prompt) : null, outbox);
   const onAnswer = (data: string, label: string, submitBox?: boolean, choice?: number, text?: string) => answerPrompt(active, data, label, submitBox, choice, text);
   // Offline: is this session's conversation cached on this phone? The terminal's
   // empty-grid card offers the reader with it, and the storm never covers it.
@@ -373,12 +370,10 @@ export function TermArea(p: TermAreaProps): ReactNode {
   const setupHold = readMode && !!active.cliSetup && active.running;
   const heldFor = useRef<string | null>(null);
   useEffect(() => {
-    if (setupHold) {
-      if (heldFor.current !== active.id) { heldFor.current = active.id; showToast(cliSetupHold(backends, active.backend)); }
-    } else if (heldFor.current === active.id) {
-      heldFor.current = null;
-      if (readMode && active.running && !active.cliSetup) showToast(cliSetupDone(backends, active.backend));
-    }
+    const step = setupHoldStep({ setupHold, heldFor: heldFor.current, id: active.id, readMode, running: active.running, cliSetup: !!active.cliSetup });
+    heldFor.current = step.next;
+    if (step.toast === "hold") showToast(cliSetupHold(backends, active.backend));
+    else if (step.toast === "done") showToast(cliSetupDone(backends, active.backend));
   }, [setupHold, active.id, active.running, active.cliSetup, active.backend, backends, readMode]);
   // A desktop key typed at no field goes to the terminal (`strayKeys.ts`) — while the grid is the view.
   const sendRef = useRef(sendInput);
@@ -541,7 +536,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
               running: active.running,
               // Hooked sessions report the turn exactly; without hooks `turnActive`
               // is the same silence guess `idle` makes, so fall back to it.
-              busy: active.hooked ? !!active.turnActive : active.running && !active.idle,
+              busy: turnBusy(active),
               exact: !!active.hooked,
               waiting: !!active.prompt,
               prompt: active.prompt,
@@ -633,20 +628,14 @@ export function TermArea(p: TermAreaProps): ReactNode {
           const hasOutput = buf.some((c) => c.length > 0);
           // Restored-from-disk bytes (item 9) — real output, just not current.
           const restoredAt = staleAt.get(active.id);
-          const offline = status !== "open" && connVisible; // past the reconnect grace window
-          // With the socket up, `running` from session.list is authoritative — and
-          // it has to be, because a usage-limit resurrection revives a session
-          // under the SAME id, and a sticky exit mark would leave it reading
-          // "ended" forever. The remembered exit only speaks when the list can't.
-          const ended = !active.running || (status !== "open" && exitedRef.current.has(active.id));
           const seenAt = restoredAt ?? lastPtyAt.current.get(active.id);
-          // A session that does not exist yet outranks every other explanation:
-          // there is no PTY, so "no output" and "offline" would both be true and
-          // neither would be the thing worth saying.
-          const kind = pending ? "pending" : ended ? "ended" : offline ? "offline" : hasOutput ? null : "empty";
+          // Which explanation applies — `termOverlayKind` (termAreaView.ts) holds the precedence and why.
           // With content on screen the explanation is a corner chip; with none it
           // is a card over the void. Never a modal backdrop over readable output.
-          const card = !hasOutput;
+          const { kind, offline, card } = termOverlayKind({
+            pending, running: active.running, linkOpen: status === "open", connVisible,
+            exitedRemembered: exitedRef.current.has(active.id), hasOutput,
+          });
           return (
           <div className="term-stage">
             {/* First in the column, so the empty grid under it gives up the height (`.term-pending`). */}
@@ -784,7 +773,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
           key={active.id}
           sessionId={active.id}
           refreshKey={transcriptNonce}
-          busy={active.hooked ? !!active.turnActive : active.running && !active.idle}
+          busy={turnBusy(active)}
           turnStartedAt={active.turnStartedAt}
           nextTurn={sessionCostOf(active.contextSpark, { lastTurnAt: active.lastTurnAt, turnActive: active.turnActive, now: Date.now() })}
           usdPerWeekPct={usdPerWeekPct}
@@ -805,6 +794,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
           that finish on a phone. Claude-shaped sessions never carry `links`. */}
       {!active.login && hasShellBar(active) && (
         <ShellLinksBar
+          sessionId={active.id}
           links={active.links ?? []}
           awaitingCode={!!active.awaitingCode}
           onOpen={openLink}
@@ -831,7 +821,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
           the terminal's way (press the digit; `cliKeys.ts` and the special-key
           row are how). */}
 
-      {!active.prompt && active.suggestion?.reply != null && active.suggestion.reply !== dismissedReply && (
+      {replyBarShown(active, dismissedReply) && (
         <ReplyBar
           key={active.id + ":" + active.suggestion.reply}
           suggestion={active.suggestion}
@@ -848,9 +838,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
       {/* The CLI's own proposal for the next prompt — Tab at the desk, a tap
           here. Under a plugin's reply card when there is one: that card is an
           answer to a question, this is only what to do next. */}
-      {!active.prompt && active.running && !active.turnActive && active.cliSuggestion
-        && active.cliSuggestion !== hiddenSuggestion
-        && !(active.suggestion?.reply != null && active.suggestion.reply !== dismissedReply) && (
+      {cliSuggestionShown(active, hiddenSuggestion, dismissedReply) && (
         <CliSuggestion
           text={active.cliSuggestion}
           onSend={(t) => { submitInput(active.id, active.cwd, t, "prompt"); setHiddenSuggestion(t); }}

@@ -122,6 +122,7 @@ export function localSliceLedger(doc: TokenStatsDoc, opts: {
     pricesFile: opts.pricesFile,
     ...(opts.prices.problems.length ? { problems: [...opts.prices.problems] } : {}),
   };
+  const lastDay = days[days.length - 1];
   return {
     available: true,
     totals: { kinds: LEDGER_KINDS(totals), turns: totals.turns },
@@ -129,8 +130,8 @@ export function localSliceLedger(doc: TokenStatsDoc, opts: {
     models: local.map((g) => ({ key: g.key, label: g.label || g.key, kinds: LEDGER_KINDS(g), turns: g.turns })),
     sliceOf: `the non-Anthropic models in Claude Code's own logs — the same ledger as the Claude Code tab, which leaves them out`,
     cost,
-    firstAt: days.length ? dayToMs(days[0].day) : null,
-    lastAt: days.length ? dayToMs(days[days.length - 1].day) : null,
+    firstAt: days[0] ? dayToMs(days[0].day) : null,
+    lastAt: lastDay ? dayToMs(lastDay.day) : null,
     scannedAt: doc.scannedAt,
   };
 }
@@ -155,7 +156,8 @@ export function modelOwner(model: string, backends: ReadonlyArray<{ id: string; 
   if (backends.length === 0) return null;
   return backends.find((b) => b.ids.includes(model))?.id
     ?? backends.find((b) => b.known?.includes(model))?.id
-    ?? backends[0].id;
+    ?? backends[0]?.id
+    ?? null;
 }
 
 // ── The catalogues, remembered ──────────────────────────────────────────────

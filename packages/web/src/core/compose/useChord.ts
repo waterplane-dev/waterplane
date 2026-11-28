@@ -66,7 +66,7 @@ export function useChord(sendInput: (data: string) => void): ChordApi {
       // is still held for (a pasted or autocorrected burst included).
       const chars = Array.from(bytes);
       let i = 0;
-      while (i < chars.length && hasMods(held(ref.current))) { sendKey(typedKey(chars[i]), chars[i]); i++; }
+      for (let c = chars[i]; c !== undefined && hasMods(held(ref.current)); c = chars[++i]) sendKey(typedKey(c), c);
       if (i < chars.length) sendInput(chars.slice(i).join(""));
     },
   };

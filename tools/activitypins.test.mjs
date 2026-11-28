@@ -19,7 +19,12 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { setDatePattern } from "@waterplane/shared";
 import * as R from "../packages/web/src/activityRows.ts";
+
+// A person-chosen date format and the machine's zone both reach the row words; pin both so the golden never depends on either.
+process.env.TZ = "Europe/Berlin";
+setDatePattern("d mmm yyyy");
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const BARREL = here("../packages/web/src/activityRows.ts");

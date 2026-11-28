@@ -239,6 +239,11 @@ export interface Intent {
   blockSessionId?: string;
   createdAt: number;
   startedAt?: number;
+  /** Who started the LATEST run: `"hand"` = a person's *run now* tap
+   *  (`intents/requeue.ts` `runNow`). Absent = the queue or its clock did —
+   *  rewritten on every start, so it never outlives the run it is about. The
+   *  session that run opens says so (`SessionOrigin.byHand`). */
+  startedBy?: "hand";
   settledAt?: number;
   /**
    * What makes a row tappable — and, for a finished fan-out target, what makes

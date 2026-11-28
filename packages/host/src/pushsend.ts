@@ -1,7 +1,7 @@
 /**
  * One Web Push delivery, on `node:crypto` alone: a VAPID key pair (RFC 8292), the payload encrypted
  * to the subscription (RFC 8291, `aes128gcm` from RFC 8188), and the POST to the push service.
- * What to do with a refusal is `push.ts`'s; this file only reports one.
+ * What to do with a refusal is `webpush.ts`'s; this file only reports one.
  */
 import { createECDH, createCipheriv, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { request, type RequestOptions } from "node:https";
@@ -41,10 +41,10 @@ const HEADER_BYTES = SALT_BYTES + 4 + 1 + P256_POINT_BYTES;
 export const PUSH_MAX_PLAINTEXT = RECORD_SIZE - HEADER_BYTES - GCM_TAG_BYTES - 1;
 
 /** Payloads are padded up to a multiple of this, so the push service sees a size class, not a length.
- *  `PUSH_FLOOR` in `push.ts` is a multiple of it, so a payload cut to the floor is not padded past it. */
+ *  `PUSH_FLOOR` in `webpush.ts` is a multiple of it, so a payload cut to the floor is not padded past it. */
 const PAD_STEP = 256;
 
-/** RFC 8292 §2 allows up to 24 h; `PUSH_CLOCK_SKEW_MS` in `push.ts` is reasoned from this 12 h. */
+/** RFC 8292 §2 allows up to 24 h; `PUSH_CLOCK_SKEW_MS` in `webpush.ts` is reasoned from this 12 h. */
 const VAPID_LIFETIME_S = 12 * 3600;
 /** How long a push service may hold a message for a phone that is off: four weeks. */
 const TTL_S = 2_419_200;

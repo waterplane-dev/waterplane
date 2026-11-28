@@ -1,8 +1,8 @@
 # schedule
 
 Schedules: the rules this desktop fires on a wall clock (a recurring rule, a one-off sweep), and
-the read-only directory of backlog rows that wear a clock. The sheet itself is the flat
-`ScheduleSheet.tsx` (+ `clockDirectory.tsx`, `clockCuts.ts`), whose rules are in the
+the read-only directory of backlog rows that wear a clock. The sheet itself is
+`ScheduleSheet.tsx` (+ `clockDirectory.tsx` here, the flat `clockCuts.ts`), whose rules are in the
 `web-work` skill: **recurrence decides the list**, `clockCuts()` is ONE call producing every
 list and every number on the subject, and **a count on a control is a filter**.
 
@@ -18,7 +18,7 @@ read draws no line. No health-watch line: the phone has no fact saying it runs.
 
 - `schedules` — the host's `schedule.list`, **seeded from the device cache
   (`loadSchedulesSnap().v`), never `[]`** — an empty list offline is a false claim
-  (`scripts/e2e-offlinelists.mjs` pins that line), with `schedulesAt` the age of the copy.
+  (`packages/web/src/offlineLists.test.mjs` pins that line), with `schedulesAt` the age of the copy.
 - `scheduleFocus` (the launcher chip's horizon bucket) and `scheduleFocusIds` (a cut by ids,
   from a backlog row's *from the schedule “x”* or a repo row's clock chip). Both are the TAP, not a
   setting: `onLeave` clears them.

@@ -30,6 +30,7 @@ import { join } from "node:path";
 import type { DeliveryShape, SentCommand, SentSource, StoreLoss } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, recordWriteLoss, storeLossFor, writeJsonAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 /** Ring size. Entries are small (a capped text plus labels). */
 const LOG_LIMIT = 1000;
@@ -188,13 +189,14 @@ export class SentLog {
  * which is the one failure an audit trail cannot have. Reading it here instead
  * makes recording the default. Unset (e.g. a unit import) = a silent no-op.
  */
-let current: SentLog | null = null;
-export function setSentLog(log: SentLog | null): void { current = log; }
-export function sentLog(): SentLog | null { return current; }
+const s = slot<SentLog>("sentlog", { boot: true });
+export function setSentLog(log: SentLog | null): void { s.set(log); }
+export function sentLog(): SentLog | null { return s.peek(); }
 
 /** Record + hand back the entry, or null when no log is installed. */
 export function recordSent(rec: SentRecord): SentCommand | null {
-  return current ? current.add(rec) : null;
+  const cur = s.peek();
+  return cur ? cur.add(rec) : null;
 }
 
 /**
@@ -209,5 +211,6 @@ export function recordSettled(
   verdict: NonNullable<SentCommand["settled"]>,
   detail?: string,
 ): SentCommand | null {
-  return current ? current.settle(id, verdict, detail) : null;
+  const cur = s.peek();
+  return cur ? cur.settle(id, verdict, detail) : null;
 }

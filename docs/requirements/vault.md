@@ -1045,36 +1045,34 @@ A card that exports or backs up the whole vault fits a phone: its title says ALL
 ### R-vault-195 · shipped
 A browser that is not one of the vault's devices shows the add command whole: a name field is filled in with what the browser is ("Edge on Windows") and can be changed, and the command to copy carries it as one shell word. No screen there asks the person to replace a placeholder.
 - asked: 2026-11-25 (owner, screenshot: "what name do i have to put? why not have a button for the user to press?")
-- shipped: (this commit)
-- note: the add still starts on the desktop and its code is still confirmed there (R-vault-183); a button that starts it waits for the owner.
+- shipped: 397649363
+- note: the add still starts on the desktop and its code is still confirmed there (R-vault-183); R-vault-214 is the button.
 
 ### R-vault-196 · shipped
-Two daemons on one data folder never lose each other's save of the vault: a save made from a read that another program has replaced since is refused in words with nothing written, and the last look and the replacement happen while no other daemon saves. A crash or a kill leaves no lock behind, and where the lock cannot be had (an older Node, an odd file system, a program that keeps it) the save goes on as without it and the host log says so once. A reset or start over never throws away another daemon's save.
-- asked: 2026-11-25 (owner: fix all the things found along the way)
+Two daemons on one data folder, on macOS or Linux, never lose each other's save of the vault: a save made from a read that another program has replaced since is refused in words with nothing written, and the last look and the replacement happen while no other daemon saves. A crash or a kill leaves no lock behind, and where the lock cannot be had (an older Node, an odd file system, a program that keeps it) the save goes on as without it and the host log says so once. A reset or start over never throws away another daemon's save, and one refused for that reason leaves the history, found and repos records sealed. - note: not run on Linux or WSL. A save of what was read before vault.json was deleted no longer writes it again.
+- asked: 2026-11-25 (owner: fix all the things found along the way), 2026-11-26, 2026-11-26
 - shipped: 176779c10
-- note: not run on Linux or WSL. A save of what was read before vault.json was deleted no longer writes it again.
 
 ### R-vault-197 · shipped
-A change to the vault file's kept copies of its keys (the one the recovery key opens, the one the list's key is in) that no recover or key change made is said plainly, in Backup & recovery, the plugin's row, `wp-secret status`, the host log and one history row, with what to do. Nothing is refused for it.
+A change to the vault file's kept copies of its keys (the one the recovery key opens, the one the list's key is in) that no recover or key change made is said plainly, in Backup & recovery, the plugin's row, `wp-secret status`, the host log and one history row, with what to do. Nothing is refused for it. Damage seen again after a recover or key change gave a new recovery key is a history row of its own, even in the same words as the row before it.
 - asked: 2026-11-25 (owner: fix all the things found along the way)
-- shipped: 176779c10
+- shipped: 176779c10; the row of damage seen again after a new recovery key: 0441ac055
 - note: damage from before the first save by this build cannot be seen in the copy the recovery key opens. Not looked at on a real phone.
 
 ### R-vault-198 · shipped
-A damaged kept copy can be repaired: the list's key copy is made again by the next approval that holds the vault key (a release does), and the copy the recovery key opens by `wp-secret change-key`, which gives a new recovery key, shown once on the paired phone and confirmed there before anything is written. The words after it say that the old recovery key may not open the kept copy and still say to keep it until the vault was tried. No program or agent gets a recovery key.
+A damaged kept copy can be repaired: the list's key copy is made again by the next approval that holds the vault key (a release, a store and adding a device do; removing a device holds no vault key, and destroying the vault ends it), and the copy the recovery key opens by `wp-secret change-key`, which gives a new recovery key, shown once on the paired phone and confirmed there before anything is written. The words after it say that the old recovery key may not open the kept copy and still say to keep it until the vault was tried. No program or agent gets a recovery key.
 - asked: 2026-11-25 (owner: fix all the things found along the way)
-- shipped: 176779c10
+- shipped: 176779c10; adding a device mends too, and the words name which approvals do: 09c937c57
 
 ### R-vault-199 · shipped
-After a key change, a phone without a sign-in that may be the very phone that was paired again is listed as not added back with the words that this is not known, on the desktop, in Backup & recovery, in the history and in the notification, with both ways out: the command that adds it and the command that takes its name off the list. Of every device not added back only its old key is said to open the vault no more, never that the device holds no key: it may have been paired again under another name.
-- asked: 2026-11-25 (owner: fix all the things found along the way)
+After a key change, a phone without a sign-in that may be the very phone that was paired again is listed as not added back with the words that this is not known, on the desktop, in Backup & recovery, in the history and in the notification, with both ways out: the command that adds it and the command that takes its name off the list. A device counts as the same one paired again only when both its sign-in and its kind match, and of every device not added back only its old key is said to open the vault no more, never that the device holds no key: it may have been paired again under another name. - note: a vault's one phone without a sign-in, paired again by a phone of no listed sign-in, is taken to be that phone. Not looked at on a real phone.
+- asked: 2026-11-25 (owner: fix all the things found along the way), 2026-11-26
 - shipped: d07731535
-- note: a vault's one phone without a sign-in, paired again by a phone of no listed sign-in, is taken to be that phone. Not looked at on a real phone.
 
 ### R-vault-200 · shipped
-A phone or browser whose storage takes no write when its key was proven reads that key as not known after a reload, never as unused.
-- asked: 2026-11-25 (owner: fix all the things found along the way)
-- shipped: d07731535
+A phone or browser whose storage takes no write when its key was proven reads that key as not known after a reload, never as unused. Only that one vault's records on it are lost and its other vaults keep theirs, unless that vault's records are still kept where a build of before 2026-11-26 kept every vault's (a storage that never had room to move them): then the records of every vault still kept there are lost, as before.
+- asked: 2026-11-25 (owner: fix all the things found along the way); the second sentence 2026-11-25 (owner: "Create backlog items for all remaining work")
+- shipped: d07731535; the second sentence 133d7ab8a
 
 ### R-vault-201 · shipped
 The vault's screens start on the app's page margin. The field that confirms a recovery key was saved is as wide as its card, and the whole of what to type is readable at 360 px. The phone names the kept vault file by what it is ("the vault file from before the change, kept on the desktop"); the command prints its file name.
@@ -1102,3 +1100,49 @@ A release card from a matched session shows the person's own prompt there, with 
 A release card says that the program names itself, says that the session was found from the process number the program gave, and says the program has stopped waiting only once it has.
 - asked: 2026-11-25 (owner: "Ok do these")
 - shipped: ddeb97287
+
+### R-vault-206 · shipped
+The password of a backup this phone approved (and any values exported to it) is shown at the top of every vault screen on that phone, scrolled into view when it arrives, until "done — wipe"; it never waits only at the foot of Backup & recovery or behind a toast. The desktop's backup card says where it is.
+- asked: 2026-11-26 (owner: "it's really really hard to find the password then afterwards")
+- shipped: 397649363
+### R-vault-207 · requested
+The vault's content is backed up automatically to a backup location on the desktop, without the person exporting it by hand.
+- asked: 2026-11-24
+
+### R-vault-208 · requested
+The person can optionally have a complete encrypted copy of the vault sent once a week to a predefined backup address.
+- asked: 2026-11-24
+
+### R-vault-209 · shipped
+A secret named like a built-in object property (such as "constructor") never makes the vault fail: existing records keep working, an unknown id reads as not found, and a new secret id or device name of that kind is refused in words.
+- asked: 2026-11-26
+- shipped: b5726514c, eb1648d37, fd8ad2836
+
+### R-vault-210 · requested
+When the phone's storage refuses writes, only the own-device record of the affected vault key is cleared, never the own-device records of other vaults.
+- asked: 2026-11-26
+
+### R-vault-211 · shipped
+The key-change steps screen is consistent: equal spacing and indentation for every step, each fact stated once, and the fingerprint touch named the same way throughout.
+- asked: 2026-11-26
+- shipped: 90ddfc8fd, 25d8dc83d
+
+### R-vault-212 · requested
+After a passkey is created with Windows Hello, the browser's sign-in setup continues to the next step instead of stalling on the passkey screen.
+- asked: 2026-11-26
+
+### R-vault-213 · requested
+A vault export can be approved with Windows Hello on a Windows machine, without needing an approval on a phone.
+- asked: 2026-11-26
+
+### R-vault-214 · shipped
+A browser that is not one of the vault's devices can be added with a tap there, "add this browser", with no command and no terminal. The tap gives it nothing: the browser makes its passkey and shows a 6-digit code, a device already in the vault gets a card that shows the code and says nobody compared it on the desktop, and its approve button says "the codes match, add it". Only the screen that tapped can answer, and only as a browser. After a card that was not approved, the next start from a browser waits 5 minutes; the desktop's command never waits and still asks for its y.
+- asked: 2026-11-25 (owner: "why not have a button for the user to press?", then "Build it" after being told it gives up the desktop's y)
+- shipped: (this commit)
+- note: changes R-vault-183, whose add started on the desktop only. Not tried on a real Windows browser or a real phone.
+
+### R-vault-215 · shipped
+After one waiting ask is answered on the phone, the next waiting ask opens by itself, with no extra tap. For its first moment it ignores taps, so the tap that answered one ask cannot answer the next.
+- asked: 2026-11-28 (owner, with a screenshot: "After approving the first the second should automatically open up")
+- shipped: (this commit)
+- note: changes JOURNEY-SPEC §3.2, where nothing opened by itself and the receipt had a `Next` button (removed). Not tried on a real phone.

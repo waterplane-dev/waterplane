@@ -138,7 +138,7 @@ export function parsePeerJob(body: unknown, peerName: string): { req: PeerJobReq
 export function outboxNamesIn(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(/(?:^|[^A-Za-z0-9_.-])\.claude\/outbox\/([^\s`'"()<>\[\]{},;|*]+)/g)) {
-    const name = m[1].replace(/[.:!?]+$/, "");
+    const name = (m[1] ?? "").replace(/[.:!?]+$/, "");
     if (name && !out.includes(name)) out.push(name);
   }
   return out;
@@ -148,7 +148,7 @@ export function outboxNamesIn(text: string): string[] {
 export function lastAnswerText(doc: TranscriptDoc | "unchanged" | null): string | null {
   if (!doc || doc === "unchanged") return null;
   for (let i = doc.turns.length - 1; i >= 0; i--) {
-    const t = doc.turns[i].blocks.filter((b) => b.kind === "text").map((b) => (b as { text: string }).text).join("\n\n").trim();
+    const t = (doc.turns[i]?.blocks ?? []).filter((b) => b.kind === "text").map((b) => (b as { text: string }).text).join("\n\n").trim();
     if (t) return t;
   }
   return null;
@@ -244,7 +244,7 @@ export function createPeerServe(d: PeerServeDeps): PeerServe & {
     }
     if (!hits.length) return { refused: `no clone of ${shown} under this host's root — clone it here first` };
     if (hits.length > 1) return { refused: `ambiguous: ${hits.join(", ")} are all clones of ${shown} — name one with \`dir\`` };
-    return { clone: hits[0] };
+    return hits[0] ? { clone: hits[0] } : { refused: `no clone of ${shown} under this host's root — clone it here first` };
   }
 
   /** Keep `<clone>/.claude/worktrees/` out of the clone's `git status` without touching its tree. */
@@ -462,7 +462,7 @@ export function createPeerServe(d: PeerServeDeps): PeerServe & {
     const rest = path.slice("/api/peer/jobs/".length);
     const [rawId, ...tail] = rest.split("/");
     let id: string;
-    try { id = decodeURIComponent(rawId); } catch { id = ""; }
+    try { id = decodeURIComponent(rawId ?? ""); } catch { id = ""; }
     const row = d.intents.get(id);
     if (!ownedBy(row, peer)) return send({ ok: false, error: "no such job" }, 404);
     if (method !== "GET") { res.writeHead(405, { allow: "GET" }).end(); return true; }

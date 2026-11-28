@@ -53,9 +53,11 @@ export function resolveFollowUpSession(
   if (!within.length) return { ok: false, status: 404, error: `no live session runs in ${dir} — nothing was flagged` };
   const longest = Math.max(...within.map((x) => x.cwd.length));
   const cands = within.filter((x) => x.cwd.length === longest).map((x) => x.s);
-  if (cands.length === 1) return { ok: true, id: cands[0].id };
+  const only = cands[0];
+  if (cands.length === 1 && only) return { ok: true, id: only.id };
   const busy = cands.filter(midTurn);
-  if (busy.length === 1) return { ok: true, id: busy[0].id };
+  const onlyBusy = busy[0];
+  if (busy.length === 1 && onlyBusy) return { ok: true, id: onlyBusy.id };
   return {
     ok: false,
     status: 409,

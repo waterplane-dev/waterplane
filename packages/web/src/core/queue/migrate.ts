@@ -5,7 +5,7 @@
  */
 import { loadPad, loadPadDoc, newAckId, writePadDoc, type OutboxEntry } from "../../outbox";
 import { LS, lsGet, lsJson, lsSet } from "../../storage";
-import { migrateRescueRows } from "../../padMigrate";
+import { migrateRescueRows } from "./padMigrate";
 
 /**
  * Put the RETIRED pad rescue store back on the pad, once.

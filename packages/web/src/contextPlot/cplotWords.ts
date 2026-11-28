@@ -127,8 +127,8 @@ export function axisNote(
  */
 
 export function seriesSummary(samples: ContextSample[], events: ContextEvent[], windowTok: number | null, agents?: AgentRun[]): string | null {
-  if (!samples.length) return null;
   const last = samples[samples.length - 1];
+  if (!last) return null;
   const peak = samples.reduce((m, s) => (s.tok > m ? s.tok : m), 0);
   const compacts = events.filter((e) => e.kind === "compact").length;
   const limits = events.filter((e) => e.kind === "limit").length;

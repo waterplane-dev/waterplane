@@ -132,7 +132,7 @@ export const KEY_SCOPE = {
   snippets: "host", headerCmds: "host", fanoutPresets: "host", toolbar: "host", launch: "host",
   launchAsk: "host", spendWarn: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", dictateTerms: "host",
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
-  hints: "host", repoColors: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", syncTs: "host",
+  hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
   healthAxis: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
   hostSwitch: "device", hostSwitchFailed: "device", pairCodesSent: "device", hostOpenAfter: "device", hostsGone: "device",
@@ -144,7 +144,7 @@ export const KEY_SCOPE = {
   dataSaver: "device", bgFresh: "device", uploadScale: "device", netPulse: "device", netPulseWhen: "device", localRtBar: "device", unfoldToEnd: "device", repoSort: "device",
   upKbps: "host", netlog: "host", netTraffic: "host", netSync: "host", localRt: "host",
   // the session tab strip: its SHAPE is this screen's, its open counts are that host's sessions
-  sessionTabs: "device", sessionTabsPhone: "device", logoCount: "device", sessionTabsCount: "device", sessionTabsOrder: "device", sessionTabsLimit: "device", tabOpens: "host", tabFiles: "host",
+  sessionTabs: "device", sessionTabsPhone: "device", logoCount: "device", buttonCounts: "device", sessionTabsCount: "device", sessionTabsOrder: "device", sessionTabsLimit: "device", tabRowFacts: "device", homeRowFacts: "device", tabOpens: "host", tabFiles: "host",
   sessionTabsSync: "device", tabsSaverAsked: "device", tabOrderShared: "host", tabOpensShared: "host",
   // work in flight: that host's words, that host's queue
   outbox: "host", compose: "host", composeDrafts: "host", pendingAdopted: "host", lastAsks: "host", composeOutbox: "host", composeSheets: "host",

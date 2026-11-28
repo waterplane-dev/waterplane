@@ -22,7 +22,7 @@
  *   inline, a longer list folds.
  */
 import type { SessionCarried } from "@waterplane/shared";
-import { carriedRows, carriedWords, fmtCount } from "@waterplane/shared";
+import { carriedRows, carriedWords, dateTimeText, datePattern, fmtCount } from "@waterplane/shared";
 import { useState, type PointerEvent } from "react";
 import { Row, RowSub, RowTitle } from "./kit/Row";
 import { Tag } from "./kit/Tag";
@@ -69,7 +69,7 @@ function CarriedBody({ carried, fmt, onSkills, skillsCant }: { carried: SessionC
       <div className="ctx-summary">{carriedWords(carried, fmt, { unplacedShown })}</div>
       {strip && <CarriedBar strip={strip} picked={picked} onPick={setPicked} firstRequestTok={carried.firstRequestTok} fmt={fmt} />}
       <div className="empty ctx-note">
-        Measured on this log's first request{carried.firstRequestAt != null ? ` (${new Date(carried.firstRequestAt).toLocaleString()})` : ""}, not on what a new session would carry today.
+        Measured on this log's first request{carried.firstRequestAt != null ? ` (${dateTimeText(carried.firstRequestAt, datePattern())})` : ""}, not on what a new session would carry today.
       </div>
       {rows.length > 0 && (
         <ul className="carried-list">

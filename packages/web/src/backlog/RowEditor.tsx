@@ -8,7 +8,10 @@
  */
 import type { BacklogItem, ItemCategory, ItemValue } from "@waterplane/shared";
 import { ITEM_CATEGORIES, ITEM_VALUES, MAX_ESTIMATE_CHARS, MAX_HEADLINE_CHARS } from "@waterplane/shared";
-import { editTargetOptions, headlineEditHint } from "../backlogFilter";
+import { CalendarClock } from "lucide-react";
+import { EDIT_WHEN_LABEL, EDIT_WHEN_SAVE_FIRST, EDIT_WHEN_TITLE, editFormDirty, editTargetOptions, headlineEditHint, retimeEligible } from "../backlogFilter";
+import { Unavailable } from "../Unavailable";
+import { track } from "../usage";
 import { PromptComposer } from "../PromptComposer";
 import { RepoSelect } from "../RepoPicker";
 import type { BacklogModel } from "./backlogTypes";
@@ -21,6 +24,13 @@ export function RowEditor({ m, it }: { m: BacklogModel; it: BacklogItem }) {
     setEditHeadline, setEditingId, setEditLabel, setEditRepo, setEditTarget, setEditText,
   } = m;
             const running = it.status === "running";
+  /* The When editor is the row's Send sheet (`onEditWhen`), offered on the
+     rows a re-time could move; with unsaved typing it is a sentence instead. */
+  const whenOffered = p.online && retimeEligible(it);
+  const dirty = whenOffered && editFormDirty(it, {
+    text: editText, label: editLabel, headline: editHeadline, category: editCategory,
+    estimate: editEstimate, value: editValue, repoDir: editRepo, target: editTarget,
+  });
   return (
               <div key={it.id} className={`bl-row bl-${it.status} bl-edit`}>
                 <div className="form" style={{ width: "100%" }}>
@@ -85,7 +95,14 @@ export function RowEditor({ m, it }: { m: BacklogModel; it: BacklogItem }) {
                         send that would then be dropped silently. */}
                     {editText.trim() && p.online && <button className="send" onClick={() => saveEdit(it)}>Save</button>}
                     <Button onClick={() => setEditingId(null)}>Cancel</Button>
+                    {whenOffered && !dirty && (
+                      <Button data-hint="backlog.editformwhen" title={EDIT_WHEN_TITLE}
+                        onClick={() => { track("action:backlog.editformwhen"); setEditingId(null); p.verbs.onEditWhen(it.id); }}>
+                        <CalendarClock size={14} /> {EDIT_WHEN_LABEL}
+                      </Button>
+                    )}
                   </div>
+                  {dirty && <Unavailable cants={[{ label: EDIT_WHEN_LABEL, reason: EDIT_WHEN_SAVE_FIRST }]} />}
                   {!editText.trim() && <Hint>Nothing to save — type the task text.</Hint>}
                   {running && <Hint>Repo & session can't change while running.</Hint>}
                   {!p.online && <Hint>Offline — edits can't be saved until the connection is back.</Hint>}

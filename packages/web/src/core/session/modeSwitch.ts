@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { PermissionMode } from "@waterplane/shared";
-import { MODE_SWITCH_MS, modedText, modeTimeoutText } from "../../modePick";
+import { MODE_SWITCH_MS, modedText, modeTimeoutText } from "./modePick";
 import { showToast } from "../../toast";
 
 interface InFlight { mode: PermissionMode; timer: number }

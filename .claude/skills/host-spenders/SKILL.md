@@ -46,11 +46,11 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   asked before each question; stops at `PROBE_BUDGET_FACTOR` × the estimate; a tool input outside
   the worktree (memory dirs excepted) or naming the key voids the result. `scratchStaysOut` asserts
   the probe's transcripts never land under the repo's agent-readings slugs. Single-flight per repo.
-- `prompts.ts` — `promptText(name, fallback)`: `<config dir>/prompts/<name>.md` read PER CALL (never
+- `prompts.ts` + `themeoverlay.ts` (the `theme.json` overlay, same posture) — `promptText(name, fallback)`: `<config dir>/prompts/<name>.md` read PER CALL (never
   cached), the pinned default byte for byte when the file is absent, empty or unreadable. EVERY
   spender's instruction wording goes through it; only the wording is overridable, the JSON contracts
   the parsers read stay in code. A new unattended prompt is a new `promptText` name, documented in
-  [host.md](../../../docs/notes/host.md#promptsts--customising-the-unattended-prompts-without-editing-core).
+  [host.md](../../../docs/notes/host/spenders.md#promptsts--customising-the-unattended-prompts-without-editing-core).
 - `assess.ts` + `assess/hassrun.ts` + `assess/hassapply.ts` + `assess/hassexec.ts` + `assess/hassinput.ts` — "of the work still standing, what is still worth doing?" `assess.ts` is a facade; the code is `assess/`: `hassrun.ts` (the streamed run, `acceptEdits`, the buffer cap), `hassapply.ts` (the apply: `requeueFailed`, ONE kick, `fromNote`, `filed`, splits, `reorder`), `hassexec.ts` (the executor: live progress via the store's `setLive` — `hassstore.ts` — and the slot check via shared `findSlot`), `hassinput.ts` (builds the prompt input, interpolating shared's `MAX_NEW`/`MAX_HEADLINE_CHARS`).
   **The contract is a FILE both
   ways.** `claude -p` is the completion signal and error channel, **never the content**.
@@ -72,7 +72,7 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   note on the receipt, and **the receipt NAMES which ones landed** (`AssessApplyOutcome.filed` →
   `op.ack`'s `filed?: string[]`, remembered in `acks.ts` so a replay says the same): **absent means
   this host cannot tell you, so assume nothing was filed**, while `[]` is the opposite claim (it
-  can, and nothing was). **Slot check** ([host.md](../../../docs/notes/host.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit)):
+  can, and nothing was). **Slot check** ([host.md](../../../docs/notes/host/work.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit)):
   a slot run judges ONLY the caller's ids, each confirmed in `findSlot`'s LIVE slot (else, or <2,
   refused, nothing bought); a split posts both halves on the original's trigger, THEN ARCHIVES it,
   never cancels, and is refused if a row chains `after` it; a conflict has no apply branch. A stop sets every unstarted half aside; a merge takes the members' lowest seat and carries their `latestClock` or is refused in words; count a post only if `intents.post` accepted it — never `ok:true` for an apply that posted nothing. The assess argv has NO

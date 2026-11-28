@@ -15,6 +15,7 @@ import { onPath } from "../pathx.js";
 import { existsSync } from "node:fs";
 import { TAILSCALE_WATCHDOG_FIX, installTailscaleWatchdog, tailscaleWatchdogRow } from "../tailscaleguard.js";
 import { livePriceListRow } from "../pricefetch.js";
+import { slot } from "../slot.js";
 
 export interface SetupSource {
   setupChecks(s: SetupSubject): ComplianceCheck[];
@@ -28,19 +29,19 @@ export interface SetupSource {
   setupFindings?(s: SetupSubject): Promise<{ findings: Finding[]; answered: string[] }>;
 }
 
-let source: SetupSource | null = null;
+const source = slot<SetupSource>("setupcontrib.source");
 
-export function setSetupSource(s: SetupSource | null): void { source = s; }
+export function setSetupSource(s: SetupSource | null): void { source.set(s); }
 
 /** The fix ids active plugins and extensions answer right now; none without a registry. */
-export function contributedFixIds(): string[] { return source ? source.setupFixIds() : []; }
+export function contributedFixIds(): string[] { return source.peek()?.setupFixIds() ?? []; }
 
 /** What plugins and extensions offer on the new-project sheet right now. */
-export function contributedNewProjectOptions(): NewProjectOption[] { return source?.newProjectOffers?.() ?? []; }
+export function contributedNewProjectOptions(): NewProjectOption[] { return source.peek()?.newProjectOffers?.() ?? []; }
 
 /** What the plugin behind one opt-in offer says about this worktree; null when none answers it. */
 export async function contributedOptIn(id: string, worktree: string): Promise<OptInAnswer | null> {
-  return (await source?.optInAnswer?.(id, { worktree })) ?? null;
+  return (await source.peek()?.optInAnswer?.(id, { worktree })) ?? null;
 }
 
 /**
@@ -49,13 +50,14 @@ export async function contributedOptIn(id: string, worktree: string): Promise<Op
  * desktop's own checklist (`hostChecks`).
  */
 export function contributedChecks(worktree: string): ComplianceCheck[] {
-  return source ? source.setupChecks({ worktree }).filter((c) => c.scope !== "host") : [];
+  return source.peek()?.setupChecks({ worktree }).filter((c) => c.scope !== "host") ?? [];
 }
 
 /** Findings extensions and plugins contribute about this worktree; none without a registry. A throw is theirs, never the caller's. */
 export async function contributedFindings(worktree: string): Promise<{ findings: Finding[]; answered: string[] }> {
-  if (!source?.setupFindings) return { findings: [], answered: [] };
-  return source.setupFindings({ worktree });
+  const src = source.peek();
+  if (!src?.setupFindings) return { findings: [], answered: [] };
+  return src.setupFindings({ worktree });
 }
 
 /**
@@ -65,7 +67,7 @@ export async function contributedFindings(worktree: string): Promise<{ findings:
 export async function hostChecks(root: string): Promise<ComplianceCheck[]> {
   // Core's own desktop rows first (`tailscaleguard.ts`, the price list, the backends' version drift), then the contributed ones.
   const core = [await tailscaleWatchdogRow(), livePriceListRow(), ...backendCliRows(), ...backendDriftRows()].filter((c): c is ComplianceCheck => c !== null);
-  return [...core, ...(source ? source.setupChecks({ worktree: root }).filter((c) => c.scope === "host") : [])];
+  return [...core, ...(source.peek()?.setupChecks({ worktree: root }).filter((c) => c.scope === "host") ?? [])];
 }
 
 /**
@@ -126,11 +128,12 @@ export async function hostFixes(fixes: readonly string[], root: string): Promise
 
 /** Run the contributed fixes among `fixes`, in the order they were contributed (not asked). */
 export function contributedFixes(fixes: readonly string[], worktree: string): { id: string; outcome: SetupFixOutcome }[] {
-  if (!source) return [];
+  const src = source.peek();
+  if (!src) return [];
   const out: { id: string; outcome: SetupFixOutcome }[] = [];
-  for (const id of source.setupFixIds()) {
+  for (const id of src.setupFixIds()) {
     if (!fixes.includes(id)) continue;
-    const outcome = source.runSetupFix(id, { worktree });
+    const outcome = src.runSetupFix(id, { worktree });
     if (outcome) out.push({ id, outcome });
   }
   return out;

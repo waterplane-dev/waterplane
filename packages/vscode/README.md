@@ -19,7 +19,6 @@ Your sessions are listed at once; reading every log on the machine takes a few s
 - **Findings**: what to change in the agent's setup, ranked. Nothing is changed for you.
 - **Copilot Chat** usage on this machine, and GitHub's own monthly quota when you ask for it (with the GitHub sign-in VS Code already holds).
 - **Repo health over time** from the folder's git history.
-- **The waterplane app in a tab**: your repos and their live Claude Code sessions, if you run the free [waterplane desktop](https://waterplane.dev) on this machine. Everything above works without it.
 
 ### Where the money went
 
@@ -29,15 +28,11 @@ Your sessions are listed at once; reading every log on the machine takes a few s
 
 ![All sessions: the last seven days' tokens and cost by kind, and where the week went, per repo and hour](media/listing2-all.png)
 
-### Your live sessions in a tab
-
-![The waterplane app in an editor tab, in its demo: the repos on the left, a Claude Code session with its terminal and two new screenshots on the right](media/listing2-app.png)
-
 ### Repo health
 
 ![Repo health: a fictional repo's health score over sixteen weeks, held down by how few commits change a test, with what each reading added or took away](media/listing2-health.png)
 
-*Fictional repos and generated sessions (token shapes scaled from real use); the app tab shows the app's demo (`npm run screenshots`).*
+*Fictional repos and generated sessions (token shapes scaled from real use; `npm run screenshots`).*
 
 ## Every view in detail
 
@@ -85,9 +80,9 @@ The status bar item follows the same rule. While a session is being worked on it
 
 With several workspace folders open, the panel follows the folder of your active editor; the tree's folder row picks another.
 
-## The app in a tab
+## Preview: the app in a tab
 
-**waterplane: Open waterplane** (command palette, or the first row of the waterplane tree) opens the waterplane app in an editor tab: the same app as on the phone, with your repos and their live Claude Code sessions. It needs a waterplane desktop already running on this machine ([how to install it](https://github.com/waterplane-dev/waterplane/blob/main/docs/install.md)), at `http://127.0.0.1:8770` or at the loopback address in `waterplane.desktopUrl`. The extension never starts one and runs no command; when none answers, the tab says so and offers to check again.
+Unfinished and off by default; `waterplane.appTab` turns it on. Then **waterplane: Open waterplane** (command palette, or the first row of the waterplane tree) opens the waterplane app in an editor tab: the same app as on the phone, with your repos and their live Claude Code sessions. It needs a waterplane desktop already running on this machine ([how to install it](https://github.com/waterplane-dev/waterplane/blob/main/docs/install.md)), at `http://127.0.0.1:8770` or at the loopback address in `waterplane.desktopUrl`. The extension never starts one and runs no command; when none answers, the tab says so and offers to check again.
 
 A tap on a link in the app opens it in your browser, the link icon at the top right of the tab opens the app itself there, and the refresh icon loads the tab afresh. The microphone and notifications do not work inside a VS Code tab; use the browser for those. In a remote window (SSH, WSL, a container, VS Code in a browser) the app is not opened: there, loopback is shared with everyone who has an account on that machine.
 
@@ -95,12 +90,12 @@ A tap on a link in the app opens it in your browser, the link icon at the top ri
 
 - No telemetry. One network request, off until you turn it on: **read them from GitHub** on All sessions › Copilot Chat reads `api.github.com/copilot_internal/user` with the GitHub sign-in VS Code already holds — GitHub's internal endpoint, so a shape the extension does not know shows as no figure — then again every 10 minutes. **stop reading GitHub** in the same place turns it off.
 - Off until you turn it on: **token readings from the waterplane desktop on this machine** (`waterplane.desktopUrl`, or the switch at the top of All sessions) — plain `GET`s of its read-only token routes, and only to a loopback address (`127.0.0.1`, `localhost`, `::1`); any other host in the setting is refused, and nothing is sent but the request.
-- Only after you run **waterplane: Open waterplane**: one `GET` of `/api/health` per check at that same loopback address (or the default one, when the setting is empty), then the app's own page from it, in a frame that can show no page from any other address. The framed app can ask the extension for one thing, to open an `http` or `https` link in your browser; it cannot read your files, your clipboard or the editor through it. In a remote window nothing is contacted.
+- Only with `waterplane.appTab` on and after you run **waterplane: Open waterplane**: one `GET` of `/api/health` per check at that same loopback address (or the default one, when the setting is empty), then the app's own page from it, in a frame that can show no page from any other address. The framed app can ask the extension for one thing, to open an `http` or `https` link in your browser; it cannot read your files, your clipboard or the editor through it. In a remote window nothing is contacted.
 - It reads only the `claude` CLI's local logs under `~/.claude/projects` (or `CLAUDE_CONFIG_DIR`), plus the agent-instruction files listed above in your workspace folder.
 - The repo-health engine runs `git` on this machine against the folder's own history — read-only object reads (`rev-list`, `log`, `ls-tree`, `cat-file`); it never runs `git fetch`, `pull` or `push`, never touches the index or the working tree, and writes its series only into VS Code's global storage for this extension. `dist/healthworker.mjs` is the one file that can start a process, and the only program it starts is `git` — never a command a repo declares in `.waterplane-shared/health.json`.
 - It reads, and never writes, a waterplane series already in your folder (`.waterplane/repohealth*.jsonl`).
 - It writes only its own cache and series, in VS Code's global storage for this extension.
-- What it opens in a browser, when you click it: a link to waterplane.dev or the extension marketplace, and from the app tab the app itself, its install page, or a link in the app.
+- What it opens in a browser, when you click it: a link to waterplane.dev or the extension marketplace, and from the app tab (preview) the app itself, its install page, or a link in the app.
 
 ## Dollars are list prices, not your bill
 
@@ -113,12 +108,13 @@ Costs are what the API would have charged at published list prices (as of the da
 | `waterplane.statusBar` | `true` | Show the live session's cost and context in the status bar, or the last seven days' cost when no session is live. |
 | `waterplane.pollSeconds` | `5` | How often the active session log is re-checked when file watching misses a write (minimum 2). |
 | `waterplane.claudeConfigDir` | empty | Override the claude CLI's config dir (else `CLAUDE_CONFIG_DIR`, else `~/.claude`). |
+| `waterplane.appTab` | `false` | Preview, unfinished: the waterplane app in an editor tab, from a waterplane desktop on this machine. |
 | `waterplane.healthSeconds` | `600` | How long one repo-health measurement may run before it is stopped; rows measured so far are kept and the next measure continues. |
 
 ## Commands
 
 - **waterplane: Open cost & context**
-- **waterplane: Open waterplane**: the app in an editor tab.
+- **waterplane: Open waterplane**: the app in an editor tab (preview, with `waterplane.appTab` on).
 - **waterplane: Open in browser**: the app tab's app in your browser, while that tab is active.
 - **waterplane: Reload the app tab**: checks for the desktop again and loads the tab afresh, while it is active.
 - **waterplane: Re-read Claude Code logs**

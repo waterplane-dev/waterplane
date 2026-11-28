@@ -9,9 +9,9 @@
  * the same `ackId`, and only a provably-new message gets a fresh one.
  */
 import {
-  adoptReferencedUploads, applyRelease, busySerialGroups, danglingUploadRefs, isLocalCommand, promptFingerprint, setsInPlace,
-  queueIdleReason, roundDelay, MIN_TRY_MS, selectSendable, sendEligible, serialGroup, uploadAttemptWasted, TimeoutError,
-  type ClientMessage, type SessionInfo,
+  adoptReferencedUploads, applyRelease, busySerialGroups,
+  queueIdleReason, MIN_TRY_MS, selectSendable, sendEligible, uploadAttemptWasted, TimeoutError,
+  type SessionInfo,
 } from "@waterplane/shared";
 import {
   deadUploadReason, loadAdoptions, newAckId, plannedInboxPath, MAX_SEND_ATTEMPTS, type OutboxEntry,
@@ -28,15 +28,19 @@ import { noteUploadRate } from "../../uploadScale";
 import type { DurableOp, QueueBacklogOpts } from "../../sdk/types.ts";
 import {
   ACK_TIMEOUT_MS, LANE_GAP_MS, parsePendingId,UPLOAD_STALL_MS, ackWindow, goneLanesOf, isLaterId, isPendingId, laneFor, requeue,
-  serialStates, serialTextFor, markAttempt, entryFrame, answerSendingToast,
+  serialStates, markAttempt, entryFrame, answerSendingToast,
 } from "./logic.ts";
+import { answerRow, backlogRow, inputRow, opRow, opSerial, uploadRow } from "./sendRows.ts";
+import { armAllQueued, armLaneRows, armLaneToast, flushIdleSentence, nextRoundRows, nextRoundToast } from "./sendPlan.ts";
+import { uploadRefusalText, viewHoldToast } from "./sendGuards.ts";
+import { rewriteDraft, rewritePathRows, uploadReceipt } from "./sendUpload.ts";
 import type { QueueCtx, SendFns } from "./types.ts";
 import { noteFired } from "./fireFate.ts";
 import { relayHeld } from "./relayOwner.ts";
 
 export function sendFns(c: QueueCtx): SendFns {
   const { connRef, sessionsRef, backendsRef, exitedRef, outboxRef, ackTimers, uploadsInFlight, uploadAborts, busyLanesRef, budgetHeldLanesRef,
-    busySerialRef, serialWatchRef, budgetRef, autoSendRef, holdQueueRef, flushIdleReason, queueBlockedRef,
+    busySerialRef, serialWatchRef, budgetRef, autoSendRef, holdQueueRef, flushIdleReason,
     readModeRef, serialSessionsRef, sessions } = c;
   const { inflightRef, upBytesRef } = c.up;
   const refreshUploadLabel = () => c.up.refreshUploadLabel();
@@ -91,34 +95,17 @@ export function sendFns(c: QueueCtx): SendFns {
    * Telling somebody their prompt is undelivered because their phone was in a
    * lift is a verdict on the lift.
    *
-   * The attempts counter resets (the next round is a fresh ladder) while
-   * `tries` and `round` do not, so the wait grows 5 → 10 → 20 → 30 minutes and
-   * stays there, for ever. Safe to repeat for the same reason every other retry
+   * The rows and the first-round sentence are `sendPlan.ts`'s (`nextRoundRows`,
+   * `nextRoundToast`). Safe to repeat for the same reason every other retry
    * here is: the host keys delivery on `ackId` in its durable Intent store and
    * re-acks work it has already done rather than running it twice.
    */
   function nextRound(ackId: string): void {
     const now = Date.now();
-    writeOutbox(outboxRef.current.map((x) => {
-      if (x.ackId !== ackId || x.status === "failed") return x;
-      const round = (x.round ?? 0) + 1;
-      const wait = roundDelay(round);
-      return {
-        ...x,
-        status: "queued" as const,
-        attempts: 0,
-        round,
-        retryAt: now + wait,
-        waitReason: "the desktop hasn't answered yet",
-      };
-    }));
-    // Said once, on the FIRST round only. The point of the long backoff is that
-    // nobody has to watch it; a toast every five minutes would undo that, and
-    // the queue bar carries the countdown for anyone who does look.
-    const e = outboxRef.current.find((x) => x.ackId === ackId);
-    if (e && (e.round ?? 0) === 1) {
-      showToast(`still sending — the desktop hasn't confirmed yet. Retrying in ${Math.round(roundDelay(1) / 60000)} min; your text is safe.`);
-    }
+    writeOutbox(nextRoundRows(outboxRef.current, ackId, now));
+    // Read back AFTER the write: the toast is about the round just written.
+    const said = nextRoundToast(outboxRef.current.find((x) => x.ackId === ackId));
+    if (said) showToast(said);
   }
 
   /** Delivery deadline for one attempt. No receipt in the window ⇒ put it back in
@@ -211,21 +198,9 @@ export function sendFns(c: QueueCtx): SendFns {
   function flushOutbox(armAll = false): number {
     if (armAll) {
       holdQueueRef.current = false;
-      // The park goes too — "send everything queued" is the same decision
-      // `sendQueuedNow` makes, taken over the whole queue — except for a lane
-      // sitting behind a wall a delivery would be typed into (`holdWall`): those
-      // keep their hold and stay in the queue, so the sheet still explains them
-      // instead of a prompt landing in a question box.
-      writeOutbox(outboxRef.current.map((e) => e.status === "queued"
-        ? { ...e, armed: true, retryAt: undefined, waitReason: undefined,
-            // A `pendingCreate` entry is the exception: its lane is a session
-            // that does not exist yet, so its park is not a wait it is serving
-            // now — it is the flag it needs AFTER `bindPendingSession` points it
-            // at a real id (see `selectSendable`). Stripping it here would let a
-            // prompt queued behind an open be typed while the CLI is still
-            // starting up.
-            holdUntilIdle: e.holdUntilIdle && (e.pendingCreate || holdWall(e.sessionId)) ? true : undefined }
-        : e));
+      // Every queued entry armed and its park gone, but a lane behind a wall
+      // (`holdWall`) or a `pendingCreate` keeps its hold — `sendPlan.ts`'s `armAllQueued`.
+      writeOutbox(armAllQueued(outboxRef.current, holdWall));
     }
     // The background relay may hold this queue (`relayOwner.ts`): nothing goes on the wire until
     // the page has taken it back — the claim's receipts and written rows decide what is still
@@ -323,19 +298,8 @@ export function sendFns(c: QueueCtx): SendFns {
     // Recorded BEFORE the sentence is woven, and from the same array: the
     // sentence is a summary of this map, so the two can never disagree.
     const blockedBy = new Map(blocked.map((b) => [b.ackId, b.reason]));
-    queueBlockedRef.current = blockedBy;
     c.setQueueBlocked(blockedBy);
-    flushIdleReason.current = sent
-      ? null
-      : queueIdleReason(blocked, {
-          online: true,
-          queued: outboxRef.current.filter((e) => e.status === "queued").length,
-          serialText: (() => {
-            const b = blocked.find((x) => x.reason === "serial");
-            const e = b && outboxRef.current.find((x) => x.ackId === b.ackId);
-            return e?.serial ? serialTextFor(e.serial, sessionsRef.current, backendsRef.current) : undefined;
-          })(),
-        });
+    flushIdleReason.current = flushIdleSentence(sent, blocked, outboxRef.current, sessionsRef.current, backendsRef.current);
     return sent;
   }
 
@@ -374,21 +338,10 @@ export function sendFns(c: QueueCtx): SendFns {
    * sending a path that will never resolve only makes both ends disagree about
    * what happened.
    */
-  /**
-   * The REFUSAL half, on its own and lane-independent: does this text name an
-   * upload that is never going to arrive? Returns the sentence to say, or null.
-   *
-   * Split out because the adopt half needs a lane and the refusal does not, and
-   * a chain has to be able to ask the second question about EVERY step before
-   * the first step is sent (`guardChain`).
-   */
+  /** The REFUSAL half, on its own and lane-independent (`sendGuards.ts`'s
+   *  `uploadRefusalText`, which says why it is split out). */
   function uploadRefusal(text: string): string | null {
-    // A path whose entry is gone entirely (failed then discarded, evicted by
-    // the cap) is remembered on its own — the draft holding it outlives the
-    // queue by design.
-    const failed = danglingUploadRefs(outboxRef.current, text)[0];
-    const dead = failed ? { relPath: failed, reason: "it never uploaded" } : deadUploadReason(text);
-    return dead ? `${dead.relPath.split("/").pop()} — ${dead.reason}. Re-attach it before sending.` : null;
+    return uploadRefusalText(outboxRef.current, text, deadUploadReason);
   }
 
   function guardUploadRefs(text: string, lane: string): boolean {
@@ -429,32 +382,13 @@ export function sendFns(c: QueueCtx): SendFns {
    *  false = refused (the text names an image that will never arrive); the
    *  caller must keep the text rather than clearing the box on it. */
   function submitInput(id: string, cwd: string, text: string, kind: "prompt" | "command", holdUntilIdle = false): boolean {
-    /**
-     * **A view is not an interjection.**
-     *
-     * Everything typed here goes in AT ONCE, on the rule that typing at a
-     * working agent is something a person means to do. That rule is right for
-     * prose and wrong for a TUI-local command, which does not submit a prompt at
-     * all — it opens a modal. Delivered into a session mid-turn it lands a
-     * settings dialog over a streaming agent, contests the composer that turn is
-     * using, and is dismissed again by the next thing that touches the screen:
-     * reported from a phone as `/usage` followed by the CLI's own "Settings
-     * dialog dismissed", 22 minutes into a turn, and from the other side as a
-     * delivery stuck at "Sending… 10s" holding the composer while the agent
-     * streamed underneath it.
-     *
-     * So a local command aimed at a BUSY session is parked instead — the queue
-     * already has the mechanism, the strip above the composer says it is waiting
-     * and offers *send now* for the case where interrupting is the point. An
-     * idle session takes it immediately, which is every ordinary use of it.
-     * `/fast on|off` opens no view and the CLI runs it mid-turn: never held.
-     */
-    if (!holdUntilIdle && isLocalCommand(text) && !setsInPlace(text)) {
-      const s = sessions.find((x: SessionInfo) => x.id === id);
-      const busy = !!s && (s.hooked ? !!s.turnActive : !!s.running && !s.idle);
-      if (busy) {
+    // **A view is not an interjection** — a TUI-local command aimed at a BUSY
+    // session is held until the turn ends (`sendGuards.ts`'s `viewHoldToast` says why).
+    if (!holdUntilIdle) {
+      const said = viewHoldToast(text, sessions, id);
+      if (said) {
         holdUntilIdle = true;
-        showToast(`${text.trim().split(/\s+/)[0]} opens a view — held until this turn ends`);
+        showToast(said);
       }
     }
     // A pending session's lane is the create's, not its screen id — the text
@@ -483,11 +417,8 @@ export function sendFns(c: QueueCtx): SendFns {
     }
     const ackId = newAckId();
     const offline = connRef.current.status !== "open";
-    // `view` — which screen this was written over. Stamped HERE, at the moment
-    // the words are composed, because that is the fact being measured; by the
-    // time the entry flushes the person may be looking at something else. It
-    // changes nothing about the send (see `DeliveryShape` host-side).
-    addOutbox({ ackId, sessionId: id, cwd, text, ts: Date.now(), status: "queued", attempts: 0, kind, mode: "input", offline, armed: !offline, holdUntilIdle: holdUntilIdle || undefined, view: readModeRef.current ? "read" : "term" });
+    // `view` is stamped HERE, at the moment the words are composed (`inputRow`).
+    addOutbox(inputRow({ ackId, sessionId: id, cwd, text, kind, offline, holdUntilIdle, readMode: readModeRef.current, now: Date.now() }));
     if (!offline) armLane(id);
     flushOutbox();
     return true;
@@ -526,29 +457,19 @@ export function sendFns(c: QueueCtx): SendFns {
     const ackId = opts?.ackId ?? newAckId();
     const offline = connRef.current.status !== "open";
     const cwd = opts?.cwd ?? "";
-    // "One session at a time in this repo", when the switch is on and this op
-    // would actually START work — an open carrying a first prompt. The group is
-    // the working directory, so a worktree (the thing this app makes to run work
-    // in parallel SAFELY) is never held up by its parent checkout.
+    // "One session at a time in this repo" (`sendRows.ts`'s `opSerial`).
     // The Send sheet asks per message (`sequential`); the switch is the default
     // for everything else. One-at-a-time is now a composition-time choice, not
     // only a global preference and a repair in the queue manager.
     const wantSerial = opts?.serial ?? serialSessionsRef.current;
-    const serial = wantSerial && op.t === "session.create" && op.prompt && cwd
-      ? serialGroup(cwd) : undefined;
-    addOutbox({
-      ackId, sessionId: laneKey, cwd, text,
-      ts: Date.now(), status: "queued", attempts: 0, mode: "op", serial,
-      op: { ...op, ackId },
-      // Only a tap made with the link up may steal the view when it lands.
-      focus: opts?.focus && !offline ? true : undefined,
-      offline, armed: !offline,
+    const serial = opSerial(op, cwd, wantSerial);
+    addOutbox(opRow({ op, ackId, laneKey, cwd, text, serial, focus: opts?.focus, offline, now: Date.now() }),
       // `frontOfLane`: a create that carries `needs` overtakes the uploads it is
       // waiting for. Counter-intuitive only until you see what it buys — the
       // HOST is what should be waiting for those files, not this tab, so the
       // intent has to reach it BEFORE the megabytes do. Handing it over is one
       // small JSON message; the pictures can then take as long as they take.
-    }, opts?.frontOfLane);
+      opts?.frontOfLane);
     // `track`: a sheet waits on this fire (`useFireFate`). The row is in the
     // queue now, so a tracked fire whose row later goes without a receipt
     // was failed or dismissed — never "not listed yet".
@@ -587,15 +508,8 @@ export function sendFns(c: QueueCtx): SendFns {
     // (private mode resolves every op to a no-op), and an entry whose bytes were
     // never stored would fail on the first flush with the image already gone.
     if (!(await idbGet<Blob>("uploads", ackId))) return null;
-    addOutbox({
-      ackId, sessionId: lane, cwd, text: `file · ${name}`,
-      ts: Date.now(), status: "queued", attempts: 0, mode: "upload",
-      upload: { repoId, name, relPath, size: blob.size, type: blob.type || "application/octet-stream" },
-      // Always released: an attached image is never the "text written against a
-      // session state that has moved on" the reconnect prompt asks about, and
-      // holding it would strand the prompt queued behind it in the same lane.
-      armed: true,
-    });
+    // Always released (`uploadRow` says why).
+    addOutbox(uploadRow({ ackId, lane, cwd, repoId, name, relPath, size: blob.size, type: blob.type, now: Date.now() }));
     flushOutbox();
     return { relPath, ackId };
   }
@@ -642,16 +556,16 @@ export function sendFns(c: QueueCtx): SendFns {
         armStall();
         refreshUploadLabel();
       }, true);
-      // A 200 carrying `skipped` IS the host's verdict on this file (`.env`, an
-      // unknown type) and will not change on a retry. Every other status now
-      // rejects instead of landing here (see api.uploadInbox).
-      const actual = r.saved?.[0]?.relPath;
-      if (!actual) { failOutbox(e.ackId, r.skipped?.[0]?.error || "the host refused the file"); return; }
+      // A 200 carrying `skipped` is the host's verdict for good (`sendUpload.ts`'s `uploadReceipt`).
+      const got = uploadReceipt(r);
+      if ("fail" in got) { failOutbox(e.ackId, got.fail); return; }
+      const savedFirst = got.saved;
+      const actual = got.relPath;
       // The receipt carries the mtime of the file the host just wrote — the one
       // moment this device can know it for free. It is what makes the thumbnail
       // of the picture just sent cacheable, in the prompt that names it, before
       // the tunnel has a chance to drop (fileMtime.ts).
-      rememberMtime(meta.repoId, actual, r.saved[0].mtime);
+      rememberMtime(meta.repoId, actual, savedFirst.mtime);
       noteUploadRate(meta.size, Date.now() - t0);
       void idbDel("uploads", e.ackId);
       // The name was minted to be collision-proof, but the host still owns
@@ -705,19 +619,8 @@ export function sendFns(c: QueueCtx): SendFns {
    *  queued message, in the op payloads that carry prompt text, and in the live
    *  compose draft (the path may still be sitting there unsent). */
   function rewriteQueuedPath(from: string, to: string): void {
-    writeOutbox(outboxRef.current.map((x) => {
-      if (!x.text.includes(from)) return x;
-      const text = x.text.split(from).join(to);
-      if (x.mode === "op" && x.op) {
-        const op = x.op as ClientMessage & { text?: string; prompt?: string };
-        const patched = { ...op } as ClientMessage & { text?: string; prompt?: string };
-        if (typeof patched.text === "string") patched.text = patched.text.split(from).join(to);
-        if (typeof patched.prompt === "string") patched.prompt = patched.prompt.split(from).join(to);
-        return { ...x, text, op: patched as ClientMessage };
-      }
-      return { ...x, text, label: x.mode === "backlog" ? text.slice(0, 40) : x.label };
-    }));
-    c.setCompose((cur) => (cur.includes(from) ? cur.split(from).join(to) : cur));
+    writeOutbox(rewritePathRows(outboxRef.current, from, to));
+    c.setCompose((cur) => rewriteDraft(cur, from, to));
   }
 
   /**
@@ -731,11 +634,10 @@ export function sendFns(c: QueueCtx): SendFns {
    * run; other sessions stay held.
    */
   function armLane(sessionId: string): void {
-    const parked = outboxRef.current.filter((e) => e.sessionId === sessionId && e.status === "queued" && !e.armed);
-    if (!parked.length) return;
-    writeOutbox(outboxRef.current.map((e) =>
-      e.sessionId === sessionId && e.status === "queued" ? { ...e, armed: true } : e));
-    showToast(`sending ${parked.length} earlier queued message${parked.length > 1 ? "s" : ""} first`);
+    const armed = armLaneRows(outboxRef.current, sessionId);
+    if (!armed) return;
+    writeOutbox(armed.rows);
+    showToast(armLaneToast(armed.parked));
   }
 
   /** Queue a BACKLOG work item durably. Same store, same receipts as a compose
@@ -749,21 +651,7 @@ export function sendFns(c: QueueCtx): SendFns {
     if (!guardUploadRefs(opts.text, opts.targetSessionId ?? opts.repoDir)) return null;
     const ackId = opts.ackId ?? newAckId();
     const offline = connRef.current.status !== "open";
-    addOutbox({
-      ackId, sessionId: opts.targetSessionId ?? opts.repoDir, cwd: opts.repoDir, text: opts.text,
-      ts: Date.now(), status: "queued", attempts: 0, mode: "backlog",
-      label: opts.label, fire: opts.fire, autoFire: opts.autoFire, targetSessionId: opts.targetSessionId,
-      steps: opts.steps && opts.steps.length > 1 ? opts.steps : undefined,
-      resume: opts.resume || undefined,
-      closeWhenDone: typeof opts.closeWhenDone === "boolean" ? opts.closeWhenDone : undefined,
-      flagWhenDone: opts.flagWhenDone === true ? true : undefined,
-      budget: opts.budget,
-      launch: opts.launch,
-      pastBudget: opts.pastBudget || undefined,
-      hold: opts.hold || undefined,
-      rescued: opts.rescued,
-      offline, armed: !offline,
-    });
+    addOutbox(backlogRow(opts, ackId, offline, Date.now()));
     // `queueOp`'s `track`, for an item a sheet waits on (`fireFate.ts`).
     if (opts.track) noteFired(ackId);
     if (!offline) armLane(opts.targetSessionId ?? opts.repoDir);
@@ -796,19 +684,8 @@ export function sendFns(c: QueueCtx): SendFns {
     const p = s.prompt;
     if (!p) return;
     const offline = connRef.current.status !== "open";
-    addOutboxFirstInLane({
-      ackId: newAckId(), sessionId: s.id, cwd: s.cwd, text: data,
-      ts: Date.now(), status: "queued", attempts: 0, mode: "input",
-      // `text` rides the same entry as the option it goes with (`promptText`): one answer,
-      // one ackId — a typed answer is never a second send.
-      answer: { fingerprint: promptFingerprint(p), question: p.question, label, ...(submitBox ? { submitBox: true } : {}), ...(choice != null ? { choice } : {}), ...(text !== undefined ? { text } : {}) },
-      // Nothing here is bounded by a clock any more, and an answer is the case
-      // that argument was first made for: it is refused host-side once its
-      // question is gone, so a late one is either still right or rejected —
-      // which makes "the link came back an hour later and the session is still
-      // waiting" the case to SERVE, not the case to give up on.
-      offline, armed: true,
-    });
+    // `answerRow`: the fingerprint, `text` on the same entry as its option, `armed` always.
+    addOutboxFirstInLane(answerRow({ s, p, data, label, submitBox, choice, text, ackId: newAckId(), offline, now: Date.now() }));
     // Both cases, not just the offline one. Online there was no pressed state
     // and no sentence — nothing at all until the host echoed a session list
     // without the question on it, which on a slow link is seconds. A tapped

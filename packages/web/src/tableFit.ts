@@ -30,6 +30,7 @@ export function visibleText(cell: string): string {
   let out = "";
   for (let i = 0; i < cell.length; i++) {
     const ch = cell[i];
+    if (ch === undefined) continue;
     if (ch === "]" && cell[i + 1] === "(") {
       const close = cell.indexOf(")", i + 2);
       if (close !== -1) { i = close; continue; }

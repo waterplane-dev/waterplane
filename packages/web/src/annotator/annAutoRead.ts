@@ -10,7 +10,7 @@
  * abort or 10 s ⇒ no words, and the mark says so; never a guess.
  */
 import type { MutableRefObject, RefObject } from "react";
-import { cleanRead, planReads, readCropRect, readKey, readScale, READ_TIMEOUT_MS, type ReadMark } from "../annReadPlan";
+import { cleanRead, planReads, readCropRect, readKey, readScale, READ_TIMEOUT_MS, type ReadMark } from "./annReadPlan";
 import type { ImageTextReader } from "../sdk/types";
 import { encodeCanvas } from "../uploadScale";
 import { drawShape } from "./annDraw";

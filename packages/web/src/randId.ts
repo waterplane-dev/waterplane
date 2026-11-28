@@ -32,6 +32,6 @@ export function randId(len = 8): string {
 
 /** A number in [0, 1), the drop-in for `Math.random()` where a fraction is what is wanted. */
 export function randUnit(): number {
-  const b = bytes(4);
-  return ((b[0] << 24 >>> 0) + (b[1] << 16) + (b[2] << 8) + b[3]) / 2 ** 32;
+  const [b0 = 0, b1 = 0, b2 = 0, b3 = 0] = bytes(4);
+  return ((b0 << 24 >>> 0) + (b1 << 16) + (b2 << 8) + b3) / 2 ** 32;
 }

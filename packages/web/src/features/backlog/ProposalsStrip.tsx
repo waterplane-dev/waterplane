@@ -29,6 +29,7 @@ export function ProposalsStrip({ repoName }: { repoName: (dir: string) => string
   const head = proposalsHeadline(cut.total);
   if (cut.repos.length === 1) {
     const r = cut.repos[0];
+    if (!r) return null;
     return (
       // A BUTTON, not a banner: the number is the way to those rows. Raw, as
       // `AttentionChip` is: a full-width strip in its own hue, not a kit key.
@@ -39,7 +40,7 @@ export function ProposalsStrip({ repoName }: { repoName: (dir: string) => string
       </button>
     );
   }
-  const doors = chipRows(cut.repos.map((_, n) => n), (n) => ({ count: cut.repos[n].ids.length }), (n) => repoName(cut.repos[n].dir));
+  const doors = chipRows(cut.repos.map((_, n) => n), (n) => ({ count: cut.repos[n]?.ids.length ?? 0 }), (n) => repoName(cut.repos[n]?.dir ?? ""));
   return (
     <div className="proposals-strip" data-hint="launcher.proposals">
       <Lightbulb size={16} />
@@ -48,6 +49,7 @@ export function ProposalsStrip({ repoName }: { repoName: (dir: string) => string
       <span className="proposals-doors">
         {doors.map((d) => {
           const r = cut.repos[d.key];
+          if (!r) return null;
           return (
             <button key={r.dir} className="proposals-door" title={`from ${proposersWords(r.proposers)}`} onClick={() => open(r.dir, r.ids)}>
               {d.text}

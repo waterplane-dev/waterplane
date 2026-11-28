@@ -1,4 +1,4 @@
-import { CloudOff, Filter, X } from "lucide-react";
+import { ArrowLeft, CloudOff, Filter, X } from "lucide-react";
 import { track } from "../usage";
 import type { ActivityModel } from "./useActivityModel";
 import { Button, Hint } from "../kit";
@@ -15,6 +15,11 @@ export function ActivityNotices({ m, online }: { m: ActivityModel; online: boole
             ? ` — ${focusMissing} of them ${focusMissing === 1 ? "has" : "have"} moved on since and ${focusMissing === 1 ? "is" : "are"} under “all”`
             : ""}
           .
+          {focus.prev ? (
+            <Button title={`back to ${focus.prev.label}`} onClick={() => { track("action:activity.focus.back"); setFocus(focus.prev ?? null); }}>
+              <ArrowLeft size={14} /> back to the earlier list
+            </Button>
+          ) : null}
           <Button onClick={() => { track("action:activity.focus.clear"); setFocus(null); }}>
             <X size={14} /> show everything
           </Button>

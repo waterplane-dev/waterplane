@@ -13,7 +13,7 @@
 import { useEffect, useState, type DragEvent } from "react";
 import { alreadyMarking, annotatorBusy, appendToBatch, pasteRoute } from "../../features/images";
 import { isAnnotatable } from "../../media";
-import { pastedFiles } from "../../pasteImages";
+import { pastedFiles } from "./pasteImages";
 import { core } from "../../sdk";
 
 /** The files a paste or a drop carries — a copied screenshot arrives as a

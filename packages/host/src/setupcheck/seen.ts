@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { Finding } from "@waterplane/shared";
 import { hostStateDir } from "../branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
+import { slot } from "../slot.js";
 
 const FORGET_MS = 30 * 24 * 60 * 60_000;
 
@@ -62,7 +63,7 @@ export class FindingSeenLedger {
   }
 }
 
-let shared: FindingSeenLedger | null = null;
+const s = slot<FindingSeenLedger>("findingseen");
 export function findingSeenLedger(root: string): FindingSeenLedger {
-  return (shared ??= new FindingSeenLedger(join(hostStateDir(root), "finding-seen.json")));
+  return s.getOr(() => new FindingSeenLedger(join(hostStateDir(root), "finding-seen.json")));
 }

@@ -13,7 +13,7 @@ export { Button, type ButtonProps } from "./Button";
 export { Hint, type HintProps } from "./Hint";
 export { Tag, type TagProps } from "./Tag";
 export { Row, RowTitle, RowSub, type RowProps } from "./Row";
-export { chipText, toggleChip, chipRows, type Bucket } from "./chips";
+export { chipText, toggleChip, chipRows, showNewRow, type Bucket } from "./chips";
 export { Sheet, SheetHead } from "../Sheet";
 export { Empty } from "../Empty";
 export { Unavailable } from "../Unavailable";

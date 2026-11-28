@@ -12,6 +12,10 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { dayText } from "../../dateFmt.ts";
+
+// A day label is the person's own date format; the tests name the day, not the spelling.
+const dl = (y, m, d) => dayText(new Date(y, m - 1, d).getTime());
 import {
   areaRuns,
   areaUnder,
@@ -116,13 +120,13 @@ test("a day axis names days, never clock times", () => {
   assert.equal(t1.length, 1);
   assert.equal(t1[0].anchor, "middle");
   assert.ok(Math.abs(t1[0].x - (one.x + one.w / 2)) < 0.001);
-  assert.match(t1[0].label, /^2 \S+$/);
+  assert.equal(t1[0].label, dl(2026, 10, 2));
   noClock(t1);
 
   const t3 = dayTicks(plot([pt("2026-10-01", 1), pt("2026-10-03", 1)]));
   assert.equal(t3.length, 3);
   assert.deepEqual(t3.map((x) => x.anchor), ["start", "middle", "end"]);
-  assert.ok(t3[0].label.startsWith("1 ") && t3[2].label.startsWith("3 "));
+  assert.ok(t3[0].label === dl(2026, 10, 1) && t3[2].label === dl(2026, 10, 3));
   assert.ok(t3[0].x < t3[1].x && t3[1].x < t3[2].x);
   noClock(t3);
 
@@ -135,9 +139,9 @@ test("a day axis names days, never clock times", () => {
   assert.deepEqual(long.map((x) => x.anchor), ["start", "middle", "end"]);
   noClock(long);
   // The edges name the first and last BUCKET, not the padded half-day beyond.
-  assert.ok(long[0].label.startsWith("1 ") && long[2].label.startsWith("31 "), JSON.stringify(long));
+  assert.ok(long[0].label === dl(2026, 5, 1) && long[2].label === dl(2026, 8, 31), JSON.stringify(long));
   const eight = dayTicks(plot([pt("2026-10-10", 1), pt("2026-10-17", 1)]));
-  assert.ok(eight[0].label.startsWith("10 ") && eight[2].label.startsWith("17 "), JSON.stringify(eight));
+  assert.ok(eight[0].label === dl(2026, 10, 10) && eight[2].label === dl(2026, 10, 17), JSON.stringify(eight));
 });
 
 test("a day axis survives a DST day in the running zone", (t) => {
@@ -155,11 +159,11 @@ test("a day axis survives a DST day in the running zone", (t) => {
   const p = plot(pts);
   const ticks = dayTicks(p);
   assert.equal(ticks.length, 4);
-  assert.deepEqual(ticks.map((x) => parseInt(x.label, 10)), days.map((dt) => dt.getDate()), JSON.stringify(ticks));
+  assert.deepEqual(ticks.map((x) => x.label), days.map((dt) => dayText(dt.getTime())), JSON.stringify(ticks));
   ticks.forEach((x, i) => assert.ok(Math.abs(x.x - p.px(pts[i].t)) < 0.001, `tick ${i} off its column`));
   // a gap series ending on the far side of the change
   const gap = dayTicks(plot([pts[0], pts[3]]));
-  assert.deepEqual(gap.map((x) => parseInt(x.label, 10)), days.map((dt) => dt.getDate()));
+  assert.deepEqual(gap.map((x) => x.label), days.map((dt) => dayText(dt.getTime())));
 });
 
 test("an intraday plot keeps its clock labels, and a plot knows its step", () => {

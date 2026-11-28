@@ -91,10 +91,11 @@ export function pendingAskRecord(cwd: string, claudeSessionId: string | undefine
   if (!claudeSessionId) return null;
   const lines = (logTail(cwd, claudeSessionId) ?? "").split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].includes("AskUserQuestion")) continue;
+    const line = lines[i] ?? "";
+    if (!line.includes("AskUserQuestion")) continue;
     try {
-      const content = JSON.parse(lines[i])?.message?.content;
-      if (Array.isArray(content) && content.some((b: any) => b?.type === "tool_use" && b?.name === "AskUserQuestion")) return lines[i];
+      const content = JSON.parse(line)?.message?.content;
+      if (Array.isArray(content) && content.some((b: any) => b?.type === "tool_use" && b?.name === "AskUserQuestion")) return line;
     } catch { /* not a record */ }
   }
   return null;
@@ -152,7 +153,7 @@ function pendingIn(raw: string): AskQuestion[] {
   // one stranded in the same window.
   for (let i = order.length - 1; i >= 0; i--) {
     const id = order[i];
-    if (!answered.has(id)) return asks.get(id)!;
+    if (id !== undefined && !answered.has(id)) return asks.get(id) ?? [];
   }
   return [];
 }

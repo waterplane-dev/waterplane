@@ -93,7 +93,7 @@ export function AlwaysOnStrip({ files, scopes, configDir, pick: pickIn, onPick }
   const at = (e: ReactPointerEvent<HTMLDivElement>): string | null => {
     const r = e.currentTarget.getBoundingClientRect();
     const i = r.width > 0 ? aoPick(p.segs, (e.clientX - r.left) / r.width) : null;
-    return i != null ? p.segs[i].key : null;
+    return i != null ? p.segs[i]?.key ?? null : null;
   };
   const { shown, more } = aoMarkerFold(p.markers);
   const leftOut = aoLeftOutWords(p);

@@ -139,7 +139,7 @@ export function shortHostName(name: string): string {
 export function nextHostId(hosts: readonly SavedHost[], activeId: string | null): string | null {
   if (hosts.length < 2) return null;
   const i = hosts.findIndex((h) => h.id === activeId);
-  return hosts[(i + 1) % hosts.length].id;
+  return hosts[(i + 1) % hosts.length]?.id ?? null;
 }
 
 /** Active first, then the order they were added — so the row a thumb wants
@@ -322,12 +322,12 @@ export function elsewhereChipText(rows: readonly ElsewhereRow[]): string | null 
   const waiting = rows.filter((r) => r.state === "waiting");
   const total = elsewhereTotal(rows);
   if (total > 0) {
-    const who = waiting.length === 1 ? shortHostName(waiting[0].host.name) : `${waiting.length} desktops`;
+    const who = waiting.length === 1 ? shortHostName(waiting[0]?.host.name ?? "") : `${waiting.length} desktops`;
     return `${who} · ${total} waiting`;
   }
   const out = rows.filter((r) => r.state === "signedOut");
   if (out.length === 0) return null;
-  return `${out.length === 1 ? shortHostName(out[0].host.name) : `${out.length} desktops`} · signed out`;
+  return `${out.length === 1 ? shortHostName(out[0]?.host.name ?? "") : `${out.length} desktops`} · signed out`;
 }
 
 /** The chip's `title`: the whole sentence and what a tap does. */

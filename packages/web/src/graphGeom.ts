@@ -57,7 +57,8 @@ export function lineGeom(series: Series, f: Frame): LineGeom {
     if (run.length > 1) {
       const pts = run.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
       runs.push(pts);
-      areas.push(`${run[0].x.toFixed(1)},${f.h} ${pts} ${run[run.length - 1].x.toFixed(1)},${f.h}`);
+      const a0 = run[0], z0 = run[run.length - 1];
+      if (a0 && z0) areas.push(`${a0.x.toFixed(1)},${f.h} ${pts} ${z0.x.toFixed(1)},${f.h}`);
     }
     run = [];
   };

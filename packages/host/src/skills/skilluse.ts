@@ -111,8 +111,10 @@ export async function summarizeUse(path: string, size: number, mtime: number, no
       if (!m) return;
       const key = typeof row.uuid === "string" ? row.uuid : "";
       if (key) { if (seen.has(key)) return; seen.add(key); }
-      add(typedAll, m[1]);
-      if (inWindow) addDay(typedDay, d, m[1]);
+      const cmd = m[1];
+      if (cmd === undefined) return;
+      add(typedAll, cmd);
+      if (inWindow) addDay(typedDay, d, cmd);
     }
   };
   let fh;

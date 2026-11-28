@@ -5,9 +5,9 @@
  * unchanged and `ImageAnnotator.tsx` composes it.
  */
 
-import { clipMark } from "../annClip";
-import { moveGrab, settleMove, smallOnScreen, SMALL_PX, TAP_SLOP_PX } from "../annMove";
-import { applyKnob, knobAt } from "../annKnobs";
+import { clipMark } from "./annClip";
+import { moveGrab, settleMove, smallOnScreen, SMALL_PX, TAP_SLOP_PX } from "./annMove";
+import { applyKnob, knobAt } from "./annKnobs";
 import { normRect, shapeBBox, hitShapeOn } from "./annGeom";
 import { type AnnCtx, type Shape } from "./annTypes";
 import { placesFor as knobPlacesFor } from "./annDraw";
@@ -45,8 +45,7 @@ export function pointerActions(c: AnnCtx) {
 
   /** Topmost mark under the point — last drawn wins, as on screen. */
   function pickShape(x: number, y: number, tol: number): number | null {
-    const cur = shapesRef.current;
-    for (let i = cur.length - 1; i >= 0; i--) if (hitShape(cur[i], x, y, tol)) return i;
+    for (let i = shapesRef.current.length - 1; i >= 0; i--) { const c = shapesRef.current[i]; if (c && hitShape(c, x, y, tol)) return i; }
     return null;
   }
 
@@ -54,9 +53,9 @@ export function pointerActions(c: AnnCtx) {
   function beginPinch() {
     dragRef.current = null;
     moveRef.current = null;
-    const pts = [...pointers.current.values()];
-    const dist = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
-    const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    const [p0, p1] = [...pointers.current.values()]; if (!p0 || !p1) return;
+    const dist = Math.max(1, Math.hypot(p0.x - p1.x, p0.y - p1.y));
+    const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
     const local = wrapLocal({ clientX: mid.x, clientY: mid.y });
     const v = viewRef.current;
     // content point under the pinch midpoint (transform-origin 0,0)
@@ -110,7 +109,8 @@ export function pointerActions(c: AnnCtx) {
         if (hit != null) {
           selectedRef.current = hit;
           setSelected(hit);
-          moveRef.current = { i: hit, base: cur[hit], live: cur[hit], gx: x, gy: y, handle: null, sx: e.clientX, sy: e.clientY, fromEmpty: false, knob: "move" };
+          const hs = cur[hit]; if (!hs) return;
+          moveRef.current = { i: hit, base: hs, live: hs, gx: x, gy: y, handle: null, sx: e.clientX, sy: e.clientY, fromEmpty: false, knob: "move" };
           redraw();
           return;
         }
@@ -143,7 +143,8 @@ export function pointerActions(c: AnnCtx) {
         if (grab.i !== sel) { setTarget(null); targetRef.current = null; } // a freshly-picked mark has no target opinion yet
         selectedRef.current = grab.i;
         setSelected(grab.i);
-        moveRef.current = { i: grab.i, base: cur[grab.i], live: cur[grab.i], gx: x, gy: y, handle: null, sx: e.clientX, sy: e.clientY, fromEmpty: false };
+        const gs = cur[grab.i]; if (!gs) return;
+        moveRef.current = { i: grab.i, base: gs, live: gs, gx: x, gy: y, handle: null, sx: e.clientX, sy: e.clientY, fromEmpty: false };
         redraw();
         return;
       }
@@ -163,9 +164,9 @@ export function pointerActions(c: AnnCtx) {
   function onMove(e: { pointerId: number; clientX: number; clientY: number }) {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture.current && pointers.current.size >= 2) {
-      const pts = [...pointers.current.values()];
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      const [p0, p1] = [...pointers.current.values()]; if (!p0 || !p1) return;
+      const dist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
+      const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
       const local = wrapLocal({ clientX: mid.x, clientY: mid.y });
       const g = gesture.current;
       const minK = fitRef.current.k;

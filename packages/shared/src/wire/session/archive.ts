@@ -235,13 +235,28 @@ export type ClosedBy = "you" | "replaced" | "auto-done" | "auto-slot" | "exited"
 export type SessionOriginKind = "hand" | "fork" | "backlog" | "schedule" | "agent" | "fanout" | "resurrect";
 
 /** What the HOST remembers about how one live session was opened — carried
- *  onto its closed row. Host-side (and in the tmux `live/` record), not on
- *  `SessionInfo`. */
+ *  onto its closed row, kept in the tmux `live/` record, and sent on
+ *  `SessionInfo.origin` so a row can say how it started (`originwords.ts`).
+ *  Every field past `kind` is optional and ABSENT means nobody recorded it. */
 export interface SessionOrigin {
   kind: SessionOriginKind;
   itemId?: string;
   itemLabel?: string;
   fromSession?: string;
+  /** backlog/schedule/agent: a person's *run now* tap started the row, not the
+   *  queue or its clock (`Intent.startedBy`). Absent = the machinery did. */
+  byHand?: true;
+  /** backlog: the row was chained (`after` trigger) behind another's finish. */
+  chained?: true;
+  /** hand: the tap reached the desktop this long after it was made (phone
+   *  clock on both ends, so skew drops out) — the phone had no link and its
+   *  queue sent it later. Only stamped past `ORIGIN_LATE_MS`. */
+  lateMs?: number;
+  /** hand: an archived conversation was resumed, not a fresh one started. */
+  resumed?: true;
+  /** hand: a relaunch — this replaced a session (`replaceSessionId`), same
+   *  conversation, new process (a model or mode change, *restart*). */
+  relaunched?: true;
   /** A temporary companion shell: the session this one belongs to. Closing
    *  that session closes this one too (host `drive.remove`); a relaunch or a
    *  limit resurrect of it re-points the link to the new id. */

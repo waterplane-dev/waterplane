@@ -411,7 +411,9 @@ export interface CoreApi {
     /** Record a sent command in the compose history (↑ recalls it). */
     pushHistory(text: string): void;
     /** `outbox.ts`'s `removePadNotes` — the ONE pad delete (a tombstone, so the
-     *  delete travels to the other device). */
+     *  delete travels to the other device). A delete the store refuses is SAID by
+     *  this binding (`padRemoveRefusal`: the note is still on the pad), so a
+     *  caller's own receipt goes BEFORE the call, never after it. */
     removePadNotes(ids: readonly string[]): void;
     /** `outbox.ts`'s sheet drafts — the annotator's and the gallery's round
      *  trip into the Send sheet and the pad goes through the sheet's persisted

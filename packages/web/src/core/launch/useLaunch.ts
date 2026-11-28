@@ -31,7 +31,7 @@ import { askConfirm } from "../../Confirm.tsx";
 import { CantInline } from "../../Unavailable.tsx";
 import { noteSynced } from "../../link.ts";
 import { launchLabel, resumeIdOf } from "../../sessionFacts.tsx";
-import { backendIdOf, backendMark, isShellBackend, backendUnavailable, capReason, hasCap, launchFor, launchModeDropNote, shellBackend, shouldAskLaunch, startableInstead } from "../../backendCaps.ts";
+import { backendIdOf, backendMark, isShellBackend, capReason, hasCap, launchFor, launchModeDropNote, shellBackend } from "../../backendCaps.ts";
 import { needsHostedAck, readHostedAck } from "../../hostedAck.ts";
 import { showToast } from "../../toast.ts";
 import { track } from "../../usage.ts";
@@ -49,14 +49,11 @@ import { baseName } from "../../format.ts";
 import { pickShell, type ReturnTo } from "./shellTab.ts";
 import { rememberShell, shellTabs } from "./shellReturn.ts";
 import { useAfterStart } from "./afterStart.ts";
+import { DIRTY_PEEK_MS, answeredBudget, chainToast, driftLine, forkQueueLabel, forkTitle, forkToast, launchVerdict, ownLaunch, relaunchPrompt, relaunchResume, resetLines, resumeForShell, splitChain } from "./launchPlan.ts";
 import { offerRepoSetup } from "../../features/repoSetup";
 
 /** What a shell tap says on a desktop whose host lists no shell backend. */
 const SHELL_CANT = "This desktop can’t open a shell — it needs an update.";
-
-/** How long a reset's confirm waits for the worktree's drift before it opens
- *  without that line (`resetFileDrift`). */
-const DIRTY_PEEK_MS = 1200;
 
 export interface LaunchDeps {
   /** What this host said it can launch — `null` means it never said. App owns
@@ -268,17 +265,13 @@ export function useLaunch(deps: LaunchDeps) {
     // its pane with nothing said. Said here, at the one seam every start site
     // goes through (the ask's own sheet shows the same sentence in place of its
     // Start button). Nothing is queued, and a caller holding words gets them back.
-    const dead = backendUnavailable(backendsRef.current, opts.launch?.backend);
-    // When another agent CAN start here (claude not installed, copilot is), the ask is
-    // opened even with the launch ask off: it names the backends that can, one tap each. Never
-    // for a resume: a claude conversation does not reopen under another program.
-    const offerInstead = !!dead && !opts.resume && startableInstead(backendsRef.current, opts.launch?.backend).length > 0;
-    if (dead && !offerInstead && !shouldAskLaunch(launchAskRef.current, !!opts.resume, !!opts.override)) {
-      showToast(`Not started — ${dead}`);
+    const verdict = launchVerdict(backendsRef.current, launchAskRef.current, opts);
+    if (verdict.do === "refuse") {
+      showToast(`Not started — ${verdict.why}`);
       opts.onCancel?.();
       return true;
     }
-    if (offerInstead || shouldAskLaunch(launchAskRef.current, !!opts.resume, !!opts.override)) {
+    if (verdict.do === "ask") {
       // The ANSWER is what gets gate-checked, not the defaults the sheet
       // started from — the whole point of that sheet is that they differ. The
       // wrapper matters most for `openRepo`, whose `run` goes to
@@ -298,7 +291,7 @@ export function useLaunch(deps: LaunchDeps) {
     // hosted launch: a resumed conversation already sent its prompts and its
     // files to that operator, and stopping the continuation to warn about
     // something that has already happened is a dialog with nothing behind it.
-    if (opts.resume) return false;
+    if (!verdict.hosted || opts.resume) return false;
     return hostedGate(shownTitleIn(deps.repos, title), opts.launch, run, opts.onCancel, undefined);
   }
   /**
@@ -512,10 +505,10 @@ export function useLaunch(deps: LaunchDeps) {
     // the same folder, never `--continue` (which would be a claude flag, and a
     // recorded conversation id that does not exist).
     if (resume && isShellBackend(backendsRef.current, launchOverride?.backend)) {
-      resume = false; resumeMode = undefined; resumeSessionId = undefined;
+      ({ resume, mode: resumeMode, id: resumeSessionId } = resumeForShell(true, resume, resumeMode, resumeSessionId));
     }
     if (askLaunchFirst(title, { resume, override: !!launchOverride, launch: launchOverride ?? launch },
-      (l, b) => { openCwd(cwd, title, resume, resumeMode, l, resumeSessionId, b === undefined ? budget : b ?? undefined, companionOf, onCreated); })) return null;
+      (l, b) => { openCwd(cwd, title, resume, resumeMode, l, resumeSessionId, answeredBudget(b, budget), companionOf, onCreated); })) return null;
     track(resume ? "action:session.resume" : "action:session.new");
     const createAck = newAckId();
     queueOp(
@@ -561,9 +554,7 @@ export function useLaunch(deps: LaunchDeps) {
         api.gitStatus(id),
         new Promise<null>((r) => setTimeout(() => r(null), DIRTY_PEEK_MS)),
       ]);
-      const n = st?.files.length ?? 0;
-      if (!st || st.clean || n === 0) return null;
-      return `The worktree has ${n} uncommitted change${n === 1 ? "" : "s"} — those edits stay exactly as they are, but the reopened session won't remember making them.`;
+      return driftLine(st);
     } catch {
       return null; // not a git repo, git not on the PATH, host refused — no line
     }
@@ -596,18 +587,12 @@ export function useLaunch(deps: LaunchDeps) {
     const req = { ...req0, sourceId };
     if (req.mode === "reset") {
       const drift = await resetFileDrift(cur.cwd);
-      const lines = [
-        `This session reopens holding the conversation up to just before turn #${req.n}. #${req.n} and everything after it are left behind.`,
-        ...(cur.turnActive ? ["A turn is running right now — it will be interrupted."] : []),
-        "Nothing is deleted: the later turns stay on disk under this conversation and stay listed in the archive. Deleting one is a separate act.",
-        "No file in the repo is touched — only the conversation is rewound.",
-        ...(drift ? [drift] : []),
-      ];
+      const lines = resetLines(req.n, cur.turnActive, drift);
       if (!(await askConfirm({ title: `Reset to before #${req.n}?`, lines, confirmLabel: "Reset" }))) return;
     }
     // The fork is a different conversation and needs a name that says where it
     // came from. A reset IS this conversation, rewound, so it keeps its title.
-    const title = req.mode === "fork" ? `${cur.title} (before #${req.n})` : cur.title;
+    const title = forkTitle(req, cur.title);
     // The flags THIS session ran with, not whatever the launcher currently
     // offers: a fork is the same conversation continued, and reopening it on a
     // different model silently changes the thing being compared. Same rule
@@ -615,7 +600,7 @@ export function useLaunch(deps: LaunchDeps) {
     // …including the BACKEND. A fork that reopened this conversation under a
     // different binary would not be the same conversation continued, which is
     // the one thing both verbs promise.
-    const flags: LaunchOpts = { model: cur.model, effort: cur.effort, permissionMode: cur.permissionMode, remoteControlled: cur.remoteControlled, backend: cur.backend };
+    const flags: LaunchOpts = ownLaunch(cur);
     const offline = queueOp(
       createOp({
         cwd: cur.cwd, title,
@@ -623,14 +608,10 @@ export function useLaunch(deps: LaunchDeps) {
         ...(req.mode === "reset" ? { replaceSessionId: cur.id } : null),
       }),
       `create:${cur.cwd}`,
-      req.mode === "fork" ? `fork ${cur.title} before #${req.n}` : `reset ${cur.title} to before #${req.n}`,
+      forkQueueLabel(req, cur.title),
       { cwd: cur.cwd, focus: true },
     );
-    showToast(offline
-      ? "queued — the link dropped; it runs when it is back"
-      : req.mode === "fork"
-        ? `forking before #${req.n} — a new session opens here`
-        : `resetting to before #${req.n}…`);
+    showToast(forkToast(req, offline));
   }
   /**
    * The model sheet's relaunch — handed an explicit launch, so NOT a fresh
@@ -644,10 +625,7 @@ export function useLaunch(deps: LaunchDeps) {
     // …and THIS session's own flags, not the new-session defaults either: a
     // restart (`patch` empty) relaunched an effort-medium session on whatever
     // Settings held (opus · max), which is a model switch nobody asked for.
-    const own: LaunchOpts = {
-      model: cur.model, effort: cur.effort, permissionMode: cur.permissionMode,
-      remoteControlled: cur.remoteControlled, backend: cur.backend,
-    };
+    const own: LaunchOpts = ownLaunch(cur);
     const next: LaunchOpts = wireLaunch({ ...own, ...patch });
     // The patch is for THIS session; the new-session defaults stay Settings'.
     // Kill + create as ONE durable op (`replaceSessionId`), never a bare
@@ -667,12 +645,12 @@ export function useLaunch(deps: LaunchDeps) {
     // A prompt rides INSIDE the op (the compose bar's "restart, then send"):
     // the new session has no id a `session.input` could name yet — exactly
     // `startSessionWithPrompt`'s case — and the files it names go as `needs`.
-    const prompt = opts?.prompt?.trim() || undefined;
+    const prompt = relaunchPrompt(opts?.prompt);
     const needs = prompt ? inboxNeeds(prompt) : [];
     queueOp(
       createOp({ cwd: cur.cwd, title: cur.title, launch: next, replaceSessionId: cur.id,
         ...(prompt ? { prompt } : {}), ...(needs.length ? { needs } : {}),
-        ...(rid ? { resumeMode: "continue" as const, resumeSessionId: rid } : {}) }),
+        ...relaunchResume(rid) }),
       // Quiet (`features/cliRestart`, a restart nobody is tapping at that
       // moment): follow the new session only if this tab is the one on screen,
       // and leave whatever sheet is open alone — the caller says its own toast.
@@ -715,11 +693,10 @@ export function useLaunch(deps: LaunchDeps) {
     // The caller's budget STARTS the ask's field and the ask's answer wins
     // (`null` is "asked, and none"); a launch that was never asked keeps it.
     if (askLaunchFirst(title, { override: !!launchOverride, launch: launchOverride ?? launch, onCancel, budget },
-      (l, b) => startSessionWithPrompt(cwd, title, prompts, sequential, l, resume, onCancel, b === undefined ? budget : b ?? undefined, onCreated))) return;
+      (l, b) => startSessionWithPrompt(cwd, title, prompts, sequential, l, resume, onCancel, answeredBudget(b, budget), onCreated))) return;
     const opts = launchOverride ?? launch;
     track("action:session.newprompt");
-    const list = prompts.map((p) => p.trim()).filter(Boolean);
-    const [first, ...rest] = list;
+    const { list, first, rest } = splitChain(prompts);
     // The files this prompt names travel with the op as `needs`, and the op goes
     // to the FRONT of its lane — ahead of the very uploads it depends on.
     //
@@ -761,10 +738,7 @@ export function useLaunch(deps: LaunchDeps) {
     // session. `focus` still fires on the ack, and `adoptPendingSession` is
     // what turns this screen into that one.
     enterPending(createAck);
-    const many = rest.length > 0;
-    showToast(offline
-      ? many ? `queued — the session opens and runs ${list.length} prompts when the link is back` : "queued — the session opens and runs this when the link is back"
-      : many ? `starting… ${rest.length} more queued behind it` : "starting…");
+    showToast(chainToast(offline, list.length, rest.length));
   }
 
   const sheets: LaunchSheets = launchSheets({

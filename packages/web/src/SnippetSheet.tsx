@@ -60,7 +60,9 @@ export function SnippetSheet({
     const i = snippets.findIndex((s) => s.id === id), j = i + dir;
     if (i === -1 || j < 0 || j >= snippets.length) return;
     const next = [...snippets];
-    [next[i], next[j]] = [next[j], next[i]];
+    const a = next[i], b = next[j];
+    if (!a || !b) return;
+    next[i] = b; next[j] = a;
     onSave(next);
   }
   function remove(id: string) { onSave(snippets.filter((s) => s.id !== id)); }
@@ -85,6 +87,7 @@ export function SnippetSheet({
     if (from === -1 || to === -1) return;
     const next = [...snippets];
     const [moved] = next.splice(from, 1);
+    if (!moved) return;
     next.splice(to, 0, moved);
     onSave(next);
   }

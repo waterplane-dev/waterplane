@@ -15,7 +15,7 @@ export function highlightAt(keys: readonly string[], hl: string | null, lastAt: 
 export function stepHighlight(keys: readonly string[], hl: string | null, lastAt: number, d: number): string | null {
   if (keys.length === 0) return null;
   const at = highlightAt(keys, hl, lastAt);
-  return keys[(at + d + keys.length) % keys.length];
+  return keys[(at + d + keys.length) % keys.length] ?? null;
 }
 
 /**
@@ -25,5 +25,5 @@ export function stepHighlight(keys: readonly string[], hl: string | null, lastAt
  */
 export function reanchor(keys: readonly string[], hl: string | null, lastAt: number): string | null {
   if (keys.length === 0) return hl;
-  return keys[highlightAt(keys, hl, lastAt)];
+  return keys[highlightAt(keys, hl, lastAt)] ?? null;
 }

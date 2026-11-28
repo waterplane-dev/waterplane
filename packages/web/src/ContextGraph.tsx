@@ -105,6 +105,7 @@ export function ContextSparkline({ spark, width = 76, height = 20, value = false
   const g = sparkGeom(spark, width, height);
   if (!g) return null;
   const last = spark.pts[spark.pts.length - 1];
+  if (last === undefined) return null;
   const pct = contextPct(last, spark.windowTok);
   const compacts = spark.marks.filter((m) => m.kind === "compact").length;
   const limits = spark.marks.filter((m) => m.kind === "limit").length;
@@ -621,7 +622,7 @@ function StackFills({ p, samples, drawn, series }: { p: Plot; samples: ContextSa
       {bands.map((b, i) => b.d && (
         <path key={b.key} d={b.d} fill={SLOT[b.slot] ?? MODEL_SLOT[REST_SLOT]}
           fillOpacity={0.85} stroke="var(--panel)" strokeWidth={0.75} strokeOpacity={0.6}>
-          <title>{`${b.name}: ${fmtTokens(totals[i].total)}`}</title>
+          <title>{totals[i] ? `${b.name}: ${fmtTokens(totals[i].total)}` : b.name}</title>
         </path>
       ))}
     </g>

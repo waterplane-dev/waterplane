@@ -90,7 +90,7 @@ export async function makeHarness({ rows = [], status = "open", sessions = [], a
     // refs
     outboxRef: ref(rows), ackTimers: ref(new Map()), uploadsInFlight: ref(new Set()), uploadAborts: ref(new Map()),
     busyLanesRef: ref(new Set()), budgetHeldLanesRef: ref(new Set()), busySerialRef: ref(new Set()), serialWatchRef: ref([]),
-    holdQueueRef: ref(false), flushIdleReason: ref(null), queueBlockedRef: ref(new Map()), setQueueBlocked() {},
+    holdQueueRef: ref(false), flushIdleReason: ref(null), setQueueBlocked() {},
     pendingKept: ref(new Map()), pendingEntry: null,
     up: {
       inflightRef: ref(0), parkingRef: ref(0), upBytesRef: ref({ sent: 0, total: 0, startedAt: 0, fullAt: 0 }),

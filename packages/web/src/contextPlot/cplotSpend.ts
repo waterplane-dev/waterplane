@@ -267,19 +267,23 @@ export function agentSpendBand(
   samples: ContextSample[],
   cum: [number, number][] | null | undefined,
 ): { area: string; top: string } {
-  if (!cum?.length || !samples.length) return { area: "", top: "" };
+  const firstCum = cum?.[0];
+  const firstSample = samples[0];
+  const lastSample = samples[samples.length - 1];
+  if (!cum || !firstCum || !firstSample || !lastSample) return { area: "", top: "" };
   const n = f1;
   const parent = (t: number) => {
-    if (t < samples[0].t) return 0;
-    const last = samples[samples.length - 1];
+    if (t < firstSample.t) return 0;
+    const last = lastSample;
     if (t >= last.t) return USED(last);
     let i = 0;
-    while (i < samples.length - 1 && samples[i + 1].t <= t) i++;
+    while (i < samples.length - 1 && (samples[i + 1]?.t ?? Infinity) <= t) i++;
     const a = samples[i], b = samples[i + 1];
+    if (!a || !b) return USED(last);
     return b.t === a.t ? USED(b) : USED(a) + ((USED(b) - USED(a)) * (t - a.t)) / (b.t - a.t);
   };
   const times = [...new Set([
-    ...samples.map((s) => s.t).filter((t) => t > cum[0][0]),
+    ...samples.map((s) => s.t).filter((t) => t > firstCum[0]),
     ...cum.map(([t]) => t),
   ])].sort((a, b) => a - b);
   const top: string[] = [];
@@ -290,7 +294,7 @@ export function agentSpendBand(
     const base = parent(t);
     const x = n(p.px(t));
     const before = agents;
-    while (ci < cum.length && cum[ci][0] <= t) agents = cum[ci++][1];
+    for (let c = cum[ci]; c && c[0] <= t; c = cum[ci]) { agents = c[1]; ci++; }
     if (agents !== before) top.push(`${x},${n(p.py(base + before))}`);
     top.push(`${x},${n(p.py(base + agents))}`);
     bottom.unshift(`${x},${n(p.py(base))}`);

@@ -15,6 +15,10 @@ export class WatchSlice {
   reconciled = false;
   /** The first `reconcile()` while it waits on its evidence — a second call joins it. */
   private reconciling: Promise<void> | null = null;
+  /** Rows whose turn ENDED while their session still had background work, and
+   *  when that was last seen (`completeTurn`). Memory only: after a restart the
+   *  row is re-adopted and its next Stop asks the question again. */
+  private readonly bgWait = new Map<string, number>();
 
   constructor(private readonly core: IntentCore) {}
 
@@ -62,7 +66,7 @@ export class WatchSlice {
       // `complete()` broadcasts the row itself — a blanket second frame here
       // would put two identical lists on the wire for one transition, and a
       // client acting on the first would then act on the second.
-      this.complete(row, this.core.readopted.has(row.id)
+      this.completeTurn(row, this.core.readopted.has(row.id)
         ? "the host restarted after this was delivered; its turn finished afterwards — the conversation log has it"
         : "its turn finished");
     }
@@ -115,6 +119,25 @@ export class WatchSlice {
       // with "no turn-end signal arrived", which is not what happened; the row
       // wears `SIGNED_OUT_STALL_TEXT` and the next real turn end completes it.
       if (this.core.deps.sessionSignedOut?.(sid)) continue;
+      // Its turn ENDED with background work still running (`completeTurn`). The
+      // Stop that ends that work normally completes it; this is for the two
+      // shapes where none comes: the work's end was only visible on the next poll
+      // (the CLI started no new turn, or the reading lagged the Stop), and a
+      // finish that was never seen at all — bounded, so a chain behind it cannot
+      // wait for ever, and said, so nobody takes it for a seen ending.
+      const waitedSince = this.bgWait.get(row.id);
+      if (waitedSince != null) {
+        const waits = this.core.deps.sessionBackgroundWork?.(sid) ?? null;
+        if (!waits) {
+          if (idle >= this.core.deps.idleWindowMs()) this.complete(row, "its turn finished, and the background work it left running has finished since", now);
+          continue;
+        }
+        const bound = this.core.deps.reapCeilingMs?.();
+        if (bound != null && bound > 0 && now - waitedSince >= bound) {
+          this.complete(row, `its turn finished; ${spanWords(bound)} later the session still reported background work (${waits}) — settled without seeing that work finish, so check the conversation before relying on it`, now);
+        }
+        continue;
+      }
       const hooked = this.core.deps.isHooked(sid);
       // ── The backstop: a Stop that was lost ─────────────────────────────────
       //
@@ -150,6 +173,7 @@ export class WatchSlice {
    *  back to `queued`, `ok:false`, its next occurrence already armed at fire
    *  time). The counterpart of `complete()`, with the same bookkeeping. */
   private giveUp(row: Intent, detail: string, now = Date.now()): void {
+    this.bgWait.delete(row.id);
     this.core.stopBase.delete(row.id);
     this.core.stopSeen.delete(row.id);
     this.core.watchMode.delete(row.id);
@@ -173,8 +197,40 @@ export class WatchSlice {
     return this.core.deps.sessions().find((s) => s.id === sessionId)?.awaitingInput === true;
   }
 
+  /**
+   * A turn this row started has ENDED — positive evidence, a Stop past its
+   * baseline. The work is over unless the session still has something running
+   * in the BACKGROUND: an orchestrator that hands a package to a background
+   * Agent (or a Workflow, or a `run_in_background` shell) ends its turn to wait
+   * for the notification, and the CLI starts a new turn when that arrives. Done
+   * there let a chain's next row fire into a tree the first was still editing
+   * (2026-11-27: four `after` rows settled 2-4 minutes in, one session kept
+   * committing for 100 more). So the row stays `running` on a FRESH baseline,
+   * saying what it waits for, and the next turn end with nothing left under it
+   * completes it — chains, the follow-up flag and "done" all mean finished.
+   * `sweepRunning` covers a finish no Stop follows, and bounds the wait.
+   */
+  completeTurn(row: Intent, detail: string, now = Date.now()): void {
+    const sid = row.sessionId;
+    const waits = sid ? this.core.deps.sessionBackgroundWork?.(sid) ?? null : null;
+    if (!sid || !waits) {
+      const waited = this.bgWait.has(row.id);
+      this.complete(row, waited ? `${detail}, and the background work it left running had finished by then` : detail, now);
+      return;
+    }
+    this.bgWait.set(row.id, now);
+    this.core.stopSeen.delete(row.id);
+    this.core.stopBase.set(row.id, this.core.deps.stopCount(sid));
+    this.core.watchMode.set(row.id, this.core.watchMode.get(row.id) ?? "turn");
+    row.state = "running";
+    row.blockDetail = `its turn ended, but ${waits} — done when that finishes and the session's next turn ends`;
+    this.core.persist();
+    this.core.deps.onChange(row);
+  }
+
   /** The work this row started is over, and it worked. */
   complete(row: Intent, detail: string, now = Date.now()): void {
+    this.bgWait.delete(row.id);
     this.core.stopBase.delete(row.id);
     this.core.stopSeen.delete(row.id);
     this.core.watchMode.delete(row.id);
@@ -261,6 +317,7 @@ export class WatchSlice {
       }
       return;
     }
+    this.bgWait.delete(row.id);
     this.core.stopBase.delete(row.id);
     this.core.stopSeen.delete(row.id);
     this.core.watchMode.delete(row.id);

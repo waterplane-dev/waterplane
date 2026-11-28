@@ -22,8 +22,8 @@ After restart or an APK update, app restores the user to the exact location they
 - shipped: b2d01bc
 
 ### R-navigation-006 · shipped
-Back navigation returns to the previous screen, not the main view — the session header's back arrow included (a session started from a launcher sheet returns to that sheet), and a sheet returned to shows the cut it had (the backlog's "the 10 waiting"). Back from a finding's session returns to the list of findings.
-- asked: 2026-09-28, 2026-10-28, 2026-11-16, 2026-11-21
+Back navigation returns to the previous screen, not the main view — the session header's back arrow included (a session started from a launcher sheet returns to that sheet), and a sheet returned to shows the cut it had (the backlog's "the 10 waiting") at the place its list was scrolled to, never its top — from anywhere in the app, by the arrow or the swipe. Back from a finding's session returns to the list of findings.
+- asked: 2026-09-28, 2026-10-28, 2026-11-16, 2026-11-21, 2026-11-26
 - shipped: 3d62f7f, 46310e4a
 
 ### R-navigation-007 · shipped

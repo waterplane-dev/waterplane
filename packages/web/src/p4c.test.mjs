@@ -49,7 +49,7 @@ test("fork reads the transcript's exactness, not claude: store/backend ok, histo
 // ── fixweb (review-web.md) ───────────────────────────────────────────────
 import { launchWindowsOff } from "./budgetInput.ts";
 import { planHint } from "./planHint.ts";
-import { modeRows, modeNowText } from "./modePick.ts";
+import { modeRows, modeNowText } from "./core/session/modePick.ts";
 import { forkBlocker } from "./forkAnchor.ts";
 import { usageReadNoWallText } from "./backendCaps.ts";
 

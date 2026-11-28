@@ -423,7 +423,7 @@ export class BuildManager extends EventEmitter {
       } catch (e) {
         const why = (e as { killed?: boolean }).killed
           ? `took longer than ${Math.round(OPTIONS_TIMEOUT_MS / 1000)}s`
-          : ((e as Error).message || "failed").split("\n")[0].slice(0, 200);
+          : (((e as Error).message || "failed").split("\n")[0] ?? "").slice(0, 200);
         out[p.id] = { error: `${p.optionsCmd}: ${why}` };
       }
     }

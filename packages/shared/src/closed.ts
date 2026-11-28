@@ -28,7 +28,7 @@ export function clipClosedText(t: unknown, cap = CLOSED_TEXT_CAP): string | unde
  * How a session opened FOR an intent row should be described. The row's
  * `origin` says who posted it; the trigger says whether a clock fired it.
  */
-export function sessionOriginOfIntent(i: Pick<Intent, "id" | "origin" | "trigger" | "label" | "headline" | "payload" | "groupId" | "title">): SessionOrigin {
+export function sessionOriginOfIntent(i: Pick<Intent, "id" | "origin" | "trigger" | "label" | "headline" | "payload" | "groupId" | "title" | "startedBy">): SessionOrigin {
   let kind: SessionOriginKind;
   if (isFanoutRow(i as Intent)) kind = "fanout";
   else if (i.origin === ORIGIN_AGENT) kind = "agent";
@@ -36,7 +36,11 @@ export function sessionOriginOfIntent(i: Pick<Intent, "id" | "origin" | "trigger
   else kind = "backlog";
   const text = i.payload?.kind === "prompt" ? (i.payload.steps[0] ?? "") : "";
   const label = clipClosedText(itemHeadline({ label: i.label, text, headline: i.headline }) ?? i.title ?? text);
-  return { kind, itemId: i.id, ...(label ? { itemLabel: label } : {}) };
+  return {
+    kind, itemId: i.id, ...(label ? { itemLabel: label } : {}),
+    ...(i.startedBy === "hand" ? { byHand: true as const } : {}),
+    ...(i.trigger?.kind === "after" ? { chained: true as const } : {}),
+  };
 }
 
 /**

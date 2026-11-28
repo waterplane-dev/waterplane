@@ -73,7 +73,7 @@ export function onActionResult(msg: Extract<HostMessage, { t: "plugin.actionResu
   const cur = results.get();
   // Filed by reqId, not by button: a stale answer to an older tap of the same
   // button must not overwrite the newer one still pending.
-  const key = Object.keys(cur).find((k) => cur[k].reqId === msg.reqId);
+  const key = Object.keys(cur).find((k) => cur[k]?.reqId === msg.reqId);
   if (!key) return;
   results.set({ ...cur, [key]: { reqId: msg.reqId, pending: false, ok: msg.ok, message: msg.message } });
   core().say.toast(`${nameOf(msg.id)}: ${msg.message}`);

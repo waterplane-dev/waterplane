@@ -97,7 +97,7 @@ export function readProcs(): Proc[] {
   const procs: Proc[] = [];
   for (const line of out.split("\n")) {
     const m = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
-    if (m) procs.push({ pid: Number(m[1]), ppid: Number(m[2]), start: m[3] });
+    if (m) procs.push({ pid: Number(m[1]), ppid: Number(m[2]), start: m[3] ?? "" });
   }
   return procs;
 }

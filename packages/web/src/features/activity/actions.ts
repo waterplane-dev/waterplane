@@ -10,8 +10,8 @@ import { intentKind, isTimedWorkRow, repoShown } from "@waterplane/shared";
 import { bulkLines, entryProse, queueRowKey, type ActivityActionId, type ActivityRow } from "../../activityRows";
 import { scheduleRemovedToast } from "../../clockCuts";
 import { scheduleRuleLabel } from "../../backlogFilter";
-import { dismissRows, undismissRows } from "../../activityDismiss";
-import { markRowsDone } from "../../activityDone";
+import { dismissRows, undismissRows } from "./activityDismiss";
+import { markRowsDone } from "./activityDone";
 import { saveNow, startDownload } from "../../download";
 import { baseName } from "../../format";
 import type { OutboxEntry } from "../../outbox";
@@ -229,7 +229,8 @@ export function act(id: ActivityActionId, row: ActivityRow): void {
         // One file: `startDownload` words it (fresh, resume, or already here).
         // Several: ONE sentence for the set.
         const withRepo = arts.map((a) => ({ ...a, repoDir: i.cwd, repoName: c.world.repoForCwd(i.cwd)?.repoName }));
-        if (withRepo.length === 1) { startDownload(withRepo[0]); return; }
+        const only = withRepo[0];
+        if (withRepo.length === 1 && only) { startDownload(only); return; }
         for (const a of withRepo) startDownload(a, { silent: true });
         c.say.toast(`downloading ${withRepo.length} files — see Downloads`);
         return;
@@ -353,6 +354,7 @@ export function bulk(kind: "refire" | "dismiss" | "restore", rows: ActivityRow[]
     c.say.toast(refireSummary(sent, rows.length, offline));
     // One repo's backlog holds them all: open it, the new rows on top. Several
     // repos have no one backlog to show, so the toast stands alone.
-    if (landed.size === 1) c.nav.openBacklogCut([...landed][0]);
+    const [landedRepo] = [...landed];
+    if (landed.size === 1 && landedRepo !== undefined) c.nav.openBacklogCut(landedRepo);
   })();
 }

@@ -19,7 +19,7 @@ globalThis.localStorage = {
 };
 const noop = () => {};
 globalThis.window = { addEventListener: noop, removeEventListener: noop, setTimeout: () => 0, clearTimeout: noop, setInterval: () => 0, matchMedia: () => ({ matches: false, addEventListener: noop }), location: { search: "", hash: "", pathname: "/", href: "http://x/" } };
-globalThis.document = { addEventListener: noop, documentElement: { style: {}, classList: { add: noop, remove: noop } }, visibilityState: "visible" };
+globalThis.document = { addEventListener: noop, documentElement: { style: {}, classList: { add: noop, remove: noop }, setAttribute: noop, removeAttribute: noop }, visibilityState: "visible" };
 
 const { useLaunch } = await import("./useLaunch.ts");
 const { AFTER_START_MS, afterStartStep } = await import("./afterStart.ts");

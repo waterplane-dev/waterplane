@@ -158,6 +158,7 @@ export async function pullRun(this: PullManager, id: string): Promise<void> {
 export function pullScheduleRetry(this: PullManager, id: string, attempts: number): void {
   if (this.retryTimer) clearTimeout(this.retryTimer);
   const wait = BACKOFF[Math.min(Math.max(1, attempts) - 1, BACKOFF.length - 1)];
+  if (wait === undefined) return;
   this.patch(id, { nextRetryAt: Date.now() + wait });
   this.retryTimer = setTimeout(() => { this.retryTimer = null; this.pump(); }, wait) as unknown as number;
 }

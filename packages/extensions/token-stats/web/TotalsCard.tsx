@@ -1,4 +1,5 @@
 /** The Totals box and the costliest conversations under it, hook-free: every value is a render value of TokenStatsBody. */
+import { dateText } from "@waterplane/sdk";
 import { type ComponentProps, type ReactNode } from "react";
 import { CircleHelp } from "lucide-react";
 import {
@@ -102,7 +103,7 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
             ? <> · {fmtExact(active.totals.turns)} turns in {active.long}</>
             : dcut
             ? <> · {fmtExact(dcut.cut.totals.turns)} turns in {scopeWords}</>
-            : <> across {fmtExact(doc.conversations)} conversations{doc.firstAt ? <> since {new Date(doc.firstAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</> : null}</>}
+            : <> across {fmtExact(doc.conversations)} conversations{doc.firstAt ? <> since {dateText(doc.firstAt)}</> : null}</>}
         </div>
       </div>
 

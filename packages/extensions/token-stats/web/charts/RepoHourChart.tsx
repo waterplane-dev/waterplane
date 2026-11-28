@@ -126,12 +126,12 @@ export function RepoHourChart({ buckets, slots, samples, everyMs, from, now, wid
       {segs.map((seg, i) => (
         <g key={i} pointerEvents="none">
           {seg.rolled && seg.pts.length > 0 && (
-            <line x1={p.px(seg.pts[0].t)} x2={p.px(seg.pts[0].t)} y1={p.y} y2={p.y + p.h}
+            <line x1={p.px(seg.pts[0]?.t ?? 0)} x2={p.px(seg.pts[0]?.t ?? 0)} y1={p.y} y2={p.y + p.h}
               stroke="var(--fg)" strokeOpacity={0.3} strokeWidth={1} strokeDasharray="3 3" />
           )}
           <path d={line(seg)} fill="none" stroke="var(--fg)" strokeOpacity={0.75} strokeWidth={1.5}
             strokeLinejoin="round" strokeLinecap="round" />
-          {seg.pts.length === 1 && <circle cx={p.px(seg.pts[0].t)} cy={py2(seg.pts[0].v)} r={2} fill="var(--fg)" />}
+          {seg.pts.length === 1 && <circle cx={p.px(seg.pts[0]?.t ?? 0)} cy={py2(seg.pts[0]?.v ?? 0)} r={2} fill="var(--fg)" />}
         </g>
       ))}
       {p.yTicks.map((v) => (

@@ -84,7 +84,7 @@ export function lanTlsPlan(i: { allowPublic: boolean; plainPort: number; boundLa
 /** This host's mDNS name, the one Bonjour answers to: `mac.fritz.box` is still `mac.local`. Exactly
  *  one name, never a wildcard, and nothing at all for a hostname a dNSName cannot spell. */
 export function lanTlsNames(host: string = hostname()): string[] {
-  const label = host.toLowerCase().replace(/\.local$/, "").split(".")[0];
+  const label = host.toLowerCase().replace(/\.local$/, "").split(".")[0] ?? "";
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label) ? [`${label}.local`] : [];
 }
 

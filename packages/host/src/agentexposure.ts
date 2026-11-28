@@ -55,7 +55,7 @@ export async function handleAgentExposure(req: IncomingMessage, res: ServerRespo
   if (!sess.ok) { d.json(res, { ok: false, error: sess.error }, sess.status); return true; }
   const me = sessions.find((x) => x.id === sess.id);
   // The repo is the session's folder (a linked worktree's main checkout), never its title: a backlog row's title starts "backlog · …".
-  const repo = me?.cwd ? basename(me.cwd.split("/.claude/worktrees/")[0]) || undefined : undefined;
+  const repo = me?.cwd ? basename(me.cwd.split("/.claude/worktrees/")[0] ?? "") || undefined : undefined;
   const by = { kind: "agent" as const, ...(repo ? { repo } : {}), session: sess.id };
   const r = setExposureTriage(dir, { id: body.triageId, state: body.state, fixedIn: body.fixedIn, commit: body.commit, note: body.note }, by);
   if (!r.ok) { d.json(res, { ok: false, error: r.error }, 400); return true; }

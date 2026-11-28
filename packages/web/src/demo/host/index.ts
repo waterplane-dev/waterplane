@@ -85,7 +85,8 @@ function build(scenario: DemoScenario, clock: DemoClock, defaults: DemoHostDefau
   /** Count a match of rule `i` against `t`; true when the rule applies now. */
   function hit(i: number, match: DemoFaultMatch, t: string): boolean {
     if (match.t && match.t !== t) return false;
-    const n = s.faultHits[i]++;
+    const n = s.faultHits[i] ?? 0;
+    s.faultHits[i] = n + 1;
     const from = match.from ?? 0;
     return n >= from && (match.times == null || n < from + match.times);
   }
@@ -220,15 +221,17 @@ function build(scenario: DemoScenario, clock: DemoClock, defaults: DemoHostDefau
     advance() {
       const elapsed = now() - s.startedAt;
       let fired = false;
-      while (s.scriptPos < scenario.script.length && scenario.script[s.scriptPos].at <= elapsed) {
-        runStep(desk, scenario.script[s.scriptPos++].event);
+      for (let cur = scenario.script[s.scriptPos]; cur && cur.at <= elapsed; cur = scenario.script[s.scriptPos]) {
+        s.scriptPos++;
+        runStep(desk, cur.event);
         fired = true;
       }
       if (fireDue(desk)) fired = true;
       if (fired) { tickWaiting(desk); changed(); }
     },
     nextAt() {
-      const script = s.scriptPos < scenario.script.length ? s.startedAt + scenario.script[s.scriptPos].at : null;
+      const nextStep = scenario.script[s.scriptPos];
+      const script = nextStep ? s.startedAt + nextStep.at : null;
       const due = nextDue(desk.m);
       const next = script == null ? due : due == null ? script : Math.min(script, due);
       // Promised on the INJECTED clock's scale, which the transport's timer reads.
@@ -249,7 +252,7 @@ function build(scenario: DemoScenario, clock: DemoClock, defaults: DemoHostDefau
       },
       fired: () => s.faults.map((r, i) => {
         const m = "match" in r ? r.match : {};
-        const n = Math.max(0, s.faultHits[i] - (m.from ?? 0));
+        const n = Math.max(0, (s.faultHits[i] ?? 0) - (m.from ?? 0));
         return { rule: i, count: m.times == null ? n : Math.min(n, m.times) };
       }),
       builds(b) { desk.m.builds = plain(b); changed(); },

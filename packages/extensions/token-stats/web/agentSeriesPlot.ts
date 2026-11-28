@@ -11,12 +11,13 @@
  *  - A reading with too few sessions is absent with its sentence, never a zero (`seriesTooFewText`).
  */
 import {
-  addLocalDays, AGENT_POINTS_CAP, localDaysBetween, AGENT_SUB_POINTS_CAP, fmtCount, fmtShare, seriesBucketKey, seriesReadingOf,
+  dateText, addLocalDays, AGENT_POINTS_CAP, localDaysBetween, AGENT_SUB_POINTS_CAP, fmtCount, fmtShare, seriesBucketKey, seriesReadingOf,
   START_GROUPS, startGroupOf,
   byModelCliText, COMPARE_MIN_DAYS, COMPARE_MIN_N, normalizeModel,
   type AgentMarker, type AgentMarkerKind, type AgentPoint, type ByModelAbsent, type ByModelResult, type CompareResult, type SeriesAbsent,
   type SeriesBucket, type SeriesLoadsValue, type SeriesReading, type SeriesValue,
 } from "@waterplane/shared";
+import { datePat } from "./datePat.ts";
 
 export type Grain = "day" | "week";
 
@@ -113,7 +114,7 @@ export function coverFrom(points: readonly AgentPoint[], cut: number): Cover {
   const from = dayKeyOfMs(addLocalDays(Math.max(...edges), 1));
   return {
     from, hidden: cut,
-    words: `${cut.toLocaleString("en-US")} older sessions are not included, so the axis starts on ${from}, the first day every kind of log is complete. Pick one repo for its full history.`,
+    words: `${cut.toLocaleString("en-US")} older sessions are not included, so the axis starts on ${dateText(addLocalDays(Math.max(...edges), 1), datePat())}, the first day every kind of log is complete. Pick one repo for its full history.`,
   };
 }
 

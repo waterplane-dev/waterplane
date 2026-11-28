@@ -9,10 +9,10 @@
  */
 import type { ReactNode } from "react";
 import type { BackendInfo, LaunchOpts, RepoTarget, SessionBudget, SessionInfo } from "@waterplane/shared";
-import { NewMenu } from "../../NewMenu.tsx";
-import { BranchPicker } from "../../BranchPicker.tsx";
-import { LaunchAskSheet } from "../../LaunchAskSheet.tsx";
-import { HostedAckSheet } from "../../HostedAckSheet.tsx";
+import { NewMenu } from "./NewMenu.tsx";
+import { BranchPicker } from "./BranchPicker.tsx";
+import { LaunchAskSheet } from "./LaunchAskSheet.tsx";
+import { HostedAckSheet } from "./HostedAckSheet.tsx";
 import { writeHostedAck } from "../../hostedAck.ts";
 import { agentBackends, showBackendPicker, type hasCap, type capReason } from "../../backendCaps.ts";
 import type { Overlay } from "../../routing.ts";

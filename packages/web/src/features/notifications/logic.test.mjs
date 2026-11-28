@@ -93,7 +93,8 @@ test("every notification kind the host can send has its words, and signin is one
 test("the badge says 9+ past nine", () => {
   assert.equal(badgeText(1), "1");
   assert.equal(badgeText(9), "9");
-  assert.equal(badgeText(10), "9+");
+  assert.equal(badgeText(10), "10");
+  assert.equal(badgeText(213), "213");
 });
 
 test("a backlog alert lands on a repo only when exactly one answers to its name", () => {

@@ -35,7 +35,9 @@ export function linePath(p: Plot, samples: ContextSample[], val: SampleValue = T
 export function areaPath(p: Plot, samples: ContextSample[], val: SampleValue = TOK): string {
   const line = linePath(p, samples, val);
   if (!line) return "";
-  return closedArea(line, f1(p.px(samples[0].t)), f1(p.px(samples[samples.length - 1].t)), f1(p.py(0)));
+  const first = samples[0], last = samples[samples.length - 1];
+  if (!first || !last) return "";
+  return closedArea(line, f1(p.px(first.t)), f1(p.px(last.t)), f1(p.py(0)));
 }
 
 // ── stacked bands ─────────────────────────────────────────────────────────
@@ -120,7 +122,7 @@ export function stackBands(p: Plot, samples: ContextSample[], series: StackSerie
     let total = 0;
     samples.forEach((s, i) => {
       let below = 0;
-      for (let j = 0; j < ki; j++) below += series[j].at(s);
+      for (let j = 0; j < ki; j++) below += series[j]?.at(s) ?? 0;
       const v = k.at(s);
       total += v;
       const x = n(p.px(s.t));

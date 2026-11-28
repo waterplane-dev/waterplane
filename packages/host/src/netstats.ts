@@ -267,7 +267,7 @@ export class NetStats {
   private capClients(): void {
     const ids = Object.keys(this.doc.clients);
     if (ids.length > MAX_CLIENTS) {
-      ids.sort((a, b) => (this.doc.clients[a].at ?? 0) - (this.doc.clients[b].at ?? 0));
+      ids.sort((a, b) => (this.doc.clients[a]?.at ?? 0) - (this.doc.clients[b]?.at ?? 0));
       for (const drop of ids.slice(0, ids.length - MAX_CLIENTS)) delete this.doc.clients[drop];
     }
   }

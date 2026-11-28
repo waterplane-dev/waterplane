@@ -49,8 +49,8 @@ export function parsePsLstart(stdout: string, own: number, managed: Set<number>)
     if (!m) continue;
     const pid = Number(m[1]);
     if (pid === own || managed.has(pid)) continue;
-    if (!looksLikeClaude(m[3])) continue;
-    const t = Date.parse(m[2]);
+    if (!looksLikeClaude(m[3] ?? "")) continue;
+    const t = Date.parse(m[2] ?? "");
     out.push({ pid, startedAt: Number.isNaN(t) ? undefined : t });
   }
   return out;

@@ -71,8 +71,9 @@ export function parseEtimeSec(raw: string): number | undefined {
   const parts = rest.split(":").map(Number);
   if (!Number.isFinite(days) || parts.some((n) => !Number.isFinite(n))) return undefined;
   let secs: number;
-  if (parts.length === 2) secs = parts[0] * 60 + parts[1];
-  else if (parts.length === 3) secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  const [p0, p1, p2] = parts;
+  if (parts.length === 2 && p0 !== undefined && p1 !== undefined) secs = p0 * 60 + p1;
+  else if (parts.length === 3 && p0 !== undefined && p1 !== undefined && p2 !== undefined) secs = p0 * 3600 + p1 * 60 + p2;
   else return undefined;
   return days * 86400 + secs;
 }
@@ -104,10 +105,12 @@ export function parsePsTable(text: string): PsRow[] {
   for (const line of text.split("\n")) {
     const m = PS_LINE_RE.exec(line);
     if (!m) continue;
-    const etimeSec = parseEtimeSec(m[4]);
-    const cpuMs = parseCpuMs(m[5]);
+    const [, pid, ppid, pgid, etime, cpu, command] = m;
+    if (pid === undefined || ppid === undefined || pgid === undefined || etime === undefined || cpu === undefined || command === undefined) continue;
+    const etimeSec = parseEtimeSec(etime);
+    const cpuMs = parseCpuMs(cpu);
     if (etimeSec === undefined || cpuMs === undefined) continue;
-    out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), etimeSec, cpuMs, command: m[6] });
+    out.push({ pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), etimeSec, cpuMs, command });
   }
   return out;
 }
@@ -330,8 +333,10 @@ export function shellTranscriptFacts(tail: string): ShellTranscriptFact[] {
         const text = resultText(block.content);
         const bg = BG_ID_RE.exec(text);
         const moved = MOVED_RE.exec(text);
-        if (bg) out.push({ command: call.command, description: call.description, taskId: bg[1], launch: "background" });
-        else if (moved) out.push({ command: call.command, description: call.description, taskId: moved[1], launch: "timeout" });
+        const bgId = bg?.[1];
+        const movedId = moved?.[1];
+        if (bgId !== undefined) out.push({ command: call.command, description: call.description, taskId: bgId, launch: "background" });
+        else if (movedId !== undefined) out.push({ command: call.command, description: call.description, taskId: movedId, launch: "timeout" });
       }
     }
   }

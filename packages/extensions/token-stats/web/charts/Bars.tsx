@@ -31,7 +31,7 @@ export function ClockChart({ slots, width, money }: {
   const values = slots.map((h) => (money ? h.cost.total : tokenTotal(h)));
   const cols = clockColumns(values, box);
   const [hover, setHover] = useState<number | null>(null);
-  const peak = cols.reduce((m, c) => (c.value > m.value ? c : m), cols[0]);
+  const peak = cols.reduce<(typeof cols)[number] | undefined>((m, c) => (m && m.value >= c.value ? m : c), undefined);
   const busiest = peak && peak.value > 0 ? peak : null;
 
   return (
@@ -49,14 +49,14 @@ export function ClockChart({ slots, width, money }: {
         ))}
         {/* Four labels, not 24 — the rest are read off the shape. */}
         {[0, 6, 12, 18].map((h) => (
-          <text key={h} className="ctx-tick" x={cols[h].x + cols[h].w / 2} y={height - 5} textAnchor="middle">
+          <text key={h} className="ctx-tick" x={(cols[h]?.x ?? 0) + (cols[h]?.w ?? 0) / 2} y={height - 5} textAnchor="middle">
             {String(h).padStart(2, "0")}
           </text>
         ))}
       </svg>
       <div className="ctx-readout">
         {hover != null
-          ? `${String(hover).padStart(2, "0")}:00 — ${values[hover] > 0 ? `${money ? fmtUsd(values[hover]) : fmtExact(values[hover])} · ${fmtShare(cols[hover].share)} of the day` : "nothing, ever"}`
+          ? `${String(hover).padStart(2, "0")}:00 — ${(values[hover] ?? 0) > 0 ? `${money ? fmtUsd(values[hover] ?? 0) : fmtExact(values[hover] ?? 0)} · ${fmtShare(cols[hover]?.share ?? 0)} of the day` : "nothing, ever"}`
           : busiest
             ? `busiest hour ${String(busiest.hour).padStart(2, "0")}:00 · ${fmtShare(busiest.share)} of everything`
             : "nothing recorded"}

@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, realpathSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { slot } from "./slot.js";
 import { askRulesFor, cleanAskRules, trimPathSlash, type AskRule, type AskRulesDoc } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
 import { corruptPathFor, readJsonGuardedDetail, writeJsonAtomic } from "./jsonstore.js";
@@ -101,20 +102,21 @@ function dedupeOffIn(r: AskRule): AskRule {
   return { ...r, offIn };
 }
 
-let current: AskRulesStore | null = null;
+const s = slot<AskRulesStore>("askrules", { boot: true });
 
 export function setAskRulesStore(store: AskRulesStore | null): void {
-  current = store;
+  s.set(store);
 }
 
 export function askRulesStore(): AskRulesStore | null {
-  return current;
+  return s.peek();
 }
 
 /** The ask rules a launch in `cwd` is given (claude: `permissions.ask`; a gate backend: the gate's); empty with no store. */
 export function askRulesForCwd(cwd: string | undefined): string[] {
-  if (!current || !cwd) return [];
-  try { return current.rulesFor(cwd); } catch { return []; }
+  const store = s.peek();
+  if (!store || !cwd) return [];
+  try { return store.rulesFor(cwd); } catch { return []; }
 }
 
 /**

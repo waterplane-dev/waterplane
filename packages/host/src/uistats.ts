@@ -87,7 +87,10 @@ export class UiStats {
     const ids = Object.keys(this.doc.features);
     if (ids.length <= MAX_FEATURES) return;
     // Drop the least-used, oldest-touched ids first.
-    ids.sort((a, b) => this.doc.features[b].count - this.doc.features[a].count || this.doc.features[b].last - this.doc.features[a].last);
+    ids.sort((a, b) => {
+      const fa = this.doc.features[a], fb = this.doc.features[b];
+      return ((fb?.count ?? 0) - (fa?.count ?? 0)) || ((fb?.last ?? 0) - (fa?.last ?? 0));
+    });
     for (const id of ids.slice(MAX_FEATURES)) delete this.doc.features[id];
   }
 

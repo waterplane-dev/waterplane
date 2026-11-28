@@ -6,7 +6,7 @@
  * product exists for, not one of them has ever been rendered: the UI reads as a
  * row of unlabelled icons (↑ ↓ ⧗ + ➤ ↵ 🗑) with the explanation sitting in the
  * markup, invisible. `web/hints.ts` makes them reachable; this file is the half
- * with no DOM in it, so `e2e-hints.mjs` can pin the rules instead of trusting a
+ * with no DOM in it, so `packages/shared/test/hints.test.mjs` can pin the rules instead of trusting a
  * comment — the same reason `queue.ts` and `promptid.ts` live here.
  *
  * The rule worth pinning is `decideHint`. Getting it wrong is silent in both
@@ -401,6 +401,11 @@ export const HINTS: Record<string, HintDef> = {
   },
   "backlog.done": { title: "Mark done", what: "Closes the item off by hand, without running it." },
   // A proposal (`proposedBy`) is work a script suggested; nothing runs it until a person answers.
+  // The edit form's door to the same send sheet a clocked row's *when* opens.
+  "backlog.editformwhen": {
+    title: "When & where",
+    what: "Opens the send sheet with this item already in it: give it a time, a session or a budget. Saving there updates this item. Save or cancel the edit form first.",
+  },
   "backlog.proposalwhen": {
     title: "Schedule this proposal",
     what: "Opens the send sheet with this proposed item already in it, so you can give it a time. Saving makes it your own timed item, and it leaves the proposals list.",

@@ -11,6 +11,7 @@
  *   screen. Every section inside repeats the scope in its own heading
  *   (`ScopeTag`), so a chart scrolled to in the middle still says what it shows.
  */
+import { dayText } from "@waterplane/sdk";
 import { useState, type ReactNode } from "react";
 import { SearchCheck, BarChart3 } from "lucide-react";
 import { firstRequestWords } from "./headline.ts";
@@ -20,7 +21,7 @@ import { Button } from "@waterplane/kit";
 
 function when(ms: number | null): string {
   if (ms == null) return "";
-  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return dayText(ms);
 }
 
 /** A conversation's span as a date or a date range. */

@@ -85,7 +85,7 @@ export function pullSync(this: PullManager, items: PullItem[]): void {
     else this.records[item.id] = { item, state: "queued", received: 0, attempts: 0, updatedAt: Date.now() };
   }
   for (const id of Object.keys(this.records)) {
-    if (syncKeeps(this.records[id], live.has(id), this.active === id)) continue;
+    if (!this.records[id] || syncKeeps(this.records[id], live.has(id), this.active === id)) continue;
     delete this.records[id];
     void idbDel("pulls", id);
   }

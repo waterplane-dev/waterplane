@@ -158,7 +158,9 @@ test("every socket mode carries firstSentAt; an upload writes no frame", () => {
   assert.equal(backlog.firstSentAt, 7);
   const payload = { t: "session.create", cwd: "/r/repo", ackId: "a" };
   const op = at({ mode: "op", op: payload });
-  assert.deepEqual(op, { ...payload, firstSentAt: 7 });
+  // …and a create carries the row's own `ts` as `askedAt`: the tap time the
+  // host measures a dead link's wait against (`SessionOrigin.lateMs`).
+  assert.deepEqual(op, { ...payload, askedAt: 1000, firstSentAt: 7 });
   assert.deepEqual(payload, { t: "session.create", cwd: "/r/repo", ackId: "a" }, "the frozen payload is not mutated");
   assert.equal(at({ mode: "upload" }), null);
   assert.equal(at({ mode: "op" }), null);

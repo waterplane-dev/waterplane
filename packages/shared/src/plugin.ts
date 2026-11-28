@@ -6,9 +6,11 @@
  * `PluginManifest` below) and a HOST module (`host.mjs`, ESM) the daemon
  * imports and calls `activate(api: HostPluginApi)` on. It runs in the daemon's
  * process with the daemon's trust — the daemon already spawns `claude`, so a
- * plugin crosses no boundary the daemon has not — but it only SEES what the API
- * hands it, so the core's rules (the answer gate, containment, metering) cannot
- * be skipped by accident.
+ * plugin crosses no boundary the daemon has not. The API keeps the core's rules
+ * (the answer gate, containment, metering) from being skipped by accident; it is
+ * not a sandbox. A host module shares the daemon's heap and `process.env` and can
+ * import any Node module, so it can read what the daemon holds, including the
+ * vault key during an approval (SECURITY.md, "Plugins").
  *
  * Not to be confused with what makes a REPO aware of the product (the core's own
  * skill, handed to every spawned `claude`): that is the daemon telling a

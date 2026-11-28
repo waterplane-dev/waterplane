@@ -15,7 +15,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { fmtMs, fmtTotal, flushLinkSeries, readLinkSeries, whenText } from "./link";
 import { hhmm } from "./format";
 import {
-  RANGES, binDown, binSeries, binUp, dropsOf, lostShare, pingCeiling, routeChanges, spanText, sumBins, PROBE_SEC,
+  DEFAULT_RANGE, RANGES, binDown, binSeries, binUp, dropsOf, lostShare, pingCeiling, routeChanges, spanText, sumBins, PROBE_SEC,
   type LinkBin, type LinkMinute, type LinkRange, type RangeId,
 } from "./link/linkSeries";
 import { Button } from "./kit/Button";
@@ -42,7 +42,7 @@ export function useLinkHistory(): LinkHistory {
     const t = window.setInterval(read, REREAD_MS);
     return () => { live = false; window.clearInterval(t); };
   }, []);
-  const range = RANGES.find((r) => r.id === id) ?? RANGES[1];
+  const range = RANGES.find((r) => r.id === id) ?? DEFAULT_RANGE;
   return { rows, range, bins: binSeries(rows ?? [], range, Date.now()), setRange: setId };
 }
 
@@ -108,7 +108,7 @@ function Frame({ h, name, bare, height, readout, children, top, legend }: {
         )}
       </div>
       <div className="lc-axis">
-        <span>{whenText(h.bins[0].from)}</span><span>now</span>
+        <span>{h.bins[0] ? whenText(h.bins[0].from) : ""}</span><span>now</span>
       </div>
       <p className="lc-readout">
         {b ? `${stamp(b, h.range)} · ${b.measured ? readout(b) : "not measured: the app was not on screen"}` : null}
@@ -222,7 +222,8 @@ export function RouteHistory({ h }: { h: LinkHistory }) {
   if (!measured(h)) return <NoRows h={h} />;
   const s = sumBins(h.bins);
   const known = s.lanMin + s.tailMin;
-  const moves = routeChanges((h.rows ?? []).filter((r) => r.t * 60_000 >= h.bins[0].from));
+  const from0 = h.bins[0]?.from ?? 0;
+  const moves = routeChanges((h.rows ?? []).filter((r) => r.t * 60_000 >= from0));
   return (
     <>
       <Band h={h} name="Route over time" legend={[["lc-tail", "tailnet"], ["lc-lan", "LAN"]]}
@@ -246,7 +247,7 @@ export function RouteHistory({ h }: { h: LinkHistory }) {
 export function ConnectionHistory({ h }: { h: LinkHistory }) {
   if (!measured(h)) return <NoRows h={h} />;
   const s = sumBins(h.bins);
-  const drops = dropsOf((h.rows ?? []).filter((r) => r.t * 60_000 >= h.bins[0].from));
+  const drops = dropsOf((h.rows ?? []).filter((r) => r.t * 60_000 >= (h.bins[0]?.from ?? 0)));
   const longest = drops.reduce((m, d) => Math.max(m, d.offSec), 0);
   return (
     <>
@@ -300,7 +301,9 @@ const VIA: readonly (readonly [string, string])[] = [["lc-s1", "terminal socket"
 export function DataHistory({ h }: { h: LinkHistory }) {
   if (!measured(h)) return <NoRows h={h} />;
   const s = sumBins(h.bins);
-  const busiest = h.bins.reduce((m, b) => (binDown(b) + binUp(b) > binDown(m) + binUp(m) ? b : m), h.bins[0]);
+  const firstBin = h.bins[0];
+  if (!firstBin) return <NoRows h={h} />;
+  const busiest = h.bins.reduce((m, b) => (binDown(b) + binUp(b) > binDown(m) + binUp(m) ? b : m), firstBin);
   const split = (a: number, b: number, c?: number) => [
     `socket ${fmtTotal(a)}`, `requests ${fmtTotal(b)}`, ...(c != null ? [`pages ${fmtTotal(c)}`] : []),
   ].join(" · ");

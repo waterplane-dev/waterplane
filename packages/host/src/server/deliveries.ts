@@ -79,7 +79,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
     if (res === "ok" || opts.rescue === false) return res;
     const info = ctx.sessions.get(sessionId);
     const repo = info ? basename(info.cwd) : "that repo";
-    const head = text.trim().split("\n")[0].slice(0, 80);
+    const head = (text.trim().split("\n")[0] ?? "").slice(0, 80);
     if (res === "retry" && info) {
       // Nothing was typed — the one verdict that makes a second attempt safe.
       // It becomes a work item rather than a second delivery here: another type
@@ -124,7 +124,8 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
     let last: DeliveryResult = "ok";
     let step = 0;
     for (; step < steps.length; step++) {
-      last = await deliverPrompt(ctx.sessions, sessionId, steps[step], steps[step].trimStart().startsWith("/") ? "command" : "prompt",
+      const stepText = steps[step] ?? "";
+      last = await deliverPrompt(ctx.sessions, sessionId, stepText, stepText.trimStart().startsWith("/") ? "command" : "prompt",
         { clock, audit: { source: "backlog", actor: "auto", detail: "a durable intent came due" } });
       if (last !== "ok") break;
     }
@@ -232,7 +233,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
       const dir = cwd ? await ctx.containRepoDir(cwd) : null;
       if (dir && text.trim()) {
         try {
-          const item = ctx.backlog.add(text, dir, text.trim().split("\n")[0].slice(0, 60));
+          const item = ctx.backlog.add(text, dir, (text.trim().split("\n")[0] ?? "").slice(0, 60));
           const where = basename(dir);
           ctx.notify("undelivered", {
             title: "Session gone — kept as a work item",

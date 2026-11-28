@@ -143,10 +143,11 @@ export function hasDialogFooter(text: string): boolean {
 export function dialogStillUp(screen: string): boolean {
   const lines = clean(screen).split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const raw = lines[i] ?? "";
+    const line = raw.trim();
     if (!line) continue;
     if (hasDialogFooter(line)) return true;
-    if (isComposerRow(lines[i])) return false;  // the CLI takes typing again: that box is answered
+    if (isComposerRow(raw)) return false;  // the CLI takes typing again: that box is answered
   }
   return false;
 }
@@ -161,7 +162,7 @@ export function dialogStillUp(screen: string): boolean {
  *
  * It is the wrong rule for a CLAIM ABOUT THE DETECTOR, and the two got joined.
  * A claude session displaying our OWN prose about this file — an agent editing
- * `prompt.ts`, a reader view of `CLAUDE.md`, a code review of `e2e-prompt.mjs` —
+ * `prompt.ts`, a reader view of `CLAUDE.md`, a code review of `packages/host/test/prompt.test.mjs` —
  * puts the words "Esc to cancel" on the screen inside a sentence. The cheap gate
  * fires, the strict pass then correctly refuses to parse a paragraph as a choice
  * box, and the app recorded that CORRECT REFUSAL as a miss against the
@@ -283,13 +284,13 @@ export interface DialogEvidence {
 export function dialogEvidence(screen: string): DialogEvidence {
   const lines = clean(screen).split("\n");
   let footer = -1;
-  for (let i = lines.length - 1; i >= 0; i--) if (isDialogFooterRow(lines[i])) { footer = i; break; }
+  for (let i = lines.length - 1; i >= 0; i--) if (isDialogFooterRow(lines[i] ?? "")) { footer = i; break; }
   if (footer < 0) return { footerRow: false, cursor: false, options: 0, composer: false, box: false };
   let cursor = false;
   let options = 0;
   let composer = false;
   for (let i = Math.max(0, footer - BOX_ROWS); i < footer; i++) {
-    const line = unframe(lines[i]);
+    const line = unframe(lines[i] ?? "");
     if (!line) continue;
     if (COMPOSER_HINT_RE.test(line)) composer = true;
     if (CURSOR_ROW_RE.test(line)) cursor = true;
@@ -375,14 +376,14 @@ export interface NavBoxRead {
 
 function navBoxOf(lines: string[]): NavBoxRead | null {
   let f = lines.length - 1;
-  while (f >= 0 && !lines[f].trim()) f--;
-  if (f < 0 || !isDialogFooterRow(lines[f])) return null;
+  while (f >= 0 && !(lines[f] ?? "").trim()) f--;
+  if (f < 0 || !isDialogFooterRow(lines[f] ?? "")) return null;
   let i = f - 1;
-  for (let gap = 0; i >= 0 && !lines[i].trim(); i--) if (++gap > NAV_FOOTER_GAP) return null;
+  for (let gap = 0; i >= 0 && !(lines[i] ?? "").trim(); i--) if (++gap > NAV_FOOTER_GAP) return null;
   const rows: { label: string; cursor: boolean }[] = [];
   let labelCol = -1;
   for (; i >= 0; i--) {
-    const line = lines[i];
+    const line = lines[i] ?? "";
     if (!line.trim()) break;
     const lead = line.length - line.trimStart().length;
     const body = line.slice(lead);
@@ -411,7 +412,7 @@ function navBoxOf(lines: string[]): NavBoxRead | null {
   const paras: string[] = [];
   let para: string[] = [];
   for (let n = 0; i >= 0 && n < NAV_QUESTION_ROWS && paras.length < NAV_QUESTION_PARAS; i--, n++) {
-    const t = lines[i].replace(/^[\u2502\u2503|\u256e\u256f\u2570\u256d\u2500\s]+/, "").trim();
+    const t = (lines[i] ?? "").replace(/^[\u2502\u2503|\u256e\u256f\u2570\u256d\u2500\s]+/, "").trim();
     if (/^[\u2500-\u257f]+$/.test(t)) break; // the box's own top rule
     if (!t) { if (para.length) { paras.push(para.join(" ")); para = []; } continue; }
     para.unshift(t);
@@ -492,8 +493,9 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
   for (let i = lines.length - 1; i >= 0 && i > lines.length - WINDOW; i--) {
     // Asked BEFORE the blank test: the composer's own rules unframe to nothing,
     // and a row read as blank would never be seen at all.
-    if (!boxSeen && !options.length && isComposerRow(lines[i])) { composerBelow = true; continue; }
-    const line = lines[i].replace(/^[\u2502\u2503|\u256e\u256f\u2570\u256d\u2500\s]+/, "").replace(/[\u2502\u2503|]+$/, "").trim();
+    const raw = lines[i] ?? "";
+    if (!boxSeen && !options.length && isComposerRow(raw)) { composerBelow = true; continue; }
+    const line = raw.replace(/^[\u2502\u2503|\u256e\u256f\u2570\u256d\u2500\s]+/, "").replace(/[\u2502\u2503|]+$/, "").trim();
     // A row of nothing but box-drawing glyphs is a rule, never words. v2.1.293
     // frames a Bash box's command in dashed rules ("\u254c\u254c\u254c"), which survived the
     // strip above, filled the question past QUESTION_MAX and cut off the
@@ -512,16 +514,17 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
       continue;
     }
 
-    const m = OPTION_RE.exec(lines[i].trim()) || OPTION_RE.exec(line);
+    const m = OPTION_RE.exec(raw.trim()) || OPTION_RE.exec(line);
     const idx = m ? Number(m[2]) : 0;
     // Indices must descend by exactly one as we walk up, so a stray "2." inside a
     // description can't extend the run.
-    if (m && (!options.length || idx === options[0].index - 1)) {
+    const top = options[0];
+    if (m && (!top || idx === top.index - 1)) {
       // Only "\u276f" proves a selection cursor. ">" still PARSES (an ASCII-cursor
       // box must keep detecting) but never counts as proof: a markdown blockquoted
       // list in the assistant's prose ("> 1. first") is exactly that shape.
       if (m[1] === "\u276f") cursorSeen = true;
-      let label = m[3].replace(SIDE_PANEL_RE, "").trim();
+      let label = (m[3] ?? "").replace(SIDE_PANEL_RE, "").trim();
       const box = CHECKBOX_RE.exec(label);
       if (box) { multi = true; label = label.slice(box[0].length).trim(); }
       options.unshift(box ? { index: idx, label, checked: box[1] !== " " } : { index: idx, label });
@@ -529,8 +532,8 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
       boxSeen = true;
       continue;
     }
-    if (!options.length) continue;            // still below the box (conversation, tabs, …)
-    if (options[0].index === 1) {             // above the box: this is the question, wrapped
+    if (!top) continue;                       // still below the box (conversation, tabs, …)
+    if (top.index === 1) {             // above the box: this is the question, wrapped
       questionParts.unshift(line);
       if (questionParts.length >= QUESTION_LINES) break;
       continue;
@@ -565,8 +568,8 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
    * are still exactly what a keystroke means, and `truncated` says the top is
    * missing rather than pretending the box starts here.
    */
-  const first = options[0].index;
-  if (first < 1) return null;
+  const first = options[0]?.index;
+  if (first === undefined || first < 1) return null;
   /**
    * Dropping the index-1 anchor needs PROOF of a box, not merely evidence: the
    * assistant's own prose can be a numbered list, and a busy session prints

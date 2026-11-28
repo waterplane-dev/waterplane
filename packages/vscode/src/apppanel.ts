@@ -18,6 +18,11 @@ import type { StopOp } from "./apptab.js";
 export const OPEN_APP = `${BRAND.slug}.openApp`;
 export const OPEN_APP_IN_BROWSER = `${BRAND.slug}.openAppInBrowser`;
 export const RELOAD_APP = `${BRAND.slug}.reloadApp`;
+
+/** The app tab is a preview: off unless `waterplane.appTab` is on (R-integrations-011). Off, it has no row, no palette entry and opens nothing. */
+export function appTabOn(): boolean {
+  return vscode.workspace.getConfiguration(BRAND.slug).get<boolean>("appTab", false) === true;
+}
 const VIEW_TYPE = `${BRAND.slug}.app`;
 /** Context key: something answers at the tab's address, so the title's "Open in browser" has a page to open. */
 const ANSWERED = `${BRAND.slug}.appAnswered`;
@@ -42,6 +47,7 @@ export class AppPanel implements vscode.Disposable {
 
   /** `waterplane.openApp`: one tab. A second run shows it again, and checks again unless the app is in it. */
   async open(): Promise<void> {
+    if (!appTabOn()) return;
     if (this.panel) {
       this.panel.reveal(undefined, false);
       if (!this.shown.app) await this.check();

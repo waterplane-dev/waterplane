@@ -164,6 +164,10 @@ test("redeem with no password: tailscale gets no token and is told; LAN is refus
   assert.equal(ts.body.ok, true);
   assert.equal(ts.body.token, undefined);
   assert.match(ts.body.note, /no password/);
+  // The trusted path still learns the desktop and the LAN identity, so a phone can keep both for later.
+  assert.equal(typeof ts.body.host?.name, "string");
+  assert.equal(typeof ts.body.host?.base, "string");
+  assert.equal(typeof ts.body.lanIdentity?.secret, "string");
   assert.equal(store.peek(code), "used");
 });
 

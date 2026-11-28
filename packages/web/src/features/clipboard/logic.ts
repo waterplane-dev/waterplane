@@ -41,7 +41,8 @@ const FURNITURE = /^\s*(?:[─━—_=-]{3,}|❯|>\s*$|\[[A-Z]+\]$)/;
 
 function labelOf(text: string): string {
   const m = /^\*{0,2}([^:?]{2,40}?)\*{0,2}:\s/.exec(text);
-  if (m) return m[1].trim();
+  const lbl = m?.[1];
+  if (lbl !== undefined) return lbl.trim();
   const words = text.split(/\s+/).slice(0, 5).join(" ");
   return words.length < text.length ? `${words.replace(/[,.;:]$/, "")}…` : words;
 }
@@ -80,8 +81,8 @@ export function decisionItems(lines: readonly string[]): DecisionItem[] {
       if (m) {
         flush();
         cur = numbered
-          ? { num: m[2], indent: m[1].length, parts: [m[3].trim()] }
-          : { num: "", indent: m[1].length, parts: [m[2].trim()] };
+          ? { num: m[2] ?? "", indent: (m[1] ?? "").length, parts: [(m[3] ?? "").trim()] }
+          : { num: "", indent: (m[1] ?? "").length, parts: [(m[2] ?? "").trim()] };
         continue;
       }
       const lead = /^\s*/.exec(raw)![0].length;

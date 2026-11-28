@@ -163,6 +163,9 @@ export function nextLimitAttempt(i: LimitRetryInput): LimitRetry {
   const rung = i.attempts === 0 && i.probeMs != null && i.probeMs > 0
     ? i.probeMs
     : ladder[Math.min(i.attempts, ladder.length - 1)];
+  const horizon = ladder[ladder.length - 1];
+  // Both exist (the ladder is never empty); a missing rung waits for nothing rather than guess one.
+  if (rung === undefined || horizon === undefined) return { kind: "giveup", why: "no retry ladder" };
   const rungAt = i.now + rung;
   const target = i.resetAt != null ? i.resetAt + i.buffer : null;
   // **A reset we can sit out is sat out.** Within one slowest check-in of now,
@@ -174,7 +177,6 @@ export function nextLimitAttempt(i: LimitRetryInput): LimitRetry {
   // instant may be days out and a wall that lifts EARLY — an upgraded plan, a
   // reset parsed a day late — would otherwise never be noticed. The attempt
   // still lands exactly on the reset once it comes inside the horizon.
-  const horizon = ladder[ladder.length - 1];
   if (i.daily && target != null) {
     // The next occurrence of the bare time, strictly after now: the attempt that
     // fired at today's 7pm and came back still blocked is re-asked here a moment

@@ -1,4 +1,5 @@
 /** The readouts under the filters: the week stepper, the composition strip, the six tiles and the live window's four. */
+import { dayText } from "@waterplane/sdk";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   cacheHitPct, type CostBreakdown, dayToMs, fmtCount, fmtExact, fmtUsd, perTurn, type TokenStatsDoc,
@@ -139,7 +140,7 @@ export function Tiles({ doc, money = false }: { doc: TokenStatsDoc; money?: bool
     { label: "Per active day", value: fmtUsd(perDay), note: `over ${doc.days.length} days` },
     ...(dearest ? [{
       label: "Dearest day", value: fmtUsd(dearest.cost.total),
-      note: new Date(dayToMs(dearest.day)).toLocaleDateString(undefined, { day: "numeric", month: "short" }),
+      note: dayText(dayToMs(dearest.day)),
     }] : []),
     { label: "Subagents", value: fmtUsd(doc.subagentCost.total), note: `${Math.round((doc.subagentCost.total / Math.max(1e-9, doc.cost.total)) * 100)}% of the spend` },
     { label: "Output", value: fmtUsd(doc.cost.output), note: `${Math.round((doc.cost.output / Math.max(1e-9, doc.cost.total)) * 100)}% of the spend, 0.2% of the tokens` },
@@ -152,7 +153,7 @@ export function Tiles({ doc, money = false }: { doc: TokenStatsDoc; money?: bool
     { label: "Subagents", value: fmtCount(tokenTotal(doc.subagents)), note: `${subPct.toFixed(0)}% of the total` },
     ...(busiest ? [{
       label: "Busiest day", value: fmtCount(tokenTotal(busiest)),
-      note: new Date(dayToMs(busiest.day)).toLocaleDateString(undefined, { day: "numeric", month: "short" }),
+      note: dayText(dayToMs(busiest.day)),
     }] : []),
     { label: "Output", value: fmtCount(t.output), note: "what the model wrote" },
   ];
@@ -245,7 +246,7 @@ export function DaysTiles({ days, totals, cost, calendarDays, money = false }: {
   const per = perTurn(t);
   const busiest = [...days].sort((a, b) => tokenTotal(b) - tokenTotal(a))[0];
   const dearest = [...days].sort((a, b) => b.cost.total - a.cost.total)[0];
-  const date = (day: string) => new Date(dayToMs(day)).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const date = (day: string) => dayText(dayToMs(day));
   const tiles: { label: string; value: string; note?: string; title?: string }[] = money
     ? [
       { label: "Per turn", value: fmtUsd(t.turns ? cost.total / t.turns : 0), note: `over ${fmtCount(t.turns)} turns` },

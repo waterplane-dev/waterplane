@@ -9,7 +9,11 @@
  *
  * posted with `targetOrigin` set to the parent's exact origin, never "*".
  * No clipboard, no prompt, no session op, and NO message listener at all: the
- * page never receives anything from its parent. The other end is
+ * page never receives anything from its parent.
+ *
+ * One thing is decided here rather than by the width: a VS Code tab is a
+ * desktop surface, so the app there is always the wide layout, never the
+ * phone one, however narrow the tab (R-integrations-010). The other end is
  * `packages/vscode/src/apppanel.ts`. `tools/vscodeshell.test.mjs` keeps every
  * other file from mentioning the shell.
  */
@@ -20,6 +24,8 @@ export interface FrameWindow {
   location?: { ancestorOrigins?: ArrayLike<string> };
   postMessage?: unknown;
 }
+
+import { pinLayout } from "./core/layout/layout.ts";
 
 const WEBVIEW = "vscode-webview://";
 
@@ -55,12 +61,14 @@ export function vscodeParent(): string | null { return vscodeParentOf(here()); }
 export function openInVscode(url: string): boolean { return openInVscodeFrom(here(), url); }
 
 /**
- * One capture-phase click handler for `<a target="_blank" href="http(s)…">`
- * (Markdown links and the like), dead inside a webview. Installed once, and
- * only when framed. Anchors with `download` are left alone.
+ * Installed once, and only when framed: the wide layout pinned, and one
+ * capture-phase click handler for `<a target="_blank" href="http(s)…">`
+ * (Markdown links and the like), dead inside a webview. Anchors with
+ * `download` are left alone.
  */
-export function installVscodeLinks(): void {
+export function installVscodeShell(): void {
   if (typeof document === "undefined" || !vscodeParent()) return;
+  pinLayout("wide");
   document.addEventListener("click", (e) => {
     const t = e.target as Element | null;
     const a = t?.closest?.("a[target=_blank][href]") as HTMLAnchorElement | null;

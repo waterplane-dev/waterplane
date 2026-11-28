@@ -17,7 +17,7 @@ import { createStore, useStore, type Store } from "../../sdk";
 import { COLLAPSED_REPOS_KEY, SESSION_DRAG_MS, SESSION_ORDER_KEY, loadCollapsedRepos, loadSessionOrder } from "../../localState";
 import { matchesFilterKind, resumeIdOf, sessionStatus, type SessionFilter } from "../../sessionFacts";
 import { attentionCut } from "../../attention";
-import { anyScheduledReply, scheduledRepliesBySession } from "../../scheduledReply";
+import { anyScheduledReply, scheduledRepliesBySession } from "./scheduledReply";
 import { clocksByRepo } from "../../clockCuts";
 import { baseName } from "../../format";
 import { isNativeShell } from "../../hostUrl";

@@ -7,10 +7,10 @@
  * Lifted out of App whole, as a hook, so App's call sites keep their names:
  * `const q = useQueue({...})` and then `q.submitInput(…)`, `q.flushOutbox()`.
  * Three rules survive the move by construction:
- *   • **Ref-authoritative.** `outboxRef` is the truth; `writeOutbox` is the one
- *     writer of it, of localStorage and of the store, in one shot. Never a
- *     functional updater — the flusher runs synchronously right after a send is
- *     queued and must see the new row at once.
+ *   • **The store is the truth.** `outboxRef` (`store.ts`) is a read-only view of
+ *     it; `writeOutbox` is the one writer, of localStorage and of the store.
+ *     Never a functional updater — one writer, one derivation; the flusher runs
+ *     right after a send is queued and reads the new row at once.
  *   • **At-most-once.** `newAckId()` is minted in this folder only
  *     (`queue.test.mjs` counts the sites); a retry re-sends the same ackId.
  *   • **Timers read refs.** The sweep interval, the ack deadlines and the lane
@@ -23,7 +23,7 @@
 import { isWaitingId, tabOf } from "../../waitingWork";
 import { useEffect, useRef, useState } from "react";
 import {
-  BRAND, MIN_TRY_MS, answerInsertAt, busySerialGroups, laneBusy, padMigratedToast, relayPlan, sessionWall, SYNCED_SETTING_KEYS,
+  BRAND, MIN_TRY_MS, answerInsertAt, padMigratedToast, relayPlan, SYNCED_SETTING_KEYS,
   type LaunchIntent, type RelayPlan, type OpenDelivery, type SendBlockReason, type SerialWatch, type SessionInfo,
 } from "@waterplane/shared";
 import {
@@ -35,19 +35,20 @@ import { noteOutstanding, noteSendFailed } from "../../link";
 import { reportShellQueueDepth } from "../../shellLink";
 import { outstandingSync, subscribeSync } from "../../syncState";
 import { showToast } from "../../toast";
-import { useLinger } from "../../useLinger";
+import { useLinger } from "./useLinger";
 import { useStore } from "../../sdk/store.ts";
 import { useLatest } from "../../sdk/hooks.ts";
 import { prefRef, usePref } from "../prefs.ts";
 import type { UploadApi } from "../../sdk/types.ts";
-import { blockedStore, outboxStore, persistFailedAtStore, relaySentStore, seedOutbox } from "./store.ts";
+import { blockedStore, outboxRef, outboxStore, persistFailedAtStore, relaySentStore, seedOutbox } from "./store.ts";
 import { onRelayClaim, onRelayOpen, relayOpenFlushes, publishRelayPlan, relayHeldStore, relayOwnerHostId } from "./relayOwner.ts";
 import {
-  FLUSH_SWEEP_MS, parsePendingId, QUEUE_BAR_LINGER_MS, isPendingId, laneFor, laneLabelOf, pendingLaneId, serialStates, laneStateOf,
-  budgetHeldLaneSet, budgetReleased,
+  FLUSH_SWEEP_MS, parsePendingId, QUEUE_BAR_LINGER_MS, isPendingId, laneFor, laneLabelOf, pendingLaneId, budgetHeldLaneSet,
 } from "./logic.ts";
 import { usePendingState, pendingFns } from "./pending.ts";
 import { reconcileOrphans } from "./orphans.ts";
+import { capQueue, failRow, heldLaunchIds, landedToast, launchesAwaiting, liveRow, settleDelivery } from "./queueWrites.ts";
+import { drainStep, holdWallOf, isParked, laneSweep, requeueOnMount, rollbackStuck } from "./queueEdges.ts";
 import { sendFns } from "./send.ts";
 import { verbFns } from "./verbs.ts";
 import { useUploadState, uploadFns } from "./uploads.ts";
@@ -152,9 +153,8 @@ export function useQueue(input: QueueDeps): QueueApi {
   // waiting to be restored or dismissed, and dismissing it is not a delivery —
   // lingering a "sent" frame after that would state the one thing that is untrue.
   const sendSettled = useLinger(outbox.some((e) => e.status !== "failed"), QUEUE_BAR_LINGER_MS);
-  // Mirror of `outbox` readable from callbacks that must not close over stale
-  // React state (the flusher runs from a socket event and an interval).
-  const outboxRef = useRef<OutboxEntry[]>(outbox);
+  // `outboxRef` (imported) reads the store: callbacks that must not close over
+  // stale React state (the flusher runs from a socket event and an interval) use it.
   // Per-send ack timers (ackId → timeout handle), cleared when the ack arrives.
   const ackTimers = useRef<Map<string, number>>(new Map());
   // ackIds of queued IMAGE uploads currently on the wire. Uploads are the one
@@ -212,10 +212,9 @@ export function useQueue(input: QueueDeps): QueueApi {
    * behaviour it explains, and the two drift the moment one of them is edited.
    * That is the entire class of bug this rework is about.
    *
-   * Ref plus mirrored store, for the usual reason: the flusher runs
-   * synchronously (often inside another write) and the sheet renders.
+   * It lives in `blockedStore` only (`store.ts`): the flusher writes it through
+   * `setQueueBlocked`, the sheet reads the store. Nothing reads it back here.
    */
-  const queueBlockedRef = useRef<ReadonlyMap<string, SendBlockReason>>(new Map());
   const { pendingKept, pendingEntry, pendingSession } = usePendingState(given.activeId, outbox, sessions);
   const up = useUploadState();
 
@@ -233,7 +232,7 @@ export function useQueue(input: QueueDeps): QueueApi {
   const c = {
     ...env,
     outbox, outboxRef, ackTimers, uploadsInFlight, uploadAborts, busyLanesRef, budgetHeldLanesRef, busySerialRef, serialWatchRef,
-    holdQueueRef, flushIdleReason, queueBlockedRef, setQueueBlocked: (m: ReadonlyMap<string, SendBlockReason>) => blockedStore.set(m),
+    holdQueueRef, flushIdleReason, setQueueBlocked: (m: ReadonlyMap<string, SendBlockReason>) => blockedStore.set(m),
     pendingKept, pendingEntry, up,
   } satisfies QueueEnv & QueueRefs as QueueCtx;
   const writeOutbox = (list: OutboxEntry[]) => c.writeOutbox(list);
@@ -243,64 +242,32 @@ export function useQueue(input: QueueDeps): QueueApi {
   const failDependentUploads = (e: OutboxEntry, reason: string) => c.failDependentUploads(e, reason);
 
   /**
-   * Why a `holdUntilIdle` entry cannot be forced out RIGHT NOW — or null when
-   * an explicit tap may drop the park and send.
-   *
-   * "Hold until idle" is one flag over four different facts (`laneBusy`), and
-   * only three of them survive a decision made by a person. A turn in flight is
-   * the ordinary case: typing into a working session is normal, which is why
-   * every un-held entry does exactly that — so "send this one now" must beat the
-   * park, the same way it already beats `serial` and the retry backoff. The
-   * other three are not a wait, they are a WALL: prose delivered into an open
-   * question box goes into the box (it neither runs nor answers), and one
-   * delivered into a limit-blocked session is typed at a menu. Those keep the
-   * hold and get named instead, because "nothing happened" is the one answer a
-   * tap must never give.
+   * Why a `holdUntilIdle` entry cannot be forced out RIGHT NOW — or null when an explicit tap
+   * may drop the park and send. The rule and its sentences are `queueEdges.ts`'s `holdWallOf`;
+   * the session and backend lists are read off their refs at the call, as they always were.
    */
   function holdWall(sessionId: string): string | null {
-    const s = sessionsRef.current.find((x) => x.id === sessionId);
-    if (!s) return null; // no session to be parked against — attempt it and let the ack say why
-    // The same three walls `laneBusy`, `sessionBlocker` and `autoFireBlocker`
-    // ask about (`shared/queue.ts`'s `sessionWall`) rather than a fourth copy
-    // of the ladder. `sessionBusy` is deliberately dropped: a busy TURN is not
-    // a wall here — an explicit send types into one, which is the whole point
-    // of "send now" beating the park.
-    // `turnActive` dropped on purpose (above); `laneStateOf` carries whether a trust box waits for a person.
-    const wall = sessionWall({ ...laneStateOf(s, backendsRef.current), turnActive: undefined });
-    if (wall === "limit") return "blocked on a usage limit — it goes out at the reset";
-    if (wall === "auth") return "that session is signed out — it goes out once you sign in there";
-    if (wall === "net") return "the desktop is retrying that session's last turn after a network error — it goes out once that gets through";
-    if (wall === "awaitingAnswer") {
-      return s.awaitingInput
-        ? "a dialog is open in that session — answer it first"
-        : "a question is on screen in that session — answer it first";
-    }
-    return null;
+    return holdWallOf(sessionsRef.current, backendsRef.current, sessionId);
   }
 
   /**
-   * The ONE writer of the queue: ref, localStorage and the store in one shot.
+   * The ONE writer of the queue: localStorage, then the store (which `outboxRef`
+   * reads), in one shot.
    *
-   * Deliberately NOT a functional `setOutbox(prev => …)` updater. The flusher
-   * runs synchronously right after a send is queued, and React had not yet
-   * applied a queued updater at that point — so the entry was invisible to it and
-   * every message sat idle until the next 5 s sweep. Every mutation therefore
-   * derives from `outboxRef.current`, which this keeps current immediately.
+   * Deliberately NOT a functional updater (a `set(prev => …)` on the store): one
+   * writer derives the next list from `outboxRef.current` and writes it. The
+   * store assigns before `set` returns, so the flusher on the next line sees it.
    */
   function writeOutboxImpl(incoming: OutboxEntry[]): OutboxEntry[] {
     // Reconcile first, on EVERY write: a row chained behind a create that is gone (never
     // materialised, evicted, dropped) is failed at once, text kept, not at the next reload.
-    // A launch the desktop is holding counts as its create being somewhere (`orphans.ts`).
-    const heldLaunches = new Set([
-      ...deps.launchesRef.current.filter((l) => l.state !== "failed" && l.state !== "canceled").map((l) => l.id),
-      // `holdForLaunch` marks the chain it parks `noTtl`; the create's row is retired by then.
-      ...incoming.filter((e) => e.pendingCreate && (e as { noTtl?: boolean }).noTtl && e.createAck).map((e) => e.createAck!),
-    ]);
+    // A launch the desktop is holding counts as its create being somewhere (`orphans.ts`;
+    // the set is `queueWrites.ts`'s `heldLaunchIds`).
+    const heldLaunches = heldLaunchIds(deps.launchesRef.current, incoming);
     const { keep: list, orphaned } = reconcileOrphans(incoming, new Set(sessionsRef.current.map((s) => s.id)), heldLaunches);
     for (let i = 0; i < orphaned.length; i++) noteSendFailed();
     // A refused write changes nothing below: the in-memory queue is the truth.
     persistFailedAtStore.set(saveOutbox(list) ? null : Date.now());
-    outboxRef.current = list;
     outboxStore.set(list);
     // Tell the APK's background service how much is still undelivered. It
     // cannot see the queue itself — the rows are in localStorage and their
@@ -372,35 +339,15 @@ export function useQueue(input: QueueDeps): QueueApi {
     // specific (a checkbox box's toggles delivered in reverse, submitting the
     // wrong set).
     const at = frontOfLane ? answerInsertAt(cur, e.sessionId) : cur.length;
-    let list = [...cur.slice(0, at), e, ...cur.slice(at)];
-    // Past the cap the oldest live rows are FAILED, not removed: their words
-    // stay on screen, in Activity, with the button that posts them to the repo
-    // they were written for. Failing is what a bound may cost; deleting is not.
-    if (list.length > OUTBOX_CAP) {
-      const overflow = list.length - OUTBOX_CAP;
-      const victims = new Set(list.filter((x) => x.status !== "failed").slice(0, overflow).map((x) => x.ackId));
-      if (victims.size) {
-        list = list.map((x) => {
-          if (!victims.has(x.ackId)) return x;
-          const reason = "queue full — older messages were pushed out";
-          noteSendFailed();
-          return { ...x, status: "failed" as const, reason, failedAt: Date.now() };
-        });
-        showToast(`queue full — ${victims.size} older message${victims.size > 1 ? "s" : ""} stopped; their words are in ${SHEET.activity}`);
-      }
-    }
-    // The real ceiling, and the ONLY delete left on this path. See
-    // `OUTBOX_HARD_MAX`: past it the localStorage quota is the next thing to
-    // give, and a refused write loses the whole queue rather than the oldest
-    // few. Said out loud, because it is words going away.
-    if (list.length > OUTBOX_HARD_MAX) {
-      const dead = list.filter((x) => x.status === "failed");
-      const drop = new Set(dead.slice(0, list.length - OUTBOX_HARD_MAX).map((x) => x.ackId));
-      if (drop.size) {
-        list = list.filter((x) => !drop.has(x.ackId));
-        showToast(`${drop.size} of the oldest failed sends had to be dropped — this device is out of room for them`);
-      }
-    }
+    // The bound is `queueWrites.ts`'s `capQueue`: past `OUTBOX_CAP` the oldest
+    // live rows are FAILED, not removed (failing is what a bound may cost;
+    // deleting is not), and past `OUTBOX_HARD_MAX` — the real ceiling, the ONLY
+    // delete left on this path — the oldest failed rows go. Both are said out
+    // loud here, because the second is words going away.
+    const { list, stopped, dropped } = capQueue([...cur.slice(0, at), e, ...cur.slice(at)], OUTBOX_CAP, OUTBOX_HARD_MAX, Date.now());
+    for (let i = 0; i < stopped; i++) noteSendFailed();
+    if (stopped) showToast(`queue full — ${stopped} older message${stopped > 1 ? "s" : ""} stopped; their words are in ${SHEET.activity}`);
+    if (dropped) showToast(`${dropped} of the oldest failed sends had to be dropped — this device is out of room for them`);
     writeOutbox(list);
   }
   /**
@@ -428,7 +375,7 @@ export function useQueue(input: QueueDeps): QueueApi {
    */
   function failOutboxImpl(ackId: string, reason: string, state?: OutboxEntry["failState"]) {
     const cur = outboxRef.current;
-    const e = cur.find((x) => x.ackId === ackId && x.status !== "failed");
+    const e = liveRow(cur, ackId);
     if (!e) return;
     noteSendFailed();
     // Only `unconfirmed` is a question the HOST is still working on (it re-asks
@@ -437,9 +384,7 @@ export function useQueue(input: QueueDeps): QueueApi {
     // seconds after Send was the bug. `unsubmitted` is known and waits on a
     // person's Return. Words in `failToast` (core/queue/phase.ts).
     showToast(failToast(state, reason, onQueuedTab(deps.overlayRef.current)));
-    writeOutbox(cur.map((x) => x.ackId === ackId
-      ? { ...x, status: "failed" as const, reason, failState: state ?? "other", failedAt: Date.now() }
-      : x));
+    writeOutbox(failRow(cur, ackId, reason, state, Date.now()));
     // Whatever killed the create — refused, aged out, retries exhausted — the
     // prompts queued behind it in that lane have no session to run in and would
     // hold the lane silently (a `pendingCreate` entry is never picked). Fail
@@ -471,10 +416,8 @@ export function useQueue(input: QueueDeps): QueueApi {
       // user has already been told died. Cancelling is safe by construction —
       // only a `waiting` launch can be cancelled, so one that opened in the
       // meantime is untouched.
-      for (const l of deps.launchesRef.current) {
-        if (l.state === "waiting" && l.needs.includes(e.upload.relPath)) {
-          connRef.current.send({ t: "launch.cancel", id: l.id });
-        }
+      for (const id of launchesAwaiting(deps.launchesRef.current, e.upload.relPath)) {
+        connRef.current.send({ t: "launch.cancel", id });
       }
     }
   }
@@ -506,35 +449,16 @@ export function useQueue(input: QueueDeps): QueueApi {
    * re-send is the host's decision, made against the log it owns.
    */
   function applyDeliverySettled(q: OpenDelivery): void {
-    if (!q.ackId || q.verdict === "open") return;
-    const e = outboxRef.current.find((x) => x.ackId === q.ackId && x.status === "failed");
-    if (!e) return;
-    if (q.verdict === "landed") {
-      noteReceiptRemoval(e.ackId);
-      writeOutbox(outboxRef.current.filter((x) => x.ackId !== e.ackId));
-      showToast(`“${e.text.slice(0, 40)}${e.text.length > 40 ? "…" : ""}” did run after all — cleared from the queue`);
+    // The decision and the host's restated sentence are `queueWrites.ts`'s `settleDelivery`.
+    const o = settleDelivery(outboxRef.current, q);
+    if (o.kind === "none") return;
+    if (o.kind === "landed") {
+      noteReceiptRemoval(o.entry.ackId);
+      writeOutbox(o.list);
+      showToast(landedToast(o.entry.text));
       return;
     }
-    // `composer`: typed, sitting one keypress from running. `absent`: it never
-    // ran — and if the host re-sent it, its own row says so. `unknown`: the
-    // sweep ran out of minutes without ever finding a readable log, which is a
-    // different sentence from "never ran" and is the one nothing acts on.
-    // The host writes the sentence, including for a row it re-sent: `onAbsent`
-    // distinguishes "the session never became ready for the host's re-send"
-    // from "re-sent once and still could not confirm it", and both of those are
-    // the row's whole point. The `resentAt` branch that used to sit here
-    // replaced them with "it never ran, so the desktop sent it again" — which
-    // reads as a resolution on a row that is still red and still counted as not
-    // delivered, i.e. the one sentence a person cannot act on. A re-send that
-    // actually WORKED never reaches this line: it settles `landed` above.
-    const reason = q.verdict === "composer"
-      ? "still in that session's composer — open it and press Return"
-      : q.reason ?? (q.verdict === "absent" ? "checked — it never landed" : "still unreadable — the desktop could not tell");
-    // `hostSettled` is what takes the row OUT of "the desktop is still
-    // confirming it" (`sendConfirm.ts`) and lets it read as a failure at last.
-    // Until this arrives the host has re-sends left to spend, and a red row
-    // over an open question is the one thing a person cannot act on safely.
-    writeOutbox(outboxRef.current.map((x) => x.ackId === e.ackId ? { ...x, reason, hostSettled: true } : x));
+    writeOutbox(o.list);
   }
 
   Object.assign(c, {
@@ -558,7 +482,7 @@ export function useQueue(input: QueueDeps): QueueApi {
       relaySentStore.set(n || null);
       if (!n) return;
       // With the reconnect question about to be asked, the question's own line says it (QueueBars).
-      const asking = confirmQueueRef.current && outboxRef.current.some((e) => e.status === "queued" && e.offline && !e.armed);
+      const asking = confirmQueueRef.current && outboxRef.current.some(isParked);
       if (!asking) showToast(`sent from the background: ${n}`);
     });
     const off = onRelayOpen(() => {
@@ -581,16 +505,15 @@ export function useQueue(input: QueueDeps): QueueApi {
   // only if it was deferred, so a visible/resume claim never asks the question a second time.
   const relayHeldNow = useStore(relayHeldStore);
   useEffect(() => {
-    const edge = drainSeen.current !== status;
+    // Whether THIS run drains is `queueEdges.ts`'s `drainStep` (the status edge, the relay gate).
+    const step = drainStep(drainSeen.current, drainDeferred.current, status, relayHeldNow);
     // The count of rows the relay sent belongs to the question this reconnect asks; a tunnel
     // that drops afterwards starts a new story, which must not inherit it (QueueBars).
-    if (drainSeen.current === "open" && status !== "open") relaySentStore.set(null);
-    drainSeen.current = status;
-    if (status !== "open") { drainDeferred.current = false; return; }
-    if (relayHeldNow) { if (edge) drainDeferred.current = true; return; }
-    if (!edge && !drainDeferred.current) return;
-    drainDeferred.current = false;
-    const parked = outboxRef.current.filter((e) => e.status === "queued" && e.offline && !e.armed);
+    if (step.clearRelaySent) relaySentStore.set(null);
+    drainSeen.current = step.seen;
+    drainDeferred.current = step.deferred;
+    if (!step.run) return;
+    const parked = outboxRef.current.filter(isParked);
     if (confirmQueueRef.current && parked.length > 0) {
       holdQueueRef.current = true;
       setReconnectAsk(true);
@@ -626,7 +549,7 @@ export function useQueue(input: QueueDeps): QueueApi {
     publishRelayPlan(relayPlanNow);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `relayPlanNow` reads refs; these are the facts it reads that have no ref write to follow
   }, [autoSendPref, confirmQueuePref, budget, sessions, reconnectAsk]);
-  const parkedSends = outbox.filter((e) => e.status === "queued" && e.offline && !e.armed);
+  const parkedSends = outbox.filter(isParked);
   useEffect(() => {
     if (!reconnectAsk || parkedSends.length) return;
     holdQueueRef.current = false;
@@ -647,18 +570,15 @@ export function useQueue(input: QueueDeps): QueueApi {
   // re-acked from the ledger — never typed a second time.
   useEffect(() => {
     if (status === "open") return;
-    const stuck = outboxRef.current.filter((e) => e.status === "pending" && e.mode !== "upload");
-    if (!stuck.length) return;
-    for (const e of stuck) {
-      const t = ackTimers.current.get(e.ackId);
-      if (t != null) { clearTimeout(t); ackTimers.current.delete(e.ackId); }
+    // The rows and their rolled-back attempt are `queueEdges.ts`'s `rollbackStuck`; their ack
+    // timers are cleared HERE, before the write, so none fires on a row already requeued.
+    const back = rollbackStuck(outboxRef.current);
+    if (!back) return;
+    for (const id of back.ids) {
+      const t = ackTimers.current.get(id);
+      if (t != null) { clearTimeout(t); ackTimers.current.delete(id); }
     }
-    const ids = new Set(stuck.map((e) => e.ackId));
-    writeOutbox(outboxRef.current.map((e) => ids.has(e.ackId)
-      // Deliberately NO backoff: the socket going away is not this entry
-      // failing, and the reconnect flush is the moment it should go out.
-      ? { ...e, status: "queued" as const, attempts: Math.max(0, (e.attempts ?? 1) - 1), retryAt: undefined, waitReason: undefined }
-      : e));
+    writeOutbox(back.list);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on a status edge only; `writeOutbox` and the timers are ref-backed
   }, [status]);
   // Backstop sweep: catches an entry queued during the handshake, and re-times
@@ -755,34 +675,21 @@ export function useQueue(input: QueueDeps): QueueApi {
   // session.updated frames, and flushing on each would be a flush-storm that
   // buys nothing: the parked entry is not eligible until the lane actually frees.
   useEffect(() => {
-    const busyNow = (s: SessionInfo) => laneBusy(laneStateOf(s, backendsRef.current));
-    busyLanesRef.current = new Set(sessions.filter(busyNow).map((s) => s.id));
+    // The sets and both edges are `queueEdges.ts`'s `laneSweep`, handed the refs' values now.
+    const w = laneSweep(sessions, backendsRef.current, budgetHeldLanesRef.current, serialWatchRef.current, prevTurnActive.current, Date.now());
+    busyLanesRef.current = w.busyLanes;
     // The session's own budget: held lanes now, and whether any lane was
     // released since the last pass (the over → ok edge flushes, like busy → free).
-    const heldNow = budgetHeldLaneSet(sessions);
-    const released = budgetReleased(budgetHeldLanesRef.current, heldNow);
-    budgetHeldLanesRef.current = heldNow;
+    budgetHeldLanesRef.current = w.budgetHeld;
     // …and the same three facts, folded up to the REPO: "one session at a time
     // in this directory". `busySerialGroups` also carries the watches, which is
     // the only part the live session list cannot answer — a session that has
     // just been created has run no turn yet, so the repo reads idle for the few
     // seconds it takes the CLI to come up and be typed into.
-    {
-      const g = busySerialGroups(serialStates(sessions, backendsRef.current), serialWatchRef.current, Date.now());
-      busySerialRef.current = g.busy;
-      serialWatchRef.current = g.watches;
-    }
-    let finished = false;
-    const prev = prevTurnActive.current;
-    for (const s of sessions) {
-      const busy = busyNow(s);
-      if (prev.get(s.id) && !busy) finished = true;
-      prev.set(s.id, busy);
-    }
-    // Forget sessions that are gone, so the map can't grow for the tab's lifetime.
-    const live = new Set(sessions.map((s) => s.id));
-    for (const id of prev.keys()) if (!live.has(id)) prev.delete(id);
-    if (finished || released) flushOutbox();
+    busySerialRef.current = w.serialBusy;
+    serialWatchRef.current = w.watches;
+    prevTurnActive.current = w.busy;
+    if (w.finished || w.released) flushOutbox();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on a session-list (or backend-list) change only; `flushOutbox` and the lane sets are refs
   }, [sessions, given.backends]);
   /**
@@ -820,14 +727,12 @@ export function useQueue(input: QueueDeps): QueueApi {
   // ackId, so a re-send that already landed is re-ACKed, not retyped). Before
   // the ledger existed this had to be surfaced as `failed` and re-typed by hand.
   useEffect(() => {
-    let next = outboxRef.current.map((e) => e.status === "pending" ? { ...e, status: "queued" as const, retryAt: undefined, waitReason: undefined } : e);
     // An ORPHANED chained prompt (`orphans.ts`): its create is gone, so it fails here, text kept.
     // Strict on mount (no launch is known yet, a parked chain is not spared); every later write
-    // reconciles again inside `writeOutboxImpl`.
-    const swept = reconcileOrphans(next, new Set(), new Set());
-    for (let i = 0; i < swept.orphaned.length; i++) noteSendFailed();
-    next = swept.keep;
-    writeOutbox(migrateGiveUps(next));
+    // reconciles again inside `writeOutboxImpl`. Both halves: `queueEdges.ts`'s `requeueOnMount`.
+    const swept = requeueOnMount(outboxRef.current);
+    for (let i = 0; i < swept.orphaned; i++) noteSendFailed();
+    writeOutbox(migrateGiveUps(swept.list));
     const back = migratePadRescue();
     if (back) showToast(padMigratedToast(back));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only recovery of the previous tab's rows, read off `outboxRef`

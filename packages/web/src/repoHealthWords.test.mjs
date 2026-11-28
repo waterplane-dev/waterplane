@@ -16,6 +16,7 @@
  * `tools/repohealth.test.mjs` already fails the build over, and which nothing
  * in `tools/` can see once the wording moves to the phone.
  */
+import { dayText } from "./dateFmt.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -926,11 +927,9 @@ test("and nothing in region 2 names a status colour", () => {
 // The axes and the crosshair: a mark a person can check.
 // ───────────────────────────────────────────────────────────────────────────
 
-test("a tick is a short day, in a spelling that does not move with the device", () => {
-  assert.equal(axisDayWords("2026-06-18"), "18 Jun");
-  assert.equal(axisDayWords("2026-09-01"), "1 Sep");
-  // No `toLocaleDateString`: a locale that spells out "September" overlaps
-  // its neighbour in a 40-px space, silently, only on that phone.
+test("a tick is a short day, in the person's own date format", () => {
+  assert.equal(axisDayWords("2026-06-18"), dayText(new Date(2026, 5, 18).getTime()));
+  assert.equal(axisDayWords("2026-09-01"), dayText(new Date(2026, 8, 1).getTime()));
   assert.ok(!axisDayWords("2026-09-01").includes("September"));
 });
 

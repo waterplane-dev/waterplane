@@ -7,7 +7,7 @@
 
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import type { Mark } from "../annNote";
-import type { Knob } from "../annKnobs";
+import type { Knob } from "./annKnobs";
 
 export type Tool = "circle" | "rect" | "arrow" | "line" | "text" | "blur" | "marker";
 

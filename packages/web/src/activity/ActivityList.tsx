@@ -6,7 +6,7 @@ import { Hint } from "../kit/Hint";
 
 /** The rows themselves, grouped, or the sentence that says why there are none. */
 export function ActivityList({ m, p }: { m: ActivityModel; p: ActivitySheetProps }) {
-  const { shown, focus, rows, filter, counts, groups, now, selecting, selected, toggleRow, toggleGroup } = m;
+  const { shown, focus, focusOn, rows, filter, counts, groups, now, selecting, selected, toggleRow, toggleGroup } = m;
   return (
       <div className="list act-list">
         {shown.length === 0 ? (
@@ -23,7 +23,7 @@ export function ActivityList({ m, p }: { m: ActivityModel; p: ActivitySheetProps
           <Group key={g.key} g={g} now={now} sessions={p.sessions} repos={p.repos}
             outbox={p.outbox} online={p.online} reviews={p.reviews} repoIdForCwd={p.repoIdForCwd}
             selecting={selecting} selected={selected} onToggleRow={toggleRow} onToggleGroup={toggleGroup}
-            onAction={p.onAction} onRetarget={p.onRetarget} onOpenSession={p.onOpenSession} />
+            onAction={p.onAction} onRetarget={p.onRetarget} onOpenSession={p.onOpenSession} onFocus={focusOn} />
         ))}
       </div>
   );

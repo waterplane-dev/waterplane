@@ -3,6 +3,7 @@
  * `shared/halt.ts` so the host's refusal and this screen agree; this is only
  * the banner's line and the confirm's lines.
  */
+import { dateText } from "../../dateFmt.ts";
 import { BRAND, haltReceiptWords, type HaltState } from "@waterplane/shared";
 
 /** The confirm's body: what stops, what waits, and what it cannot reach. */
@@ -20,7 +21,7 @@ const hhmm = (t: number): string => {
 
 /** The banner's line: since when, and — once the kill has finished — what it did. */
 export function haltBannerWords(h: HaltState, now = Date.now()): string {
-  const since = h.since == null ? "" : now - h.since < 20 * 3600_000 ? ` since ${hhmm(h.since)}` : ` since ${new Date(h.since).toLocaleDateString()}`;
+  const since = h.since == null ? "" : now - h.since < 20 * 3600_000 ? ` since ${hhmm(h.since)}` : ` since ${dateText(h.since)}`;
   const head = `All AI halted${since}.`;
   const fresh = h.receipt && h.since != null && h.receipt.at >= h.since;
   return fresh ? `${head} ${haltReceiptWords(h.receipt!)}` : `${head} Stopping…`;

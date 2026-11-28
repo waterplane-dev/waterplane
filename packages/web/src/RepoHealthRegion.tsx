@@ -345,10 +345,11 @@ export function SeriesRegion({ repo, res, view, onRemedy, scope, onScope, onOpen
 
   const askTrend = (weeks: IndexTrendWeek[], baselineWeek: string, vs: IndexVsSubject | null, now?: IndexNow) => {
     if (!onRemedy || !repo) return;
+    // No weeks gives no prompt (""); never seed an empty prompt over a draft.
+    const text = healthTrendRemedyPrompt(weeks, baselineWeek, repo.repoName, { ...healthAskContextOf(plot, view?.engine?.kind, baselineWeek, vs), now: now ?? null });
+    if (!text) return;
     track("action:repohealth.asktrend");
-    onRemedy(
-      healthTrendRemedyPrompt(weeks, baselineWeek, repo.repoName, { ...healthAskContextOf(plot, view?.engine?.kind, baselineWeek, vs), now: now ?? null }),
-      repo, "the health index trend");
+    onRemedy(text, repo, "the health index trend");
   };
 
   const qualityRun = () => {

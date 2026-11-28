@@ -36,6 +36,19 @@ export default tseslint.config(
   // .claude/outbox and inbox are gitignored transport (agents drop scratch scripts there), never source.
   { ignores: ["**/dist/**", "**/node_modules/**", "packages/app/**", "packages/vscode/**", "docs/**", ".claude/outbox/**", ".claude/inbox/**"] },
 
+  // An effect that adds a listener or an interval and does not take it off in its cleanup leaks
+  // one per re-run. Web source and extension web halves only, tests excluded. No suppressions.
+  {
+    files: ["packages/web/src/**/*.{ts,tsx}", "packages/extensions/*/web/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/fixtures/**"],
+    plugins: { local },
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
+    },
+    rules: { "local/effect-listener-cleanup": "error" },
+  },
+
   // ---- everything TypeScript ----
   {
     files: ["packages/*/src/**/*.{ts,tsx}", "packages/extensions/*/web/**/*.{ts,tsx}"],

@@ -31,7 +31,7 @@ export function AreaSpread({ areas, width }: {
   // share one scale, and a flex row would let the longest name shorten them.
   const gutter = Math.min(84, Math.max(56, Math.round(width * 0.22)));
   const g = dumbbellGeom(
-    keys.map((k) => ({ key: k, label: k, from: areas[k].expected, to: areas[k].ceiling })),
+    keys.map((k) => ({ key: k, label: k, from: areas[k]?.expected ?? null, to: areas[k]?.ceiling ?? null })),
     width - 6, DUMB_ROW_H, gutter,
   );
   // The rows need a SCALE of their own, and not only to be readable. This
@@ -75,7 +75,7 @@ export function AreaSpread({ areas, width }: {
                 <circle cx={hi} cy={r.y} r={4.5} fill="var(--chart-1)"
                   stroke="var(--panel)" strokeWidth={1.5} />
               ) : null}
-              <title>{r.label} — {areaRowWords(a)}</title>
+              <title>{r.label} — {a ? areaRowWords(a) : null}</title>
             </g>
           );
         })}
@@ -95,7 +95,7 @@ export function AreaSpread({ areas, width }: {
         <summary>{TILES_MORE_SUMMARY}</summary>
         <ul className="rh-rows">
           {keys.map((k) => (
-            <li key={k}><span className="rh-rows-key">{k}</span> {areaRowWords(areas[k])}</li>
+            <li key={k}><span className="rh-rows-key">{k}</span> {areas[k] ? areaRowWords(areas[k]) : null}</li>
           ))}
         </ul>
         <p>{areaSpreadWords()}</p>

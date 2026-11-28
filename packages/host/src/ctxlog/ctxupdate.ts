@@ -187,7 +187,7 @@ export function updateContextLog(path: string, prev?: SeriesCursor | null): Seri
     const mid = raw ? normalizeModel(raw) ?? raw : null;
     let mi = mid ? cur.models.indexOf(mid) : -1;
     if (mid && mi < 0) { mi = cur.models.length; cur.models.push(mid); cur.modelTok.push(0); }
-    if (mi >= 0) cur.modelTok[mi] += tok + out;
+    if (mi >= 0) cur.modelTok[mi] = (cur.modelTok[mi] ?? 0) + tok + out;
     if (tok > 0 || out > 0) {
       addTotals(cur.split, bag);
       addTotals(cur.cum, bag);

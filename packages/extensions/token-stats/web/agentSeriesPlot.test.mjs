@@ -11,6 +11,8 @@ import {
   absentSummary, axisOf, clipBuckets, compareWords, coverFrom, DAY_GRAIN_MAX_DAYS, dayGrainOffered, dayKeyOfMs, fmtKChars, fmtReading, MARKER_KINDS, markerWords,
   bucketFigureWords, figureOrNull, groupedPartOrder, modelsIn, markerPickLabel, foldedCompareWords, MARK_ROW_H, partBands, partTwinWords, placeMarkers, ratioScale, readingDef, runsOf, shapePath, slotAtX, slotX, stackTops, valuesOnAxis,
 } from "./agentSeriesPlot.ts";
+import { setDatePattern } from "@waterplane/shared";
+setDatePattern("yyyy.mm.dd");
 
 const at = (day, h = 12) => new Date(`${day}T${String(h).padStart(2, "0")}:00:00`).getTime();
 const pt = (day, extra = {}) => ({ id: day + Math.random(), t0: at(day), repo: "/r", fresh: true, headless: false, req: 3, ...extra });
@@ -26,7 +28,7 @@ test("a cut conversation list starts the axis the day after its oldest kept conv
   assert.equal(c.from, "2026-09-11");
   assert.equal(c.hidden, 40);
   assert.match(c.words, /40 older sessions are not included/);
-  assert.match(c.words, /2026-09-11/);
+  assert.match(c.words, /2026\.09\.11/); // the pattern pinned at the top, never the machine's locale
 });
 
 test("when both kinds hit their caps the later oldest wins; a kind under its cap loses nothing", () => {

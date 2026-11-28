@@ -98,3 +98,29 @@ test("commit steps: a week without a ledger row is a HOLE; a lone point is a dot
   assert.equal(spendStepGeom(pts, [], 100, 80), null);
   assert.doesNotMatch(spendStepGeom(pts.slice(0, 2), spend, 100, 80).d, /NaN/, "flat sits at mid-height");
 });
+
+test("commit steps by DAY when the host sends days: a change inside a week shows on its day", async () => {
+  const { SPEND_STEP_DAY_WORDS, spendLegendWords } = await import("./healthSpendWords.ts");
+  const pts = [
+    { week: "2026-11-23", day: "2026-11-24" },
+    { week: "2026-11-23", day: "2026-11-25" },
+    { week: "2026-11-23", day: "2026-11-26" },
+    { week: "2026-11-23", day: "2026-11-27" },
+  ];
+  const spend = [{ week: "2026-11-23", requests: 4, ctxTok: 640_000 }];
+  const days = [
+    { day: "2026-11-24", requests: 1, ctxTok: 190_000 },
+    { day: "2026-11-25", requests: 1, ctxTok: 190_000 },
+    { day: "2026-11-27", requests: 2, ctxTok: 260_000 },
+  ];
+  const g = spendStepGeom(pts, spend, 300, 100, days);
+  assert.equal(g.per, "day");
+  assert.deepEqual(g.vals, [190_000, 190_000, null, 130_000], "a day with no request is a hole, never the week's value");
+  const old = spendStepGeom(pts, spend, 300, 100);
+  assert.equal(old.per, "week", "an older host (no days) keeps the week steps");
+  assert.deepEqual(old.vals, [160_000, 160_000, 160_000, 160_000]);
+  assert.equal(spendStepGeom(pts.map(({ week }) => ({ week })), spend, 300, 100, days).per, "week", "points without a day fall back to weeks");
+  assert.equal(SPEND_STEP_DAY_WORDS, "one value per day, drawn across that day's commits");
+  assert.match(spendLegendWords("week"), /weekly average/);
+  assert.match(spendLegendWords("day"), /daily average/);
+});

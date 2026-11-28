@@ -1,3 +1,4 @@
+import { dateTimeText } from "../dateFmt.ts";
 import {
   type BlockReason,
   type FanoutRun,
@@ -127,7 +128,7 @@ export function activityRows(input: ActivityInput): ActivityRow[] {
     r.bucket = "done";
     r.state = "done";
     r.blockReason = null;
-    r.verdict = `you marked this done ${new Date(at).toLocaleString()} — the desktop's own check never confirmed it`;
+    r.verdict = `you marked this done ${dateTimeText(at)} — the desktop's own check never confirmed it`;
   }
 
   // Same reason: "not now, but keep it" is a decision about a row, not a fact

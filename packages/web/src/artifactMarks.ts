@@ -52,7 +52,7 @@ function save(m: Record<string, Entry>) {
     // Drop the oldest touches first (download beats open — a downloaded file is
     // the one you're most likely to come back looking for).
     const touched = (e: Entry) => Math.max(e.d ?? 0, e.o ?? 0);
-    keys.sort((a, b) => touched(m[a]) - touched(m[b]));
+    keys.sort((a, b) => (m[a] ? touched(m[a]) : 0) - (m[b] ? touched(m[b]) : 0));
     for (const k of keys.slice(0, keys.length - MAX)) delete m[k];
   }
   // Quota/private mode — marks are a nicety, never an error path (lsSetJson swallows both).

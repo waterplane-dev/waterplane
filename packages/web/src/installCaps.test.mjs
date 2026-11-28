@@ -19,8 +19,8 @@ test("caps are re-asked on resume and after the Settings screen", () => {
 test("every allow-list change is heard by a mounted reader: a write here and a copy adopted from another phone", () => {
   const n = src("./nativeInstall.ts");
   const write = n.slice(n.indexOf("export function writeInstallAllow"), n.indexOf("export function onInstallAllowChange"));
-  assert.match(write, /for \(const fn of \[\.\.\.allowListeners\]\) fn\(\);/);
-  assert.match(n, /onSettingsChange\(\(\) => \{ for \(const f of \[\.\.\.allowListeners\]\) f\(\); \}, \[LS\.installAllow\]\)/);
+  assert.match(write, /allowState\.reread\(\);/);
+  assert.match(n, /onSettingsChange\(\(\) => allowState\.reread\(\), \[LS\.installAllow\]\)/);
   assert.match(src("./sdk/install.ts"), /onInstallAllowChange\(\(\) => \{ read = true; allow\.set\(readInstallAllow\(\)\); \}\)/);
 });
 

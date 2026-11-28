@@ -66,14 +66,15 @@ function contentLines(tail: string): string[] {
   const recap = rows.findLastIndex((r) => RECAP_HEAD.test(r));
   if (recap >= 0) rows = rows.slice(0, recap);
   let end = rows.length;
-  while (end > 0 && (!rows[end - 1] || TUI_CHROME.test(rows[end - 1]))) end--;
+  while (end > 0 && (!rows[end - 1] || TUI_CHROME.test(rows[end - 1] ?? ""))) end--;
   const out: string[] = [];
   let open = false;   // the last line may still take a wrapped continuation
   for (const row of rows.slice(0, end)) {
     if (!row) { open = false; continue; }
-    if (open && !ITEM_START.test(row) && !TUI_CHROME.test(row)) out[out.length - 1] += " " + row;
+    const prev = out.length - 1;
+    if (open && prev >= 0 && !ITEM_START.test(row) && !TUI_CHROME.test(row)) out[prev] += " " + row;
     else out.push(row);
-    open = !SENTENCE_END.test(out[out.length - 1]);
+    open = !SENTENCE_END.test(out[out.length - 1] ?? "");
   }
   return out;
 }
@@ -96,14 +97,14 @@ export function questionText(tail: string): string {
 export function looksLikeQuestion(tail: string): boolean {
   const window = questionWindow(tail);
   const last = window.join(" ");
-  if (!last) return false;
-  if (/\?\s*$/.test(window[window.length - 1])) return true; // last content line is a question
+  const sign = window[window.length - 1];
+  if (!last || sign === undefined) return false;
+  if (/\?\s*$/.test(sign)) return true; // last content line is a question
   if (window.some((l) => /\?\s*$/.test(l))) return true;     // any recent line ends with "?"
   // An ask with no "?" is read off the SIGN-OFF line only, and "which"/"how
   // should" only as its opener: matched anywhere in the window, a relative
   // clause ("…18:59), which is how the row is set up.") badged a plain report
   // "asked you" with nothing to answer.
-  const sign = window[window.length - 1];
   return /\b(want me to|should i|shall i|do you want|would you like|ok to)\b/i.test(sign) || /^(which|how should)\b/i.test(sign);
 }
 
@@ -120,7 +121,7 @@ export function looksLikeQuestion(tail: string): boolean {
 export function askLine(tail: string, cap = 180): string {
   const window = questionWindow(tail);
   if (!window.length) return "";
-  const q = [...window].reverse().find((l) => /\?\s*$/.test(l)) ?? window[window.length - 1];
+  const q = [...window].reverse().find((l) => /\?\s*$/.test(l)) ?? window[window.length - 1] ?? "";
   const line = q.trim();
   return line.length > cap ? line.slice(0, cap - 1).trimEnd() + "…" : line;
 }

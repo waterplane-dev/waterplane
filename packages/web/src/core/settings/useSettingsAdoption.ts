@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { installSettingsSync, onSettingsChange } from "../../settings";
 import { loadHiddenRepos, loadLaunch } from "../../localState";
 import { adoptRepoColors } from "../../repoColors";
+import { adoptDateFmt, useDateFmt } from "../../dateFmt.ts";
 import { LS } from "../../storage";
 import type { Connection } from "../conn/useConnection";
 
@@ -17,6 +18,9 @@ export interface SettingsAdoptionCtx {
  *  App's mount effect, verbatim, called where it was. */
 export function useSettingsAdoption(ctx: SettingsAdoptionCtx) {
   const { connRef, setLaunch, setHiddenRepoIds } = ctx;
+  // The date pattern is a MODULE value every date call site reads mid-render
+  // (`dateFmt.ts`); subscribing here re-renders App when it changes, here or adopted.
+  useDateFmt();
   /**
    * Settings that follow the USER, not the browser (see `settings.ts`).
    *
@@ -41,6 +45,7 @@ export function useSettingsAdoption(ctx: SettingsAdoptionCtx) {
         // has to be pushed there and the two strips told — `repoColors.ts` does
         // both. Nothing here holds the value.
         case LS.repoColors: adoptRepoColors(); break;
+        case LS.dateFormat: adoptDateFmt(); break;
         // The pad's CONTENT is read at sheet-mount time by PadSheet, which
         // subscribes itself; App needs nothing from it.
         // the fanout presets key is read at sheet-mount time by FanoutSheet.

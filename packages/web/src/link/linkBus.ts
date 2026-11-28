@@ -1,3 +1,4 @@
+import { createView } from "../sdk/store.ts";
 import type { LinkSnapshot, Section } from "./linkTypes";
 
 /**
@@ -6,10 +7,10 @@ import type { LinkSnapshot, Section } from "./linkTypes";
  * sync, log, ops) import it instead of `linkStore`, which reads every one of
  * them to build the snapshot — the two directions used to be one import cycle.
  *
+ * The listeners and the cached snapshot are one `createView` (`sdk/store.ts`).
  * The snapshot builder is HANDED in by `linkStore` at its import
- * (`setSnapshotBuilder`). A listener can only be added through `subscribeLink`
- * in that same module, so whenever `emit` has anybody to tell, the builder is
- * already set.
+ * (`setSnapshotBuilder`). A subscriber can only come through `linkStore`, so
+ * whenever the view has anybody to tell, the builder is set.
  */
 
 export const dirty = new Set<Section>();
@@ -27,21 +28,16 @@ export function invalidate(...s: Section[]): void {
   for (const x of s) dirty.add(x);
 }
 
-export interface Listener {
-  fn: (s: LinkSnapshot) => void;
-  live: boolean;
-}
-export const listeners = new Set<Listener>();
-
 let build: (() => LinkSnapshot) | null = null;
 
-/** `linkStore`'s one call, at its import: how `emit` gets a snapshot. */
+/** `linkStore`'s one call, at its import: how the view gets a snapshot. */
 export function setSnapshotBuilder(fn: () => LinkSnapshot): void {
   build = fn;
 }
 
+export const linkView = createView<LinkSnapshot>(() => (build as () => LinkSnapshot)());
+
 export function emit(): void {
-  if (!listeners.size || !build) return;
-  const s = build();
-  for (const l of listeners) l.fn(s);
+  if (!build) return;
+  try { linkView.touch(); } catch { /* a subscriber's throw never reaches the slice that emitted */ }
 }

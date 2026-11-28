@@ -101,6 +101,6 @@ export function runSlashCommand(cmd: string, ctx: ToolbarCtx) {
   const { active, submitInput } = ctx;
   if (!active) return;
   // Per-command counts ("action:slash:context") — which slash shortcuts earn their toolbar slot.
-  track(`action:slash:${cmd.split(/\s/)[0].replace(/[^a-zA-Z0-9-]/g, "") || "other"}`);
+  track(`action:slash:${cmd.split(/\s/)[0]?.replace(/[^a-zA-Z0-9-]/g, "") || "other"}`);
   submitInput(active.id, active.cwd, cmd, "command");
 }

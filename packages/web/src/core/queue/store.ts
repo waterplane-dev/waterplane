@@ -2,12 +2,17 @@
  * The send queue as a store, so a component far from App can read it
  * (`useQueueEntries()` in the SDK) without App re-plumbing the list.
  *
- * **Ref-authoritative, still.** `useQueue`'s `outboxRef` is the queue's truth
- * and `writeOutbox` is the ONE writer of this store — `saveOutbox → outboxRef
- * → outboxStore.set → reportShellQueueDepth`, in that order. Nothing else calls
- * `outboxStore.set`, and nothing ever sets it through an updater function: the
- * flusher runs synchronously right after a send is queued and must see the new
- * row at once, which is the reason the queue is a ref in the first place.
+ * **The store is the truth.** `createStore.set` assigns before it returns, so
+ * the flusher, which runs on the line after a send is queued, reads the new
+ * row at once; a React updater would apply later and hide it. `outboxRef`
+ * below is a read-only view of `outboxStore.get()`: handlers keep reading
+ * `outboxRef.current`, nothing can assign it.
+ *
+ * `writeOutbox` is the ONE writer — `saveOutbox → outboxStore.set →
+ * reportShellQueueDepth → publishRelayPlan`, in that order — and it never sets
+ * through an updater function: one writer computes the next list from the
+ * current one, then writes it (one writer, one derivation). The seed below is
+ * the only other `set`.
  *
  * Seeded by the hook on its first render rather than at import, because
  * `outbox.ts` reads `localStorage` and the SDK's hooks (which import this) are
@@ -18,6 +23,11 @@ import type { SendBlockReason } from "@waterplane/shared";
 import type { OutboxEntry } from "../../outbox";
 
 export const outboxStore = createStore<OutboxEntry[]>([]);
+
+/** The queue as handlers read it: always the store's current list, never assignable. */
+export const outboxRef: { readonly current: OutboxEntry[] } = {
+  get current() { return outboxStore.get(); },
+};
 
 /**
  * When the last write of the queue to localStorage was refused (quota, private

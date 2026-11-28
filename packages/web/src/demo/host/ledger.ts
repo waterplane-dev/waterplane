@@ -156,8 +156,8 @@ function generate(anchor: number): LogFile[] {
   const rng = prng(SEED);
   const pick = <T>(xs: readonly T[], ws: readonly number[]): T => {
     let r = rng() * ws.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < xs.length; i++) { r -= ws[i]; if (r < 0) return xs[i]; }
-    return xs[xs.length - 1];
+    for (let i = 0; i < xs.length; i++) { r -= ws[i] ?? 0; if (r < 0) return xs[i] as T; }
+    return xs[xs.length - 1] as T;
   };
   const between = (lo: number, hi: number) => lo + rng() * (hi - lo);
   const files: LogFile[] = [];
@@ -169,7 +169,8 @@ function generate(anchor: number): LogFile[] {
   const titleFor = (repo: string) => {
     const k = used.get(repo) ?? 0;
     used.set(repo, k + 1);
-    return TITLES[repo][k % TITLES[repo].length];
+    const titles = TITLES[repo] ?? [];
+    return titles[k % titles.length] ?? "";
   };
   const agentModel = () => pick([LEDGER_OPUS, SONNET, FABLE, FABLE_51, LEDGER_HAIKU], [0.5, 0.33, 0.06, 0.06, 0.05]);
 
@@ -193,10 +194,10 @@ function generate(anchor: number): LogFile[] {
     const sit: { from: number; hours: number; turns: number }[] = [];
     let t = p.start;
     for (let s = 0; s < k; s++) {
-      const hours = (lens[s] / sumL) * activeH;
-      sit.push({ from: t, hours, turns: Math.max(1, Math.round((lens[s] / sumL) * p.turns)) });
+      const hours = ((lens[s] ?? 0) / sumL) * activeH;
+      sit.push({ from: t, hours, turns: Math.max(1, Math.round(((lens[s] ?? 0) / sumL) * p.turns)) });
       t += hours * HOUR;
-      if (s < k - 1) t += Math.max(MIN_GAP_H, (gaps[s] / sumG) * (p.spanH - activeH)) * HOUR;
+      if (s < k - 1) t += Math.max(MIN_GAP_H, ((gaps[s] ?? 0) / sumG) * (p.spanH - activeH)) * HOUR;
     }
     // The conversation's own requests: the window climbs from the baseline toward its peak.
     let prev = 0;
@@ -227,6 +228,7 @@ function generate(anchor: number): LogFile[] {
     // Subagents: their own transcripts, each re-reading its OWN growing window on every step.
     for (const a of p.agents) {
       const s = sit[Math.floor(rng() * sit.length)];
+      if (!s) continue;
       const from = s.from + rng() * s.hours * HOUR;
       const ac = new Map<string, Cell>();
       let aprev = 0;
@@ -267,7 +269,7 @@ function generate(anchor: number): LogFile[] {
     const hours = Array.from({ length: maxHour + 1 }, (_, h) => h);
     for (let c = 0; c < count; c++) {
       const repo = pick([GARDEN, NOTES, TRAIL], [0.55, 0.28, 0.17]);
-      const start = dayAt(back, pick(hours, hours.map((h) => HOUR_WEIGHT[h]))) + Math.floor(rng() * 50) * 60_000;
+      const start = dayAt(back, pick(hours, hours.map((h) => HOUR_WEIGHT[h] ?? 0))) + Math.floor(rng() * 50) * 60_000;
       const kind = pick(["tiny", "ordinary", "long"] as const, [0.55, 0.36, 0.09]);
       if (kind === "tiny") {
         const model = pick([LEDGER_HAIKU, LEDGER_SONNET, SONNET], [0.5, 0.33, 0.17]);
@@ -378,7 +380,7 @@ function aggregate(files: LogFile[], now: number): Ledger {
       const slot = Number(hour.slice(11, 13));
       addTotals(days.get(day) ?? days.set(day, zeroTotals()).get(day)!, v);
       addTotals(hours.get(hour) ?? hours.set(hour, zeroTotals()).get(hour)!, v);
-      addTotals(slots[slot], v);
+      addTotals(slots[slot] ?? zeroTotals(), v);
       addTotals(models.get(model) ?? models.set(model, zeroTotals()).get(model)!, v);
       addTotals(repos.get(f.repo) ?? repos.set(f.repo, zeroTotals()).get(f.repo)!, v);
       addTotals(totals, v);
@@ -410,7 +412,7 @@ function aggregate(files: LogFile[], now: number): Ledger {
       if (f.sub) addCost(subCost, c);
       addCost(dayCost.get(day) ?? dayCost.set(day, zeroCost()).get(day)!, c);
       addCost(hourCost.get(hour) ?? hourCost.set(hour, zeroCost()).get(hour)!, c);
-      addCost(slotCost[slot], c);
+      addCost(slotCost[slot] ?? zeroCost(), c);
       addCost(modelCost.get(model) ?? modelCost.set(model, zeroCost()).get(model)!, c);
       addCost(repoCost.get(f.repo) ?? repoCost.set(f.repo, zeroCost()).get(f.repo)!, c);
     }
@@ -442,7 +444,7 @@ function aggregate(files: LogFile[], now: number): Ledger {
       hour, ...t, cost: hourCost.get(hour) ?? zeroCost(), byModel: bySplit(hourModel.get(hour), hourModelCost.get(hour)),
     }))
     .sort((a, b) => (a.hour < b.hour ? -1 : a.hour > b.hour ? 1 : 0));
-  const slotRows: TokenHourSlot[] = slots.map((t, hour) => ({ hour, ...t, cost: slotCost[hour] }));
+  const slotRows: TokenHourSlot[] = slots.map((t, hour) => ({ hour, ...t, cost: slotCost[hour] ?? zeroCost() }));
 
   const group = (
     m: Map<string, TokenTotals>, costs: Map<string, CostBreakdown>, label: (k: string) => string,
@@ -459,7 +461,7 @@ function aggregate(files: LogFile[], now: number): Ledger {
   const lastDay = dayRows[dayRows.length - 1]?.day ?? null;
 
   const doc: TokenStatsDoc = {
-    totals, days: dayRows, hours: hourRows, hoursFrom: hourRows.length ? dayToMs(hourRows[0].hour.slice(0, 10)) : null,
+    totals, days: dayRows, hours: hourRows, hoursFrom: hourRows[0] ? dayToMs(hourRows[0].hour.slice(0, 10)) : null,
     hourOfDay: slotRows,
     models: group(models, modelCost, (k) => normalizeModel(k) ?? k),
     repos: group(repos, repoCost, (k) => k.split("/").pop() ?? k, repoModel, repoModelCost),
@@ -596,7 +598,7 @@ export function demoCostWindow(now: number, from: number, to: number, ledger = t
   const convoRows = [...convos].sort(([, a], [, b]) => byCost(a, b)).map(([id, cv]): CostConvo => {
     const byHour = [...cv.byHour].sort(byKey).map(([, x]) => x);
     return {
-      id, repo: cv.repo, label: repoLabel(cv.repo), firstAt: hourKeyMs(byHour[0].hour), lastAt: hourKeyMs(byHour[byHour.length - 1].hour),
+      id, repo: cv.repo, label: repoLabel(cv.repo), firstAt: hourKeyMs(byHour[0]?.hour ?? ""), lastAt: hourKeyMs(byHour[byHour.length - 1]?.hour ?? ""),
       totals: cv.totals, cost: cv.cost, agentTotals: cv.agent.totals, agentCost: cv.agent.cost, agents: cv.agents,
       byModel: slices(cv.byModel), agentByModel: slices(cv.agentByModel), byHour, live: false,
       ...(titles.get(id) ? { title: titles.get(id) } : {}),
@@ -691,5 +693,5 @@ export function demoUsageLog(now: number, usage: LedgerUsage, hours?: number): U
   });
   const since = hours != null && Number.isFinite(hours) && hours > 0 ? now - hours * HOUR : null;
   const kept = since == null ? samples : samples.filter((s) => s.t >= since);
-  return { samples: kept, keptFrom: kept.length ? kept[0].t : null, cap: 2_000, retainMs: RETAIN_MS, everyMs: EVERY_MS };
+  return { samples: kept, keptFrom: kept[0]?.t ?? null, cap: 2_000, retainMs: RETAIN_MS, everyMs: EVERY_MS };
 }

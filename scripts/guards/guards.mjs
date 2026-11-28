@@ -35,11 +35,13 @@ export const GUARDS = [
   { test: "claudemd", tier: "edit", paths: ["CLAUDE.md", ...SKILLS, "docs/notes/**", "tools/skillmap.mjs"] },
   { test: "androidappsboundary", tier: "edit", paths: [...WEB, ...HOST, "packages/shared/src/**"] },
   { test: "webshape", tier: "edit", paths: [...WEB, ...EXT] },
+  { test: "webmove", tier: "edit", paths: ["tools/webmove.mjs", "tools/webmove.test.mjs", "tools/eslint/boundaries.js"] },
   { test: "vscodeshell", tier: "edit", paths: [...WEB, ...EXT, "tools/vscodeshell.test.mjs"] },
   { test: "cssshape", tier: "edit", paths: ["packages/web/src/styles.css", "packages/web/src/styles/**", "tools/csssource.mjs"] },
   { test: "vscodebundle", tier: "edit", paths: [...WEB, ...HOST, ...EXT, "packages/vscode/bundled-sources.json", "tools/vscodebundle.test.mjs"] },
   { test: "extcssclash", tier: "edit", paths: ["packages/web/src/styles/**", "packages/extensions/*/web/**", "tools/extcssclash.test.mjs"] },
   { test: "calday", tier: "edit", paths: ["packages/**", "tools/calday.test.mjs"] },
+  { test: "apisurface", tier: "edit", paths: ["packages/web/src/sdk/**", "packages/web/src/core/**", "packages/shared/src/plugin/**", "tools/apisurface*"] },
   { test: "backlogpins", tier: "edit", paths: WEB },
   { test: "backstep", tier: "edit", paths: WEB },
   { test: "trafficarchive", tier: "edit", paths: ["scripts/traffic-archive.mjs"] },
@@ -51,6 +53,8 @@ export const GUARDS = [
   { test: "reachdashboard", tier: "edit", paths: ["scripts/reach-dashboard.mjs", "scripts/traffic-archive.mjs"] },
   { test: "tokenstatspins", tier: "edit", paths: [...WEB, "packages/extensions/*/web/**"] },
   { test: "hostshape", tier: "edit", paths: [...HOST, ...SKILLS, "eslint.config.js", "tools/skillmap.mjs"] },
+  { test: "hostsingletons", tier: "edit", paths: [...HOST, "tools/hostsingletons.test.mjs"] },
+  { test: "webstores", tier: "edit", paths: [...WEB, ...EXT, "tools/webstores.test.mjs"] },
   { test: "hostpins", tier: "edit", paths: HOST },
   { test: "hostsyncpins", tier: "edit", paths: HOST },
   { test: "usagerecordpins", tier: "edit", paths: HOST },
@@ -85,7 +89,8 @@ export const GUARDS = [
   { test: "healthreadings", tier: "edit", paths: ["tools/healthreadings.mjs", "tools/codelines.mjs", "eslint.config.js", ".claude/skills/**", ".*-shared/health.json"] }, // the shared config dir by glob: this file cannot import BRAND
   { test: "site", tier: "edit", paths: ["README.md", "site/**", "scripts/site/**", "docs/media/**", "docs/assets/**"] },
   { test: "e2ewatchdog", tier: "edit", paths: ["scripts/e2e-*.mjs", "scripts/lib-watchdog.mjs", "packages/extensions/*/e2e/**"] },
-  { test: "guards", tier: "edit", paths: ["scripts/guards/**", "tools/*.test.mjs"] },
+  { test: "guards", tier: "edit", paths: ["scripts/guards/**", "tools/*.test.mjs", "deploy/public-allowlist.txt"] },
+  { test: "guardpaths", tier: "edit", paths: ["scripts/guards/**", "tools/guardpaths.test.mjs", ...WEB, ...HOST, ...EXT, ...SKILLS, "docs/**", "tools/**", "scripts/**", "brand/**", "site/**"] }, // every guard glob still matches a file
 
   // ── commit: typescript / eslint / child processes, still no build ─────────
   { test: "appglossary", tier: "commit", paths: [...WEB, ...EXT, "README.md", "docs/guide.md", "tools/appglossary.baseline.json", "tools/glossaryscan.mjs"] }, // needs typescript; the whole-app journey spec's glossary (D1)
@@ -107,9 +112,10 @@ export const GUARDS = [
   { test: "featureboundary", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
   { test: "hostboundary", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
   { test: "nosilentsend", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
+  { test: "effectlistener", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
   { test: "onecopypath", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
   { test: "norawstorage", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
-  { test: "finishnotify", tier: "commit", paths: ["packages/host/src/**", "packages/web/src/features/notifications/**"] },
+  { test: "finishnotify", tier: "commit", paths: ["packages/host/src/**", "packages/web/src/features/notifications/**", "packages/shared/src/wire/notify.ts"] },
   { test: "totalwirewords", tier: "commit", paths: ["tools/eslint/**", "eslint.config.js"] },
   { test: "portlock", tier: "commit", paths: ["scripts/lib-portlock.mjs"] },
   { test: "portholder", tier: "commit", paths: ["scripts/lib-portholder.mjs"] },

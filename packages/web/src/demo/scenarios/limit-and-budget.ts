@@ -140,7 +140,7 @@ export function limitAndBudget(now: number): DemoScenario {
   });
   /** A request lands: the spark, the meter, and a fresh usage reading move together. */
   const request = (n: number, sessionPct: number, weeklyPct: number, afterMs?: number, sessionReset?: number): DemoTimedStep[] => [
-    { kind: "session", patch: { contextSpark: sparkAfter(ALL_READINGS, n), contextLeft: left(ALL_READINGS[n - 1]) }, ...(afterMs ? { afterMs } : {}) },
+    { kind: "session", patch: { contextSpark: sparkAfter(ALL_READINGS, n), contextLeft: left(ALL_READINGS[n - 1] ?? 0) }, ...(afterMs ? { afterMs } : {}) },
     { kind: "usage", usage: usage(sessionPct, weeklyPct, sessionReset) },
   ];
   const e = EARLIER.length;
@@ -204,7 +204,7 @@ export function limitAndBudget(now: number): DemoScenario {
   const g1Info: SessionInfo = {
     id: g1, cwd: GARDEN, title: "todo-garden · main", tabTitle: "Week view", remoteControl: true, running: true,
     turnActive: true, turnStartedAt: ago(20_000), lastTurnAt: ago(20_000), idle: false, createdAt: ago(80 * MIN),
-    claudeSessionId: "c-garden-5", contextLeft: left(EARLIER[e - 1]), starred: false, hooked: true,
+    claudeSessionId: "c-garden-5", contextLeft: left(EARLIER[e - 1] ?? 0), starred: false, hooked: true,
     firstPrompt: "group the tasks by day, today first", lastPrompt: FIRST_PROMPT,
     contextSpark: sparkAfter(ALL_READINGS, e),
     budget: {

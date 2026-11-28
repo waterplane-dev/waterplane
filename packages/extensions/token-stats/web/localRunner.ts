@@ -137,6 +137,7 @@ export function runnerDayRows(days: readonly LocalUsageDay[], fromDay?: string):
   const out: RunnerDayRow[] = [];
   for (let i = days.length - 1; i >= 0; i--) {
     const d = days[i];
+    if (!d) continue;
     if (fromDay && d.day < fromDay) continue;
     for (const m of localModelTotals([d])) {
       const parts: string[] = [];
@@ -167,5 +168,5 @@ export function runnerCardLines(doc: LocalUsageDoc | null): { absent?: string; l
     v.tokens ? `${v.tokens.total} (${v.tokens.split.join(" · ")})` : null,
   ].filter(Boolean).join(" — "));
   if (views.length > 4) lines.push(`and ${plural(views.length - 4, "more model")} on the Local runner tab.`);
-  return { lines, lastDay: doc.days.length ? doc.days[doc.days.length - 1].day : null };
+  return { lines, lastDay: doc.days.length ? doc.days[doc.days.length - 1]?.day ?? null : null };
 }

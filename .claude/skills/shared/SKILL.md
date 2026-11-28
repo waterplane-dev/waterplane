@@ -5,7 +5,7 @@ description: "waterplane @waterplane/shared (packages/shared/src): the wire DTOs
 
 # waterplane shared package
 
-Reasoning: [host.md](../../../docs/notes/host.md#packagesshared). Everything here is pure, runs on
+Reasoning: [host.md](../../../docs/notes/host/shared.md#packagesshared). Everything here is pure, runs on
 both ends, **degrades to ABSENT, never to a wrong number**, and produces sentences a person acts on —
 never a refusal or a mutation.
 
@@ -83,7 +83,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   in**: `isTimedWorkRow` (a ONE-OFF `at` aimed at one place) is a backlog row with `BacklogItem.at`;
   only a standing rule or a one-off SWEEP is `isScheduleRow`. **Derived, never stored**;
   `timedWorkKey` is the "same clock" equality. Rung 5's `repo` case asks `fresh` BEFORE `facts.repoSession`.
-  [Failures behind these](../../../docs/notes/host.md#moved-out-of-skill-shared-2026-10-17).
+  [Failures behind these](../../../docs/notes/host/shared.md#moved-out-of-skill-shared-2026-10-17).
 - `closed.ts` — **what a *Recently closed* row may say**: `cleanClosedRow` (unknown `closedBy`/`kind`
   dropped never rounded), the item's outcome only once SETTLED, and `sessionOriginOfIntent`.
 - `dictate.ts` — **the audio format both ends agree on**: 16 kHz mono PCM, the header the PHONE writes
@@ -136,7 +136,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   `saved 0` is refused (*nothing back yet*); an `unmeasured` boundary is NEVER called "the CLI's own". **`costChip`/`costText`** are those
   in MONEY: `costChip` answers **null, never `$0`**; `costText` never states a figure without
   saying it is a list-price COUNTERFACTUAL and naming what no rate covered.
-  [Measurements](../../../docs/notes/host.md#moved-out-of-skill-shared-2026-10-17).
+  [Measurements](../../../docs/notes/host/shared.md#moved-out-of-skill-shared-2026-10-17).
 - `costwindow.ts` + `burn.ts` — **one week, read one way on both ends** (`wire/costwindow.ts` is the
   DTO). `weekCut` is the ONE bucketing function (the figure on an hour and the list it opens are one
   predicate). **`ptsCalibration` REFUSES, with a sentence per reason, rather than guess**. `burn.ts` owns `usageSegments` (chart and push cut a rollover alike) and `burnPushText`, which
@@ -149,7 +149,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   a known reset on the CLOCK alone. `budgetCeilings` is the per-window truth `budgetVerdict` is the
   first line of; `budget*Text` are the only wordings of a budget hold. `leftoverCeiling` (`leftoverMax`, default 20) is NOT an account pause:
   it holds only rows `budgetLeftoverOf` names — a weekly pass or weekly waiver that outlived its
-  reset unstarted ([host.md](../../../docs/notes/host.md#what-a-lift-leaves-behind-after-the-reset--leftoverof-and-the-leftover-ceiling)).
+  reset unstarted ([host.md](../../../docs/notes/host/work.md#what-a-lift-leaves-behind-after-the-reset--leftoverof-and-the-leftover-ceiling)).
 - `period.ts` + `spendwarn.ts` — budget PERIODS and the readout over them. A subscription has two
   ROLLING windows (`session`, `weekly`, unit `pct`); an API-key or cloud account is governed per usd
   CALENDAR period, and **`periodBounds` is the one reading of a period's start and reset
@@ -157,7 +157,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   clock, null when it cannot answer; zone maths via local `Intl` — importing `schedule.ts`/`budget.ts`
   closes a cycle. `spendwarn.ts` is a READOUT (orange/red marks past a chosen threshold) — it holds
   nothing.
-- `sessionbudget.ts` — **a cap on ONE session** ([host.md](../../../docs/notes/host.md#sessionbudgetts--a-sessions-own-budget); tokens, dollars or ≈% of a window; spend = `budgetSparkOf` (a source's `sourceSpendSpark` — its `tok` EXCLUDES agents, so the total is the sum — else the `ContextSpark`); a native unit is not a budget unit). **Unknown never trips**: a stale/missing reading, uncalibrated window or unpriced model is `unknown` with a `why`; `sessionBudgetHeld` — the ONE predicate for the phone queue and the intent ladder — is true only for `over`. Separate from the account's `budget.ts`.
+- `sessionbudget.ts` — **a cap on ONE session** ([host.md](../../../docs/notes/host/ledgers.md#sessionbudgetts--a-sessions-own-budget); tokens, dollars or ≈% of a window; spend = `budgetSparkOf` (a source's `sourceSpendSpark` — its `tok` EXCLUDES agents, so the total is the sum — else the `ContextSpark`); a native unit is not a budget unit). **Unknown never trips**: a stale/missing reading, uncalibrated window or unpriced model is `unknown` with a `why`; `sessionBudgetHeld` — the ONE predicate for the phone queue and the intent ladder — is true only for `over`. Separate from the account's `budget.ts`.
 - `assess.ts` — a BARREL over `assess/` (`sass*`): **what an assessment is ALLOWED to conclude.** Every
   cap is on a COUNT, a citation or a label, **never on the words**: prose past `MAX_PROMPT_CHARS` is
   DROPPED with a note. Names (`headline`, `category`) ride even on `unclear` rows
@@ -174,7 +174,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   and `master` on a PRIMARY worktree come off — two names, no pattern; a worktree keeps its branch.
   `trimDefaultBranch` works at DRAW time: no persisted title is ever rewritten. `GitView`/`BranchPicker` never call these.
 - `itempaths.ts` — `imagePaths`/`transportPaths`: the image and `.claude/outbox|inbox` paths a work item's words name.
-- `intent/slot.ts` — **which waiting timed rows fire TOGETHER**: `slotsOf`/`slotMates` (the ONE bucketing function — count and cut), `findSlot` (matched with `RESET_MATCH_MS` tolerance, never as a string), `latestClock` (near-tie of different rules ⇒ null). Assessment `conflict` is words with no mutation; `split` is refused if it loses a `transportPaths` path. [host.md](../../../docs/notes/host.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit).
+- `intent/slot.ts` — **which waiting timed rows fire TOGETHER**: `slotsOf`/`slotMates` (the ONE bucketing function — count and cut), `findSlot` (matched with `RESET_MATCH_MS` tolerance, never as a string), `latestClock` (near-tie of different rules ⇒ null). Assessment `conflict` is words with no mutation; `split` is refused if it loses a `transportPaths` path. [host.md](../../../docs/notes/host/work.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit).
 - `schedule.ts` — a BARREL over `schedule/` (`sched*`; `nextFireAt` is `schedfire`, `hoursOpenFrom`
   `schedzone`): wall-clock rules, `isSpentOnce` — a spent `once` is not a schedule somebody switched
   off. **`hours` places nothing and `nextFireAt` never reads it**: quiet hours are a policy over every
@@ -227,15 +227,15 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   per state with nothing to draw, then every parser of a run's stdout. **A parser there rebuilds its result from the fields it NAMES**,
   so a field nobody named is dropped in silence. Adding a field ⇒ name it in the parser AND type it;
   the test asserts every key path the real engine emits survives the parse. Reasoning:
-  [host.md](../../../docs/notes/host.md#repohealthts-and-repohealthreadts-in-shared--one-subject-two-failure-modes).
-- `wire/alwayson.ts` + `desktopfiles.ts` + `alwaysonwords.ts` — **what every turn carries**, three readers one vocabulary: the repo's rows (`agentfiles.ts` `instructionInventory`, widened to `.claude/agents/*.md`, `CLAUDE.local.md`, `.mcp.json` server names), this desktop's rows (`desktopInventory`, `scope: "desktop"`), and the session's measured `SessionCarried`. **The threshold (`alwaysOnChars`) is unchanged and counts only `countedByThreshold` rows; the rest are LISTED (D1).** **An unsized row (MCP server, plugin pack, context hook, declined server, unreadable source) has no `chars` and is never 0** — it carries a sentence saying why. Carried = the INITIAL set plus the KINDS that changed later (`laterKinds`); `prompt_snapshot` parts are optional and labelled undocumented; the unattributed remainder is a named row; chars are fact, tokens `~` estimates. `alwaysOnRows` / `carriedRows`: one wording for phone and VS Code. [host.md](../../../docs/notes/host.md#what-every-turn-carries--measured-per-session).
+  [host.md](../../../docs/notes/host/machine.md#repohealthts-and-repohealthreadts-in-shared--one-subject-two-failure-modes).
+- `wire/alwayson.ts` + `desktopfiles.ts` + `alwaysonwords.ts` — **what every turn carries**, three readers one vocabulary: the repo's rows (`agentfiles.ts` `instructionInventory`, widened to `.claude/agents/*.md`, `CLAUDE.local.md`, `.mcp.json` server names), this desktop's rows (`desktopInventory`, `scope: "desktop"`), and the session's measured `SessionCarried`. **The threshold (`alwaysOnChars`) is unchanged and counts only `countedByThreshold` rows; the rest are LISTED (D1).** **An unsized row (MCP server, plugin pack, context hook, declined server, unreadable source) has no `chars` and is never 0** — it carries a sentence saying why. Carried = the INITIAL set plus the KINDS that changed later (`laterKinds`); `prompt_snapshot` parts are optional and labelled undocumented; the unattributed remainder is a named row; chars are fact, tokens `~` estimates. `alwaysOnRows` / `carriedRows`: one wording for phone and VS Code. [host.md](../../../docs/notes/host/machine.md#what-every-turn-carries--measured-per-session).
 - `healthindex.ts` (a barrel over `healthindex/`) + `contextweight.ts` — the health SCORE: absolute 0–100 vs fixed `HEALTH_GOOD`
   values, headline `min(geomean of the MEASURED entries, worst + 30, 100·measured/applicable, 49 if a repo gate fails)` with `cappedBy`, `capKind`, `coverage` and `alerts` (`healthindex/coverage.ts`: an entry whose languages' packs cannot read it on over a fifth of the files is UNKNOWN, never 100; `healthHeadlineWords` is the ONE wording of caps, coverage and gates). The one layer that takes a side. **Context's good line is
   `HEALTH_CONTEXT_GOOD_SHARE` × the repo's warn line** (`contextweight.ts`
   `DEFAULT_CONTEXT_LIMITS.maxChars`, or `WATERPLANE_CONTEXT_WARN_CHARS`) — not a hardcoded number.
   **Lockstep:** `HEALTH_INDEX_DEFAULT_WARN_CHARS` restates `DEFAULT_CONTEXT_LIMITS.maxChars` (an import
   cycle) and a test pins them equal — change both together. **Wire fields added after the score (`mean`, `cappedBy`, `alert`,
-  `alertText`) are optional: absent = that host did not say.** `healthIndexCommits` is the same formula PER ROW, thinned (every week's last row kept, then min/max per run), and calls no move; `commits` absent = an older host (`healthCommitsAvailability`). **The whole route answer is `healthIndexResponseOf`** (`healthindexresponse.ts`, with `parseHealthRows`): the host's `respond()` and the VS Code extension's `packages/vscode/src/health/healthindexdoc.ts` both call it — never re-derive it beside one. Why absolute and why capped: [host.md](../../../docs/notes/host.md#the-health-score-kept-current-by-healthwatchts).
+  `alertText`) are optional: absent = that host did not say.** `healthIndexCommits` is the same formula PER ROW, thinned (every week's last row kept, then min/max per run), and calls no move; `commits` absent = an older host (`healthCommitsAvailability`). **The whole route answer is `healthIndexResponseOf`** (`healthindexresponse.ts`, with `parseHealthRows`): the host's `respond()` and the VS Code extension's `packages/vscode/src/health/healthindexdoc.ts` both call it — never re-derive it beside one. Why absolute and why capped: [host.md](../../../docs/notes/host/machine.md#the-health-score-kept-current-by-healthwatchts).
 - `hosts.ts` — the multi-host DTO and pure rules (`planHostMigration` idempotent, `planHostSwitch`:
   every copy lands before the bare key it came from is removed).
 - `lanroute.ts` — `decideLanRoute`: the three ANDed gates (saved SSID, a fresh `/api/health`
@@ -246,7 +246,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   `normalizeHostBase` so a scanned link can never carry a `javascript:`/`data:` base.
 - `devices.ts` — the paired-device row (`DeviceRow`) without the token hash: the one place the host's
   ledger and the phone's list agree what a row is.
-  Reasoning for all four: [host.md](../../../docs/notes/host.md#modules-claudemd-links-here-for-and-this-file-never-covered).
+  Reasoning for all four: [host.md](../../../docs/notes/host/frame.md#modules-claudemd-links-here-for-and-this-file-never-covered).
 - `netretry.ts` + `netretrycfg.ts` — the one wording of the host's net retry (`netRetryLine`) and its
   switch. **A stalled row is DERIVED (`netStalledOf`/`netStalledText`), never a state or an intent
   field**: out of retries the work is stalled, never failed and never re-fired. `WATERPLANE_NET_RETRY=0`

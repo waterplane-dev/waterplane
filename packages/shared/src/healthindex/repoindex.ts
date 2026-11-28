@@ -65,6 +65,8 @@ export interface HealthIndexResponse {
   reason?: string;
   /** Context per request by ISO week (`healthspend.ts`); absent with no ledger (older host; VS Code before its first log scan). */
   spend?: import("../healthspend.js").HealthSpendWeek[];
+  /** The same per local day (`healthSpendDays`), for the commits view; absent on an older host. */
+  spendDays?: import("../healthspend.js").HealthSpendDayRow[];
   /** Scored commits, thinned. ABSENT only on an older host; null = no row scores (or no series). */
   commits?: HealthCommitSeries | null;
 }

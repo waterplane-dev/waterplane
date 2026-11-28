@@ -20,7 +20,7 @@ const scratch = mkdtempSync(join(tmpdir(), "wp-jsonstore-"));
 process.env[`${BRAND.envPrefix}ROOT`] ??= scratch;
 
 const { JsonShards, readJsonGuarded, readJsonGuardedDetail, shardFileName, writeJsonAtomic } = await import("../dist/jsonstore.js");
-const { PushManager } = await import("../dist/push.js");
+const { PushManager } = await import("../dist/webpush.js");
 const { AckLedger } = await import("../dist/acks.js");
 
 function stateDir() {

@@ -39,8 +39,8 @@ export function foldPlot(plot: RepoHealthPlot, axis: PlotAxis): RepoHealthPlot {
     const paths = longest.paths;
     foldedLongest = {
       ...longest,
-      points: keep.map((i) => longest.points[i]),
-      ...(paths && paths.length === longest.points.length ? { paths: keep.map((i) => paths[i]) } : {}),
+      points: keep.flatMap((i) => { const p = longest.points[i]; return p ? [p] : []; }),
+      ...(paths && paths.length === longest.points.length ? { paths: keep.flatMap((i) => { const p = paths[i]; return p === undefined ? [] : [p]; }) } : {}),
     };
   }
   return {

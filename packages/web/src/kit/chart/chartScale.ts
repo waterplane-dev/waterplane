@@ -83,7 +83,7 @@ export function plotY(top: number, h: number, yMax: number): (v: number) => numb
  */
 export function nearestByTime<T>(items: readonly T[], t: number, at: (x: T) => number): T | null {
   if (!items.length) return null;
-  let best = items[0];
+  let best = items[0] as T; // length checked; T itself may legitimately include undefined
   for (const s of items) if (Math.abs(at(s) - t) < Math.abs(at(best) - t)) best = s;
   return best;
 }

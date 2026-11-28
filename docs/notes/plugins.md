@@ -81,7 +81,7 @@ A fork customises waterplane **from outside the core**, so it can keep pulling u
 - **Plugins** (this note) for behaviour, and **config overlays** in the config dir for wording and
   data: `prompts/<name>.md` (the unattended prompts, `prompts.ts`), `models.json` (the model
   catalogue), `theme.json` (colour tokens, the terminal palette, the display name, the icons —
-  `themeoverlay.ts`, [host.md](host.md#themeoverlayts--a-forks-look-and-name-config-dirthemejson)). The
+  `themeoverlay.ts`, [host.md](host/frame.md#themeoverlayts--a-forks-look-and-name-config-dirthemejson)). The
   doctor's `overlays` row lists which are active and warns on a refused entry. **Never edit core** to customise; a change the plugin API cannot express
   is a request for an API minor bump, not a patch to carry.
 - **The web side: a fork's plugin has no UI code on the phone.** Plugin UI runs on the phone ONLY as
@@ -104,7 +104,10 @@ A host module runs **in the daemon's process with the daemon's rights**. The dae
 `claude` (arbitrary code) for anyone on the tailnet, so a plugin the machine's owner put in their own
 config dir crosses no boundary the daemon has not. What the API buys is not a sandbox, it is that
 **the core's rules cannot be skipped by accident**: a plugin that answers a box goes through
-`answergate.ts`; a file it reads goes through the containment guard; a model call it makes is metered.
+`answergate.ts`; a file it reads through the API goes through the containment guard; a model call it
+makes through the API is metered. Nothing stops it going around the API: it shares the daemon's heap and
+`process.env` and can import `fs` itself, so it can read the vault key while the daemon holds it during an
+approval (SECURITY.md, "Plugins").
 
 **The phone runs plugin UI only as bundle code: never loaded lazily, never outside the SDK.** This
 replaces the older "the phone never runs plugin code". Its stated reason, that the APK's verified
@@ -330,7 +333,7 @@ A plugin may add a CLI to the launcher. It is the same
     agentAmount?}` for a unit that is not dollars (Copilot's AI credits): never converted, never
     summed with dollars or another unit. Every figure finite and ≥ 0, absent when not stated.
     **Consumed (P2):** a session with no claude log is judged from it (the session budget; why the
-    period/week views do not take it: [host.md](host.md#sessionbudgetts--a-sessions-own-budget)).
+    period/week views do not take it: [host.md](host/ledgers.md#sessionbudgetts--a-sessions-own-budget)).
   - `conversations.fork(id, atTurn)` (**consumed, P4b2**) is called by `session.create` carrying
     `forkAtTurn` for a backend without `forkVia: "server"`: the turn id is the one from the plugin's
     own transcript, the answer must be a NEW bare id within 20 s, and the new conversation is resumed

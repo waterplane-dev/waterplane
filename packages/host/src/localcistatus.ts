@@ -12,6 +12,7 @@
 import { accessSync, constants } from "node:fs";
 import { resolve } from "node:path";
 import { execFileP, sleep } from "./proc.js";
+import { slot } from "./slot.js";
 import { BRAND } from "@waterplane/shared";
 import { ghOfRemote } from "./exposurewatch.js";
 import { forgeOverride, githubForge } from "./forge/index.js";
@@ -27,18 +28,20 @@ export function porcelainRefs(stdout: string): PorcelainRef[] {
   for (const line of stdout.split("\n")) {
     const m = /^([ +\-*=!])\t([^:\t]*):([^\t]*)\t(.*)$/.exec(line.replace(/\r$/, ""));
     if (!m) continue;
-    const ref: PorcelainRef = { flag: m[1], src: m[2], dst: m[3] };
-    const r = /^([0-9a-f]+)\.\.\.?([0-9a-f]+)/.exec(m[4]);
-    if (r) ref.newAbbrev = r[2];
+    const [, flag, src, dst, rest] = m;
+    if (flag === undefined || src === undefined || dst === undefined || rest === undefined) continue;
+    const ref: PorcelainRef = { flag, src, dst };
+    const r = /^([0-9a-f]+)\.\.\.?([0-9a-f]+)/.exec(rest);
+    if (r?.[2] !== undefined) ref.newAbbrev = r[2];
     out.push(ref);
   }
   return out;
 }
 
 export type StatusPoster = (wt: string, slug: string, sha: string, description: string) => Promise<void>;
-let poster: StatusPoster | null = null;
+const posterSlot = slot<StatusPoster>("localcistatus-poster");
 /** Test seam: replace (or, with null, restore) the `gh api` call. */
-export function setStatusPoster(fn: StatusPoster | null): void { poster = fn; }
+export function setStatusPoster(fn: StatusPoster | null): void { posterSlot.set(fn); }
 
 const NO_PROMPT = { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" };
 const DESCRIPTION = "pre-push checks ran locally before this push";
@@ -72,6 +75,7 @@ export async function reportLocalCi(wt: string, push: { stdout: string; stderr: 
     const sha = knownSha ?? await gitOut(wt, ["rev-parse", `refs/remotes/origin/${branch}`]).catch(() => "");
     if (!/^[0-9a-f]{40,64}$/.test(sha) || (ref.newAbbrev && !sha.startsWith(ref.newAbbrev))) return "local-ci not reported: could not tell which commit was pushed.";
     const slug = ghOfRemote(await gitOut(wt, ["remote", "get-url", "origin"]).catch(() => ""));
+    const poster = posterSlot.peek();
     if (!slug && !poster) return "local-ci not reported: origin is not a GitHub remote.";
     const post = poster ?? ghPost;
     let last = "";

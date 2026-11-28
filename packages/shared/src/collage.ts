@@ -11,7 +11,7 @@
  * Pure, and here rather than in `web/` for the usual reason: the arrangement is
  * the part that can be wrong (a column of phone screenshots is a 1:8 ribbon
  * nobody can read on a phone), and pinning it needs `node --test`, not a
- * browser. The pixels are pushed in `web/src/collage.ts`.
+ * browser. The pixels are pushed in `web/src/features/images/collage.ts`.
  *
  * Two rules carry the feature:
  *

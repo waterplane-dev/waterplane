@@ -41,18 +41,18 @@ import { execFileP } from "./proc.js";
 import { forgeOrGh, type MergeMethod } from "./forge/index.js";
 import { loadAskedMerges, originKey, rehomeTarget, saveAskedMerges } from "./prmergestore.js";
 
+import { slot } from "./slot.js";
 const NO_PROMPT = { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" };
 const git = (wt: string, args: string[]) => execFileP("git", args, { cwd: wt, timeout: 60_000, env: NO_PROMPT, maxBuffer: 4 * 1024 * 1024 });
 const msg = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error)?.message || e).trim().split("\n").slice(-3).join(" ");
 
 // ── timing ───────────────────────────────────────────────────────────────
-export let LEASE_MS = 60_000;
 /**
  * How long a merge the person asked for is awaited. A queue normally lands within hours; a PR the queue
  * ejected stays open, and past a day a later merge is somebody's new decision, so it is news again and
  * its branches are not tidied for the person.
  */
-let askedMs = 24 * 3600_000;
+const ASKED_MS = 24 * 3600_000;
 /**
  * No record outlives this many bounds (a week), whatever a reading would say: an unreadable state is
  * let go, and a MERGED first read after it is no longer assumed the person's — without the merge time
@@ -61,32 +61,57 @@ let askedMs = 24 * 3600_000;
  * nor loses more than staying up would; it also bounds a record no poll ever reads (nobody opened the card).
  */
 const UNREAD_BOUND = 7;
-const expired = (rec: { at: number }): boolean => Date.now() - rec.at > askedMs * UNREAD_BOUND;
-let pollMs = (() => { const n = Number(env("PRS_POLL_MS")); return Number.isFinite(n) && n > 0 ? Math.max(5_000, n) : 20_000; })();
+const expired = (rec: { at: number }): boolean => Date.now() - rec.at > seams.peek()!.askedMs * UNREAD_BOUND;
+
+type RulesLookup = (wt: string) => Promise<BranchRules | undefined>;
+type RepoLister = () => Promise<{ path: string; primary: boolean }[]>;
+/** Every injected function and timing of this module: ONE record, one slot (slot.ts). The setters below
+ *  swap one field; null restores that field's default. */
+interface PrSeams {
+  leaseMs: number;
+  askedMs: number;
+  pollMs: number;
+  rules: RulesLookup;
+  pull: typeof gitPull;
+  notify: PrNotifyDeps | null;
+  /** undefined => `<state dir>/pr-merges-asked.json`; null => memory only (tests). */
+  storePath: string | null | undefined;
+  repos: RepoLister;
+}
+const seams = slot<PrSeams>("prs", {
+  initial: () => ({
+    leaseMs: 60_000,
+    askedMs: ASKED_MS,
+    pollMs: (() => { const n = Number(env("PRS_POLL_MS")); return Number.isFinite(n) && n > 0 ? Math.max(5_000, n) : 20_000; })(),
+    rules: branchRules,
+    pull: gitPull,
+    notify: null,
+    storePath: undefined,
+    repos: () => listRepos(),
+  }),
+});
 /** Test seam: shorten the lease / poll period (no floor). */
 export function setPrTiming(t: { leaseMs?: number; pollMs?: number; askedMs?: number }): void {
-  if (t.leaseMs !== undefined) LEASE_MS = t.leaseMs;
-  if (t.askedMs !== undefined) askedMs = t.askedMs;
-  if (t.pollMs !== undefined) pollMs = t.pollMs;
+  const p: Partial<PrSeams> = {};
+  if (t.leaseMs !== undefined) p.leaseMs = t.leaseMs;
+  if (t.askedMs !== undefined) p.askedMs = t.askedMs;
+  if (t.pollMs !== undefined) p.pollMs = t.pollMs;
+  seams.update(p);
 }
 
 /** Test seam: replace (null restores) how branch rules are read (a fake forge has no `gh api`). */
-type RulesLookup = (wt: string) => Promise<BranchRules | undefined>;
-let rulesLookup: RulesLookup | null = null;
-export function setPrRules(fn: RulesLookup | null): void { rulesLookup = fn; }
-const rulesOf = (wt: string) => (rulesLookup ? rulesLookup(wt) : branchRules(wt));
+export function setPrRules(fn: RulesLookup | null): void { seams.update({ rules: fn ?? branchRules }); }
+const rulesOf = (wt: string) => seams.peek()!.rules(wt);
 
 /** Test seam: replace (null restores) the tidy's pull — the one git call of the tidy that can throw. */
-let pullFn: typeof gitPull | null = null;
-export function setPrGitPull(fn: typeof gitPull | null): void { pullFn = fn; }
+export function setPrGitPull(fn: typeof gitPull | null): void { seams.update({ pull: fn ?? gitPull }); }
 
 // ── notifications ────────────────────────────────────────────────────────
 export interface PrNotifyDeps {
   notify(kind: "git", p: NotifyParams): void;
   resolveAttention(key: string, note: string): number;
 }
-let deps: PrNotifyDeps | null = null;
-export function setPrNotify(d: PrNotifyDeps | null): void { deps = d; }
+export function setPrNotify(d: PrNotifyDeps | null): void { seams.update({ notify: d }); }
 
 // ── per-worktree state ───────────────────────────────────────────────────
 interface Watch {
@@ -128,11 +153,10 @@ const watchOf = (wt: string): Watch => { loadAsked(); return newWatch(wt); };
 
 // ── asked merges on disk (prmergestore.ts): a restart must not forget a queued merge ──
 /** undefined ⇒ `<state dir>/pr-merges-asked.json`; null ⇒ memory only (tests). */
-let storePath: string | null | undefined;
 let loaded = false;
 /** Test seam: where the asked merges are kept; also re-arms the load, as a restart would. */
-export function setPrMergeStore(path: string | null | undefined): void { storePath = path; loaded = false; }
-const storeFile = (): string | null => (storePath === undefined ? join(STATE_DIR, "pr-merges-asked.json") : storePath);
+export function setPrMergeStore(path: string | null | undefined): void { seams.update({ storePath: path }); loaded = false; }
+const storeFile = (): string | null => (seams.peek()!.storePath === undefined ? join(STATE_DIR, "pr-merges-asked.json") : seams.peek()!.storePath ?? null);
 /** Once per process (or per `setPrMergeStore`), before any watch is read: the records a previous run kept. */
 function loadAsked(): void {
   if (loaded) return;
@@ -154,11 +178,9 @@ function loadAsked(): void {
 }
 
 // ── a checkout renamed or moved: its records follow the repo, not the path ──
-type RepoLister = () => Promise<{ path: string; primary: boolean }[]>;
-let repoLister: RepoLister | null = null;
 /** Test seam: which checkouts a record whose folder is gone may move to (null restores: the primary
  *  checkouts discovered under ROOT). */
-export function setPrRepoLister(fn: RepoLister | null): void { repoLister = fn; }
+export function setPrRepoLister(fn: RepoLister | null): void { seams.update({ repos: fn ?? listRepos }); }
 const listRepos: RepoLister = async () => (await discoverTargets(ROOT)).map((t) => ({ path: t.worktreePath, primary: t.isPrimary }));
 let rehoming: Promise<void> = Promise.resolve();
 /** Test seam: resolves once the records loaded for a vanished folder have been moved (or left). */
@@ -171,7 +193,7 @@ export function prMergesRehomed(): Promise<void> { return rehoming; }
  * under the new path for the same PR is a newer tap's and wins.
  */
 async function rehomeAsked(gone: string[]): Promise<void> {
-  const listed = (await (repoLister ?? listRepos)()).filter((r) => r.primary && existsSync(r.path));
+  const listed = (await seams.peek()!.repos()).filter((r) => r.primary && existsSync(r.path));
   const repos = await Promise.all(listed.map(async (r) => ({ path: r.path, origin: originKey(await gitRemoteUrl(r.path)) })));
   let moved = false;
   for (const wt of gone) {
@@ -219,7 +241,7 @@ export function cachedPrs(wt: string): PrListDoc { return watches.get(wt)?.doc ?
 export async function listPrs(wt: string, rules?: BranchRules): Promise<{ prs?: PullRequestView[]; why?: string }> {
   try {
     const raw = await (await forgeOrGh(wt)).listPrs();
-    return { prs: prViewsFrom(raw, rules ?? (rulesLookup ? await rulesLookup(wt) : cachedBranchRules(wt))) };
+    return { prs: prViewsFrom(raw, rules ?? (seams.peek()!.rules !== branchRules ? await seams.peek()!.rules(wt) : cachedBranchRules(wt))) };
   } catch (e) {
     const t = msg(e);
     return { why: /ENOENT/.test(t) ? "gh is not installed on this desktop" : `gh could not list pull requests: ${t.slice(0, 160)}` };
@@ -228,7 +250,7 @@ export async function listPrs(wt: string, rules?: BranchRules): Promise<{ prs?: 
 
 async function pollOnce(wt: string, w: Watch, seq: number): Promise<void> {
   // Direct or unread rules: no `gh` call at all — a direct repo's git view costs nothing new.
-  const rules = rulesLookup ? await rulesLookup(wt) : cachedBranchRules(wt);
+  const rules = seams.peek()!.rules !== branchRules ? await seams.peek()!.rules(wt) : cachedBranchRules(wt);
   if (seq !== w.seq) return;
   if (!rules || rules.mode === "direct") { w.doc = {}; w.prev = undefined; return; }
   const r = await listPrs(wt, rules);
@@ -249,6 +271,7 @@ async function pollOnce(wt: string, w: Watch, seq: number): Promise<void> {
       await goneNews(wt, w, c.number, c.title);
       continue;
     }
+    const deps = seams.peek()!.notify;
     if (!deps || !w.ref) continue;
     const key = prAttentionKey(w.ref.id, c.number);
     deps.notify("git", {
@@ -287,10 +310,10 @@ async function settleAsked(wt: string, w: Watch, open: Set<number>, seq: number,
     // dropped — a later merge of it is somebody's new decision, so it is news again. An unreadable
     // state (expired gh auth) is kept until it reads, within UNREAD_BOUND bounds of the asking (above).
     const age = Date.now() - rec.at;
-    if (open.has(n)) { if (age > askedMs) forgetAsked(w, n, rec); continue; }
+    if (open.has(n)) { if (age > seams.peek()!.askedMs) forgetAsked(w, n, rec); continue; }
     const state = await readState(wt, n);
     if (w.asked.get(n) !== rec) continue; // the merge call's own read settled it meanwhile
-    if (state === "OPEN" && age > askedMs) {
+    if (state === "OPEN" && age > seams.peek()!.askedMs) {
       forgetAsked(w, n, rec);
       continue;
     }
@@ -344,6 +367,7 @@ function settleMerged(wt: string, w: Watch, n: number, rec: AskedMerge): Promise
  * the attention item is the durable copy of the instruction — never zero times, never transient only.
  */
 function tidyNews(w: Watch, n: number, tidy: Tidy, byTap: boolean): void {
+  const deps = seams.peek()!.notify;
   if (!deps || !w.ref) return;
   const key = prAttentionKey(w.ref.id, n);
   const receipt = tidy.receipt;
@@ -359,6 +383,7 @@ function tidyNews(w: Watch, n: number, tidy: Tidy, byTap: boolean): void {
 }
 
 async function goneNews(wt: string, w: Watch, number: number, title: string, known?: string): Promise<void> {
+  const deps = seams.peek()!.notify;
   if (!deps || !w.ref) return;
   const state = known ?? await readState(wt, number);
   const word = state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : "no longer open";
@@ -382,7 +407,7 @@ function startPoll(wt: string, w: Watch): void {
       tick(wt);
       return;
     }
-    if (w.holders.size > 0 && !w.timer) { w.timer = setTimeout(() => tick(wt), pollMs); w.timer.unref?.(); }
+    if (w.holders.size > 0 && !w.timer) { w.timer = setTimeout(() => tick(wt), seams.peek()!.pollMs); w.timer.unref?.(); }
   });
 }
 
@@ -406,7 +431,7 @@ function tick(wt: string): void {
 export function leasePrs(wt: string, holder: string, ref?: GitRepoRef): PrListDoc {
   const w = watchOf(wt);
   if (ref) w.ref = ref;
-  w.holders.set(holder, Date.now() + LEASE_MS);
+  w.holders.set(holder, Date.now() + seams.peek()!.leaseMs);
   if (!w.timer && !w.running) tick(wt);
   return w.doc;
 }
@@ -535,7 +560,7 @@ async function tidyAfterMerge(wt: string, n: number, method: string, head: strin
   else if (cur === "HEAD") not(`did not pull ${base} (this checkout is not on a branch — a rebase may have stopped part-way; finish or abort it, then pull)`);
   else if (cur !== base) not(`did not pull ${base} (this checkout is on ${cur || "no branch"})`, !!cur);
   else {
-    const p = await (pullFn ?? gitPull)(wt, ref); // with the ref, a refused pull is filed like the phone's own (git outcome sink)
+    const p = await seams.peek()!.pull(wt, ref); // with the ref, a refused pull is filed like the phone's own (git outcome sink)
     // A network failure is not filed as attention (gitnotify.ts holds it back), so the tidy counts it itself.
     if (p.ok) did.push(`Pulled ${base}.`); else not(`did not pull ${base}: ${(p.error ?? "").split("\n")[0]}`, false, !!ref && p.cause !== "network");
   }

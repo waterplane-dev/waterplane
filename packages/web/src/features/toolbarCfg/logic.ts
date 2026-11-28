@@ -30,7 +30,9 @@ export function movedBy(ids: readonly string[], id: string, dir: -1 | 1): string
   const i = ids.indexOf(id), j = i + dir;
   if (i === -1 || j < 0 || j >= ids.length) return null;
   const next = [...ids];
-  [next[i], next[j]] = [next[j], next[i]];
+  const a = next[i], b = next[j];
+  if (a === undefined || b === undefined) return null;
+  next[i] = b; next[j] = a;
   return next;
 }
 

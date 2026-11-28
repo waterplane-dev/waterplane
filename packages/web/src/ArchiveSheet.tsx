@@ -1,3 +1,4 @@
+import { dateTimeText } from "./dateFmt";
 import { useEffect, useMemo, useState } from "react";
 import { CantInline } from "./Unavailable";
 import { Archive, ArrowRight, BookOpen, GitBranch, Loader2, Pencil, RotateCw, Search, Trash2, X } from "lucide-react";
@@ -85,10 +86,10 @@ interface Props {
  */
 export function ArchiveSheet({ repos, initialRepoId, initialReading, liveIds, onClose, onResume, onFork, onOpenLive, showToast, archiveBackends }: Props) {
   const tabs = archiveBackends && archiveBackends.length ? archiveBackends : [CLAUDE_TAB];
-  const [backendId, setBackendId] = useState(tabs[0].id);
+  const [backendId, setBackendId] = useState((tabs[0] ?? CLAUDE_TAB).id);
   // A frame that dropped the lit backend falls back to the first list (claude),
   // never to a list nobody can see the switch for.
-  const tab = tabs.find((t) => t.id === backendId) ?? tabs[0];
+  const tab = tabs.find((t) => t.id === backendId) ?? tabs[0] ?? CLAUDE_TAB;
   /** Claude's own archive: the only list with a reader, forks and bookmarks. */
   const isClaude = tab.id === CLAUDE_TAB.id;
   const [repoId, setRepoId] = useState(initialRepoId);
@@ -365,7 +366,7 @@ export function ArchiveSheet({ repos, initialRepoId, initialReading, liveIds, on
                 </span>
                 {/* Where the live card says "coding" / "done": what this one IS. */}
                 <span className="row-stat">
-                  <Tag className="closed-stat" title={`last active ${new Date(row.mtime).toLocaleString()}`}>{live ? "open now" : `active ${ago(row.mtime)}`}</Tag>
+                  <Tag className="closed-stat" title={`last active ${dateTimeText(row.mtime)}`}>{live ? "open now" : `active ${ago(row.mtime)}`}</Tag>
                 </span>
                 {/* The first prompt, when a tab name took the title line. The
                     archive DTO carries no latest prompt — only the first. */}

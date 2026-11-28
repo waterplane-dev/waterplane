@@ -8,9 +8,9 @@
  * reading the component's refs; the drawing code itself is unchanged.
  */
 
-import { turnedBounds } from "../annClip";
-import { drawKnobGlyph, KNOB_COLORS, KNOB_R_PX, knobPlaces, type KnobPlace } from "../annKnobs";
-import { smallOnScreen, SMALL_PX } from "../annMove";
+import { turnedBounds } from "./annClip";
+import { drawKnobGlyph, KNOB_COLORS, KNOB_R_PX, knobPlaces, type KnobPlace } from "./annKnobs";
+import { smallOnScreen, SMALL_PX } from "./annMove";
 import { badgeAnchor, baseWidth, clampRect, inkOn, normRect, shapeBBox } from "./annGeom";
 import type { AnnRect, Shape } from "./annTypes";
 

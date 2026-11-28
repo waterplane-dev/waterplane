@@ -5,7 +5,7 @@ description: "waterplane phone client — the terminal and the reader (packages/
 
 # waterplane web — the terminal and the reader
 
-The two surfaces that show what the CLI is doing — the live terminal and the transcript reader — plus the scrollback archive, forking a turn and raw CLI keys. Router: `web`. Reasoning: [web.md](../../../docs/notes/web.md); moved-out stories: [web.md](../../../docs/notes/web.md#moved-out-of-skill-web-term-2026-10-17); the reader's code map: [transcript-architecture.md](../../../docs/notes/transcript-architecture.md).
+The two surfaces that show what the CLI is doing — the live terminal and the transcript reader — plus the scrollback archive, forking a turn and raw CLI keys. Router: `web`. Reasoning: [web.md](../../../docs/notes/web.md); moved-out stories: [web.md](../../../docs/notes/web/term.md#moved-out-of-skill-web-term-2026-10-17); the reader's code map: [transcript-architecture.md](../../../docs/notes/transcript-architecture.md).
 
 - `suggestionBy.ts` — who a suggested answer is from, in words: the plugin's `byName`, then
   its model only when it named one — for the answer card, the reply bar and the reader alike. Never
@@ -83,7 +83,7 @@ The two surfaces that show what the CLI is doing — the live terminal and the t
   `shared/chord.ts`; a combination with no terminal bytes is REFUSED in words, never sent as another
   key. A held modifier makes the compose box the key pipe for ONE key (`cliMode` widened by
   `chord.armed`) — the letter never lands in the draft. The list leaves out `ctrl+d`, `ctrl+g`/`ctrl+e`,
-  `ctrl+v` on purpose and is an overlay, never a PTY resize. [web.md](../../../docs/notes/web.md#keyrowtsx--usechordts--keyspoptsx--any-key-combination-from-a-phone)
+  `ctrl+v` on purpose and is an overlay, never a PTY resize. [web.md](../../../docs/notes/web/term.md#keyrowtsx--usechordts--keyspoptsx--any-key-combination-from-a-phone)
 - `strayKeys.ts` (`core/session/`) — **a desktop key typed at no field goes to the terminal**, then
   the terminal keeps the keyboard; through `sendInput`, never a new send path. **A stray Esc, any
   Ctrl/Alt/Meta chord and Tab are NEVER forwarded** — a stray Esc or ^C interrupts a running turn;

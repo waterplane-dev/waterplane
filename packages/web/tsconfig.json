@@ -12,6 +12,7 @@
     // rewrites the specifier and nothing ships with a `.ts` in it.
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "noUncheckedIndexedAccess": true,
     "types": ["vite/client"],
     // Extension web halves (packages/extensions/<id>/web) import the SDK and the kit by these names.
     "paths": { "@waterplane/sdk": ["./src/sdk/index.ts"], "@waterplane/kit": ["./src/kit/index.ts"], "@brand/*": ["../../brand/*"] }

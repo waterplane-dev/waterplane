@@ -73,7 +73,7 @@ export function segAt(segs: readonly CarriedSeg[], frac: number): CarriedSeg | n
   if (!segs.length) return null;
   const p = Math.min(100, Math.max(0, frac * 100));
   for (const s of segs) if (p < s.x + s.w) return s;
-  return segs[segs.length - 1];
+  return segs[segs.length - 1] ?? null;
 }
 
 /** A share as words: whole percents, "<1%" for a sliver, never a decimal that implies a measurement. */
@@ -116,7 +116,7 @@ export function carriedLegend(strip: CarriedStrip): CarriedClass[] {
  */
 export function tildePath(p: string): string {
   const m = /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)(?=$|[/\\])/.exec(p);
-  return m ? `~${p.slice(m[1].length)}` : p;
+  return m ? `~${p.slice(m[1]?.length ?? 0)}` : p;
 }
 
 /** How many names a row shows inline rather than behind a fold. */

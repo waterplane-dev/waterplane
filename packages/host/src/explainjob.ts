@@ -18,6 +18,7 @@ import { explainChanges } from "./changebrief.js";
 import { STATE_DIR } from "./env.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
 import type { GitRepoRef } from "./git.js";
+import { slot } from "./slot.js";
 
 /** Worktrees remembered; the oldest finished run beyond this is dropped. */
 const KEEP = 50;
@@ -43,9 +44,9 @@ function save(wt: string, s: GitExplainState): void {
 
 /** How a run ended, for whoever turns it into a notification. */
 export interface ExplainOutcome { repo: GitRepoRef; brief: ChangeBrief; startedAt: number; finishedAt: number }
-let sink: ((o: ExplainOutcome) => void) | null = null;
+const sink = slot<(o: ExplainOutcome) => void>("explainjob.sink", { boot: true });
 /** Install (or, with null, remove) the one listener for finished briefs. */
-export function setExplainSink(fn: ((o: ExplainOutcome) => void) | null): void { sink = fn; }
+export function setExplainSink(fn: ((o: ExplainOutcome) => void) | null): void { sink.set(fn); }
 
 /** Start a brief in `wt`, or join the one already running there. */
 export function startExplain(wt: string, body: { foci?: unknown; note?: unknown }, repo?: GitRepoRef): Job {
@@ -62,7 +63,7 @@ export function startExplain(wt: string, body: { foci?: unknown; note?: unknown 
       Object.assign(job, { running: false, result: brief, finishedAt });
       save(wt, { running: false, startedAt, foci, note, result: brief, finishedAt });
       if (repo) {
-        try { sink?.({ repo, brief, startedAt, finishedAt }); } catch (e) { console.error(`[explain] sink threw: ${(e as Error).message}`); }
+        try { sink.peek()?.({ repo, brief, startedAt, finishedAt }); } catch (e) { console.error(`[explain] sink threw: ${(e as Error).message}`); }
       }
       return brief;
     });

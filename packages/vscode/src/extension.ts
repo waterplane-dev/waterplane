@@ -18,7 +18,7 @@ import { realpathSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { BRAND, fmtUsd, healthSpendWeeks } from "@waterplane/shared";
+import { BRAND, fmtUsd, healthSpendDays, healthSpendWeeks } from "@waterplane/shared";
 import { repoOfWorktree } from "../../host/src/costwindow.js";
 import {
   anyLive, claudeConfigDir, listSessions, projectDirFor, RECENT_MS, recentRows, SessionLedger, thisRepoWeek, weighFolder, WINDOW_MS,
@@ -28,7 +28,7 @@ import { DEFAULT_HEALTH_SECONDS, HealthRun } from "./health/healthrun.js";
 import { gitRootOf } from "./health/healthsource.js";
 import { InstructionLens } from "./codelens.js";
 import { Panel } from "./panel.js";
-import { AppPanel, OPEN_APP, OPEN_APP_IN_BROWSER, RELOAD_APP } from "./apppanel.js";
+import { AppPanel, OPEN_APP, OPEN_APP_IN_BROWSER, RELOAD_APP, appTabOn } from "./apppanel.js";
 import { NavTree, PICK, PICK_FOLDER, QUOTA, SHOW } from "./navtree.js";
 import { CopilotQuota, quotaView } from "./copilotquota.js";
 import { CopilotLocalReader, userDirOf } from "../../extensions/copilot-usage/host/vscodelocal.mts";
@@ -277,6 +277,7 @@ class Ext implements vscode.Disposable {
     if (!e.affectsConfiguration(BRAND.slug)) return;
     const cfg = vscode.workspace.getConfiguration(BRAND.slug);
     if (e.affectsConfiguration(`${BRAND.slug}.desktopUrl`)) void this.readLive();
+    if (e.affectsConfiguration(`${BRAND.slug}.appTab`)) this.tree.refresh();
     this.statusBar.setEnabled(cfg.get<boolean>("statusBar", true));
     this.watch.setPollSeconds(cfg.get<number>("pollSeconds", 5));
     if (e.affectsConfiguration(`${BRAND.slug}.claudeConfigDir`)) {
@@ -547,6 +548,7 @@ class Ext implements vscode.Disposable {
       health: h?.doc ?? null,
       healthRunning: !!h?.run,
       summary: this.summary,
+      appTab: appTabOn(),
       live: anyLive(mine ? this.rows.rows : [], Date.now()),
       folderKeys: this.folderKeys(),
     };
@@ -579,8 +581,9 @@ class Ext implements vscode.Disposable {
   private withSpend(folder: string, doc: HealthDoc | null): HealthDoc | null {
     const days = this.scans.corpus.doc?.days;
     if (!doc?.index?.series || !days) return doc;
-    const spend = healthSpendWeeks(days, repoKeysOf(folder));
-    return { ...doc, index: { ...doc.index, spend } };
+    const keys = repoKeysOf(folder);
+    const spend = healthSpendWeeks(days, keys);
+    return { ...doc, index: { ...doc.index, spend, spendDays: healthSpendDays(days, keys) } };
   }
 
   private showTab(tab: TabId, ledger?: string): void {

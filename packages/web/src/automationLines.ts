@@ -100,7 +100,7 @@ export function backlogLines(o: AutomationInput): AutomationLine[] {
       key: `backlog:${dir}`, icon: "backlog" as const,
       verb: n === 1 ? "see it" : `see those ${n}`,
       door: { kind: "backlog" as const, repoDir: dir, ids, label: `the ${rows(n)} auto starts next in ${name}` },
-      text: i === 0 ? `Backlog auto is on: ${what}.` : `${what[0].toUpperCase()}${what.slice(1)}.`,
+      text: i === 0 ? `Backlog auto is on: ${what}.` : `${what.charAt(0).toUpperCase()}${what.slice(1)}.`,
     };
   });
 }
@@ -131,9 +131,9 @@ export function weekBurnLine(o: Pick<AutomationInput, "repoDir" | "weekburn" | "
     if (!picked.includes(o.repoDir)) return null;
     return line(`Usage pace picked ${name} this week: small one-commit items post there by themselves${start}.`);
   }
-  if (w.running.length) return line(`Usage pace is posting small one-commit items in ${w.running.length === 1 ? o.repoName(w.running[0].repoDir) : `${w.running.length} repos`} now.`);
+  if (w.running.length) return line(`Usage pace is posting small one-commit items in ${w.running.length === 1 ? o.repoName(w.running[0]?.repoDir ?? "") : `${w.running.length} repos`} now.`);
   if (!picked.length) return line("No repo is picked for this week's usage pace.");
-  return line(`Usage pace picked ${picked.length === 1 ? o.repoName(picked[0]) : `${picked.length} repos`} this week${start}.`);
+  return line(`Usage pace picked ${picked.length === 1 ? o.repoName(picked[0] ?? "") : `${picked.length} repos`} this week${start}.`);
 }
 
 /** Jobs a peer desktop posted here that have not started, one line per repo. */

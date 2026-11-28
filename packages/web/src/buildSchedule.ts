@@ -53,6 +53,7 @@ export function buildScheduleCue(
   const ids = rules.map((e) => e.id);
   if (rules.length === 1) {
     const e = rules[0];
+    if (!e) return null;
     return { ids, words: `${describeRule(e.rule)} · ${stateWords(e, now)}`, label: scheduleRuleLabel(e.name) };
   }
   const armed = rules.filter((e) => e.enabled && e.nextAt != null).map((e) => e.nextAt as number);

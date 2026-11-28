@@ -10,7 +10,7 @@ import { FilterBar, Hint, Row, RowSub, RowTitle } from "../../kit";
 import { ago } from "../../format";
 import {
   ALL_EMPTY, allPendingWords, clearHead, clearRowWords, groupCountWords, groupUnreadWords, hiddenReposWords, repoCutWords, repoRowWords, savingLine, unreadHead,
-} from "../../setupCheckWords";
+} from "./setupCheckWords";
 import type { AllReposResponse } from "../../setupCheckTypes";
 import { openRepoFromAll, openRule } from "./actions";
 import { Fold } from "./SetupCheckRows";

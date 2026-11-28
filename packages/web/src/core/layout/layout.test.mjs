@@ -83,3 +83,19 @@ test("the writer: no matchMedia means phone, and a legacy addListener query stil
   stop();
   assert.equal(subs.size, 0);
 });
+
+test("a pinned layout holds whatever the width, and unpinning hands it back (R-integrations-010)", async () => {
+  const { pinLayout } = await import("./layout.ts");
+  const root = fakeRoot();
+  const mq = fakeQuery(false);
+  const stop = startLayout(mq, root);
+  assert.equal(root.attrs["data-layout"], "phone");
+  pinLayout("wide");
+  assert.equal(layoutStore.get(), "wide");
+  assert.equal(root.attrs["data-layout"], "wide");
+  mq.flip(false);
+  assert.equal(root.attrs["data-layout"], "wide", "a narrow width does not undo the pin");
+  pinLayout(null);
+  assert.equal(root.attrs["data-layout"], "phone");
+  stop();
+});

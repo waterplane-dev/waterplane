@@ -10,7 +10,7 @@ import {
 } from "@waterplane/shared";
 import { HostSpendLine } from "./HostSpendLine.tsx";
 import { cutTop, focusSpan, type TokenFocus } from "./tokenFocus.ts";
-import { periodCap, periodReadSpan, primaryUsdPeriod } from "@waterplane/sdk";
+import { dayText, periodCap, periodReadSpan, primaryUsdPeriod } from "@waterplane/sdk";
 import { ScopeCard, ScopeTag } from "./TokenInsights.tsx";
 import {
   type CutRefusal, isCut, LIVE_WINDOWS, type LiveWindowId, seriesCut, windowCut, windowGrids, type WindowCut,
@@ -403,7 +403,7 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
     if (configured || scraped) return configured;
     // Nothing configured on such an account: the calendar month, so the card has an answer before
     // the person has set anything up (no cap, and no chip — the chip needs a measured period).
-    return periodStates([{ id: "month", kind: "calendar", unit: "usd", cycle: "month", anchorDay: 1, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }], periodNow)[0];
+    return periodStates([{ id: "month", kind: "calendar", unit: "usd", cycle: "month", anchorDay: 1, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }], periodNow)[0] ?? null;
   }, [liveWindows, spend?.periods, spend?.budget, scraped, Math.floor(periodNow / 60_000)]); // eslint-disable-line react-hooks/exhaustive-deps -- the minute is the fact; `periodNow` is rebuilt each render
   const periodSpan = periodState ? periodReadSpan(periodState, periodNow) : null;
   const periodFrom = periodSpan && "from" in periodSpan ? windowStartHour(periodSpan.from) : null;
@@ -484,8 +484,8 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
     // A mean whose seven days an undated record could fall in is CUT, never drawn short.
     const mean = trendWithoutUndated(rollingMean(all, TREND_DAYS), doc);
     if (!daily.length) return [];
-    const lo = daily[0].t;
-    const hi = daily[daily.length - 1].t;
+    const lo = daily[0]?.t ?? 0;
+    const hi = daily[daily.length - 1]?.t ?? 0;
     return mean.filter((m) => m.t >= lo && m.t <= hi);
   }, [doc, valueOf, daily]);
 
@@ -528,7 +528,7 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
   const hourRows = useMemo(() => spanHours(doc?.hours ?? [], range, hourKeyMs), [doc, range]);
   const hoursWhole = hoursCover(doc?.hoursFrom, range);
   const hoursFromWords = doc?.hoursFrom != null
-    ? new Date(doc.hoursFrom).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+    ? dayText(doc.hoursFrom)
     : null;
 
   const hourly: DayPoint[] = useMemo(
@@ -624,7 +624,7 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
    * the middle of a box still says what span it is drawing. One derivation per
    * box, shared by its caption and its sections.
    */
-  const fmtDay = (d?: string) => d ? new Date(dayToMs(d)).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  const fmtDay = (d?: string) => d ? dayText(dayToMs(d)) : "";
   const scopeWords = active ? active.long : calDays != null ? `the last ${calDays} days` : "all time";
   const rangeWords = scopeWords;
   const dayEdges = days.length ? `${fmtDay(days[0]?.day)} – ${fmtDay(days[days.length - 1]?.day)}` : "";
@@ -633,7 +633,7 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
     : active
       ? `Days touching ${active.long}, ${dayEdges}: the day charts count its first and last day whole, the hour chart is cut to the hour.`
       : calDays != null
-        ? `The last ${calDays} calendar days, ${range ? new Date(range.from).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""} – today.`
+        ? `The last ${calDays} calendar days, ${range ? dayText(range.from) : ""} – today.`
         : `Every day on record, ${dayEdges}.`;
   const hourNote = range && !hoursWhole && hoursFromWords
     ? `Hourly detail is kept from ${hoursFromWords} on, so the hours here start there rather than at the start of the span.`

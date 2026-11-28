@@ -157,7 +157,7 @@ export function App() {
 
   /**
    * The send QUEUE — every compose/slash send, every durable op, every attached
-   * file's bytes (`core/queue`). Ref-authoritative, and the one place an ackId
+   * file's bytes (`core/queue`). Its store is the truth, and the one place an ackId
    * is minted (`queue.test.mjs`). App's call sites keep their names below.
    */
   const q = useQueue({
@@ -335,7 +335,7 @@ export function App() {
     launch: { setOpt: setLaunchOpt, wire: wireLaunch, openCwd, relaunch, focusShell: launchCore.focusShell, shellCant: launchCore.shellCant, openCompanionShell: launchCore.openCompanionShell },
     term: { snapshot: term.snapshot, geom: () => geomRef.current },
     compose: {
-      draft: compose, insert: insertCompose, seedDraft: composeCore.seedDraft, typeOn: composeCore.typeOn, send: composeCore.sendNow, pushHistory, removePadNotes,
+      draft: compose, insert: insertCompose, seedDraft: composeCore.seedDraft, typeOn: composeCore.typeOn, send: composeCore.sendNow, pushHistory, removePadNotes: (ids) => { const no = removePadNotes(ids); if (no) showToast(no); },
       loadSheetDraft, seedSheetDraft, appendSheetDraft, gridText: () => termRef.current?.getText() ?? "",
     },
     world: {

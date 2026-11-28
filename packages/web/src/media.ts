@@ -27,7 +27,7 @@ export function setDataSaver(on: boolean): void {
 export function pickThumbWidth(cssPx: number): number {
   const dpr = Math.min(2, Math.max(1, typeof devicePixelRatio === "number" ? devicePixelRatio : 1));
   const want = Math.round(cssPx * (dataSaver() ? 1 : dpr));
-  return THUMB_WIDTHS.find((w) => w >= want) ?? THUMB_WIDTHS[THUMB_WIDTHS.length - 1];
+  return THUMB_WIDTHS.find((w) => w >= want) ?? THUMB_WIDTHS.at(-1) ?? want;
 }
 
 /** Widest image the full-screen viewer ever needs. Beyond this it is a zoom

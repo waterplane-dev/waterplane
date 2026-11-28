@@ -204,8 +204,8 @@ export class IntentManager extends EventEmitter {
       unspend: (row, occurrence) => this.fireSlice.unspend(row, occurrence),
       stampCleared: (row, occurrence) => this.fireSlice.stampCleared(row, occurrence),
       recordMissed: (row, occurrence, detail, now) => this.fireSlice.recordMissed(row, occurrence, detail, now),
-      // watch
-      complete: (row, detail, now) => this.watch.complete(row, detail, now),
+      complete: (row, detail, now) => this.watch.complete(row, detail, now), // watch
+      completeTurn: (row, detail, now) => this.watch.completeTurn(row, detail, now),
       sweepRunning: (now) => this.watch.sweepRunning(now),
     };
     this.disk = new DiskSlice(this.core);

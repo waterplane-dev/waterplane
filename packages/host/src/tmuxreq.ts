@@ -90,7 +90,7 @@ export function tmuxMissingSentence(platform: NodeJS.Platform, cmd: string | nul
 /** `tmux -V` → the version as tmux prints it (`3.4`, `3.3a`, `next-3.5`), or null. */
 export function parseTmuxVersion(out: string | null | undefined): string | null {
   const m = /tmux\s+(\S+)/.exec(out ?? "");
-  return m ? m[1] : null;
+  return m ? m[1] ?? null : null;
 }
 
 /**

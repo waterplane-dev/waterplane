@@ -117,7 +117,7 @@ export function modelPath(): string | null {
   // difference is free (both run in about a second) and this is the file a
   // person dictating a paragraph of mixed German and English notices.
   const turbo = ggml.filter((n) => n.includes("turbo"));
-  const pick = turbo.find((n) => !/q\d/.test(n)) || turbo[0] || ggml[0];
+  const pick = turbo.find((n) => !/q\d/.test(n)) || turbo[0] || ggml[0] || "";
   return join(modelDir(), pick);
 }
 

@@ -4,7 +4,7 @@
  */
 import type { NewImage, SweepScope } from "@waterplane/shared";
 import type { Overlay } from "../../routing";
-import type { SwipeItem } from "../../ImageSwiper";
+import type { SwipeItem } from "./ImageSwiper";
 
 /** A file the host reported as new this turn, tagged with the repo it is in. */
 export type NewImg = NewImage & { repoId: string };
@@ -139,11 +139,12 @@ export function mergeNewImages(prev: NewImages, sessionId: string, repoId: strin
   const merged = [...(n.get(sessionId) ?? [])];
   for (const im of images) {
     const at = merged.findIndex((x) => x.relPath === im.relPath);
-    if (at < 0) { merged.push({ ...im, repoId }); continue; }
-    if (!isMarkdownPath(im.relPath) || im.mtime <= merged[at].mtime) continue;
+    const have = at < 0 ? undefined : merged[at];
+    if (!have) { merged.push({ ...im, repoId }); continue; }
+    if (!isMarkdownPath(im.relPath) || im.mtime <= have.mtime) continue;
     const [old] = merged.splice(at, 1);
     const { changed: _rewritten, ...fresh } = im;
-    merged.push(old.changed ? { ...im, repoId } : { ...fresh, repoId });
+    merged.push(old?.changed ? { ...im, repoId } : { ...fresh, repoId });
   }
   n.set(sessionId, merged);
   return n;

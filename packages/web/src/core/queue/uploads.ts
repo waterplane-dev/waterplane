@@ -15,7 +15,7 @@ import { copyText } from "../../api";
 import { withUploadSize } from "../../annNote";
 import { fmtSize } from "../../format";
 import { showToast } from "../../toast";
-import { useLinger } from "../../useLinger";
+import { useLinger } from "./useLinger";
 import { effectiveMaxWidth, etaText, scaleForUpload } from "../../uploadScale";
 import { sendModeToast } from "../../composeSend";
 import type { UploadBuf, UploadProgress } from "../../sdk/types.ts";

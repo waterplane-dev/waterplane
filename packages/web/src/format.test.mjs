@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { dayTimeText } from "./dateFmt.ts";
 import { convoStart, fmtSize, fmtStorage, baseName, inactiveMs, inactivityKnown, stalenessNote, when } from "./format.ts";
 
 // ── The two byte formatters ───────────────────────────────────────────────
@@ -126,7 +127,7 @@ test("inside the last six days it is a weekday, and past that a date", () => {
   const week = new Date(now.getTime() - 8 * 86400e3);
   assert.equal(
     when(at(week)),
-    `${week.toLocaleDateString([], { day: "numeric", month: "short" })} ${hhmmOf(week)}`,
+    dayTimeText(at(week)),
   );
 });
 
@@ -141,7 +142,7 @@ test("a FUTURE instant is not mistaken for six days ago", () => {
   const soon = new Date(Date.now() + 3 * 86400e3);
   assert.equal(
     when(at(soon)),
-    `${soon.toLocaleDateString([], { day: "numeric", month: "short" })} ${hhmmOf(soon)}`,
+    dayTimeText(at(soon)),
   );
 });
 

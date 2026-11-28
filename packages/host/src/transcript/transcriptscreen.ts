@@ -40,7 +40,7 @@ export const SCROLL_HINT = /\bto scroll\b/i;
  *  left" can never disagree about where the furniture starts. */
 function chromeStart(lines: string[]): number {
   let end = lines.length;
-  while (end > 0 && CHROME.some((re) => re.test(lines[end - 1]))) end--;
+  while (end > 0 && CHROME.some((re) => re.test(lines[end - 1] ?? ""))) end--;
   return end;
 }
 
@@ -113,10 +113,10 @@ export function foldRepaints(text: string, command: string): string {
   const sections = seams.map((from, k) => lines.slice(from, seams[k + 1] ?? lines.length));
   const bodies = sections.map((sec) => sec.slice(1).join(" ").replace(/\s+/g, " ").trim());
   const kept = sections.filter((_, i) => !bodies.some((other, j) =>
-    j !== i && other.startsWith(bodies[i]) &&
+    j !== i && other.startsWith(bodies[i] ?? "") &&
     // A longer draft supersedes a shorter one; two identical drafts leave the
     // FIRST standing, or each would drop the other and the answer would vanish.
-    (other.length > bodies[i].length || j < i)));
+    (other.length > (bodies[i] ?? "").length || j < i)));
 
   // Everything before the first seam is output the command interrupted, already
   // cut by `sliceToCommand` — nothing is put back here.

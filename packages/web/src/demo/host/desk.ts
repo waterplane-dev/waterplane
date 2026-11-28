@@ -214,7 +214,7 @@ function effortCommand(d: Desk, id: string, text: string): boolean {
     write(d, id, on ? "Ultracode on for this session\r\n" : "Ultracode off\r\n");
     updateSession(d, id, { ultracode: on });
   } else {
-    const effort = m[2].toLowerCase() as NonNullable<SessionInfo["effort"]>;
+    const effort = (m[2] ?? "").toLowerCase() as NonNullable<SessionInfo["effort"]>;
     write(d, id, `Set effort level to ${effort}\r\n`);
     updateSession(d, id, { effort });
   }
@@ -247,7 +247,9 @@ export function schedule(d: Desk, sessionId: string | undefined, steps: readonly
   const tl = (d.m.timeline ??= []);
   let at = from;
   for (let i = 0; i < steps.length; i++) {
-    const { afterMs, ...step } = steps[i];
+    const cur = steps[i];
+    if (!cur) continue;
+    const { afterMs, ...step } = cur;
     at += Math.max(0, afterMs ?? 0);
     const n = (d.m.minted = (d.m.minted ?? 0) + 1);
     if (step.kind === "prompt" || step.kind === "clock" || step.kind === "autoContinue" || step.kind === "wall") {
@@ -266,10 +268,12 @@ export function fireDue(d: Desk): boolean {
     const now = d.now();
     let best = -1;
     tl.forEach((e, i) => {
-      if (e.at <= now && (best < 0 || e.at < tl[best].at || (e.at === tl[best].at && e.n < tl[best].n))) best = i;
+      const b = tl[best];
+      if (e.at <= now && (!b || e.at < b.at || (e.at === b.at && e.n < b.n))) best = i;
     });
     if (best < 0) return fired;
     const [e] = tl.splice(best, 1);
+    if (!e) return fired;
     runStep(d, e.step, e.sessionId, e.rest);
     fired = true;
   }
@@ -460,7 +464,7 @@ export function input(d: Desk, msg: { id: string; data: string; submit?: boolean
     const digit = /^(\d{1,2})\r?$/.exec(msg.data ?? "");
     const key = msg.promptSubmit ? "submit"
       : msg.promptChoice != null ? String(msg.promptChoice)
-      : digit ? digit[1]
+      : digit ? (digit[1] ?? "*")
       : msg.data === "\x1b" ? "esc" : "*";
     answer(d, msg.id, key);
     return { ok: true };
@@ -480,7 +484,7 @@ function keys(d: Desk, id: string, data: string): void {
   const s = findSession(d.m, id);
   if (s?.prompt) {
     const digit = /^(\d{1,2})\r?$/.exec(data);
-    if (digit && !s.prompt.multi) { answer(d, id, digit[1]); return; }
+    if (digit?.[1] && !s.prompt.multi) { answer(d, id, digit[1]); return; }
     if (data === "\x1b") { answer(d, id, "esc"); return; }
   }
   for (const tok of data.match(/\x1b\[[0-9;?]*[A-Za-z~]|\x1b.?|[\s\S]/g) ?? []) {

@@ -102,7 +102,7 @@ export async function checkoutUpdate(root: string, git: Git = realGit, run: Run 
   }
   try { await git(["fetch", "--quiet"], root); } catch (e) { return no(`git could not fetch ${upstream}: ${msg(e)}.`); }
   const [ahead, behind] = (await git(["rev-list", "--left-right", "--count", `HEAD...@{u}`], root)).trim().split(/\s+/).map(Number);
-  if (ahead > 0) return no(`${branch} has ${ahead} commit${ahead === 1 ? "" : "s"} not on ${upstream}, so it cannot simply move forward. Push or merge them on the desktop first.`);
+  if (ahead !== undefined && ahead > 0) return no(`${branch} has ${ahead} commit${ahead === 1 ? "" : "s"} not on ${upstream}, so it cannot simply move forward. Push or merge them on the desktop first.`);
   if (!behind) return { ok: true, changed: false, message: `already at the newest commit on ${upstream}` };
   const from = (await git(["rev-parse", "--short", "HEAD"], root)).trim();
   try { await git(["merge", "--ff-only", "@{u}"], root); } catch (e) { return no(`git could not move ${branch} forward: ${msg(e)}.`); }

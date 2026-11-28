@@ -559,3 +559,106 @@ test("a Bash box framed in dashed rules is a tool box, its question free of the 
   assert.doesNotMatch(p.question, /╌/);
   assert.deepEqual(p.options.map((o) => o.index), [1, 2, 3, 4]);
 });
+
+
+// ── The box that showed nothing (moved from scripts/e2e-prompt.mjs) ───────
+// A live "Where should the tree browser live?" box sat on screen with two
+// options and the host published no prompt at all: no approve bar, no push, no
+// badge. Three independent breakages had to line up, and each one is silent on
+// its own, so each gets a case here.
+//   1. The cheap PRE-GATE never fired (footer spaces swallowed by the repaint).
+//   2. The option rows carry a ONE-CHARACTER marker before the index.
+//   3. The newer box draws a PREVIEW PANE to the right of the options, on the
+//      same rows — so labels ran into its border.
+const CURSOR = "❯";
+const H = "─";
+
+test("erase-cell + cursor-forward is exactly what swallows the footer's spaces", () => {
+  // The repaint erases a cell and steps over it (ESC[1X ESC[C) instead of
+  // writing the space back, so the stripped window reads "Entertoselect".
+  assert.equal(hasDialogFooter(stripAnsi("Enter\x1b[1X\x1b[Cto\x1b[1X\x1b[Cselect")), true,
+    "...which is exactly what erase-cell + cursor-forward leaves behind");
+  assert.equal(hasDialogFooter("Entertoselect·ntoaddnotes·Esctocancel"), true,
+    "...and so is one whose spaces the repaint swallowed");
+});
+
+// Rendered at 80 cols, with every non-ACS glyph flattened to "_" by a terminal
+// that did not pass UTF-8 through -- the state the phone was actually in.
+const MANGLED = [
+  H.repeat(80),
+  "_  _ Placement  _ Save model  _ Editor  _ Submit  _",
+  "",
+  "Where should the tree browser live?",
+  "",
+  "_ 1. New Files sheet              ┌" + H.repeat(42) + "┐",
+  "    (Recommended)                 │ ┌ Files · demo " + H.repeat(5) + " _ ┐        │",
+  "  2. New tab in Gallery           │ │ packages / web / src │         │",
+  "                                  │ │ " + H.repeat(20) + " │          │",
+  "                                  ├" + H.repeat(3) + " _ " + H.repeat(3) + " 4 lines hidden " + H.repeat(4) + "┤",
+  "                                  └" + H.repeat(42) + "┘",
+  "",
+  "                                  Notes: press n to add notes",
+  "",
+  H.repeat(80),
+  "  Chat about this",
+  "",
+  "Enter to select · _/_ to navigate · n to add notes · Tab to switch questions ·",
+  "Esc to cancel",
+].join("\n");
+
+test("a choice box with a mangled cursor and a preview pane still parses", () => {
+  const got = detectPrompt(MANGLED);
+  assert.ok(got, "a choice box whose cursor glyph was mangled is still a choice box");
+  assert.equal(got.question, "Where should the tree browser live?", "the question is the wrapped line above option 1");
+  assert.equal(got.options.length, 2, "both options survive (a marker we don't know must not eat option 1)");
+  assert.equal(got.options[0].label, "New Files sheet", "option 1's label stops before the preview pane");
+  assert.equal(got.options[1].label, "New tab in Gallery", "...and so does option 2's, mid-pane");
+  // The same box with its real glyph -- the cursor is proof, not decoration.
+  const clean = detectPrompt(MANGLED.replace("_ 1. New Files sheet", CURSOR + " 1. New Files sheet"));
+  assert.equal(clean?.options[0].label, "New Files sheet", "the cursor-glyph box parses identically");
+});
+
+test("a numbered list in the assistant's prose is not a prompt", () => {
+  // Guard the direction that made phantom approve-bars flicker: no cursor and
+  // no footer.
+  const PROSE = ["Here is the plan:", "", "1. First we read the file", "2. Then we edit it", ""].join("\n");
+  assert.equal(detectPrompt(PROSE), null, "a numbered list in prose is not a prompt");
+  assert.equal(detectPrompt("> 1. quoted\n> 2. list"), null, "...nor is a markdown blockquoted list");
+});
+
+// A box TALLER than the terminal: its own top has scrolled off. Six options with
+// a wrapped description each does not fit a phone's 40 rows, so the CLI scrolls
+// the question and the first options away. Requiring index 1 published nothing,
+// and the approve panel takes its height FROM the terminal, so null -> panel
+// unmounts -> terminal grows -> PTY resized -> claude repaints a box that now
+// fits -> the panel returns. About once a second: "the answer box renders and hides".
+test("a tall box whose top scrolled off keeps its indices and says it is truncated", () => {
+  const TALL = [
+    "    them irrelevant.",
+    "  3. A + C only",
+    "    Cheap: persist recentlyClosed to <state>/closed.json, raise the caps.",
+    CURSOR + " 4. Nothing yet",
+    "    You wanted to know the state of play, not a build.",
+    "  5. Type something.",
+    "  6. Chat about this",
+    "",
+    "Enter to select · ↑/↓ to navigate · Esc to cancel",
+  ].join("\n");
+  const tall = detectPrompt(TALL);
+  assert.ok(tall, "a box whose top scrolled off the screen is still published");
+  assert.equal(tall.options[0].index, 3, "the run keeps the INDICES it had (they are what a keystroke means)");
+  assert.equal(tall.options.length, 4, "every legible option is offered");
+  assert.equal(tall.truncated, true, "...and it says the top is missing rather than pretending to be whole");
+  assert.equal(detectPrompt(TALL, { lenient: true }), null,
+    "the cheap gate keeps the index-1 anchor (it has no footer or cursor to lean on)");
+});
+
+test("prose numbered from 2 under the working line is a box only under a real footer", () => {
+  // The direction that anchor was protecting: prose numbered from 2, under a
+  // BUSY session's working line. "esc to interrupt" is evidence of output,
+  // never of a box.
+  const MIDPROSE = ["  2. Then we edit it", "  3. Then we run the tests", "", "esc to interrupt"].join("\n");
+  assert.equal(detectPrompt(MIDPROSE), null, "prose numbered from 2 under the working line is not a truncated box");
+  assert.notEqual(detectPrompt(MIDPROSE.replace("esc to interrupt", "Enter to select · Esc to cancel")), null,
+    "...but the same rows under a real dialog footer are");
+});

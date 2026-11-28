@@ -2,7 +2,7 @@
 
 The `search` sheet: one session's (or every session's) prompts, current screen or saved history,
 searched ON THE DESKTOP (`sessionSearch.ts` on the host) and answered as `session.searchResults`. The
-sheet itself is the flat `SearchSheet.tsx`, wrapped by `SessionSearchSheet.tsx`. The reader's
+sheet itself is `SearchSheet.tsx`, wrapped by `SessionSearchSheet.tsx`. The reader's
 in-page find is a different thing and stays the reader's (`fireReader("find")`): in the reader the
 document is on the phone; from the terminal there is none, so `find` comes here.
 

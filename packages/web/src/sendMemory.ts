@@ -144,7 +144,7 @@ export function rememberSend(
   const keys = Object.keys(out);
   if (keys.length <= cap) return out;
   // Oldest decision first — the repos you have not sent to in months.
-  keys.sort((a, b) => (out[a].at ?? 0) - (out[b].at ?? 0));
+  keys.sort((a, b) => (out[a]?.at ?? 0) - (out[b]?.at ?? 0));
   for (const k of keys.slice(0, keys.length - cap)) delete out[k];
   return out;
 }

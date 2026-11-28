@@ -254,7 +254,7 @@ export function lastWeeks(now: number, count: number): string[] {
 
 const totalsOf = (t: WeekTally): TokenTotals =>
   ({ input: t[0], output: t[1], cacheRead: t[2], cacheWrite: t[3], cacheWrite1h: t[4], turns: t[5] });
-const addTally = (into: WeekTally, t: WeekTally): void => { for (let i = 0; i < into.length; i++) into[i] += t[i]!; };
+const addTally = (into: WeekTally, t: WeekTally): void => { for (let i = 0; i < into.length; i++) into[i] = (into[i] ?? 0) + (t[i] ?? 0); };
 const zeroTally = (): WeekTally => [0, 0, 0, 0, 0, 0];
 const tallyTotal = (t: WeekTally): number => t[0] + t[1] + t[2] + t[3];
 

@@ -9,6 +9,7 @@
 import { overlayFromKey, parseFocus, parseHash, routeFromPop, routeKey, routeToUrl, screenOfKey, VACANT, type Overlay } from "../../routing.ts";
 import { adoptCarried, announceLeaves, endPass, isRetiring, retireLanded, whenRetired, takeAdoption, forgetKept, keepCovered, mendRenamed, pass, passOn, popStepsTo, pushBackDepth, renameUnder, restoreKept, routeLanded, routeLanding, routeStack, screenParams, stackView } from "../../backStep.ts";
 import { rememberRoute } from "../../resumeRoute.ts";
+import { scrollLanded } from "../../scrollKeep.ts";
 
 /**
  * The screens BELOW the one the document BOOTED on.
@@ -122,6 +123,8 @@ export function landRoute(activeId: string | null, overlay: Overlay, focusRepo: 
   }
   routeLanded(routeStack.depth, routeStack.keys[routeStack.depth] ?? "", plan.how);
   if (plan.kind === "go") history.go(plan.delta);
+  // Back lands where the list was; a push or fresh open starts at the top (`scrollKeep.ts`).
+  scrollLanded(routeStack.depth, routeStack.keys[routeStack.depth] ?? "", plan.how);
   // Every sheet this landing removed or covered gets its `onLeave` — here, after the move (the
   // popstate a `go` becomes lands later and finds the stack already moved), never from an effect
   // that would have to run after this one.
@@ -182,6 +185,8 @@ export function landPop(): { activeId: string | null; overlay: Overlay } | null 
   // Before the sheet renders, so it opens on its cut rather than flashing the whole list.
   if (!r.adopt) restoreKept(r.depth, r.key);
   routeLanded(r.depth, routeStack.keys[r.depth] ?? "", r.adopt ? "push" : "return");
+  // Back lands where the list was, not at its top (`scrollKeep.ts`).
+  scrollLanded(r.depth, routeStack.keys[r.depth] ?? "", r.adopt ? "push" : "return");
   announceLeaves(before);
   return { activeId: r.activeId, overlay: r.overlay };
 }

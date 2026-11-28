@@ -48,6 +48,7 @@ import {
 import { backendModelWhere, resolveBackend } from "./backends/index.js";
 import { claudeLocalKeepAlive } from "./backends/claude-local.js";
 import { env } from "./env.js";
+import { slot } from "./slot.js";
 import { loadLocalModel, ollamaUrl, type LocalLoadFailure } from "./localrt.js";
 
 // ── Locality ────────────────────────────────────────────────────────────────
@@ -222,8 +223,8 @@ interface Installed {
   kick: () => void;
 }
 
-let installed: Installed | null = null;
-let gate: LocalModelGate | null = null;
+interface Seams { installed: Installed; gate: LocalModelGate }
+const seams = slot<Seams>("localslot");
 
 /** The desktop's own default when the phone never set one: `WATERPLANE_LOCAL_SESSIONS`, else 1. */
 export function localSessionsDefault(): number | null {
@@ -232,21 +233,24 @@ export function localSessionsDefault(): number | null {
 
 /** Wire the gate to the live host — once, at boot. */
 export function installLocalSlots(i: Installed, deps?: Partial<LoadDeps>): void {
-  installed = i;
-  gate = new LocalModelGate({
-    load: deps?.load ?? loadLocalModel,
-    now: deps?.now ?? Date.now,
-    settled: deps?.settled ?? (() => i.kick()),
-    url: deps?.url ?? ollamaUrl,
+  seams.set({
+    installed: i,
+    gate: new LocalModelGate({
+      load: deps?.load ?? loadLocalModel,
+      now: deps?.now ?? Date.now,
+      settled: deps?.settled ?? (() => i.kick()),
+      url: deps?.url ?? ollamaUrl,
+    }),
   });
 }
 
 /** The cap in force right now (`null` = none). */
 export function localSessionsMax(): number | null {
-  return localSessionsSetting(installed?.setting(), localSessionsDefault());
+  return localSessionsSetting(seams.peek()?.installed.setting(), localSessionsDefault());
 }
 
 function readingNow(exclude?: { sessionId?: string; rowId?: string }) {
+  const installed = seams.peek()?.installed;
   if (!installed) return null;
   return localSlotReading({ max: localSessionsMax(), sessions: installed.sessions(), rows: installed.rows(), isLocal: isLocalLaunch }, exclude);
 }
@@ -278,7 +282,9 @@ export function localStartNotice(launch: { backend?: string; model?: string } | 
  * can load a model on.
  */
 export function localModelHold(row: Intent): string | null {
-  if (!installed || !gate) return null;
+  const cur = seams.peek();
+  if (!cur) return null;
+  const { installed, gate } = cur;
   const byId = new Map(installed.sessions().map((s) => [s.id, s]));
   const on = rowRunsOn(row, byId);
   if (!on?.model || runnerOf(on.backend) !== "ollama" || !isLocalLaunch(on.backend, on.model)) return null;
@@ -291,6 +297,7 @@ export function localModelHold(row: Intent): string | null {
  * same runner (host:port), a different model. `null` otherwise.
  */
 export function localSwapGuard(baseURL: string, model: string): string | null {
+  const installed = seams.peek()?.installed;
   if (!installed) return null;
   let a: URL, b: URL;
   try { a = new URL(baseURL); b = new URL(ollamaUrl()); } catch { return null; }

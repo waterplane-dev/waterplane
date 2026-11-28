@@ -373,7 +373,7 @@ test("the launch ask: the caller's cap arriving on a start it cannot ride is set
 });
 
 test("LaunchAskSheet crosses its cap only through capOnBackend — no one-way clear (design round 4)", () => {
-  const src = readFileSync(new URL("./LaunchAskSheet.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./core/launch/LaunchAskSheet.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("budgetAcrossBackend"), "the one-way clear is gone from the launch ask");
   assert.equal((src.match(/capOnBackend\(/g) ?? []).length, 2, "the arriving cap and the picker");
 });
@@ -401,7 +401,7 @@ test("both sheets discard kept on the field's onEdit, never by inferring it from
   // `emit` runs only from the person's own handlers (text, unit, preset, mode, switch), so it is
   // where the edit is reported — BEFORE the parse, which is the half that can come back null.
   assert.match(field, /const emit = \([^)]*\) => \{\s*onEdit\?\.\(\);/, "emit reports the edit first, parsed or not");
-  for (const f of ["./send/ToSection.tsx", "./LaunchAskSheet.tsx"]) {
+  for (const f of ["./send/ToSection.tsx", "./core/launch/LaunchAskSheet.tsx"]) {
     const src = readFileSync(new URL(f, import.meta.url), "utf8");
     assert.doesNotMatch(src, /if \(b\) setKept/, `${f}: "typed since" is not inferred from a parsed cap`);
     assert.match(src, /onEdit=\{[^}]*keptOnEdit/, `${f}: the field's onEdit discards kept by the one rule`);

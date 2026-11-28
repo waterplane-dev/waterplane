@@ -56,7 +56,10 @@ img { max-width: 100%; height: auto; display: block; }
 .top img { width: 28px; height: 28px; }
 .wordmark { font: 700 18px/1 var(--mono); color: var(--fg); text-decoration: none; }
 .wordmark span { color: var(--accent); }
-.top .gh { margin-left: auto; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.top .gh { margin-left: auto; font-size: 15px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px;
+  border: 1.5px solid var(--accent); border-radius: 999px; text-decoration: none; }
+.top .gh:hover { background: var(--accent); color: var(--bg); }
 @media (max-width: 479px) { .top .gh .wide-only { display: none; } }
 
 h1, h2, h3 { line-height: 1.2; letter-spacing: -.01em; }

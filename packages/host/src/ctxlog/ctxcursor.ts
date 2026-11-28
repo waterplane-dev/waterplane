@@ -448,7 +448,7 @@ export function carriedPartsOf(row: Record<string, unknown>): CarriedPart[] {
     }
     return out;
   }
-  const kind = ATTACHMENT_KIND[a.type];
+  const kind = ATTACHMENT_KIND[a.type]; if (kind === undefined) return [];
   const named = (chars: number, names: string[], count = names.length): CarriedPart[] => [{ kind, chars, count, ...withNames(names) }];
   switch (kind) {
     case "instructions": {

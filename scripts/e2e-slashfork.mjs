@@ -12,8 +12,8 @@ import { waitForHost } from "./lib-e2e.mjs";
 // no tmux this host owns, so the phone never sees it. Over a real daemon and a
 // stub `claude` that prints its argv: the fork is a new TAB spawned with
 // `--resume <source conversation> --fork-session`, the asking socket is focused
-// on it, the receipt says `forked` in words, a retried ackId forks nothing, and
-// `/fork` aimed at a session that is gone is refused in words.
+// on it and the receipt says `forked`. The route's own contract (receipt wording,
+// title, retried ackId, gone/remote-off refusals) is packages/host/test/slashfork.test.mjs.
 const PORT = 8812;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-sf-`));
 const STUB = join(ROOT, "echoargs.sh");
@@ -61,8 +61,6 @@ waitForHost(PORT).then(async () => {
     const fork = (await created).session;
     const a = await ack;
     check(a.ok === true && a.state === "forked", `the receipt says forked: ${JSON.stringify(a)}`);
-    check(/forked into a new session/.test(a.reason || ""), "…in words: " + a.reason);
-    check(fork.title === "try the other schema", "the title after /fork names the tab: " + fork.title);
     check(fork.cwd === repo.path && fork.model === "opus", "same cwd, same launch flags");
     check((await focus).id === fork.id, "the asking socket is focused on the new tab");
     // The fork's own CLI (tmux, then the stub) prints its argv once it is up: a 4 s wait missed it
@@ -73,20 +71,6 @@ waitForHost(PORT).then(async () => {
       + (line ? "" : " — no ARGS line was printed"));
     const srcLine = (pty.get(src.id) ?? "");
     check(!srcLine.includes("/fork"), "/fork was never typed into the source session");
-
-    // The same ackId again: re-acked, never forked a second time.
-    const before = seen.filter((m) => m.t === "session.created").length;
-    const replay = next((m) => m.t === "input.ack" && m.ackId === "sf-1");
-    send({ t: "session.input", id: src.id, data: "/fork try the other schema", ackId: "sf-1", submit: true });
-    const r = await replay;
-    await sleep(800);
-    check(r.state === "forked" && r.reason === a.reason, "a retried ackId is re-acked with the same words");
-    check(seen.filter((m) => m.t === "session.created").length === before, "…and opens no second tab");
-
-    const gone = next((m) => m.t === "input.ack" && m.ackId === "sf-2");
-    send({ t: "session.input", id: "nope", data: "/fork", ackId: "sf-2", submit: true });
-    const g = await gone;
-    check(g.ok === false && /session is gone/.test(g.reason || ""), "a /fork at a gone session is refused in words: " + g.reason);
   } catch (e) {
     check(false, String(e?.message || e));
   }

@@ -76,26 +76,28 @@ export function navToSubmit(screen: string): SubmitNav | null {
     .map((l) => l.replace(/^[│┃|╮╯╰╭─\s]+/, "").replace(/[│┃|]+$/, "").trim());
   const rows: { line: number; cursor: boolean; submit: boolean; label?: "Submit" | "Next" }[] = [];
   for (let i = Math.max(0, lines.length - NAV_WINDOW); i < lines.length; i++) {
-    const sub = SUBMIT_ROW_RE.exec(lines[i]);
+    const line = lines[i] ?? "";
+    const sub = SUBMIT_ROW_RE.exec(line);
     if (sub) { rows.push({ line: i, cursor: sub[1] === "❯", submit: true, label: sub[2] as "Submit" | "Next" }); continue; }
-    const m = OPTION_RE.exec(lines[i]);
+    const m = OPTION_RE.exec(line);
     // Only rows the arrows can land on. A description line that happens to start
     // with a number is filtered by the same shape test the detector uses.
     if (m) rows.push({ line: i, cursor: m[1] === "❯", submit: false });
   }
   // Newest box wins, and only its own rows count.
   let sIdx = -1;
-  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].submit) { sIdx = i; break; }
-  if (sIdx < 0) return null;
-  const near = rows.filter((r) => Math.abs(r.line - rows[sIdx].line) <= NAV_SPAN);
-  const s = near.indexOf(rows[sIdx]);
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i]?.submit) { sIdx = i; break; }
+  const subRow = rows[sIdx];
+  if (!subRow) return null;
+  const near = rows.filter((r) => Math.abs(r.line - subRow.line) <= NAV_SPAN);
+  const s = near.indexOf(subRow);
   // The cursor nearest the Submit row: two boxes in one scrollback would
   // otherwise hand us the older one's marker and a wildly wrong distance.
   let c = -1;
   for (let i = 0; i < near.length; i++) {
-    if (!near[i].cursor) continue;
+    if (!near[i]?.cursor) continue;
     if (c < 0 || Math.abs(i - s) < Math.abs(c - s)) c = i;
   }
   if (c < 0) return null;
-  return { steps: s - c, label: rows[sIdx].label ?? "Submit" };
+  return { steps: s - c, label: subRow.label ?? "Submit" };
 }

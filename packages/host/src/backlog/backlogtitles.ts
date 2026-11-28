@@ -22,7 +22,7 @@ export const BACKLOG_PREFIX = "backlog \u00b7 ";
 export const backlogTitle = (repoDir: string): string => `${BACKLOG_PREFIX}${baseName(repoDir)}`;
 /** ONE ITEM's session. Clipped, because a title is a row on a phone. */
 export const itemTitle = (repoDir: string, label: string): string =>
-  `${backlogTitle(repoDir)} \u00b7 ${label.split("\n")[0].trim().slice(0, 40)}`;
+  `${backlogTitle(repoDir)} \u00b7 ${(label.split("\n")[0] ?? "").trim().slice(0, 40)}`;
 export const isBacklogTitle = (title: string): boolean => title.startsWith(BACKLOG_PREFIX);
 
 /**

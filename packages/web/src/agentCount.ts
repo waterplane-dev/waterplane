@@ -123,8 +123,10 @@ export function pushAgentSample(ring: readonly AgentSample[], s: AgentSample, ca
 export function agentSeries(ring: readonly AgentSample[], pick: (s: AgentSample) => number = (s) => s.total): (number | null)[] {
   const out: (number | null)[] = [];
   for (let i = 0; i < ring.length; i++) {
-    if (i > 0 && ring[i].at - ring[i - 1].at > AGENT_SAMPLE_MS * 3) out.push(null);
-    out.push(pick(ring[i]));
+    const cur = ring[i], prev = ring[i - 1];
+    if (!cur) continue;
+    if (prev && cur.at - prev.at > AGENT_SAMPLE_MS * 3) out.push(null);
+    out.push(pick(cur));
   }
   return out;
 }

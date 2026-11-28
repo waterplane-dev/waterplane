@@ -88,12 +88,14 @@ export function bindLongPress(el: HTMLElement, fire: (x: number, y: number, targ
     cancel();
     if (e.touches.length !== 1) return;
     const t = e.touches[0], target = e.target;
+    if (!t) return;
     x0 = t.clientX; y0 = t.clientY;
     timer = window.setTimeout(() => { timer = undefined; fire(x0, y0, target); }, LONG_PRESS_MS);
   };
   const move = (e: TouchEvent) => {
     if (timer === undefined || e.touches.length !== 1) return;
-    if (Math.hypot(e.touches[0].clientX - x0, e.touches[0].clientY - y0) > 8) cancel();
+    const t = e.touches[0];
+    if (t && Math.hypot(t.clientX - x0, t.clientY - y0) > 8) cancel();
   };
   el.addEventListener("touchstart", start, { passive: true });
   el.addEventListener("touchmove", move, { passive: true });

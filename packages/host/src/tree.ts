@@ -124,7 +124,7 @@ async function gitMarks(wt: string, names: string[]): Promise<{
       if (line.length < 4) continue;
       const code = line.slice(0, 2).trim() || "?";
       let p = line.slice(3).trim();
-      if (p.includes(" -> ")) p = p.split(" -> ")[1];      // rename: mark the destination
+      if (p.includes(" -> ")) p = p.split(" -> ")[1] ?? p;      // rename: mark the destination
       p = p.replace(/^"|"$/g, "").replace(/\/$/, "");       // quoted paths, untracked dir trailing /
       status.set(p, code);
     }
@@ -180,6 +180,7 @@ export async function listDir(wt: string, rel: string): Promise<TreeListing | nu
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
     const p = paths[i];
+    if (name === undefined || p === undefined) continue;
     const child = join(full, name);
     // `statSync` below follows the link (that is what we want for size/mtime),
     // so the link itself has to be asked about separately — and one that leaves

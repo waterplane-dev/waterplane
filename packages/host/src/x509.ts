@@ -39,7 +39,7 @@ export function keyIdOf(spki: Buffer): Buffer {
 /** Positive, and full length. */
 export function randomSerial(): Buffer {
   const serial = randomBytes(16);
-  serial[0] = (serial[0] & 0x7f) | 0x40;
+  serial[0] = ((serial[0] ?? 0) & 0x7f) | 0x40;
   return serial;
 }
 

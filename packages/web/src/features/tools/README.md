@@ -1,7 +1,7 @@
 # tools
 
-The thin host-tool sheets: each wires an existing top-level sheet component to the core, and
-nothing else. `speedtest` (`SpeedTestSheet.tsx`), `secret` (`SecretSheet.tsx`), `features` (the
+The host-tool sheets: each sheet component lives here (with the connection test, storage and
+local-runtime readings they draw) and is wired to the core. `speedtest` (`SpeedTestSheet.tsx`), `secret` (`SecretSheet.tsx`), `features` (the
 feature-usage list, `UsageSheet.tsx`), `storage` (`StorageSheet.tsx`), `nethealth`
 (`NetHealthSheet.tsx`), `localrt` (`LocalRtSheet.tsx`), `repocolor` (`RepoColorSheet.tsx`) and
 `archive` (`ArchiveSheet.tsx`). The sheets' own rules are in their skills (`web-chrome` for

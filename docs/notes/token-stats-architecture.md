@@ -124,7 +124,7 @@ mix/share/area views, week and one step back, 90 days, all time and a reload on 
 node-tested). `TokenStatsBody.tsx` keeps the reads (the usage
 log, the week's cost window under `weekcost:`, the Totals box's repo split) and the one points
 calibration (`WeekCard` holds only its own picked-hour and grouping state), and its pins in `tools/tokenstatspins.test.mjs` moved in the same commit. The reasoning is
-in [web.md](web.md#weekcardtsx--repohourcharttsx--weekbandsts--where-the-week-went).
+in [web.md](web/numbers.md#weekcardtsx--repohourcharttsx--weekbandsts--where-the-week-went).
 
 ## The scan does not hold the event loop
 

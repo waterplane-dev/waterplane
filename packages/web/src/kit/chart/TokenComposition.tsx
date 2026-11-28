@@ -58,7 +58,7 @@ export const MODEL_SLOT = [...SLOT, "var(--muted)",
 
 /** One series → the same blue the context graph uses. Two chart families in one
  *  app wearing two different "this is the data" colours is one too many. */
-export const SERIES = SLOT[0];
+export const SERIES = SLOT[0] ?? "var(--chart-1)";
 
 /**
  * The four kinds as one 100%-wide bar, with the exact values beside it.

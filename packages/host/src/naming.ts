@@ -247,7 +247,7 @@ export function parseNamingText(raw: string): unknown {
   if (!text) return null;
   const tries: string[] = [text];
   const fence = /```(?:json|JSON)?\s*\n?([\s\S]*?)```/.exec(text);
-  if (fence) tries.push(fence[1].trim());
+  if (fence) tries.push((fence[1] ?? "").trim());
   const open = text.search(/[{[]/);
   const close = Math.max(text.lastIndexOf("}"), text.lastIndexOf("]"));
   if (open >= 0 && close > open) tries.push(text.slice(open, close + 1));

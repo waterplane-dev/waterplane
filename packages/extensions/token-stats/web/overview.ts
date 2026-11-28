@@ -34,7 +34,7 @@ export interface OverviewCard {
 
 /** The last day in an ascending day list that carried anything. */
 export function lastActiveDay<D extends { day: string }>(days: readonly D[], has: (d: D) => boolean = () => true): string | null {
-  for (let i = days.length - 1; i >= 0; i--) if (has(days[i])) return days[i].day;
+  for (let i = days.length - 1; i >= 0; i--) { const d = days[i]; if (d && has(d)) return d.day; }
   return null;
 }
 

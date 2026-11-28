@@ -50,6 +50,7 @@ async function run() {
     const tab = view === "findings-end" ? "findings" : view === "tree" ? "all" : view === "prompts" ? "session" : view;
     if (view === "app") {
       await vscode.workspace.getConfiguration(ext).update("desktopUrl", process.env.WP_SHOT_APP_URL, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration(ext).update("appTab", true, vscode.ConfigurationTarget.Global);
       await vscode.commands.executeCommand("workbench.action.closeSidebar");
       await vscode.commands.executeCommand(`${ext}.openApp`);
     } else await vscode.commands.executeCommand(`${ext}.show`, tab);

@@ -24,6 +24,7 @@ import { SlowJobs, type SlowJobReport, type SlowJobSpec } from "../slowjobs.js";
 import { repoDoc } from "../skills/skillrepodoc.js";
 import { json } from "./apiio.js";
 import { route, type ApiCtx, type ApiEntry, type RepoReq } from "./apitable.js";
+import { slot } from "../slot.js";
 
 /** How often the use-count job re-reads the scan it is waiting on. */
 const USES_POLL_MS = 1_000;
@@ -80,8 +81,8 @@ const RUNNERS: Record<SlowJobKind, Runner & { timeoutMs?: number }> = {
 };
 
 /** The registry the routes use: the host's (`ctx.slowJobs`), else one per process (tests, tools). */
-let fallback: SlowJobs | null = null;
-export const jobsOf = (ctx: Pick<ApiCtx, "slowJobs">): SlowJobs => ctx.slowJobs ?? (fallback ??= new SlowJobs());
+const fallback = slot<SlowJobs>("apijobs");
+export const jobsOf = (ctx: Pick<ApiCtx, "slowJobs">): SlowJobs => ctx.slowJobs ?? fallback.getOr(() => new SlowJobs());
 
 /**
  * A skills write changed what the inventory and its use counts read: drop their kept runs (this

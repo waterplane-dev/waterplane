@@ -2,7 +2,7 @@
  * The `sentlog` overlay: `SentLogSheet` wired to this feature's stores and to
  * the core. Moved verbatim out of App's `overlayViews.sentlog`.
  */
-import { SentLogSheet } from "../../SentLogSheet";
+import { SentLogSheet } from "./SentLogSheet";
 import { useCore, useStore } from "../../sdk";
 import { entries, scope, sentLoss } from "./store";
 

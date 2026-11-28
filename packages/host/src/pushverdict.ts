@@ -21,7 +21,7 @@ export function pushRefusedByRule(stdout: string, stderr: string): boolean {
   if (!refused.length) return false; // the remote refused nothing — whatever the text says
   // The reason on the ref line, or (a pre-receive that words it its own way) the remote's own
   // anchored `remote: error: GH013:`/`GH006:` line beside a ref the remote did refuse.
-  return refused.some((m) => RULE_REASON.test(m[2])) || lines.some((l) => /^(?:remote:\s*)+error: GH0(?:13|06):/.test(l));
+  return refused.some((m) => RULE_REASON.test(m[2] ?? "")) || lines.some((l) => /^(?:remote:\s*)+error: GH0(?:13|06):/.test(l));
 }
 
 /**
@@ -39,10 +39,11 @@ export function refsLockedAt(stdout: string, stderr: string): { to: string | nul
   if (!refused.length) return null;
   const refs: { src: string; dst: string; at?: string }[] = [];
   for (const m of refused) {
-    const [src, dst] = m[1].split(":");
-    const lock = /^cannot lock ref '[^']+': is at ([0-9a-f]{40,64}) but expected [0-9a-f]{40,64}$/.exec(m[2]);
-    if (lock) refs.push({ src, dst, at: lock[1] });
-    else if (/^(?:incorrect old value provided|(?:cannot lock ref '[^']+': )?reference already exists)$/.test(m[2])) refs.push({ src, dst });
+    const [src = "", dst = ""] = (m[1] ?? "").split(":");
+    const why = m[2] ?? "";
+    const lock = /^cannot lock ref '[^']+': is at ([0-9a-f]{40,64}) but expected [0-9a-f]{40,64}$/.exec(why);
+    if (lock?.[1]) refs.push({ src, dst, at: lock[1] });
+    else if (/^(?:incorrect old value provided|(?:cannot lock ref '[^']+': )?reference already exists)$/.test(why)) refs.push({ src, dst });
     else return null;
   }
   // git's own `To <url>` heads its porcelain block; a hook prints before it, so the last one
@@ -62,9 +63,10 @@ function ruleWords(lines: string[]): string {
   let page = "";
   for (const l of lines) {
     const at = /^remote:\s+Review all repository rules at (\S+)/.exec(l);
-    if (at) { page = at[1]; continue; }
+    if (at) { page = at[1] ?? ""; continue; }
     const r = /^remote:\s+(?:- |error: )(.+?)\s*$/.exec(l);
-    if (r && !/^GH0\d\d:/.test(r[1]) && !rules.includes(r[1])) rules.push(r[1].replace(/\.$/, ""));
+    const rule = r?.[1];
+    if (rule && !/^GH0\d\d:/.test(rule) && !rules.includes(rule)) rules.push(rule.replace(/\.$/, ""));
   }
   return (rules.length ? `: ${rules.join("; ")}` : "") + (page ? ` (rules: ${page})` : "");
 }
@@ -84,14 +86,14 @@ function ruleWords(lines: string[]): string {
 export function pushFailureText(stdout: string, stderr: string, tail = 40): string {
   const clean = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").split("\n")
     .filter((l) => !/^\(node:\d+\) \[MODULE_TYPELESS_PACKAGE_JSON\]|^Reparsing as ES module|^To eliminate this warning|^\(Use `node --trace-warnings/.test(l));
-  const lines = [...clean(stdout), ...clean(stderr)].filter((l, i, a) => l.trim() || (i > 0 && a[i - 1].trim()));
+  const lines = [...clean(stdout), ...clean(stderr)].filter((l, i, a) => l.trim() || (i > 0 && a[i - 1]?.trim()));
   const failed = lines.find((l) => /^FAILED: /.test(l));
   const body = lines.slice(-tail).join("\n").trim();
   if (failed) return `The pre-push check stopped it — ${failed.replace(/^FAILED: /, "")}\n\n${body}`;
   const rejected = lines.map((l) => /^!\t(\S+)\t(.*)$/.exec(l)).find(Boolean);
   if (rejected) {
-    const ref = rejected[1].split(":").pop()!.replace(/^refs\/heads\//, "");
-    const why = rejected[2].trim();
+    const ref = (rejected[1] ?? "").split(":").pop()!.replace(/^refs\/heads\//, "");
+    const why = (rejected[2] ?? "").trim();
     const passed = lines.some((l) => /^local CI passed\b/.test(l)) ? "The pre-push check passed, but the" : "The";
     const moved = /fetch first|non-fast-forward/.test(why)
       ? ` — ${ref} moved on the remote while this ran. Pull, then push again.`

@@ -42,6 +42,7 @@ export function burnRate(
   if (!last || last.pts.length < 2) return null;
   const a = last.pts[0];
   const b = last.pts[last.pts.length - 1];
+  if (!a || !b) return null;
   const span = b.t - a.t;
   if (span < minSpanMs) return null;
   const delta = b.v - a.v;
@@ -112,7 +113,7 @@ export function timeTicks(t0: number, t1: number, want = 4): number[] {
     5 * 60_000, 15 * 60_000, 30 * 60_000, HOUR_MS, 2 * HOUR_MS, 3 * HOUR_MS,
     6 * HOUR_MS, 12 * HOUR_MS, DAY_MS, 2 * DAY_MS, 7 * DAY_MS,
   ];
-  const step = LADDER.find((s) => span / s <= want) ?? LADDER[LADDER.length - 1];
+  const step = LADDER.find((s) => span / s <= want) ?? LADDER.at(-1) ?? span;
   // Stepped on the CALENDAR, never by adding milliseconds: a day is 23 or 25
   // hours across a DST change, and a fixed step put every label after the
   // October one at 23:00 the day before — "Sa, 23:00, 23:00" on a week chart.

@@ -50,7 +50,7 @@ export function parseProps(text: string): Record<string, string> {
   for (const line of text.split("\n")) {
     if (line.trimStart().startsWith("#")) continue;
     const m = /^\s*([A-Za-z.]+)\s*=\s*(.*?)\s*$/.exec(line);
-    if (m) out[m[1]] = m[2];
+    if (m && m[1] !== undefined) out[m[1]] = m[2] ?? "";
   }
   return out;
 }

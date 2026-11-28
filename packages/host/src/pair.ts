@@ -618,7 +618,7 @@ ${app}
  *  the invalid page, never the SPA shell. */
 export async function handlePairPage(req: IncomingMessage, res: ServerResponse, deps: PairDeps): Promise<void> {
   const method = req.method ?? "GET";
-  const path = (req.url ?? "/").split("?")[0];
+  const path = (req.url ?? "/").split("?")[0] ?? "/";
   const p = pairPathCode(path);
   // First of all: the code has crossed the socket by now, whatever this request turns out to be.
   const burned = !!p && !codeMayCross(requestPeerKind(req.socket.remoteAddress, req.headers), req.socket) && deps.store.burn(p.code);

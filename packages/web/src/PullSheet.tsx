@@ -1,3 +1,4 @@
+import { dateTimeText, dayTimeText } from "./dateFmt";
 import { useEffect, useState } from "react";
 import { Stowable, StowButton } from "./Stowable";
 import {
@@ -77,7 +78,7 @@ function useTick(on: boolean): number {
 }
 
 
-const fmtWhenFull = (ms: number) => (ms ? new Date(ms).toLocaleString() : "");
+const fmtWhenFull = (ms: number) => (ms ? dateTimeText(ms) : "");
 
 /** The distance, in brackets, beside the stamp — and only while it says
  *  something the stamp does not. Past a day "21 Sept, 11:21" and "3d ago" are
@@ -94,12 +95,7 @@ function fmtAgo(ms: number): string {
  *  it. Year is dropped when it is this one; it is noise 11 months of 12. */
 function fmtStamp(ms: number): string {
   if (!ms) return "";
-  const d = new Date(ms);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleString(undefined, {
-    year: sameYear ? undefined : "numeric",
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-  });
+  return dayTimeText(ms);
 }
 
 const fmtRate = (bps: number) => (bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} MB/s` : bps >= 1e3 ? `${Math.round(bps / 1e3)} KB/s` : `${Math.round(bps)} B/s`);
@@ -206,7 +202,7 @@ export function PullSheet({ repos, configs, onLoadConfig, onSaveConfig, onDismis
   // it was tapped, the per-row remove for each. The desktop is told FIRST: a row
   // it still lists comes back as a fresh download at the next start.
   const deleteAll = async (rows: PullRecord[]) => {
-    const n = rows.length === 1 ? rows[0].item.name : `${rows.length} downloads`;
+    const n = rows.length === 1 && rows[0] ? rows[0].item.name : `${rows.length} downloads`;
     if (!await askConfirm({ title: `Delete ${n}?`, lines: deleteAllLines(rows), confirmLabel: `delete ${rows.length}` })) return;
     track("action:pull.deleteall");
     const fromHost = rows.filter((r) => !r.local).map((r) => r.item.id);
@@ -307,7 +303,7 @@ export function PullSheet({ repos, configs, onLoadConfig, onSaveConfig, onDismis
               const running = active.filter((r) => !r.local && r.state === "downloading");
               setAutoPull(false); setAuto(false);
               for (const r of running) pulls.pause(r.item.id);
-              showToast(`Auto-download is off in this browser${running.length ? ` and ${running.length === 1 ? running[0].item.name : `${running.length} downloads`} paused` : ""}. Downloads › rules turns it back on.`);
+              showToast(`Auto-download is off in this browser${running.length ? ` and ${running.length === 1 && running[0] ? running[0].item.name : `${running.length} downloads`} paused` : ""}. Downloads › rules turns it back on.`);
             }}><X size={12} /> auto off here</button>
           )}
           {stuck.length > 0 && (
@@ -831,7 +827,7 @@ export function PullBrowserAsk({ records }: { records: PullRecord[] }) {
     const running = records.filter((r) => !r.local && r.state === "downloading");
     setAutoPull(false);
     for (const r of running) pulls.pause(r.item.id);
-    showToast(`Auto-download is off in this browser${running.length ? ` and ${running.length === 1 ? running[0].item.name : `${running.length} downloads`} paused here` : ""} — the app fetches them. Downloads › rules turns it back on.`);
+    showToast(`Auto-download is off in this browser${running.length ? ` and ${running.length === 1 && running[0] ? running[0].item.name : `${running.length} downloads`} paused here` : ""} — the app fetches them. Downloads › rules turns it back on.`);
   };
   return (
     <div className="outbox-recover ask">

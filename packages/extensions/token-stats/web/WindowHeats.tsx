@@ -47,7 +47,7 @@ export function WindowStep({ cut, grid, onScope }: {
   // does not draw.
   const oldest = useMemo(() => {
     const cells = windowGrid(grid);
-    return cells.length ? cells[0].back : 0;
+    return cells.length ? cells[0]?.back ?? 0 : 0;
   }, [grid]);
   const canOlder = cut.back < oldest;
   const canNewer = cut.back > 0;

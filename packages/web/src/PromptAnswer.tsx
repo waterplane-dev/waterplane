@@ -97,7 +97,7 @@ export function PromptAnswer({ prompt: p, queued, suggestion, onAnswer, ev }: Pr
         <div className="approve-hint">
           {p.nav
             ? "the options run off the side of the terminal — the ones past the edge are not here"
-            : `the box is taller than the screen — options above ${p.options[0].index} are off it`}
+            : `the box is taller than the screen — options above ${p.options[0]?.index ?? "this one"} are off it`}
           {p.ask ? "" : "; open the CLI to see them"}
         </div>
       )}

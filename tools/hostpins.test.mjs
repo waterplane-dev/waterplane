@@ -193,7 +193,7 @@ const PINS = [
   {
     name: "intent state writes, assignment (.state =)",
     re: /\.state\s*=\s*(?!=)/g, scope: INTENTS,
-    today: { "intents/clock.ts": 2, "intents/fire.ts": 8, "intents/ladder.ts": 1, "intents/requeue.ts": 1, "intents/watch.ts": 9, "intents/write.ts": 1 },
+    today: { "intents/clock.ts": 2, "intents/fire.ts": 8, "intents/ladder.ts": 1, "intents/requeue.ts": 1, "intents/watch.ts": 10, "intents/write.ts": 1 }, // watch +1 (2026-11-27): `completeTurn` holds a row `running` past a Stop with background work left (R-automation-079)
   },
   {
     name: "intent state writes, literal (state: \"queued\")",
@@ -215,7 +215,7 @@ const PINS = [
   {
     name: "intents persist",
     re: /\b(?:this|core)\.persist\(\)/g, scope: INTENTS,
-    today: { "intents/clock.ts": 2, "intents/disk.ts": 5, "intents/fire.ts": 10, "intents/ladder.ts": 3, "intents/requeue.ts": 5, "intents/watch.ts": 6, "intents/write.ts": 5 },
+    today: { "intents/clock.ts": 2, "intents/disk.ts": 5, "intents/fire.ts": 10, "intents/ladder.ts": 3, "intents/requeue.ts": 5, "intents/watch.ts": 7, "intents/write.ts": 5 }, // watch +1 (2026-11-27): `completeTurn`'s hold (R-automation-079)
   },
   {
     name: "intents archive",

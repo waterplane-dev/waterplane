@@ -102,7 +102,8 @@ const HOOKS = {
   TokenStatsSheet: [
     // 2026-10-04: the second ledger's read moved into `GuestRead` (one per contributed view); its
     // answers lift into `reads`, and `onRead` is the stable setter handed to each.
-    "useState", "useRemoteResource", "useRescan", "useState", "useState",
+    // 2026-11-26: `useDateFmt` re-renders the sheet when the person's date format changes.
+    "useDateFmt", "useState", "useRemoteResource", "useRescan", "useState", "useState",
   ],
   GuestRead: [
     // 2026-11-13: a rescan re-reads through `useRescan` (reload), not through the cache key.

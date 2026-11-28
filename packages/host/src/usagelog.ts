@@ -189,7 +189,7 @@ export class UsageLog {
    * from it (only a window whose reset is still ahead) is decided there.
    */
   last(): UsageSample | null {
-    return this.rows.length ? this.rows[this.rows.length - 1] : null;
+    return this.rows.at(-1) ?? null;
   }
 
   /**
@@ -205,7 +205,7 @@ export class UsageLog {
     const samples = from ? rows.filter((r) => r.t >= from) : rows.slice();
     return {
       samples,
-      keptFrom: rows.length ? rows[0].t : null,
+      keptFrom: rows[0]?.t ?? null,
       cap: CAP,
       retainMs: RETAIN_MS,
       everyMs,

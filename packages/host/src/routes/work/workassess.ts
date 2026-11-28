@@ -123,7 +123,7 @@ const onPullSave: Route<"pull.save"> = (a) => {
       if (!saved.enabled) return;
       const queued = await a.c.pullCatchUp(repoDir);
       a.c.send(a.ws, { t: "toast", text: queued.length === 1
-        ? `fetching ${queued[0].name} — it was already here`
+        ? `fetching ${queued[0]?.name ?? ""} — it was already here`
         : queued.length
           ? `fetching ${queued.length} files that were already here`
           : "nothing here matches yet — the next one comes down on its own" });
@@ -151,7 +151,7 @@ const onPullAdd: Route<"pull.add"> = (a) => {
         "manual",
       );
       a.c.send(a.ws, { t: "pull.list", items: a.c.autopull.list() });
-      a.c.send(a.ws, { t: "toast", text: queued.length ? `queued ${queued[0].name} for download` : "already queued" });
+      a.c.send(a.ws, { t: "toast", text: queued[0] ? `queued ${queued[0].name} for download` : "already queued" });
     })();
 };
 

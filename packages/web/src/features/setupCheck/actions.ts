@@ -9,7 +9,7 @@ import type { EvidenceRoute, Finding, FindingScope, RemedyFacts, RepoTarget } fr
 import { api } from "../../api";
 import type { SendSeed } from "../../sendIntent";
 import { aimEvidence, armStep, core, featureSheetId, isExtensionEnabled } from "../../sdk";
-import { REMEDY_NEEDS_REPO } from "../../setupCheckWords";
+import { REMEDY_NEEDS_REPO } from "./setupCheckWords";
 import { remedyPrompt as checkRemedyPrompt, setupRows } from "../../setupRemedy";
 import { doorRepoId, landingScope, menuAim, tabOfScope, waiveBody, type SetupCheckAim, type SetupCheckView } from "./logic";
 import { setupCheckAim } from "./store";

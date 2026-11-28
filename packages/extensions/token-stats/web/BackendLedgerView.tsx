@@ -104,7 +104,7 @@ export function BackendLedgerView({ id, label, online, fresh, reading = null, ta
                       d.rows.length ? `${d.turns.toLocaleString()} turns` : dayWords(d, fmtCount),
                       ...d.rows.map((r) => `${r.kind} ${fmtCount(r.n)}`),
                       ...(d.byModel && d.byModel.length > 1 ? d.byModel.map((m) => `${m.key} ${fmtCount(m.total)}`) : []),
-                      ...(d.byModel && d.byModel.length === 1 ? [`all ${d.byModel[0].key}`] : []),
+                      ...(d.byModel && d.byModel.length === 1 ? [`all ${d.byModel[0]?.key}`] : []),
                     ]} />
                 ))
                 : width > 0 && (

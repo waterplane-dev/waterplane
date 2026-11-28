@@ -10,7 +10,7 @@ import { api } from "../../api";
 import { core } from "../../sdk";
 import { Button, ConfirmButton, Explain, Hint, useRemoteResource } from "../../kit";
 import { agentVerb, fixConfirmWords, fixNeedsConfirm, fixVerb, setupRows } from "../../setupRemedy";
-import { doorOffered, evidenceLabel, savingLine, writePlanWords } from "../../setupCheckWords";
+import { doorOffered, evidenceLabel, savingLine, writePlanWords } from "./setupCheckWords";
 import { LastAskLink } from "../../LastAskLink";
 import { agentRemedy, findingAskKey, openEvidence, permissionsDoorOn, runFix, runHostFix, seedRemedy, waive, writeRules } from "./actions";
 import { WEIGHT_FINDING_ID, backendLabels, blockLines, notCheckedSentences, evidenceDoorOf, fixRoute, weightClocksOf } from "./logic";

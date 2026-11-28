@@ -1,4 +1,5 @@
 import test from "node:test";
+import { dayText } from "./dateFmt.ts";
 import assert from "node:assert/strict";
 import { periodStates } from "@waterplane/shared";
 import {
@@ -40,7 +41,7 @@ test("an unmeasured period has no chip: absent, never $0 or ?", () => {
 
 test("a billing day off the 1st names the day", () => {
   const p = { ...month, id: "m15", anchorDay: 15 };
-  assert.match(periodChip(state(10, p), null, now).text, /^15 Sep \$10\.00$/);
+  assert.equal(periodChip(state(10, p), null, now).text, `${dayText(new Date(2026, 8, 15).getTime())} $10.00`);
 });
 
 test("pacing: per-day left and projection, absent where they cannot be said", () => {

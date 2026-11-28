@@ -301,7 +301,7 @@ export class ReviewManager {
   }
 }
 
-const textOf = (i: Intent): string => (i.payload.kind === "prompt" ? i.payload.steps[0] : "");
+const textOf = (i: Intent): string => (i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "");
 
 /** The JSON contract both prompts share — what the app parses. */
 const VERDICT_CONTRACT =

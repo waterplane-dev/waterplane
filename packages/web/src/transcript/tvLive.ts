@@ -73,7 +73,8 @@ export function liveReading(status: TranscriptStatus | undefined, busy: boolean)
     // change nobody caused, mid-glance (ux §5). One fact said twice is the
     // smaller cost. Link down, it is also the "last known" marker.
     : { kind: "idle", text: "idle — nothing running" };
-  const shellFirstWords = shellList?.length ? shellWords(shellList[0], now) : null;
+  const shellFirst = shellList?.[0];
+  const shellFirstWords = shellFirst ? shellWords(shellFirst, now) : null;
   const stale = !!status?.linkDown && live?.kind !== "dead";
   const liveTitle = stale
     ? "the connection is down — this is the session's state as of the last update that reached this device, not now"

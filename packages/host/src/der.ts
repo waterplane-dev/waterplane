@@ -32,12 +32,12 @@ export function integer(b: Uint8Array): Buffer {
   let i = 0;
   while (i < b.length - 1 && b[i] === 0) i++;
   const v = b.subarray(i);
-  return v[0] & 0x80 ? tlv(0x02, Buffer.from([0]), v) : tlv(0x02, v);
+  return (v[0] ?? 0) & 0x80 ? tlv(0x02, Buffer.from([0]), v) : tlv(0x02, v);
 }
 
 export function oid(dotted: string): Buffer {
   const [a, b, ...rest] = dotted.split(".").map(Number);
-  const out = [a * 40 + b];
+  const out = [(a ?? 0) * 40 + (b ?? 0)];
   for (const arc of rest) {
     const groups = [arc % 128];
     for (let v = Math.floor(arc / 128); v > 0; v = Math.floor(v / 128)) groups.unshift(0x80 | (v % 128));

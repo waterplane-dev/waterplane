@@ -60,6 +60,7 @@ import { isWsl } from "./ocrlocal.js";
 import { windowsCpuNow } from "./wincpu.js";
 import { hostStateDir } from "./branddirs.js";
 import { execFileP as pexecFile } from "./proc.js";
+import { slot } from "./slot.js";
 
 /** How many rows each process list carries. Enough to answer "who has my
  *  memory" — the tail of a 793-process table is noise, and every row is bytes
@@ -108,6 +109,7 @@ export function cpuBusyFrom(
   const cores: number[] = [];
   for (let i = 0; i < next.length; i++) {
     const a = prev[i], b = next[i];
+    if (!a || !b) return null;
     // `nice` is user time and `irq` is system time — they belong in a bucket,
     // not dropped, or a machine running a `nice`d build reads as idle.
     const du = (b.user - a.user) + (b.nice - a.nice);
@@ -197,7 +199,7 @@ export function parseSwapUsage(text: string): { used: number; total: number } | 
   const num = (label: string): number | null => {
     const m = new RegExp(`${label}\\s*=\\s*([\\d.]+)([KMGT])`, "i").exec(text);
     if (!m) return null;
-    const mult = { k: 2 ** 10, m: 2 ** 20, g: 2 ** 30, t: 2 ** 40 }[m[2].toLowerCase()] ?? 1;
+    const mult = { k: 2 ** 10, m: 2 ** 20, g: 2 ** 30, t: 2 ** 40 }[(m[2] ?? "").toLowerCase()] ?? 1;
     const n = Number(m[1]);
     return Number.isFinite(n) ? Math.round(n * mult) : null;
   };
@@ -284,7 +286,7 @@ export function parsePsTable(text: string, cap = PROC_CAP): Omit<ProcSnapshot, "
   const rows: PsRow[] = [];
   for (const line of text.split("\n")) {
     const m = /^(\d+)\s+(\d+)\s+([\d.]+)\s+(\S.*)$/.exec(line.trim());
-    if (m) rows.push(psRow(m[1], "0", m[2], m[3], m[4]));
+    if (m) rows.push(psRow(m[1] ?? "", "0", m[2] ?? "", m[3] ?? "", m[4] ?? ""));
   }
   return foldProcs(rows.filter(okRow), cap);
 }
@@ -302,7 +304,7 @@ export function parsePsRows(text: string): PsRow[] {
   const rows: PsRow[] = [];
   for (const line of text.split("\n")) {
     const m = /^(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(\S.*)$/.exec(line.trim());
-    if (m) rows.push(psRow(m[1], m[2], m[3], m[4], m[5]));
+    if (m) rows.push(psRow(m[1] ?? "", m[2] ?? "", m[3] ?? "", m[4] ?? "", m[5] ?? ""));
   }
   return rows.filter(okRow);
 }
@@ -340,7 +342,7 @@ export function cpuBySession(rows: PsRow[], panes: { sessionId: string; panePid:
   return [...acc.entries()]
     .map(([sessionId, a]) => ({
       sessionId, cpuPct: Math.round(a.cpuPct * 10) / 10, rssBytes: a.rssBytes, procs: a.procs,
-      top: [...a.byName.entries()].sort((x, y) => y[1] - x[1])[0][0],
+      top: [...a.byName.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? "",
     }))
     .filter((x) => x.cpuPct >= SESSION_CPU_MIN_PCT)
     .sort((x, y) => y.cpuPct - x.cpuPct)
@@ -373,8 +375,9 @@ export function foldProcs(psRows: PsRow[], cap = PROC_CAP): Omit<ProcSnapshot, "
 
 /** Our tmux panes, handed in by `main.ts` (the sessions facade; sysstat imports no session slice).
  *  Unset or null = no per-session CPU, never an empty one. */
-let sessionPanes: (() => Promise<{ sessionId: string; panePid: number }[] | null>) | null = null;
-export function setSessionPanes(fn: typeof sessionPanes): void { sessionPanes = fn; }
+type SessionPanes = () => Promise<{ sessionId: string; panePid: number }[] | null>;
+const sessionPanes = slot<SessionPanes>("sysstat.sessionPanes", { boot: true });
+export function setSessionPanes(fn: SessionPanes | null): void { sessionPanes.set(fn); }
 
 async function readProcs(): Promise<{ snap: ProcSnapshot } | { note: string }> {
   if (!procListEnabled()) {
@@ -386,7 +389,7 @@ async function readProcs(): Promise<{ snap: ProcSnapshot } | { note: string }> {
   try {
     const [{ stdout }, panes] = await Promise.all([
       pexecFile("ps", ["-Ao", "pid=,ppid=,rss=,pcpu=,comm="], { timeout: 4000, maxBuffer: 8 * 1024 * 1024 }),
-      (sessionPanes?.() ?? Promise.resolve(null)).catch(() => null),
+      (sessionPanes.peek()?.() ?? Promise.resolve(null)).catch(() => null),
     ]);
     const rows = parsePsRows(stdout);
     const parsed = foldProcs(rows);
@@ -694,7 +697,7 @@ export async function sampleSysStat(): Promise<SysStat> {
   const base: SysStat = {
     at: now,
     uptimeSec: Math.round(os.uptime()),
-    loadavg: [load[0], load[1], load[2]],
+    loadavg: [load[0] ?? 0, load[1] ?? 0, load[2] ?? 0],
     cores: os.cpus().length || 1,
   };
   const vmCpu = readCpuBusy(now);

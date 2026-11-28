@@ -7,7 +7,7 @@ import { noteBodyTimeout } from "../link/linkStalls";
  * counted as in-flight (see `netstate.ts`) and it has a FUSE — a host that
  * never answers rejects instead of hanging forever, which is what makes every
  * offline fallback in this client reachable (see `shared/netfuse.ts` for the
- * full argument; the rules are pinned by `e2e-netfuse.mjs`).
+ * full argument; the rules are pinned by `packages/shared/test/netfuse.test.mjs`).
  *
  * The counting lives HERE rather than at each call site because the complaint it
  * answers is about the calls nobody remembered to give a spinner: on a slow

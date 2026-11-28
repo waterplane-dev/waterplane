@@ -23,9 +23,10 @@ async function git(wt: string, args: string[]): Promise<string> {
 const FORMAT = "--format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1e";
 
 export function parseLog(out: string): GitCommit[] {
-  return out.split("\x1e").map((r) => r.replace(/^\n/, "")).filter(Boolean).map((r) => {
+  return out.split("\x1e").map((r) => r.replace(/^\n/, "")).filter(Boolean).flatMap((r) => {
     const [sha, short, author, at, subject] = r.split("\x1f");
-    return { sha, short, author, at: Number(at) * 1000, subject: subject ?? "" };
+    if (sha === undefined || short === undefined || author === undefined) return [];
+    return [{ sha, short, author, at: Number(at) * 1000, subject: subject ?? "" }];
   });
 }
 
@@ -115,6 +116,7 @@ export function parseNameStatus(out: string): GitCommitFile[] {
     const st = parts[i++]?.trim();
     if (!st) continue;
     const letter = st[0];
+    if (!letter) continue;
     if (letter === "R" || letter === "C") {
       const from = parts[i++], path = parts[i++];
       if (path) files.push({ path, status: letter, from });

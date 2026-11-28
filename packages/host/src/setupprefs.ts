@@ -27,6 +27,7 @@ import { ADVISORY_CHECKS, AUTO_COMPACT_SUGGESTED, OPT_INS, cleanAutoCompactDefau
 import { hostStateDir } from "./branddirs.js";
 import { setExposureAccept, setExposureTriage } from "./exposure.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 interface Doc {
   autoCompactDefault?: string;
@@ -246,10 +247,10 @@ export class SetupPrefsStore {
 }
 
 // The settable singleton, for the reason `contextlimits.ts` gives.
-let current: SetupPrefsStore | null = null;
+const s = slot<SetupPrefsStore>("setupprefs", { boot: true });
 
 export function setSetupPrefsStore(store: SetupPrefsStore | null): void {
-  current = store;
+  s.set(store);
 }
 
 /** Boot: the two stores the setup checklist reads (`contextlimits.ts`'s
@@ -260,25 +261,25 @@ export function installChecklistStores(root: string): void {
 }
 
 export function setupPrefsStore(): SetupPrefsStore | null {
-  return current;
+  return s.peek();
 }
 
 /** The window the checklist writes and passes at — the chosen one, else the shipped one. */
 export function autoCompactDefault(): string {
-  return current?.autoCompactDefault().value ?? AUTO_COMPACT_SUGGESTED;
+  return s.peek()?.autoCompactDefault().value ?? AUTO_COMPACT_SUGGESTED;
 }
 
 /** Did a person choose that window in Settings (as against the suggested value standing in)? */
 export function autoCompactChosen(): boolean {
-  return current?.autoCompactDefault().chosen ?? false;
+  return s.peek()?.autoCompactDefault().chosen ?? false;
 }
 
 export function waivedFindings(worktree?: string): Record<string, { reason?: string; at: string }> {
-  return current?.waivedFindings(worktree) ?? {};
+  return s.peek()?.waivedFindings(worktree) ?? {};
 }
 
 export function ignoredChecks(worktree: string): string[] {
-  return current?.ignored(worktree) ?? [];
+  return s.peek()?.ignored(worktree) ?? [];
 }
 
 /**
@@ -297,36 +298,38 @@ export function triageCheck(worktree: string, req: ComplianceTriageRequest): { o
 
 /** What the person said about each opt-in offer in this repo — empty without a store. */
 export function optInChoices(worktree: string): Record<string, OptInChoice> {
-  return current?.optInChoices(worktree) ?? {};
+  return s.peek()?.optInChoices(worktree) ?? {};
 }
 
 export function setOptInChoice(worktree: string, id: string, choice: OptInChoice | null): { ok: true } | { ok: false; error: string } {
-  if (!current) return { ok: false, error: "no preference store is installed on this host" };
-  return current.setOptInChoice(worktree, id, choice);
+  const store = s.peek();
+  if (!store) return { ok: false, error: "no preference store is installed on this host" };
+  return store.setOptInChoice(worktree, id, choice);
 }
 
 /** When this desktop last saw each offer's words sent in this repo — empty without a store. */
 export function optInSentTimes(worktree: string): Record<string, number> {
-  return current?.optInSentTimes(worktree) ?? {};
+  return s.peek()?.optInSentTimes(worktree) ?? {};
 }
 
 export function noteOptInSent(worktree: string, id: string, at: number): void {
-  current?.noteOptInSent(worktree, id, at);
+  s.peek()?.noteOptInSent(worktree, id, at);
 }
 
 /** False without a store: "nobody has seen it" is only said by a host that would remember. */
 export function setupUnseen(worktree: string): boolean {
-  return current?.setupUnseen(worktree) ?? false;
+  return s.peek()?.setupUnseen(worktree) ?? false;
 }
 
 export function markSetupSeen(worktree: string, at = Date.now()): { ok: true } | { ok: false; error: string } {
-  if (!current) return { ok: false, error: "no preference store is installed on this host" };
-  current.markSetupSeen(worktree, at);
+  const store = s.peek();
+  if (!store) return { ok: false, error: "no preference store is installed on this host" };
+  store.markSetupSeen(worktree, at);
   return { ok: true };
 }
 
 /** The answer to a create or a clone: a repo that was made says this desktop has a set-up page for it,
  *  so the phone offers it over the first session (`RepoTarget.setupUnseen` is not listed yet by then). */
 export function madeRepoAnswer<R extends object>(r: R): R | (R & { setupPage: true }) {
-  return "error" in r || !current ? r : { ...r, setupPage: true as const };
+  return "error" in r || !s.peek() ? r : { ...r, setupPage: true as const };
 }

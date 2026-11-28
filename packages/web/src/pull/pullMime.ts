@@ -28,7 +28,8 @@ export const OCTET_STREAM = "application/octet-stream";
 /** The type for a file name; `application/octet-stream` for an extension nobody listed. */
 export function mimeFor(name: string): string {
   const m = /\.([A-Za-z0-9]+)$/.exec(name);
-  return (m && BY_EXT[m[1].toLowerCase()]) || OCTET_STREAM;
+  const ext = m?.[1];
+  return (ext && BY_EXT[ext.toLowerCase()]) || OCTET_STREAM;
 }
 
 /** A Blob whose type comes from the file NAME, so nothing is ever sniffed from its bytes. */

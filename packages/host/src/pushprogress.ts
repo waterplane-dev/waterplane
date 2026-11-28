@@ -44,7 +44,7 @@ export class PushProgress {
     let m: RegExpExecArray | null;
     if ((m = /^> (.+?)(?: \(advisory\))?$/.exec(l))) {
       this.settleRunning("done");
-      this.steps.push({ name: m[1], state: "running" });
+      this.steps.push({ name: m[1] ?? "", state: "running" });
     } else if ((m = /^\s+ok(?: \((\d+)s\))?$/.exec(l))) {
       const cur = this.running();
       if (cur) { cur.state = "ok"; if (m[1]) cur.secs = Number(m[1]); }
@@ -54,7 +54,7 @@ export class PushProgress {
       this.settleRunning("failed");
     } else if ((m = /^- (.+) skipped \((.*)\)$/.exec(l))) {
       this.settleRunning("done");
-      this.steps.push({ name: m[1], state: "skipped", why: m[2] });
+      this.steps.push({ name: m[1] ?? "", state: "skipped", why: m[2] ?? "" });
     } else if ((m = /^\[run-e2e\] (\d+) script\(s\)/.exec(l))) {
       this.e2e = { done: 0, failed: 0, total: Number(m[1]) };
     } else if (this.e2e && (m = /^\[run-e2e\] \S+ (passed|FAILED)\b/.exec(l))) {

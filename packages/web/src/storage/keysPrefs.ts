@@ -59,6 +59,8 @@ export const LS_PREFS = {
    * is not recognised at all.
    */
   repoColors: lsKey("repoColors"),
+  /** How a date is written (`dateFmt.ts`); synced. Absent = the device's own. */
+  dateFormat: lsKey("dateFormat"),
   /** Packages a downloaded build may install by itself (`installPolicy.ts`). */
   installAllow: lsKey("installAllow"),
   /** Close an AUTOMATIC session once its work is done — `"1"` on, else OFF. The HOST reads it
@@ -195,8 +197,12 @@ export const LS_PREFS = {
   sessionTabsPhone: lsKey("sessionTabs.phone"),
   /** The open-tabs count drawn on the launcher's logo (`TabsLogo`). Default on. */
   logoCount: lsKey("logoCount"),
+  /** The count badges on header buttons (bell, ☰, counted keys). Default on; off hides them app-wide via `<html data-counts="off">`. */
+  buttonCounts: lsKey("buttonCounts"),
   sessionTabsCount: lsKey("sessionTabs.count"),
   sessionTabsOrder: lsKey("sessionTabs.order"), sessionTabsLimit: lsKey("sessionTabs.limit"),
+  /** Extra facts on a row: the open-tabs list and the launcher card (`rowFacts.ts`). JSON list, per device. */
+  tabRowFacts: lsKey("sessionTabs.facts"), homeRowFacts: lsKey("launcher.facts"),
   /**
    * How many times each session has been opened FROM THIS DEVICE — what the
    * dynamic order sorts on.

@@ -22,6 +22,8 @@ import { tabMarks } from "./core/extensionPoints";
 import type { TabMarkDef } from "./sdk/types";
 import { useWide } from "./core/layout/layout";
 import { usePref } from "./core/prefs";
+import { dateFmt } from "./dateFmt";
+import { rowFactsOf } from "./rowFacts";
 import { showToast } from "./toast";
 import { track } from "./usage";
 import { createStore, useStore } from "./sdk/store";
@@ -343,6 +345,11 @@ function TabsList({ s, fileOn, viaKey, onClose }: {
 }) {
   const keyboard = useHasKeyboard();
   const [query, setQuery] = useState("");
+  // The facts a person added to a row in Settings (`tab-facts`), read at draw time.
+  const factPicks = usePref("tabFacts");
+  const now = Date.now();
+  // A fork's row names the session it came from while that one is still a tab.
+  const tabTitleOf = (id: string) => { for (const x of s.all) if (x.kind === "session" && x.tab.id === id) return x.tab.label; return undefined; };
   // The launcher's "N waiting" chip, here as this list's filter: the count is
   // the tabs whose session waits on a box, and a tap shows exactly those. Off
   // by itself once none waits, so it never leaves an empty list behind.
@@ -386,7 +393,7 @@ function TabsList({ s, fileOn, viaKey, onClose }: {
     const k = e.key.toLowerCase();
     if (e.key === "ArrowDown" || (ctrl && k === "n")) { e.preventDefault(); step(1); }
     else if (e.key === "ArrowUp" || (ctrl && k === "p")) { e.preventDefault(); step(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); if (at >= 0) open(rows[at]); }
+    else if (e.key === "Enter") { e.preventDefault(); const r = rows[at]; if (r) open(r); }
     // preventDefault: the wide layout's Esc (`escape.ts`) steps Back unless
     // the press was already answered — this close IS that Back.
     else if (e.key === "Escape") { e.preventDefault(); onClose(); }
@@ -447,7 +454,10 @@ function TabsList({ s, fileOn, viaKey, onClose }: {
                     {t.flagBy && <span className={`stab-tag fu-${t.flagBy}`} role="img" aria-label="flagged for follow up"><Flag size={13} fill="currentColor" /></span>}
                     <TabMarks sessionId={t.id} size={13} />
                   </span>
-                  <span className="stab-row-sub">{shownRepo(t.repo)} · {STATUS_LABEL[t.status]}</span>
+                  <span className="stab-row-sub">
+                    {shownRepo(t.repo)} · {STATUS_LABEL[t.status]}
+                    {rowFactsOf(t, factPicks, now, dateFmt(), tabTitleOf).map((f) => <span key={f.key} className="stab-row-fact" title={f.title}> · {f.text}</span>)}
+                  </span>
                 </span>
                 {(t.spent || t.turns != null) && (
                   <span className="stab-row-nums">

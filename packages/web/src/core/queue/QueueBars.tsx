@@ -125,7 +125,7 @@ export function QueueBars(props: QueueBarsProps) {
     track("action:pull.strip.remove");
     for (const r of rows) void pulls.remove(r.item.id);
     const fromHost = rows.filter((r) => !r.local).map((r) => ({ t: "pull.dismiss" as const, id: r.item.id }));
-    const done = `removed ${rows.length === 1 ? rows[0].item.name : `${rows.length} stopped downloads`}`;
+    const done = `removed ${rows.length === 1 ? rows[0]?.item.name : `${rows.length} stopped downloads`}`;
     if (!fromHost.length) showToast(done);
     else core().conn.liveSendAll(fromHost, done,
       `${done} here — the desktop's queue still lists ${fromHost.length === 1 ? "it" : "them"} until the link is back`);
@@ -199,7 +199,7 @@ export function QueueBars(props: QueueBarsProps) {
                   a reason that did not apply to the other, and the count and
                   the sentence contradicted each other. Several rows have
                   several reasons; that list is Waiting work (its Activity tab, cut to these rows). */}
-              <span>{failed.length} message{failed.length > 1 ? "s" : ""} not delivered{failed.length === 1 && failed[0].reason ? ` — ${failed[0].reason}` : ""}</span>
+              <span>{failed.length} message{failed.length > 1 ? "s" : ""} not delivered{failed.length === 1 && failed[0]?.reason ? ` — ${failed[0].reason}` : ""}</span>
               <Button onPointerDown={keepFocus} onClick={restoreOutbox}><RotateCw size={14} /> Restore</Button>
               <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openActivityOn(failed, "the messages that were not delivered"); }}><ListOrdered size={14} /> {TITLE.waiting}</Button>
               <Button onPointerDown={keepFocus} onClick={dismissOutbox}><X size={14} /> Dismiss</Button>

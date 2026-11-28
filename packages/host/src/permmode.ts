@@ -105,17 +105,17 @@ export interface ComposerFrame {
  */
 export function composerFrame(rows: readonly string[]): ComposerFrame | null {
   for (let b = rows.length - 1; b > 0; b--) {
-    if (!PLAIN_RULE_RE.test(rows[b].trim())) continue;
+    if (!PLAIN_RULE_RE.test((rows[b] ?? "").trim())) continue;
     let t = b - 1;
     while (t >= 0 && b - t <= MAX_COMPOSER_ROWS + 1) {
-      const row = rows[t].trim();
+      const row = (rows[t] ?? "").trim();
       if (!row) { t = -1; break; }
       if (TOP_RULE_RE.test(row)) break;
       t--;
     }
     if (t < 0 || b - t < 2 || b - t > MAX_COMPOSER_ROWS + 1) continue;
-    if (!CURSOR_RE.test(rows[t + 1].trimStart())) continue;
-    const m = TOP_RULE_RE.exec(rows[t].trim());
+    if (!CURSOR_RE.test((rows[t + 1] ?? "").trimStart())) continue;
+    const m = TOP_RULE_RE.exec((rows[t] ?? "").trim());
     return { top: t, bottom: b, ...(m?.[1] ? { label: m[1] } : {}) };
   }
   return null;
@@ -136,9 +136,10 @@ export function readPermMode(screen: string): PermissionMode | null {
   const seen = new Set<PermissionMode>();
   for (const row of footer) {
     const m = MODE_ROW_RE.exec(row);
-    if (m) seen.add(MODE_OF[m[1]]);
+    const mode = m?.[1] === undefined ? undefined : MODE_OF[m[1]];
+    if (mode) seen.add(mode);
   }
-  if (seen.size === 1) return [...seen][0];
+  if (seen.size === 1) return [...seen][0] ?? null;
   if (seen.size > 1) return null;   // two mode rows: a torn frame, not a mode
   return footer.some((r) => SHORTCUTS_HINT_RE.test(r)) ? "default" : null;
 }
@@ -190,7 +191,7 @@ export function readUltracode(screen: string): UltracodeReading {
   let line: boolean | null = null;
   const end = frame ? frame.top : rows.length;
   for (let i = end - 1; i >= 0 && line === null; i--) {
-    const row = rows[i];
+    const row = rows[i] ?? "";
     if (UC_OFF_RE.test(row) || UC_REFUSED_RE.test(row)) line = false;
     else if (UC_ON_RE.test(row)) {
       const wrapped = /Ultracode on\s*$/.test(row);
@@ -224,7 +225,7 @@ function bareFastRefusal(row: string): string | null {
   const lead = row.slice(0, at);
   if (!lead.endsWith(" ".repeat(8)) && !lead.trimEnd().endsWith("⎿")) return null;
   const said = row.slice(at).trimEnd();
-  return FAST_BARE_WHY_RE.test(said) ? said.split("·")[0].trim() : null;
+  return FAST_BARE_WHY_RE.test(said) ? (said.split("·")[0] ?? "").trim() : null;
 }
 
 /**
@@ -235,8 +236,9 @@ export function readFastMode(screen: string): boolean | null {
   const rows = screen.split("\n");
   const frame = composerFrame(rows);
   for (let i = (frame ? frame.top : rows.length) - 1; i >= 0; i--) {
-    if (FAST_OFF_RE.test(rows[i]) || bareFastRefusal(rows[i])) return false;
-    if (FAST_ON_RE.test(rows[i])) return true;
+    const row = rows[i] ?? "";
+    if (FAST_OFF_RE.test(row) || bareFastRefusal(row)) return false;
+    if (FAST_ON_RE.test(row)) return true;
   }
   return null;
 }
@@ -258,11 +260,12 @@ export function readFastRefusal(screen: string): string | null {
   const rows = screen.split("\n");
   const frame = composerFrame(rows);
   for (let i = (frame ? frame.top : rows.length) - 1; i >= 0; i--) {
-    const m = FAST_WHY_RE.exec(rows[i]);
-    if (m) return m[1].trim() || "the CLI gave no reason";
-    const bare = bareFastRefusal(rows[i]);
+    const row = rows[i] ?? "";
+    const m = FAST_WHY_RE.exec(row);
+    if (m) return (m[1] ?? "").trim() || "the CLI gave no reason";
+    const bare = bareFastRefusal(row);
     if (bare) return bare;
-    if (FAST_OFF_RE.test(rows[i]) || FAST_ON_RE.test(rows[i])) return null;
+    if (FAST_OFF_RE.test(row) || FAST_ON_RE.test(row)) return null;
   }
   return null;
 }

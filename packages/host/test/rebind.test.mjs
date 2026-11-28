@@ -180,7 +180,7 @@ test("serve's doors: https, http, raw and TLS-terminated TCP, foreground and Ser
 test("a door set up since the last reading is read before it is judged; a page cannot make it read often", async () => {
   configure({ doorPorts: [8443] });
   let reads = 0, doors = [8443, 9443];
-  const read = async () => { reads++; return doors; };
+  const read = async () => { reads++; return doors && { doors, serveUrl: CFG.serveUrl }; };
   let now = 1_000_000;
   const ask = (host, from = LOOP) => learnFrontDoors(from, { host }, 8770, read, now);
   for (const h of [TS, `${TS}:8443`, `${TS}:443`, `${TS}:8770`, "127.0.0.1:9443", `${SELF}.local:9443`, undefined]) assert.equal(ask(h), null, `${h}: nothing to learn`);
@@ -199,6 +199,33 @@ test("a door set up since the last reading is read before it is judged; a page c
   await learnFrontDoors(LOOP, { host: `${TS}:9000` }, 8770, () => Promise.reject(new Error("no")), now);
   assert.equal(reads, 2);
   assert.deepEqual(knownFrontDoors(), [8443, 9443], "what a re-arm after a failed reading keeps");
+});
+
+test("R-security-036 a serve door set up since boot passes the Origin check too, as after a restart; nothing else that reading names does", async () => {
+  configure({ serveUrl: null, doorPorts: [] });
+  const page = (p) => ({ host: `${TS}:${p}`, origin: `https://${TS}:${p}` });
+  assert.equal(checkRequestOrigin(page(9443)).ok, false, "before the reading: not ours");
+  let now = 5_000_000;
+  const reading = { doors: [9443, 9001], serveUrl: `https://${TS}:9443` };
+  await learnFrontDoors(LOOP, { host: `${TS}:9443` }, 8770, async () => reading, now);
+  assert.equal(checkRequestOrigin(page(9443)).ok, true, "the advertised door's page is let in without a restart");
+  assert.equal(kind(LOOP, page(9443)), "tailscale");
+  // the same reading at boot trusts exactly this much: the raw door 9001 is a door for Host, not an Origin
+  const live = [9001, 9443, 9444].map((p) => checkRequestOrigin(page(p)).ok);
+  configure({ serveUrl: reading.serveUrl, doorPorts: reading.doors });
+  assert.deepEqual(live, [9001, 9443, 9444].map((p) => checkRequestOrigin(page(p)).ok), "what a restart with the same serve config lets in");
+  assert.deepEqual(live, [false, true, false]);
+  // the door taken down: the next reading takes its Origin away again
+  configure({ serveUrl: null, doorPorts: [] });
+  await learnFrontDoors(LOOP, { host: `${TS}:9443` }, 8770, async () => reading, now += 60_000);
+  now += 60_000;
+  await learnFrontDoors(LOOP, { host: `${TS}:9555` }, 8770, async () => ({ doors: [], serveUrl: null }), now);
+  assert.equal(checkRequestOrigin(page(9443)).ok, false);
+  // a reading that fails leaves what is known
+  configure({ serveUrl: null, doorPorts: [] });
+  await learnFrontDoors(LOOP, { host: `${TS}:9443` }, 8770, async () => reading, now += 60_000);
+  await learnFrontDoors(LOOP, { host: `${TS}:9555` }, 8770, async () => null, now += 60_000);
+  assert.equal(checkRequestOrigin(page(9443)).ok, true);
 });
 
 test("the name a request is unproven under, for the sign-in made there", () => {
@@ -274,13 +301,21 @@ test("the name's login attempts have a bucket of their own, which no header can 
   const a = rateKey(req(LOOP, { host: at, "x-forwarded-for": "9.9.9.1" }));
   assert.equal(a, rateKey(req(LOOP, { host: at, "x-forwarded-for": "9.9.9.2" })));
   assert.notEqual(a, own);
-  assert.equal(a, rateKey(req(LOOP, { host: "127.0.0.1:8770", origin: `http://${SELF}.local` })), "a page that calls the address shares it");
+  const page = rateKey(req(LOOP, { host: at }));
+  assert.notEqual(page, own);
+  assert.equal(page, rateKey(req(LOOP, { host: "127.0.0.1:8770", origin: `http://${SELF}.local` })), "a page that calls the address shares it");
+  // a proxied request never lands in a bucket an unproxied loopback request has, the name's or the desktop's own
+  assert.notEqual(a, page, "a header naming the desktop through a proxy does not spend the bucket of a page opened here under its name");
   const stranger = { host: TS, "tailscale-funnel-request": "?1", "x-forwarded-for": "203.0.113.5" };
   assert.equal(rateKey(req(LOOP, { ...stranger, origin: `http://${SELF}.local:8770` })), "203.0.113.5", "a Funnel stranger does not pick the bucket");
   const funnel = (xff) => rateKey(req(LOOP, { host: at, "x-forwarded-for": xff, "tailscale-funnel-request": "?1" }));
   assert.equal(funnel("10.9.9.1"), a, "a Funnel header on the name does not pick the key either");
   assert.equal(funnel("10.9.9.2"), a);
   assert.equal(rateKey(req(LOOP, { host: TS, "x-forwarded-for": TAIL })), TAIL, "through serve: the real source, as before");
+  const unproxied = new Set([own, page, rateKey(req("::1", { host: "localhost:8770" }))]);
+  for (const h of [{ host: at, "tailscale-funnel-request": "?1" }, { host: TS, "tailscale-funnel-request": "?1" }, { host: TS, "x-forwarded-for": "not-an-ip" }, { host: TS, "x-forwarded-for": "127.0.0.1" }, { host: TS, "x-forwarded-for": "::1" }, { host: at, "x-forwarded-for": "127.0.0.1" }]) {
+    assert.ok(!unproxied.has(rateKey(req(LOOP, h))), JSON.stringify(h));
+  }
 });
 
 test("the log names the name once, and says what to open instead", () => {

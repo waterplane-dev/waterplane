@@ -1394,3 +1394,13 @@ test("value and cost: one bucket per axis feeds the count and the cut; nobody-sa
   assert.equal(rows.filter((r) => matchesBacklogFilter(r, { ...f, value: "high" }, NOW)).length, 1);
   assert.equal(backlogFilterSentence({ ...f, value: "high" }), "showing high value · costing ≤ $5");
 });
+
+test("edit form: when & where is offered only on a clean form", async () => {
+  const { editFormDirty } = await import("./backlogFilter.ts");
+  const it0 = { id: "a", text: "do x", repoDir: "/r", status: "queued", label: "L", estimate: "~$5" };
+  const form = { text: "do x", label: "L", headline: "", category: "", estimate: "~$5", value: "", repoDir: "/r", target: "" };
+  assert.equal(editFormDirty(it0, form), false);
+  assert.equal(editFormDirty(it0, { ...form, text: "do y" }), true);
+  assert.equal(editFormDirty(it0, { ...form, target: "s1" }), true);
+  assert.equal(editFormDirty({ ...it0, label: undefined }, { ...form, label: "" }), false);
+});

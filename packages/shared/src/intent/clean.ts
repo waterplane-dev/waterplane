@@ -184,6 +184,7 @@ export function cleanIntentRow(raw: unknown, now: number): Intent | null {
     blockSessionId: blockReason === "serial" ? str(r.blockSessionId).slice(0, 128) || undefined : undefined,
     createdAt,
     startedAt: num(r.startedAt),
+    startedBy: r.startedBy === "hand" ? "hand" : undefined,
     settledAt: num(r.settledAt),
     sessionId: str(r.sessionId) || undefined,
     result: r.result && typeof r.result === "object" ? (r.result as IntentResult) : undefined,
@@ -535,7 +536,7 @@ export const INTENT_FIELD_WRITER = {
   // the host's
   pastBudget: "host", budgetPass: "host", leftoverOf: "host", handOrdered: "host",
   attempts: "host", state: "host", blockReason: "host", blockDetail: "host",
-  blockSessionId: "host", createdAt: "host", startedAt: "host", settledAt: "host",
+  blockSessionId: "host", createdAt: "host", startedAt: "host", startedBy: "host", settledAt: "host",
   sessionId: "host", result: "host", requeues: "host", requeueCount: "host",
   nextAt: "host", lastOccurrence: "host", clearedOccurrence: "host", missing: "host",
   dismissedAt: "host", followed: "host",

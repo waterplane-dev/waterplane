@@ -251,12 +251,16 @@ export function reorder(c: { intents: OrderStore }, ids: string[]): void {
   const rows = [...new Set(ids)].map((id) => c.intents.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
   const slots = rows.map((r) => r.order ?? r.createdAt).sort((a, b) => a - b);
   // Two rows on one slot would leave their order to the sort's stability.
-  for (let i = 1; i < slots.length; i++) if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 0.001;
+  for (let i = 1; i < slots.length; i++) {
+    const prev = slots[i - 1];
+    const cur = slots[i];
+    if (prev !== undefined && cur !== undefined && cur <= prev) slots[i] = prev + 0.001;
+  }
   // Every id in the list, not just the one that moved: the client sends the
   // whole display order, and a person who dragged one row past four others
   // has placed all five — the four are where they are BECAUSE that drag put
   // them there, and marking only the moved row would leave the rest free for
   // an automatic sort to shuffle back under it.
-  rows.forEach((r, i) => c.intents.edit(r.id, { order: slots[i], handOrdered: true }));
+  rows.forEach((r, i) => c.intents.edit(r.id, { order: slots[i] ?? r.order ?? r.createdAt, handOrdered: true }));
 }
 

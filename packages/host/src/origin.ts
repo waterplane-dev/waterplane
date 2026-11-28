@@ -102,6 +102,8 @@ interface Compiled {
 }
 
 let compiled: Compiled = compile({ port: 8770 });
+/** What `compiled` was made from: a live re-read of `tailscale serve` compiles it again with the doors it read, by the boot rule. */
+let armedWith: OriginConfig = { port: 8770 };
 
 /**
  * The one origin that is not `http(s)` and is still ours: the iOS shell
@@ -125,7 +127,7 @@ function webScheme(protocol: string): boolean {
 function splitAuthority(authority: string): { host: string; port: number | null } {
   const a = authority.trim().toLowerCase();
   const v6 = /^\[([^\]]+)\](?::(\d+))?$/.exec(a);
-  if (v6) return { host: v6[1], port: v6[2] ? Number(v6[2]) : null };
+  if (v6?.[1]) return { host: v6[1], port: v6[2] ? Number(v6[2]) : null };
   const i = a.lastIndexOf(":");
   // A bare IPv6 literal has several colons and no port.
   if (i === -1 || a.indexOf(":") !== i) return { host: a, port: null };
@@ -197,6 +199,7 @@ function splitEnv(v: string | undefined): string[] {
 
 /** Call once at boot, after the Tailscale IP / DNS name / LAN binds are known. */
 export function configureOrigins(cfg: OriginConfig): void {
+  armedWith = cfg;
   compiled = compile(cfg);
 }
 
@@ -205,9 +208,15 @@ export function knownFrontDoors(): number[] | null {
   return compiled.doors && [...compiled.doors];
 }
 
-/** `tailscale serve`'s ports as just read (`net.ts` `learnFrontDoors`). */
-export function noteFrontDoors(ports: readonly number[]): void {
-  compiled.doors = new Set(ports);
+/**
+ * `tailscale serve`'s ports as just read (`net.ts` `learnFrontDoors`). With `serveUrl` (the https door the SAME
+ * reading gave, `net.ts` `sortFrontDoors`), the guard is compiled again as boot compiles it, so a page opened on a
+ * door set up since boot passes the Origin check too: the same source and the same rule a restart would use, never more.
+ */
+export function noteFrontDoors(ports: readonly number[], serveUrl?: string | null): void {
+  if (serveUrl === undefined) { compiled.doors = new Set(ports); return; }
+  armedWith = { ...armedWith, serveUrl, doorPorts: ports };
+  compiled = compile(armedWith);
 }
 
 /**
@@ -510,7 +519,7 @@ export function originHint(v: OriginVerdict): string {
  *  another. Nothing legitimate sends such a path; it is refused, never
  *  rewritten, so there is one string from the first gate to the handler. */
 export function canonicalRequestPath(rawUrl: string | undefined): string | null {
-  const raw = (rawUrl || "/").split("?")[0].split("#")[0];
+  const raw = (rawUrl || "/").split("?")[0]?.split("#")[0] ?? "";
   let norm: string;
   try { norm = new URL(rawUrl || "/", "http://localhost").pathname; } catch { return null; }
   return norm === raw ? raw : null;

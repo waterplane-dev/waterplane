@@ -9,6 +9,7 @@
  * draws its own absence — never a zero. No contributed ledger views: those are other extensions'
  * code (opencode's is private), so a backend with a ledger is a generic tab here.
  */
+import * as shared from "@waterplane/shared";
 import type { UsageSourceHistoryDoc } from "@waterplane/shared";
 import { statsApi } from "../../../web/src/webapi/webapiStats.ts";
 
@@ -41,3 +42,13 @@ export const ledgers = {
   /** No scrape from here: the reading is whatever the desktop last took. */
   refreshUsage: (): void => {},
 };
+
+// The phone's date words (`dateFmt.ts`) read a localStorage-backed store the webview does not carry; here the
+// process-wide pattern in `@waterplane/shared` is the device's own (nothing sets it), so the words are the same.
+export const dateText = (ts: number): string => shared.dateText(ts, shared.datePattern());
+export const dayText = (ts: number, now?: number): string => shared.dayText(ts, shared.datePattern(), now);
+export const dayTimeText = (ts: number, now?: number): string => shared.dayTimeText(ts, shared.datePattern(), now);
+export const dateTimeText = (ts: number): string => shared.dateTimeText(ts, shared.datePattern());
+export const clockText = (ts: number): string => shared.clockText(ts);
+/** No store to subscribe to: the pattern never changes in a webview. */
+export const useDateFmt = (): string => shared.datePattern();

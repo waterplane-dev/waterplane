@@ -54,6 +54,34 @@ export function healthSpendWeeks(days: readonly HealthSpendDay[], repos: readonl
 }
 
 
+/** One local day of the same fold: what the commits view steps by, so a change inside a week shows the day it happened. */
+export interface HealthSpendDayRow {
+  /** The ledger's day, `YYYY-MM-DD` in this desktop's local time (`hourKey`). */
+  day: string;
+  requests: number;
+  ctxTok: number;
+}
+
+/**
+ * `healthSpendWeeks` per DAY instead of per ISO week — the same rows, the same
+ * ratio-of-sums rule, oldest first. A day with no row is absent, never zero.
+ */
+export function healthSpendDays(days: readonly HealthSpendDay[], repos: readonly string[]): HealthSpendDayRow[] {
+  const keys = new Set(repos);
+  const out: HealthSpendDayRow[] = [];
+  for (const d of days) {
+    let row: HealthSpendDayRow | null = null;
+    for (const r of d.byRepo ?? []) {
+      if (!keys.has(r.repo) || typeof r.ctxTok !== "number" || !(r.turns > 0)) continue;
+      row ??= { day: d.day, requests: 0, ctxTok: 0 };
+      row.requests += r.turns;
+      row.ctxTok += r.ctxTok;
+    }
+    if (row) out.push(row);
+  }
+  return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
 /** One week of a repo's ledger rows, with the money the health line leaves out. */
 export interface RepoSpendWeek {
   requests: number;

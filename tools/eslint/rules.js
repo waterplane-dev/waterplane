@@ -55,19 +55,21 @@ const noCorsWildcard = {
 const noFunctionalSetOutbox = {
   meta: {
     type: "problem",
-    docs: { description: "the send queue is ref-authoritative; never a functional updater" },
+    docs: { description: "the send queue is a store written by writeOutbox alone; never a functional updater" },
     schema: [],
     messages: {
       functional:
-        "The send queue is ref-authoritative: `writeOutbox()` sets ref + localStorage + state, " +
-        "and the flusher runs synchronously right after — a functional `setOutbox` updater " +
-        "reads a queue the flusher has already moved past. Call `writeOutbox()` with the next value.",
+        "The send queue has one writer and one derivation: `writeOutbox()` computes the next list " +
+        "from `outboxRef.current` and sets `outboxStore`. A functional `outboxStore.set(prev => …)` " +
+        "is a second derivation of the same list. Call `writeOutbox()` with the next value.",
     },
   },
   create(ctx) {
     return {
       CallExpression(node) {
-        if (node.callee.type !== "Identifier" || node.callee.name !== "setOutbox") return;
+        const f = node.callee;
+        if (f.type !== "MemberExpression" || f.computed || f.property.name !== "set" ||
+            f.object.type !== "Identifier" || f.object.name !== "outboxStore") return;
         const a = node.arguments[0];
         if (a && (a.type === "ArrowFunctionExpression" || a.type === "FunctionExpression")) {
           ctx.report({ node, messageId: "functional" });
@@ -445,6 +447,139 @@ const noDraftClobber = {
   },
 };
 
+/**
+ * `local/effect-listener-cleanup`: a `useEffect` that adds a listener or an interval and returns
+ * nothing that takes it off again leaks one per re-run. Precision over recall — only the clear
+ * cases: no cleanup at all, or an inline cleanup function with no matching remove/clear/abort.
+ * A returned identifier or call (`return off;`, `return subscribe(...)`) is trusted.
+ */
+const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect"]);
+const FN_TYPES = new Set(["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"]);
+
+/** Visit nodes under `root`, not entering nested functions (the root itself may be one). */
+function walkOwn(root, visit) {
+  const go = (n, top) => {
+    if (!n || typeof n.type !== "string") return;
+    if (!top && FN_TYPES.has(n.type)) return;
+    visit(n);
+    for (const k of Object.keys(n)) {
+      if (k === "parent" || k === "loc" || k === "range") continue;
+      const v = n[k];
+      if (Array.isArray(v)) v.forEach((c) => go(c, false));
+      else if (v && typeof v.type === "string") go(v, false);
+    }
+  };
+  go(root, true);
+}
+
+/** @type {import("eslint").Rule.RuleModule} */
+const effectListenerCleanup = {
+  meta: {
+    type: "problem",
+    docs: { description: "an effect that adds a listener or interval must remove it in its cleanup" },
+    schema: [],
+    messages: {
+      listener:
+        "`{{recv}}.addEventListener({{type}})` in an effect has no matching `removeEventListener` in the " +
+        "cleanup the effect returns — one listener leaks per re-run. Return a cleanup that removes it " +
+        "(or pass `{ signal }` and `.abort()` in the cleanup, or `{ once: true }`).",
+      interval:
+        "`setInterval` in an effect has no `clearInterval` in the cleanup the effect returns — one timer " +
+        "leaks per re-run.",
+    },
+  },
+  create(ctx) {
+    const src = ctx.sourceCode ?? ctx.getSourceCode();
+    const text = (n) => src.getText(n);
+    const isIntervalCall = (n) =>
+      n.type === "CallExpression" &&
+      ((n.callee.type === "Identifier" && n.callee.name === "setInterval") ||
+        (n.callee.type === "MemberExpression" && !n.callee.computed &&
+          n.callee.object.type === "Identifier" && /^(window|globalThis|self)$/.test(n.callee.object.name) &&
+          n.callee.property.name === "setInterval"));
+
+    function check(fn) {
+      const adds = [];
+      const intervals = [];
+      const returns = [];
+      const locals = new Map(); // name -> init node / function node declared in the effect body
+      walkOwn(fn.body.type === "BlockStatement" ? fn.body : { type: "ExpressionStatement", expression: fn.body }, (n) => {
+        if (n.type === "ReturnStatement" && n.argument) returns.push(n.argument);
+        if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init) locals.set(n.id.name, n.init);
+        if (n.type === "FunctionDeclaration" && n.id) locals.set(n.id.name, n);
+        if (n.type === "CallExpression") {
+          if (n.callee.type === "MemberExpression" && !n.callee.computed && n.callee.property.name === "addEventListener") adds.push(n);
+          else if (isIntervalCall(n)) intervals.push(n);
+        }
+      });
+      // setInterval in a nested function (a callback) is out of scope; so is a bare expression-bodied effect.
+      if (!adds.length && !intervals.length) return;
+
+      // What the cleanup contains. Any returned value that is not an inline function is trusted.
+      let cleanup = "";
+      for (const r of returns) {
+        let node = r;
+        if (r.type === "Identifier" && locals.has(r.name)) node = locals.get(r.name);
+        if (FN_TYPES.has(node.type)) {
+          cleanup += `\n${text(node)}`;
+          // a helper the cleanup calls that is defined in the effect body counts as part of it
+          for (const [name, def] of locals) {
+            if (FN_TYPES.has(def.type) && new RegExp(`\\b${name}\\s*\\(`).test(text(node))) cleanup += `\n${text(def)}`;
+          }
+        } else if (r.type === "Identifier" && !locals.has(r.name)) return; // `return off;` from outside
+        else if (r.type === "Identifier" || r.type === "CallExpression" || r.type === "MemberExpression" || r.type === "ConditionalExpression" || r.type === "LogicalExpression") {
+          if (r.type === "Identifier" && FN_TYPES.has(node.type)) continue;
+          return; // `return off;` where off = subscribe(...), `return subscribe()`: trusted
+        }
+      }
+      const hasCleanup = returns.length > 0;
+
+      for (const call of adds) {
+        const recv = text(call.callee.object);
+        const typeArg = call.arguments[0];
+        const type = typeArg ? text(typeArg) : "";
+        const opts = call.arguments[2];
+        if (opts && opts.type === "ObjectExpression") {
+          const keys = new Map(opts.properties.filter((p) => p.type === "Property" && p.key).map((p) => [p.key.name ?? p.key.value, p.value]));
+          if (keys.get("once")?.value === true) continue;
+          if (keys.has("signal") && hasCleanup) continue; // aborted in (or outside) the cleanup
+        } else if (opts && opts.type !== "Literal") {
+          // options passed as a variable: cannot see once/signal
+          if (!hasCleanup) continue;
+        }
+        // A listener on an element this effect created itself dies with the element.
+        const root = call.callee.object.type === "Identifier" ? locals.get(call.callee.object.name) : null;
+        if (root && (root.type === "NewExpression" || (root.type === "CallExpression" && /createElement|new\b/.test(text(root.callee))))) continue;
+        if (hasCleanup) {
+          const removes = [...cleanup.matchAll(/removeEventListener\s*\(/g)].length > 0;
+          if (removes) {
+            const sameRecv = cleanup.includes(`${recv}.removeEventListener`) || cleanup.includes(`${recv}?.removeEventListener`);
+            const sameType = type && cleanup.includes(type);
+            if (sameRecv || sameType) continue;
+            // a remove loop over receivers/types: trust when the receiver is not a plain identifier/member
+            if (!/^[\w.$]+$/.test(recv)) continue;
+          }
+        }
+        ctx.report({ node: call, messageId: "listener", data: { recv, type } });
+      }
+      for (const call of intervals) {
+        if (hasCleanup && /clearInterval\s*\(/.test(cleanup)) continue;
+        ctx.report({ node: call, messageId: "interval" });
+      }
+    }
+
+    return {
+      CallExpression(node) {
+        const c = node.callee;
+        const name = c.type === "Identifier" ? c.name : c.type === "MemberExpression" && !c.computed ? c.property.name : "";
+        if (!EFFECT_HOOKS.has(name)) return;
+        const fn = node.arguments[0];
+        if (fn && (fn.type === "ArrowFunctionExpression" || fn.type === "FunctionExpression")) check(fn);
+      },
+    };
+  },
+};
+
 export default {
   rules: {
     "host-boundary": hostBoundaryRule,
@@ -452,6 +587,7 @@ export default {
     "no-brand-literal": noBrandLiteral,
     "no-cors-wildcard": noCorsWildcard,
     "no-draft-clobber": noDraftClobber,
+    "effect-listener-cleanup": effectListenerCleanup,
     "feature-boundary": featureBoundaryRule,
     "extension-boundary": extensionBoundaryRule,
     "no-silent-send": noSilentSend,

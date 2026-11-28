@@ -5,8 +5,8 @@
  * Part of `backlogFilter.ts`, the barrel every caller imports. Pure, and its
  * imports carry `.ts` because `node --test` loads it straight off the source.
  */
-import type { BacklogItem, BacklogStatus } from "@waterplane/shared";
-import { clockKey, describeRule } from "@waterplane/shared";
+import { dateTimeText } from "../dateFmt.ts";
+import { clockKey, describeRule, type BacklogItem, type BacklogStatus } from "@waterplane/shared";
 import { inWords } from "../sendIntent.ts";
 
 /**
@@ -157,9 +157,9 @@ export function clockSeatWords(seat: { idx: number; of: number }): string {
 export function clockGroupWords(g: ClockGroup, now: number): string {
   const n = g.items.length;
   const when = g.at != null
-    ? `${inWords(g.at, now)} · ${new Date(g.at).toLocaleString()}`
+    ? `${inWords(g.at, now)} · ${dateTimeText(g.at)}`
     : "waiting for a usage reading";
-  const rule = describeRule(g.items[0].at!.rule);
+  const rule = g.items[0]?.at ? describeRule(g.items[0].at.rule) : "";
   return `${n} item${n === 1 ? "" : "s"} on one clock — ${rule} · ${when}${g.hold ? " · held until the desktop is free" : ""}`;
 }
 

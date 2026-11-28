@@ -1,5 +1,5 @@
 /** Wording of an instant, a span and a share: the limit windows' reset and time-axis labels, the tiles' dates and spans. */
-import { addLocalDays, fmtShare, localDaysBetween, type TokenStatsDoc } from "@waterplane/shared";
+import { addLocalDays, datePattern, dayText, dayTimeText, fmtShare, localDaysBetween, type TokenStatsDoc } from "@waterplane/shared";
 
 /**
  * A reset instant as few words as it can be said in. Same day ⇒ the time
@@ -32,7 +32,7 @@ export function resetWhen(ts: number, now: number = Date.now()): string {
   if (sameDay) return hm;
   const tomorrow = new Date(addLocalDays(now, 1));
   if (d.toDateString() === tomorrow.toDateString()) return `tomorrow ${hm}`;
-  return `${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} ${hm}`;
+  return `${dayText(ts, datePattern(), now)} ${hm}`;
 }
 
 /** A model id with the prefix every one of them carries taken off — the same
@@ -50,7 +50,7 @@ export function spanWord(ms: number): string {
 
 /** A date and a clock time, short enough for a tile. */
 export function whenShort(t: number): string {
-  return new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return dayTimeText(t, datePattern());
 }
 
 

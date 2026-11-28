@@ -1,3 +1,4 @@
+import { createStore } from "../sdk/store.ts";
 import { lsJson, lsSetJson, LS } from "../storage.ts";
 
 /**
@@ -38,14 +39,14 @@ const SLOW_DEFAULT_MS = 120_000;
 
 type Boots = Record<string, { bootId: string; usualMs?: number }>;
 
-let view: RestartView = {};
+const store = createStore<RestartView>({});
 let downAt: number | null = null;
 let hostKey = "default";
-const subs = new Set<() => void>();
 
-function set(next: RestartView): void { view = next; for (const f of subs) f(); }
-export function subscribeRestart(f: () => void): () => void { subs.add(f); return () => { subs.delete(f); }; }
-export function restartView(): RestartView { return view; }
+// A fresh object each time, so every `set` emits (as the hand-rolled bus did).
+function set(next: RestartView): void { store.set(() => next); }
+export function subscribeRestart(f: () => void): () => void { return store.subscribe(f); }
+export function restartView(): RestartView { return store.get(); }
 
 export function noteHostRestarting(now = Date.now(), reason?: string): void {
   const usualMs = lsJson<Boots>(LS.hostBoots, {})[hostKey]?.usualMs;
@@ -63,12 +64,12 @@ export function noteHostWelcome(
   hostKey = msg.hostId ?? "default";
   const boots = lsJson<Boots>(LS.hostBoots, {});
   const prev = boots[hostKey];
-  const start = view.since ?? downAt ?? undefined;
-  const announced = view.since != null;
+  const start = store.get().since ?? downAt ?? undefined;
+  const announced = store.get().since != null;
   downAt = null;
   if (!prev || prev.bootId === msg.bootId) {
     if (!prev) { boots[hostKey] = { bootId: msg.bootId }; lsSetJson(LS.hostBoots, boots); }
-    if (view.since != null) set({});
+    if (store.get().since != null) set({});
     return null;
   }
   // Neither the announcement nor the drop was seen (the page loaded after
@@ -83,7 +84,7 @@ export function noteHostWelcome(
   const reattachMs = msg.startedAt != null && msg.readyAt != null ? Math.max(0, msg.readyAt - msg.startedAt) : undefined;
   boots[hostKey] = { bootId: msg.bootId, usualMs: downMs };
   lsSetJson(LS.hostBoots, boots);
-  set({ back: { at: now, downMs, announced, reattachMs, ...(view.reason ? { reason: view.reason } : {}) } });
+  set({ back: { at: now, downMs, announced, reattachMs, ...(store.get().reason ? { reason: store.get().reason } : {}) } });
   return { downMs, announced };
 }
 

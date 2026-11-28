@@ -45,6 +45,7 @@ import { repoOfWorktree } from "./costwindow.js";
 import { exposureCrashMarks } from "./exposure.js";
 import { JsonShards, readJsonGuarded } from "./jsonstore.js";
 import { walkLogs } from "./tokenscan.js";
+import { slot } from "./slot.js";
 
 /** Bump when a summary's shape or a classification rule changes: the store then rebuilds from the logs. */
 const VERSION = 6; // 6: a session that switched model carries no `md`
@@ -287,10 +288,10 @@ export function repoSpellings(worktree: string): string[] {
   return [...new Set([repo, real])];
 }
 
-let shared: AgentReadingsStore | null = null;
+const s = slot<AgentReadingsStore>("agentreadings");
 /** The one store for this host (created on first use, in the host's state dir). */
 export function agentReadingsStore(root: string): AgentReadingsStore {
-  return (shared ??= new AgentReadingsStore(hostStateDir(root)));
+  return s.getOr(() => new AgentReadingsStore(hostStateDir(root)));
 }
 
 /** The token ledger's day rows for the spend reading — a warm read, as the health line's;

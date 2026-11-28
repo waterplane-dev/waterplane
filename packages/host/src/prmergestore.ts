@@ -53,7 +53,8 @@ export function originKey(url: string | null | undefined): string | undefined {
 export function rehomeTarget(rec: { origin?: string }, gone: string, repos: { path: string; origin?: string }[]): { to?: string; matches: number } {
   if (!rec.origin) return { matches: 0 };
   const hits = repos.filter((r) => r.path !== gone && r.origin === rec.origin);
-  return hits.length === 1 ? { to: hits[0].path, matches: 1 } : { matches: hits.length };
+  const only = hits.length === 1 ? hits[0] : undefined;
+  return only ? { to: only.path, matches: 1 } : { matches: hits.length };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

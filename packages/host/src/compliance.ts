@@ -294,7 +294,7 @@ export function inspectRepo(worktree: string, git: GitProbe = liveProbe(worktree
       checks.push(bad.length
         ? { id: "skill-frontmatter", label: "Skills other agents can load", status: "warn",
             detail: `Copilot CLI skips ${bad.length === 1 ? "1 skill" : `${bad.length} skills`} whose frontmatter is not strict YAML: ${named}. ` +
-              `${bad[0].name}: ${bad[0].why} Claude Code reads them anyway.`,
+              `${bad[0]?.name ?? ""}: ${bad[0]?.why ?? ""} Claude Code reads them anyway.`,
             fix: null }
         : { id: "skill-frontmatter", label: "Skills other agents can load", status: "pass",
             detail: `${total === 1 ? "The skill's frontmatter is" : `All ${total} skills' frontmatter is`} strict YAML, so Copilot CLI can load ${total === 1 ? "it" : "them"} too.`,

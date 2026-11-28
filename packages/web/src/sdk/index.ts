@@ -25,6 +25,8 @@ export { armStep, useBackStep } from "../backStep.ts";
 export { useConnStatus, watchConnStatus } from "./connStatus.ts";
 export { activeHostName } from "./hostName.ts";
 export { setPref, usePref, type DevicePrefs, type PrefKey } from "../core/prefs.ts";
+/** Every date an extension prints goes through these: the person's own pattern (Settings › date format). */
+export { clockText, dateText, dateTimeText, dayText, dayTimeText, useDateFmt } from "../dateFmt.ts";
 export type { CachedListStore, CachedLists } from "./cached.ts";
 export { repoRunStore, type RepoRunStore, type RunLike } from "./repoRun.ts";
 export { featureSheetId, type FeatureSheetId } from "../routing.ts";
@@ -77,3 +79,4 @@ export { plainHostRoute, plainShellRoute } from "../hostUrl.ts";
 export { pqKem, type PqKem, type PqKemPair } from "../pqKem.ts";
 export { nativeKeystore, isKeystoreError, KEYSTORE_CODES, type KeystoreCode, type KeystoreError, type KeystoreStatus, type NativeKeystore, type PromptText } from "../nativeKeystore.ts";
 export { hasShellTls, shellTls, shellTlsRefusal } from "./shellTls.ts";
+export { SDK_VERSION } from "./version.ts";

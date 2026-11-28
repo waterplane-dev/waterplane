@@ -216,3 +216,4 @@ packages/app/android/app/src/test/resources/update-signature-vector.json:9533681
 packages/host/test/origin.test.mjs:281d872a92  # made-up tailnet name in a fixture (not this tailnet)
 packages/host/test/rebind.test.mjs:f1a0f0c942  # made-up tailnet name in a fixture (not this tailnet)
 packages/web/src/certExpiry.test.mjs:7d082ea32f  # made-up tailnet name in a fixture (not this tailnet)
+packages/web/src/core/compose/composeShortcut.test.mjs:f4f4678361  # a keyboard event fixture (key: "Enter", keyCode: 13), no key at all

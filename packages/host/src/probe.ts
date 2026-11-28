@@ -37,6 +37,7 @@ import { isHalted } from "./halt.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
 import { hostName } from "./net.js";
 import { runProbeAsk, type ProbeAsk, type ProbeAskRequest } from "./sidecar.js";
+import { slot } from "./slot.js";
 
 /** Every probe scratch worktree's folder name starts with this; the sweep removes only these. */
 export const PROBE_SCRATCH_PREFIX = `${BRAND.slug}-probe-`;
@@ -342,8 +343,8 @@ export class ProbeRunner {
   }
 }
 
-let shared: ProbeRunner | null = null;
+const s = slot<ProbeRunner>("probe");
 /** The one runner for this host. */
 export function probeRunner(stateDir: string): ProbeRunner {
-  return (shared ??= new ProbeRunner({ stateDir }));
+  return s.getOr(() => new ProbeRunner({ stateDir }));
 }

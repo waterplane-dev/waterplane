@@ -48,6 +48,7 @@ import {
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
 import { FixtureShelf, type FixtureSource } from "./clifixtures.js";
+import { slot } from "./slot.js";
 
 /** The `clihealth` frame's checkout pointer (`devSource`). */
 export type CliHealthSource = NonNullable<Extract<HostMessage, { t: "clihealth" }>["source"]>;
@@ -297,9 +298,9 @@ export function devSource(root: string, here: string = import.meta.dirname): Cli
   } catch { return null; }
 }
 
-let current: CliHealthStore | null = null;
-export function setCliHealth(store: CliHealthStore | null): void { current = store; }
-export function cliHealth(): CliHealthStore | null { return current; }
+const s = slot<CliHealthStore>("clihealth", { boot: true });
+export function setCliHealth(store: CliHealthStore | null): void { s.set(store); }
+export function cliHealth(): CliHealthStore | null { return s.peek(); }
 
 /**
  * Record one observation against a signal, or do nothing if no store is
@@ -314,18 +315,18 @@ export function noteHealth(
   outcome: HealthOutcome,
   opts: HealthOpts = {},
 ): void {
-  current?.observe(id, outcome, opts);
+  s.peek()?.observe(id, outcome, opts);
 }
 
 /** Whether a `fixture` passed with the next `good` of this signal would be
  *  kept — false with no store. Lets a call site read an input that will not
  *  last (the composer) only when it is wanted, once per CLI version. */
 export function fixtureWanted(id: CliSignalId, kind?: string): boolean {
-  return current?.wantsFixture(id, kind) ?? false;
+  return s.peek()?.wantsFixture(id, kind) ?? false;
 }
 
 /** Keep a capture of one KIND of a signal's input (a hook event's payload),
  *  once per kind per CLI version, filing no observation. No store ⇒ nothing. */
 export function offerFixture(id: CliSignalId, kind: string, source: FixtureSource): void {
-  current?.offerFixture(id, kind, source);
+  s.peek()?.offerFixture(id, kind, source);
 }

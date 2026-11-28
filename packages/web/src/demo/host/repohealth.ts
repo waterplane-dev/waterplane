@@ -137,10 +137,11 @@ function readingOf(vals: number[], plain: boolean): RepoHealthReading {
   const from = null;
   if (plain) return { rank: null, slope: null, n: have.length, from, reason: "a count whose direction carries no claim, so it is drawn and not ranked" };
   if (have.length < MIN_READINGS) return { rank: null, slope: null, n: have.length, from, reason: `only ${have.length} readings; a rank needs ${MIN_READINGS}` };
-  const last = have[have.length - 1];
+  const first = have[0] ?? 0;
+  const last = have[have.length - 1] ?? 0;
   const rank = have.filter((v) => v <= last).length / have.length;
-  const delta = last - have[0];
-  const scale = Math.max(Math.abs(have[0]), Math.abs(last), 1e-9);
+  const delta = last - first;
+  const scale = Math.max(Math.abs(first), Math.abs(last), 1e-9);
   const slope = Math.abs(delta) / scale < 0.02 ? "flat" : delta > 0 ? "rising" : "falling";
   return { rank: Math.round(rank * 100) / 100, slope, n: have.length, from };
 }
@@ -157,65 +158,67 @@ export function demoRepoHealth(repoName: string, now: number): RepoHealthView | 
   for (let k = SPAN_DAYS; k >= 0; k--) if (k === 0 || (k * 5 + p.name.length) % 7 !== 2) offsets.push(k);
   const n = offsets.length;
   const days = offsets.map((k) => dayOf(today.getTime() - k * DAY));
+  const at = (a: readonly number[], i: number): number => a[i] ?? 0;
   const sha = days.map((d) => hex7(`${p.name}:${d}`));
   const T = offsets.map((_, i) => (n === 1 ? 1 : i / (n - 1)));
   // Growth is slightly front-loaded and carries a little stable wobble (none on the last day).
-  const g = (i: number) => Math.pow(T[i], 0.85);
+  const g = (i: number) => Math.pow(at(T, i), 0.85);
   const wob = (i: number, tag: string, amp: number) => (unit(`${p.name}:${tag}:${i}`) - 0.5) * 2 * amp * (i === n - 1 ? 0 : 1);
   const mix = (a: number, b: number, i: number, tag: string, amp = 0) => lerp(a, b, g(i)) + wob(i, tag, amp);
-  const pts = (f: (i: number) => number | null): RepoHealthPoint[] => days.map((day, i) => ({ day, sha7: sha[i], v: f(i) }));
+  const pts = (f: (i: number) => number | null): RepoHealthPoint[] => days.map((day, i) => ({ day, sha7: sha[i] ?? "", v: f(i) }));
 
   // Lines, by group and by type: both cut the same total.
   const groupLoc = p.groups.map((gr) => offsets.map((_, i) => Math.round(mix(gr.start, gr.end, i, `g:${gr.pkg}`, gr.end * 0.004))));
-  const loc = offsets.map((_, i) => groupLoc.reduce((s, a) => s + a[i], 0));
+  const loc = offsets.map((_, i) => groupLoc.reduce((s, a) => s + at(a, i), 0));
   const files = offsets.map((_, i) => Math.round(lerp(p.files[0], p.files[1], g(i))));
   const lastT = p.types.length - 1;
-  const typeLoc = p.types.map((ty, ti) => offsets.map((_, i) => (ti === lastT ? 0 : Math.round(loc[i] * ty.share))));
-  for (let i = 0; i < n; i++) typeLoc[lastT][i] = loc[i] - typeLoc.reduce((s, a, ti) => (ti === lastT ? s : s + a[i]), 0);
-  const typeFiles = p.types.map((ty, ti) => (ti === lastT ? 0 : Math.round(files[n - 1] * ty.share)));
-  typeFiles[lastT] = files[n - 1] - typeFiles.reduce((s, x, ti) => (ti === lastT ? s : s + x), 0);
+  const typeLoc = p.types.map((ty, ti) => offsets.map((_, i) => (ti === lastT ? 0 : Math.round(at(loc, i) * ty.share))));
+  const lastRow = typeLoc[lastT] ?? [];
+  for (let i = 0; i < n; i++) lastRow[i] = at(loc, i) - typeLoc.reduce((s, a, ti) => (ti === lastT ? s : s + at(a, i)), 0);
+  const typeFiles = p.types.map((ty, ti) => (ti === lastT ? 0 : Math.round(at(files, n - 1) * ty.share)));
+  typeFiles[lastT] = at(files, n - 1) - typeFiles.reduce((s, x, ti) => (ti === lastT ? s : s + x), 0);
 
   // File lengths: tape, longest and p95 from one list.
   const lensAt = (i: number) => p.top
-    .map((f) => ({ path: f.path, len: Math.round(lerp(f.start, f.end, Math.pow(T[i], 0.8))) }))
+    .map((f) => ({ path: f.path, len: Math.round(lerp(f.start, f.end, Math.pow(at(T, i), 0.8))) }))
     .sort((a, b) => b.len - a.len || (a.path < b.path ? -1 : 1));
-  const p95At = (i: number) => lensAt(i)[Math.max(0, Math.ceil(0.05 * files[i]) - 1)].len;
+  const p95At = (i: number) => lensAt(i)[Math.max(0, Math.ceil(0.05 * at(files, i)) - 1)]?.len ?? 0;
   const tape = lensAt(n - 1);
 
   // Rates carry the integers they came from.
   const touches = offsets.map((_, i) => Math.round(mix(p.touches[0], p.touches[1], i, "touch", 3)));
   const retouches = touches.map((t, i) => Math.round(t * mix(p.retouch[0], p.retouch[1], i, "rt", 0.025)));
-  const rate = touches.map((t, i) => Math.round((retouches[i] / t) * 100) / 100);
+  const rate = touches.map((t, i) => Math.round((at(retouches, i) / t) * 100) / 100);
   const hatches = offsets.map((_, i) => Math.max(1, Math.round(mix(p.hatches[0], p.hatches[1], i, "hatch", 0.8))));
-  const perKloc = hatches.map((h, i) => Math.round((h / (loc[i] / 1000)) * 10) / 10);
-  const untested = offsets.map((_, i) => Math.min(files[i], Math.max(0, Math.round(mix(p.untested[0], p.untested[1], i, "unt", 0.7)))));
+  const perKloc = hatches.map((h, i) => Math.round((h / (at(loc, i) / 1000)) * 10) / 10);
+  const untested = offsets.map((_, i) => Math.min(at(files, i), Math.max(0, Math.round(mix(p.untested[0], p.untested[1], i, "unt", 0.7)))));
   const claudeMd = offsets.map((_, i) => Math.round(mix(p.claudeMd[0], p.claudeMd[1], i, "cmd", 40)));
   const desc = offsets.map((_, i) => Math.round(mix(p.desc[0], p.desc[1], i, "desc", 8)));
-  const skills = offsets.map((_, i) => Math.round(lerp(p.skills[0], p.skills[1], T[i] < 0.5 ? T[i] * 0.6 : 0.3 + (T[i] - 0.5) * 1.4)));
+  const skills = offsets.map((_, i) => Math.round(lerp(p.skills[0], p.skills[1], at(T, i) < 0.5 ? at(T, i) * 0.6 : 0.3 + (at(T, i) - 0.5) * 1.4)));
 
   const last = n - 1;
   const mk = (key: string, label: string, unitName: string, vals: number[], detail: string, plain = false): RepoHealthPlotSeries => ({
-    key, source: "central", label, unit: unitName, points: pts((i) => vals[i]), last: vals[last], reading: readingOf(vals, plain), detail,
+    key, source: "central", label, unit: unitName, points: pts((i) => at(vals, i)), last: at(vals, last), reading: readingOf(vals, plain), detail,
   });
   const retouchTop = p.offenders.map((o) => `${o.path} at ${plural(o.n, "re-touch", "re-touches")}`).join(", ");
   const series: RepoHealthPlotSeries[] = [
     mk("size.p95", "p95 file length", "lines", offsets.map((_, i) => p95At(i)), ""),
     mk("retouch.rate", "the re-touch rate", "", rate,
-      ` ${plural(retouches[last], "re-touch", "re-touches")} out of ${plural(touches[last], "touch", "touches")} over ${RETOUCH_WINDOW_DAYS} days. The ${p.offenders.length} most re-touched: ${retouchTop}.`),
+      ` ${plural(at(retouches, last), "re-touch", "re-touches")} out of ${plural(at(touches, last), "touch", "touches")} over ${RETOUCH_WINDOW_DAYS} days. The ${p.offenders.length} most re-touched: ${retouchTop}.`),
     mk("hatches.perKloc", "escape hatches per kLOC", "", perKloc,
-      ` ${plural(hatches[last], "occurrence", "occurrences")} over ${plural(loc[last], "line", "lines")}.`),
+      ` ${plural(at(hatches, last), "occurrence", "occurrences")} over ${plural(at(loc, last), "line", "lines")}.`),
     mk("context.claudeMdChars", "CLAUDE.md", "chars", claudeMd, ""),
     mk("context.descChars", "the always-on skill descriptions", "chars", desc, ""),
     mk("context.skillCount", "the count of skills", "", skills, "", true),
     mk("untested.count", "the count of modules no test reaches", "", untested,
-      ` ${untested[last].toLocaleString("en-US")} of ${plural(files[last], "module", "modules")} in the tree.`),
+      ` ${at(untested, last).toLocaleString("en-US")} of ${plural(at(files, last), "module", "modules")} in the tree.`),
   ];
 
-  const holders = offsets.map((_, i) => lensAt(i)[0]);
+  const holders = offsets.map((_, i) => lensAt(i)[0] ?? { path: "", len: 0 });
   const byName = <T extends { name: string }>(a: T, b: T) => (a.name < b.name ? -1 : 1);
-  const packages = p.groups.map((gr, gi) => ({ name: gr.pkg, loc: groupLoc[gi][last], points: pts((i) => groupLoc[gi][i]) }));
+  const packages = p.groups.map((gr, gi) => ({ name: gr.pkg, loc: at(groupLoc[gi] ?? [], last), points: pts((i) => at(groupLoc[gi] ?? [], i)) }));
   const ranked = [...packages].sort((a, b) => b.loc - a.loc || byName(a, b));
-  const types = p.types.map((ty, ti) => ({ name: ty.ext, pack: ty.pack, files: typeFiles[ti], loc: typeLoc[ti][last], points: pts((i) => typeLoc[ti][i]) }));
+  const types = p.types.map((ty, ti) => ({ name: ty.ext, pack: ty.pack, files: at(typeFiles, ti), loc: at(typeLoc[ti] ?? [], last), points: pts((i) => at(typeLoc[ti] ?? [], i)) }));
   const rankedTypes = [...types].sort((a, b) => b.loc - a.loc || byName(a, b));
 
   const plot: RepoHealthPlot = {
@@ -230,19 +233,19 @@ export function demoRepoHealth(repoName: string, now: number): RepoHealthView | 
       areasAbsent: "No skill in this repo routes to another, so there are no areas to split the always-on weight by; the repo-wide weight above still stands.",
     },
     classics: {
-      loc: pts((i) => loc[i]),
-      files: pts((i) => files[i]),
-      deps: pts((i) => Math.round(lerp(p.deps[0], p.deps[1], T[i] < 0.6 ? 0 : (T[i] - 0.6) / 0.4))),
+      loc: pts((i) => at(loc, i)),
+      files: pts((i) => at(files, i)),
+      deps: pts((i) => Math.round(lerp(p.deps[0], p.deps[1], at(T, i) < 0.6 ? 0 : (at(T, i) - 0.6) / 0.4))),
       packages: [...packages].sort(byName).map((x) => ({ pkg: x.name, rank: ranked.findIndex((r) => r.name === x.name), points: x.points })),
       types: [...types].sort(byName).map((t) => ({ ext: t.name, pack: t.pack, rank: rankedTypes.findIndex((r) => r.name === t.name), files: t.files, points: t.points })),
       tape: tape.map((t) => t.len),
       tapePaths: tape.map((t) => t.path),
     },
     longest: {
-      points: pts((i) => holders[i].len),
+      points: pts((i) => holders[i]?.len ?? 0),
       paths: holders.map((h) => h.path),
-      path: holders[last].path,
-      day: days[last],
+      path: holders[last]?.path ?? "",
+      day: days[last] ?? "",
     },
     // A demo repo declares no readings of its own: the sheet's one line on how to add one.
     own: { file: REPOHEALTH_OWN_FILE, declared: false, series: [] },
@@ -255,9 +258,9 @@ export function demoRepoHealth(repoName: string, now: number): RepoHealthView | 
     scopes: [],
     tool: true,
     engine: { kind: "bundled" },
-    head: { sha: `${sha[last]}${hex7(`${p.name}:head`).slice(0, 5)}`, ts: lastTs },
+    head: { sha: `${sha[last] ?? ""}${hex7(`${p.name}:head`).slice(0, 5)}`, ts: lastTs },
     series: {
-      preregVersion: "3", rows, days: n, lastSha: sha[last], lastDay: days[last], lastTs,
+      preregVersion: "3", rows, days: n, lastSha: sha[last] ?? "", lastDay: days[last] ?? "", lastTs,
       versions: [{ version: "3", rows }], staleRows: 0,
     },
     measure: {

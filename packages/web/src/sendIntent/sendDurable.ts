@@ -49,7 +49,7 @@ export function scheduleEntryOf(
         ...(target.kind === "repo" && target.launch ? { launch: o.wire(target.launch) } : {}) };
   return {
     id: o.id,
-    name: (when.name ?? "").trim() || first.split("\n")[0].slice(0, 60),
+    name: (when.name ?? "").trim() || (first.split("\n")[0] ?? "").slice(0, 60),
     enabled: true,
     rule: when.rule,
     action,

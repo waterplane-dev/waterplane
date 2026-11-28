@@ -58,6 +58,7 @@ export function parseArgs(args: readonly string[]): ServiceArgs {
   let cmdSeen = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    if (a === undefined) continue;
     if (a === "--dry-run" || a === "-n") out.dryRun = true;
     else if (a === "--force") out.force = true;
     else if (a === "--env" || a.startsWith("--env=")) {
@@ -210,7 +211,7 @@ export function plistProgram(text: string): string[] {
   if (!m) return [];
   const unxml = (s: string): string =>
     s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-  return [...m[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map((x) => unxml(x[1]));
+  return [...(m[1] ?? "").matchAll(/<string>([\s\S]*?)<\/string>/g)].map((x) => unxml(x[1] ?? ""));
 }
 
 /** The words of a unit's `ExecStart=` (double-quoted or bare). */
@@ -219,8 +220,8 @@ export function unitProgram(text: string): string[] {
   if (!m) return [];
   const out: string[] = [];
   const re = /"((?:[^"\\]|\\.)*)"|(\S+)/g;
-  for (const w of m[1].matchAll(re)) {
-    out.push(w[1] !== undefined ? w[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%") : w[2]);
+  for (const w of (m[1] ?? "").matchAll(re)) {
+    out.push(w[1] !== undefined ? w[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%") : (w[2] ?? ""));
   }
   return out;
 }
@@ -232,7 +233,7 @@ export function plistEnv(text: string): Record<string, string> {
   const unxml = (s: string): string =>
     s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   const out: Record<string, string> = {};
-  for (const x of m[1].matchAll(/<key>([\s\S]*?)<\/key>\s*<string>([\s\S]*?)<\/string>/g)) out[unxml(x[1])] = unxml(x[2]);
+  for (const x of (m[1] ?? "").matchAll(/<key>([\s\S]*?)<\/key>\s*<string>([\s\S]*?)<\/string>/g)) out[unxml(x[1] ?? "")] = unxml(x[2] ?? "");
   return out;
 }
 
@@ -240,7 +241,7 @@ export function plistEnv(text: string): Record<string, string> {
 export function unitEnv(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const m of text.matchAll(/^Environment=(.*)$/gm)) {
-    const raw = m[1].trim();
+    const raw = (m[1] ?? "").trim();
     const kv = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(.)/g, "$1").replace(/%%/g, "%") : raw;
     const i = kv.indexOf("=");
     if (i > 0) out[kv.slice(0, i)] = kv.slice(i + 1);
@@ -293,7 +294,7 @@ export type Existing =
 export function classify(program: readonly string[], isGitCheckout: (dir: string) => boolean): Existing {
   for (const a of program) {
     const m = /^(.*)\/packages\/host\/dist\/main\.js$/.exec(a);
-    if (m && isGitCheckout(m[1])) return { kind: "checkout", repo: m[1], program: [...program] };
+    if (m && m[1] !== undefined && isGitCheckout(m[1])) return { kind: "checkout", repo: m[1], program: [...program] };
   }
   const bin = new RegExp(`/bin/${BRAND.slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.mjs$`);
   if (program.some((a) => bin.test(a))) return { kind: "release", program: [...program] };

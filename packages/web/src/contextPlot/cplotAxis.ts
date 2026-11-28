@@ -71,7 +71,7 @@ export function timeScale(marks: number[], x0: number, w: number, t0: number, t1
 
   // The longest stretches with nothing in them, up to the cap.
   const dead = pts.slice(0, -1)
-    .map((a, i) => ({ from: a, to: pts[i + 1] }))
+    .flatMap((a, i) => { const to = pts[i + 1]; return to == null ? [] : [{ from: a, to }]; })
     .filter((g) => g.to - g.from > GAP_BREAK_MS)
     .sort((a, b) => (b.to - b.from) - (a.to - a.from))
     .slice(0, MAX_BREAKS)

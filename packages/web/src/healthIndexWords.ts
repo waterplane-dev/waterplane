@@ -330,23 +330,27 @@ export function indexLineGeom(
   let gaps = 0;
   let run: number[] = [];
   const flush = () => {
-    if (run.length > 1) runs.push(`M${run.map((k) => `${pts[k].x.toFixed(1)},${pts[k].y.toFixed(1)}`).join("L")}`);
+    if (run.length > 1) runs.push(`M${run.flatMap((k) => { const q = pts[k]; return q ? [`${q.x.toFixed(1)},${q.y.toFixed(1)}`] : []; }).join("L")}`);
     else if (run.length === 1) {
       // A lone point is a dot only when no dash reaches it either: on a dashed
       // link it is already on the line.
       const k = run[0];
-      if (!dashIn[k] && !dashIn[k + 1]) dots.push({ x: pts[k].x, y: pts[k].y });
+      const q = k === undefined ? undefined : pts[k];
+      if (k !== undefined && q && !dashIn[k] && !dashIn[k + 1]) dots.push({ x: q.x, y: q.y });
     }
     run = [];
   };
   for (let i = 0; i < n; i++) {
-    if (points[i].gap) gaps++;
+    if (points[i]?.gap) gaps++;
     if (!solidIn[i]) flush();
-    if (dashIn[i]) dashed.push(`M${pts[i - 1].x.toFixed(1)},${pts[i - 1].y.toFixed(1)}L${pts[i].x.toFixed(1)},${pts[i].y.toFixed(1)}`);
+    const pPrev = pts[i - 1];
+    const pCur = pts[i];
+    if (dashIn[i] && pPrev && pCur) dashed.push(`M${pPrev.x.toFixed(1)},${pPrev.y.toFixed(1)}L${pCur.x.toFixed(1)},${pCur.y.toFixed(1)}`);
     run.push(i);
   }
   flush();
   const last = pts[pts.length - 1];
+  if (!last) return null;
   return { d: runs.join(""), dashed: dashed.join(""), dots, pts, endX: last.x, endY: last.y, rules: [100, 50, 0].map((v) => ({ v, y: py(v) })), lo, hi, gaps };
 }
 
@@ -365,8 +369,8 @@ export function areaD(g: Pick<IndexLineGeom, "d" | "rules">): string {
     .filter(Boolean)
     .map((run) => {
       const pairs = run.split("L");
-      const firstX = pairs[0].split(",")[0];
-      const lastX = pairs[pairs.length - 1].split(",")[0];
+      const firstX = (pairs[0] ?? "").split(",")[0];
+      const lastX = (pairs[pairs.length - 1] ?? "").split(",")[0];
       return `M${firstX},${fy}L${run}L${lastX},${fy}Z`;
     })
     .join("");
@@ -409,15 +413,23 @@ export function indexCommitGeom(points: readonly CommitPt[], w: number, h: numbe
   if (!base) return null;
   const weekRules: { x: number; week: string }[] = [];
   for (let i = 1; i < points.length; i++) {
-    if (points[i].week !== points[i - 1].week) weekRules.push({ x: base.pts[i].x, week: points[i].week });
+    const cur = points[i];
+    const prv = points[i - 1];
+    const bp = base.pts[i];
+    if (cur && prv && bp && cur.week !== prv.week) weekRules.push({ x: bp.x, week: cur.week });
   }
   const n = points.length;
   const at = n === 1 ? [0] : n === 2 ? [0, 1] : [0, Math.floor((n - 1) / 2), n - 1];
-  const ticks = at.map((i, k) => ({
-    x: base.pts[i].x,
-    day: points[i].day,
-    anchor: (n === 1 ? "end" : k === 0 ? "start" : k === at.length - 1 ? "end" : "middle") as "start" | "middle" | "end",
-  }));
+  const ticks = at.flatMap((i, k) => {
+    const bp = base.pts[i];
+    const pt = points[i];
+    if (!bp || !pt) return [];
+    return [{
+      x: bp.x,
+      day: pt.day,
+      anchor: (n === 1 ? "end" : k === 0 ? "start" : k === at.length - 1 ? "end" : "middle") as "start" | "middle" | "end",
+    }];
+  });
   return { ...base, weekRules, ticks };
 }
 

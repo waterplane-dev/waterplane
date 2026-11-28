@@ -151,7 +151,8 @@ function applySplit(intents: AssessIntents, s: AssessSplitApply, runId: string):
   if (!orig) return { ok: true, ids };
   const base = orig.order ?? orig.createdAt;
   for (let n = 0; n < ids.length; n++) {
-    const r = intents.post(splitDraft(orig, ids[n], s.texts[n], s.origin, base + n * 0.001));
+    const id = ids[n]; if (id === undefined) continue;
+    const r = intents.post(splitDraft(orig, id, s.texts[n] ?? "", s.origin, base + n * 0.001));
     if (!r.ok || !r.intent) return refuse(r.reason || "the new item could not be written");
   }
   const archived = intents.edit(s.id, { archived: true });

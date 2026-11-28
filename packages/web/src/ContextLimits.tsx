@@ -1,3 +1,4 @@
+import { dateText } from "./dateFmt";
 import { useEffect, useState } from "react";
 import { RotateCcw, SlidersHorizontal } from "lucide-react";
 import type { ComplianceReport, ContextLimitsView, ContextWeightLimits } from "@waterplane/shared";
@@ -187,7 +188,7 @@ export function ContextLimitsEditor({ repoId, view, setAt, onReport }: {
         </Button>
       </div>
       {hasOverride && setAt != null && (
-        <Hint>Set for this repo {new Date(setAt).toLocaleDateString()}.</Hint>
+        <Hint>Set for this repo {dateText(setAt)}.</Hint>
       )}
     </div>
   );

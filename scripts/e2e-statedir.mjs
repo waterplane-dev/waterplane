@@ -3,16 +3,16 @@
 // reach: `env.ts` runs the move before ANY store opens, binds the new dir, and
 // every store then reads and writes there.
 //
-//   1. a root holding the old layout (`<root>/<state>/acks.json`, a settings
-//      file) boots, and the files are in `<PREFIX>STATE_DIR` afterwards, byte
-//      for byte, with a symlink at the old place
-//   2. the stores really OPENED the moved files: the settings the old file
-//      held are what `/api/storage/host` reports from the new dir, which names
-//      the new dir as where it is
-//   3. a second boot moves nothing and loses nothing (idempotent)
+// The move itself (byte-for-byte, symlink target, idempotent rerun, the merge
+// with a collision kept in the old dir + MOVED.txt) is pinned by
+// `host/test/statedir.test.mjs`; this script keeps only what needs a daemon:
+//   1. a root holding the old layout boots, the old place is a symlink, the
+//      move is one boot-log line, and the stores really OPENED the moved
+//      files (`/api/storage/host` reports the new dir and counts them; the
+//      remembered ack survives the daemon's own flush)
 //   4. a second root with its OWN old state, booted against the now-full state
-//      dir, is MERGED: what the state dir lacked moves in, a file both hold
-//      stays in the old dir untouched (the new copy wins), said loudly
+//      dir, is MERGED loudly in the boot log and the new dir's ack ledger is
+//      not overwritten by the live stores
 //   5. while another host for the same root still answers on the port, the
 //      move is refused and the old dir stays a real dir — a write from that
 //      host between rename and pointer would split the state in two
@@ -22,7 +22,7 @@
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { E, SLUG, STATE } from "./lib-brand.mjs";
@@ -59,7 +59,7 @@ async function boot(root) {
 const ACKS = JSON.stringify({ acks: { "e2e-ack-1": { ts: Date.now(), ok: true, sessionId: "s-e2e" } } });
 mkdirSync(join(ROOT, STATE), { recursive: true });
 writeFileSync(join(ROOT, STATE, "acks.json"), ACKS);
-// Valid JSON on purpose (321 bytes): the daemon reads it at boot, and an unparseable file is moved aside as corrupt.
+// Valid JSON on purpose (321 bytes): the daemon reads it at boot (an unparseable file is moved aside as corrupt), and /api/storage/host must count it.
 writeFileSync(join(ROOT, STATE, "sent.json"), `[${" ".repeat(319)}]`);
 
 try {
@@ -67,10 +67,6 @@ try {
   let h = await boot(ROOT);
   try {
     check(lstatSync(join(ROOT, STATE)).isSymbolicLink(), "the old place is a symlink after boot");
-    check(readlinkSync(join(ROOT, STATE)) === STATE_DIR, "pointing at the state dir");
-    const sent = existsSync(join(STATE_DIR, "sent.json")) ? readFileSync(join(STATE_DIR, "sent.json"), "utf8") : "";
-    check(sent.length === 321, "a ledger arrived byte for byte");
-    check(existsSync(join(STATE_DIR, "acks.json")), "the ack ledger arrived");
     check(/moved .* to .*state\/wp/.test(h.log()), "the move is one line in the boot log");
     const rep = await (await fetch(`http://127.0.0.1:${PORT}/api/storage/host`)).json();
     check(realpathSync(rep.dir) === STATE_DIR, `the host-store report reads the new dir (${rep.dir})`);
@@ -79,25 +75,14 @@ try {
   const acksAfter = readFileSync(join(STATE_DIR, "acks.json"), "utf8");
   check(acksAfter.includes("e2e-ack-1"), "the remembered ack survived the move and the daemon's own flush");
 
-  // 3
-  h = await boot(ROOT);
-  try {
-    check(!/moved /.test(h.log()), "a second boot moves nothing");
-    check(readFileSync(join(STATE_DIR, "acks.json"), "utf8").includes("e2e-ack-1"), "and loses nothing");
-  } finally { await h.stop(); }
-
   // 4
   const ROOT2 = join(WORK, "dev2");
   mkdirSync(join(ROOT2, STATE), { recursive: true });
   writeFileSync(join(ROOT2, STATE, "acks.json"), "{}");
-  writeFileSync(join(ROOT2, STATE, "decision-log.json"), "[]");
+  writeFileSync(join(ROOT2, STATE, "decision-log.json"), "[]"); // the one entry the log line counts as merged in
   h = await boot(ROOT2);
   try {
     check(/BOTH .* held state — merged 1 entry .*in BOTH and stayed in .*: acks\.json/.test(h.log()), "both holding state: merged, and the collision named loudly");
-    check(lstatSync(join(ROOT2, STATE)).isDirectory() && !lstatSync(join(ROOT2, STATE)).isSymbolicLink(), "the old dir is left a real dir");
-    check(readFileSync(join(ROOT2, STATE, "acks.json"), "utf8") === "{}", "its copy of the collision untouched");
-    check(existsSync(join(ROOT2, STATE, "MOVED.txt")), "with a note saying why it is there");
-    check(existsSync(join(STATE_DIR, "decision-log.json")), "what the state dir lacked moved in");
     check(readFileSync(join(STATE_DIR, "acks.json"), "utf8").includes("e2e-ack-1"), "the state dir's ack ledger was not overwritten");
   } finally { await h.stop(); }
 

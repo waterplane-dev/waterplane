@@ -490,7 +490,7 @@ export function TilesCard({ series, windowReadings, minReadings, axis, onAsk, on
   title?: ReactNode;
 }) {
   if (!series.length) return null;
-  const pts = series.reduce<readonly RepoHealthPoint[]>((a, s) => (s.points.length > a.length ? s.points : a), series[0].points);
+  const pts = series.reduce<readonly RepoHealthPoint[]>((a, s) => (s.points.length > a.length ? s.points : a), series[0]?.points ?? []);
   const mode = plotAxisModeWords(axis ?? "commits", pts.length, pts[0]?.day, pts[pts.length - 1]?.day);
   return (
     <div className="rh-card" id="rh-tiles">

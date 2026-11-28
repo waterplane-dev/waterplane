@@ -215,7 +215,7 @@ export const keptOnEdit = (_kept: KeptCap | null): null => null;
 const setAside = (b: SessionBudget, why: string): string =>
   `Your cap ${sessionBudgetLabel(b)} is set aside: ${why}. It comes back if you switch back; a cap typed now replaces it.`;
 
-export const unitInfo = (u: SessionBudgetUnit) => BUDGET_UNITS.find((x) => x.unit === u) ?? BUDGET_UNITS[0];
+export const unitInfo = (u: SessionBudgetUnit) => BUDGET_UNITS.find((x) => x.unit === u) ?? (BUDGET_UNITS[0] as (typeof BUDGET_UNITS)[number]); // the list is a non-empty literal: always a unit
 
 /** A quick pick as its chip reads: `$2`, `1m`, `10%`. */
 export function presetLabel(unit: SessionBudgetUnit, text: string): string {
@@ -241,7 +241,7 @@ export function parseBudgetInput(unit: SessionBudgetUnit, text: string): BudgetP
   let mult = 1;
   if (unit === "tok") {
     const m = /^([\d.,_]+)([kmb])$/.exec(t);
-    if (m) { t = m[1]; mult = m[2] === "k" ? 1e3 : m[2] === "m" ? 1e6 : 1e9; }
+    if (m && m[1] !== undefined) { t = m[1]; mult = m[2] === "k" ? 1e3 : m[2] === "m" ? 1e6 : 1e9; }
   }
   // `2,50` is two dollars fifty; `2,000` is two thousand. A comma followed by
   // exactly one or two digits at the end is a decimal comma, any other is a

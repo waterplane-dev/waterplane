@@ -251,6 +251,7 @@ function runStorm(cv: HTMLCanvasElement, read: () => StormState): () => void {
     ctx.fillStyle = "rgba(233,244,242,0.7)";
     for (let i = puffs.length - 1; i >= 0; i--) {
       const p = puffs[i];
+      if (!p) continue;
       p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.2;
       if (p.life <= 0) { puffs.splice(i, 1); continue; }
       ctx.globalAlpha = p.life; ctx.fillRect(p.x, p.y, 2, 2);
@@ -264,6 +265,7 @@ function runStorm(cv: HTMLCanvasElement, read: () => StormState): () => void {
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
         const d = drops[i];
+        if (!d) continue;
         d.y += d.v * k * dt; d.x -= d.v * k * 0.28 * dt;
         if (d.y > h || d.x < -20) { d.y = -d.l; d.x = Math.random() * w * 1.3; }
         ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.l * k * 0.28, d.y - d.l * k);

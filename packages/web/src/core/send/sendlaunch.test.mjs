@@ -13,6 +13,10 @@ import { readFileSync } from "node:fs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const useSend = read("./useSend.tsx");
+// The pure halves `useSend` builds its frames and seeds with — the drafts, the
+// re-decide patch and the edit seeds moved there unchanged, so the pins read them too.
+const dispatchPlan = read("./dispatchPlan.ts");
+const sendSeeds = read("./sendSeeds.ts");
 
 test("a sheet send is never routed through the launch ask: its launch goes over as the override", () => {
   assert.match(read("../../send/useSendSheet.ts"), /onSend\(\{ prompts: final, target, when, sequential, launchChosen: true \}\)/,
@@ -32,18 +36,21 @@ test("every LATER new session carries the picked launch, gated by wireLaunch", (
   assert.match(useSend, /repoItemOpts\(i\.target, i\.when, steps, wireLaunch\)/);
   assert.match(useSend, /scheduleEntryOf\(i\.target, i\.when, steps, \{[\s\S]{0,300}?wire: wireLaunch/);
   const wired = [...(useSend.match(/wireLaunch\(i\.target\.launch\)/g) ?? []),
+    ...(dispatchPlan.match(/wireLaunch\(i\.target\.launch\)/g) ?? []),
     ...(durable.match(/launch: (?:o\.)?wire\((?:target|t)\.launch\)/g) ?? [])];
   assert.ok(wired.length >= 6, `expected every deferred arm to carry the launch through wireLaunch, found ${wired.length}`);
-  assert.match(useSend, /\(i\.target\.kind === "repos" \|\| i\.target\.kind === "repo"\) && i\.target\.launch \? \{ launch: wireLaunch/,
+  assert.match(useSend, /chainDraftOf\(i, w, steps, label, [^\n]*, wireLaunch\)/, "the chain's draft is no longer handed the gate");
+  assert.match(dispatchPlan, /\(i\.target\.kind === "repos" \|\| i\.target\.kind === "repo"\) && i\.target\.launch \? \{ launch: wireLaunch/,
     "a chain into a new session drops the model");
-  assert.match(useSend, /launch: i\.target\.kind === "repo" \? \(i\.target\.launch \? wireLaunch\(i\.target\.launch\) : null\) : undefined,/,
+  assert.match(useSend, /editPatchOf\(i, steps, label, wireLaunch\)/, "the re-decide patch is no longer handed the gate");
+  assert.match(dispatchPlan, /launch: i\.target\.kind === "repo" \? \(i\.target\.launch \? wireLaunch\(i\.target\.launch\) : null\) : undefined,/,
     "re-deciding a waiting row must send its model absolutely — null is the defaults");
 });
 
 test("a row opened for an edit comes back with the launch it has", () => {
-  assert.match(useSend, /\.\.\.\(i\.budget \? \{ budget: i\.budget \} : \{\}\), \.\.\.\(i\.launch \? \{ launch: i\.launch \} : \{\}\) \}/,
+  assert.match(sendSeeds, /\.\.\.\(i\.budget \? \{ budget: i\.budget \} : \{\}\), \.\.\.\(i\.launch \? \{ launch: i\.launch \} : \{\}\) \}/,
     "seedFromIntent drops the row's model, so the next save clears it");
-  assert.match(useSend, /a\.kind === "backlog" && a\.launch \? \{ launch: a\.launch \}/, "seedFromSchedule drops the rule's model");
+  assert.match(sendSeeds, /a\.kind === "backlog" && a\.launch \? \{ launch: a\.launch \}/, "seedFromSchedule drops the rule's model");
 });
 
 test("the picker is the launch ask's own, never a fork of it", () => {

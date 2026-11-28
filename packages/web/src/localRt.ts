@@ -551,6 +551,7 @@ export function heldUntil(
 ): number | null {
   for (let i = samples.length - 1; i >= 0; i--) {
     const s = samples[i];
+    if (!s) continue;
     if (s.reachable && s.models.length > 0) return s.at;
   }
   if (last && last.reachable && last.models.length > 0) return last.at;
@@ -668,7 +669,7 @@ export function localRtSnapshot(): LocalRtSnapshot {
     enabled: currentMode() !== "off",
     mode: currentMode(),
     samples: ring.slice(),
-    last: ring.length ? ring[ring.length - 1] : doc.last,
+    last: ring.length ? ring[ring.length - 1] ?? doc.last : doc.last,
     disabled: doc.disabled,
     askedAt,
     answeredAt,

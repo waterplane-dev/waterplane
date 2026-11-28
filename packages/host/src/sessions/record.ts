@@ -143,7 +143,7 @@ export function getTranscript(core: SessionCore, id: string, since = 0, detail: 
       // construction: `updatedAt` is raised to the same stamp below, so the
       // NEXT poll is back to the cheap comparison and an idle session still
       // costs one indexed read.
-      const storeLocalAt = store.live?.history.length ? store.live.history[store.live.history.length - 1].sentAt : 0;
+      const storeLocalAt = store.live?.history.at(-1)?.sentAt ?? 0;
       if (tryRead(() => reader.pollUnchanged(stamp, since), false) && !(storeLocalAt > since)) return "unchanged";
       const parsed = tryRead(() => reader.transcript(convId, detail), null);
       // `claudeSessionId` is ABSENT here and always will be — see
@@ -192,7 +192,8 @@ export function getTranscript(core: SessionCore, id: string, since = 0, detail: 
     // and answering "unchanged" off the log alone is what kept a command
     // typed thirty seconds ago out of an open reader until something else
     // happened to write to the log.
-    const localAt = live?.history.length ? live.history[live.history.length - 1].outputAt ?? live.history[live.history.length - 1].sentAt : 0;
+    const lastLive = live?.history.at(-1);
+    const localAt = lastLive ? lastLive.outputAt ?? lastLive.sentAt : 0;
     // Answer a poll from the stat — a busy conversation log is tens of MB and
     // re-parsing it every few seconds to discover nothing changed is waste.
     // …and the subagents' logs: a background agent writes for minutes while
@@ -314,7 +315,7 @@ function sourceTranscript(core: SessionCore, id: string, since: number, detail: 
   const live = liveSourceFor(id);
   const src = live?.sources.transcript;
   if (!live || !src) return undefined;
-  const localAt = s.history.length ? s.history[s.history.length - 1].sentAt : 0;
+  const localAt = s.history.at(-1)?.sentAt ?? 0;
   const stamp = sourceStamp(id);
   if (stamp != null && since && stamp <= since && !(localAt > since)) return "unchanged";
   let doc: Omit<TranscriptDoc, "sessionId" | "source"> | null = null;

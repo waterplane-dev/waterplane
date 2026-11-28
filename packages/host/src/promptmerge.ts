@@ -108,8 +108,11 @@ export function samePrompt(a: DetectedPrompt | null, b: DetectedPrompt | null, t
   if ((a.submitLabel ?? "") !== (b.submitLabel ?? "")) return false;
   if ((a.plan?.text ?? "") !== (b.plan?.text ?? "") || !!a.plan?.cut !== !!b.plan?.cut) return false;
   if (a.options.length !== b.options.length) return false;
-  return a.options.every((o, i) => o.index === b.options[i].index && o.label === b.options[i].label &&
-    (o.desc ?? "") === (b.options[i].desc ?? "") && (ticks === "ignore" || o.checked === b.options[i].checked));
+  return a.options.every((o, i) => {
+    const p = b.options[i];
+    return !!p && o.index === p.index && o.label === p.label &&
+      (o.desc ?? "") === (p.desc ?? "") && (ticks === "ignore" || o.checked === p.checked);
+  });
 }
 
 /**
@@ -165,7 +168,7 @@ export function mergeBox(published: DetectedPrompt, parsed: DetectedPrompt): Det
   // Freshest too: the plan is a FILE and can be edited while its box is up
   // (the box's own ctrl+g), so the newer read is the plan being approved.
   const plan = parsed.plan ?? published.plan;
-  const truncated = options.length > 0 && options[0].index > 1;
+  const truncated = (options[0]?.index ?? 1) > 1;
   // `nav` boxes lose their options off the RIGHT EDGE, not off the top, so the
   // index-1 test says nothing about them: keep what the two passes agreed on.
   const navTruncated = !!published.truncated && !!parsed.truncated;

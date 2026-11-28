@@ -35,7 +35,10 @@ export function hasFigures(t: TranscriptTurn): boolean {
 /** The newest turn with figures, or null. Not always the LAST turn: a newer
  *  one may be a screen turn the CLI never logged, or still queued. */
 export function lastCostTurn(turns: readonly TranscriptTurn[]): TranscriptTurn | null {
-  for (let i = turns.length - 1; i >= 0; i--) if (hasFigures(turns[i])) return turns[i];
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t && hasFigures(t)) return t;
+  }
   return null;
 }
 

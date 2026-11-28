@@ -17,7 +17,7 @@ const dir = join(ROOT, "node_modules", ".ssr");
 mkdirSync(dir, { recursive: true });
 const out = join(dir, "questionscard-bundle.mjs");
 await createRequire(join(ROOT, "package.json"))("esbuild").build({
-  entryPoints: [join(HERE, "QuestionsSheet.tsx")], bundle: true, platform: "node", format: "esm", outfile: out, jsx: "automatic", logLevel: "error",
+  entryPoints: [join(HERE, "features", "questions", "QuestionsSheet.tsx")], bundle: true, platform: "node", format: "esm", outfile: out, jsx: "automatic", logLevel: "error",
   loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl" },
   external: ["react", "react-dom", "lucide-react"], nodePaths: [join(ROOT, "node_modules")],
   define: { "import.meta.env": "{}", __BUILD_ID__: '"TEST"' },

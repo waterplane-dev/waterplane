@@ -7,7 +7,7 @@
  * `nextAt` for an ARMED row, it renders what the host armed. Cached all the
  * same, with its age — "what runs tonight" is a question asked away from the
  * desk, and the sheet answering "nothing is scheduled" offline was a lie.
- * **Seeded from the device cache, never from `[]`** — `scripts/e2e-offlinelists.mjs`
+ * **Seeded from the device cache, never from `[]`** — `packages/web/src/offlineLists.test.mjs`
  * holds that line.
  */
 import { useMemo } from "react";

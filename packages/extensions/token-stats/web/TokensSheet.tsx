@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import type { TokenConvo } from "@waterplane/shared";
-import { core, explainCostPrompt, ledgers, useCore, useEvidenceFocus } from "@waterplane/sdk";
+import { core, explainCostPrompt, ledgers, useCore, useDateFmt, useEvidenceFocus } from "@waterplane/sdk";
 import type { TokenFocus } from "./tokenFocus.ts";
 import { AgentSeriesCard } from "./AgentSeriesCard.tsx";
 import { AlwaysOnDoors } from "./AlwaysOnDoors.tsx";
@@ -34,6 +34,7 @@ function explainConvoCost(conv: TokenConvo, title: string): void {
 // conversation log on the desktop, which is why it hangs off Settings
 // rather than off a session.
 export function TokensSheet() {
+  useDateFmt(); // re-render on a changed date format: the pure modules read it from @waterplane/shared
   const c = useCore();
   const u = c.world.usage;
   const { sessions, recent } = c.world;

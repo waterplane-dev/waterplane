@@ -184,7 +184,8 @@ button.notif-dl:active { background: var(--raise); border-radius: var(--r-8); }
 
 /* Notification bell badge + feed. */
 .notif-btn { position: relative; }
-.notif-badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 var(--sp-4); box-sizing: border-box; background: var(--dead); color: var(--on-dead); border-radius: var(--r-pill); font-size: calc(var(--fs-10) * var(--ui-font, 1)); line-height: 16px; text-align: center; font-weight: var(--fw-bold); }
+/* Grey, never red: a count of waiting things is not an alarm (owner, 2026-11-26). Uncapped, so the pill widens. */
+.notif-badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 var(--sp-4); box-sizing: border-box; background: var(--muted); color: var(--bg); border-radius: var(--r-pill); font-size: calc(var(--fs-10) * var(--ui-font, 1)); line-height: 16px; text-align: center; font-weight: var(--fw-bold); }
 /* The row is a container, not a button: a file you can READ carries two verbs
    (open it here / keep it on the phone) and a button inside a button is not
    markup a browser will give you. */
@@ -595,3 +596,8 @@ button.notif-dl:active { background: var(--raise); border-radius: var(--r-8); }
 }
 .git-branches { border-bottom: 1px solid var(--line); background: var(--panel); }
 .git-branches .row.grow:disabled { opacity: .6; }
+
+/* Settings › Appearance › numbers on buttons, off (`core/prefs.ts` applyButtonCounts). */
+[data-counts="off"] .notif-badge, [data-counts="off"] .count-badge { display: none; }
+/* The ☰ button's sum wears the bell's grey, not the accent: one look for "this many waiting". */
+.mic-badge.count-badge { background: var(--muted); color: var(--bg); }

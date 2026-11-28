@@ -77,7 +77,7 @@ export function StackChart({ inputs, points, unit, totalLabel, label, width, cap
   // a column is the wrong day. Refusing is the only answer that cannot draw a
   // mislabelled axis — `stackGeom` refuses a ragged `inputs` set for the same
   // reason one line up.
-  if (!g || width <= 0 || points.length !== inputs[0].values.length) return null;
+  if (!g || width <= 0 || points.length !== inputs[0]?.values.length) return null;
   const at = pickedIndex == null ? null : g.pts.find((q) => q.i === pickedIndex) ?? null;
   const total = g.totals[g.totals.length - 1];
   const boxH = STACK_H + TICK_H;

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { assessCounts, assessNameCount, type AssessItem, type AssessVerdict } from "@waterplane/shared";
 import { assessApplyBlocker, assessApplyLabel, assessApplySummary, assessBulkLines, assessGroups, assessGuide, assessMergeLines, assessPickedCount, assessRunBlocker, assessWatch, assessReadyCut, type AssessBulkWords, type AssessGroup, type AssessMergeCard } from "../assessRows";
-import { dropPicks, loadPicks, savePicks } from "../assessPicks";
+import { dropPicks, loadPicks, savePicks } from "./assessPicks";
 import { askConfirm } from "../Confirm";
 import { assessChoicesOf, assessConflictCards, assessSlotIntro, assessSplitCards, slotRunLabel, splitConfirmLines, type SplitCard } from "../slotCheck";
 import { track } from "../usage";

@@ -45,7 +45,7 @@ test("P1: backlogFilter.ts exports the same 116 runtime names and 12 types", asy
   const m = await import(join(SRC, "backlogFilter.ts"));
   assert.deepEqual(Object.keys(m).sort(), [
     "AGE_LABEL", "ASSESS_NONE_IN_CUT", "BACKLOG_AGES", "BACKLOG_STATUSES", "BL_OFFLINE", "CATEGORY_BUCKETS",
-    "CATEGORY_CHIP_LABEL", "CLOCK_MOVE_NOTE", "CLOSED_TARGET_OPTION", "COST_BUCKETS", "COST_CHIP_LABEL", "DROP_CLOCK_TOAST", "FOCUS_AUTO_ON_LABEL",
+    "CATEGORY_CHIP_LABEL", "CLOCK_MOVE_NOTE", "CLOSED_TARGET_OPTION", "COST_BUCKETS", "COST_CHIP_LABEL", "DROP_CLOCK_TOAST", "EDIT_WHEN_LABEL", "EDIT_WHEN_SAVE_FIRST", "EDIT_WHEN_TITLE", "FOCUS_AUTO_ON_LABEL",
     "FOCUS_AUTO_ON_TITLE", "HEADLINE_BY_WORDS", "HELD_OFFLINE", "HOLD_FOR_HOST_TEXT", "HOLD_FOR_HOST_TITLE",
     "NAME_COST_NOTE", "NAME_RUNNING_NOTE", "NEW_SESSION_OPTION", "NO_BACKLOG_FILTER", "PAST_BUDGET_CHIP",
     "PAST_BUDGET_TITLE", "PAST_BUDGET_UNDONE_TOAST", "RETIME_NONE_PICKED",
@@ -53,7 +53,7 @@ test("P1: backlogFilter.ts exports the same 116 runtime names and 12 types", asy
     "archiveDoneToast", "assessScopeLabel", "assessScopeNote", "assessableInCut", "backlogBadgeCut", "backlogCountWords",
     "backlogCounts", "backlogFilterSentence", "badgeCutLabel", "badgeCutWords", "categoryBucket", "categoryChipTitle", "clockGroupWords",
     "clockGroups", "clockPickLabel", "clockPicks", "clockSeat", "clockSeatWords", "clockWords", "costBucket", "drawnChips", "dropClockNote", "dropClockTitle",
-    "dropClocksLabel", "dropClocksNote", "dropClocksToast", "editTargetOptions", "effectiveSort", "fmtSpan", "focusRunWords",
+    "dropClocksLabel", "dropClocksNote", "dropClocksToast", "editFormDirty", "editTargetOptions", "effectiveSort", "fmtSpan", "focusRunWords",
     "fromScheduleWords", "goneOnClockLabel", "hasBacklogFilter", "headlineEditHint", "hiddenByArchive",
     "holdChipWords", "holderOffer", "isFailedRow", "itemClockKey", "matchesBacklogFilter", "nameLabel", "nameNote", "nameableInCut",
     "namingToast", "onClockIds", "onClockLabel", "pastBudgetChipWords", "proposalCut", "proposalsCutLabel", "proposalsHeadline", "proposersWords", "queuedChipHeld", "realLabel", "refireOffered",
@@ -96,7 +96,7 @@ test("P3: each callback the sheet is handed is called from the same number of si
   assert.deepEqual(tally(/\.(on[A-Z][A-Za-z]*|renderRetime|imageSrc|scheduleFor|assessBlocked)(?:\?\.|!)?\(/g), {
     assessBlocked: 1, imageSrc: 1,
     onArchive: 2, onArchiveMany: 1, onAssess: 1, onCheck: 1, onCloseSession: 1, onContinue: 3, onDone: 1,
-    onDropClock: 1, onDropClocks: 1, onEditImage: 1, onEditWhen: 2, onFire: 2, onHoldForBudget: 1, onName: 1,
+    onDropClock: 1, onDropClocks: 1, onEditImage: 1, onEditWhen: 3, onFire: 2, onHoldForBudget: 1, onName: 1,
     onNextStep: 1, onOpenCut: 1, onOpenSchedule: 1, onOpenSend: 2, onOpenWeekBurn: 2, onOpenSession: 4, onQueueHere: 2, onRemove: 1,
     onReorder: 1, onRunAgain: 1, onRunAgainMany: 1, onSetAuto: 2, onSetBudget: 1, onSetCloseWhenDone: 1, onSetFlagWhenDone: 1, onSlotCheck: 1,
     onSwap: 4, onUpdate: 1, onValidate: 1,
@@ -109,7 +109,7 @@ test("P4: every track(\"action:backlog.*\") id and data-hint keeps its count", (
   assert.deepEqual(tally(/track\("action:(backlog\.[^"]+)"\)/g), {
     "backlog.archive.done": 1, "backlog.assess": 1, "backlog.auto.focus": 1, "backlog.clock.down": 1,
     "backlog.clock.up": 1, "backlog.done": 1, "backlog.dropclock": 1, "backlog.dropclock.all": 1,
-    "backlog.editwhen": 1, "backlog.filter.age": 1, "backlog.filter.category": 1, "backlog.filter.clear": 1,
+    "backlog.editformwhen": 1, "backlog.editwhen": 1, "backlog.filter.age": 1, "backlog.filter.category": 1, "backlog.filter.clear": 1,
     "backlog.filter.clock": 1, "backlog.filter.cost": 1, "backlog.filter.status": 1, "backlog.filter.value": 1, "backlog.fire": 1, "backlog.fromschedule": 1, "backlog.fromweekburn": 1,
     "backlog.holdforbudget": 1, "backlog.name": 1, "backlog.openholder": 1, "backlog.proposalwhen": 1,
     "backlog.queuehere": 1, "backlog.refire": 1, "backlog.remove": 1, "backlog.retime.clock": 1, "backlog.retime.pick": 1,
@@ -118,7 +118,7 @@ test("P4: every track(\"action:backlog.*\") id and data-hint keeps its count", (
     "backlog.weekburn": 1, "backlog.weekburnrows": 1,
   });
   assert.deepEqual(tally(/data-hint="(backlog\.[^"]+)"/g), {
-    "backlog.done": 1, "backlog.fire": 1, "backlog.name": 1, "backlog.openholder": 1, "backlog.proposalwhen": 1, "backlog.queuehere": 2,
+    "backlog.done": 1, "backlog.editformwhen": 1, "backlog.fire": 1, "backlog.name": 1, "backlog.openholder": 1, "backlog.proposalwhen": 1, "backlog.queuehere": 2,
     "backlog.refire": 1, "backlog.runagain": 1,
   });
 });

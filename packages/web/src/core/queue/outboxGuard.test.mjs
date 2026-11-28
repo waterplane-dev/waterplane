@@ -22,7 +22,8 @@ globalThis.localStorage = {
   get length() { return store.size; },
 };
 
-const { readOutbox, loadOutbox, saveOutbox, saveDraft, loadDraft } = await import("../../outbox.ts");
+const { readOutbox, loadOutbox, saveOutbox, saveDraft, loadDraft, addPadNote, loadPad, removePadNotes } = await import("../../outbox.ts");
+const { padRemoveRefusal } = await import("./outboxPad.ts");
 const { LS } = await import("../../storage.ts");
 
 const OUTBOX = LS.composeOutbox;
@@ -86,4 +87,17 @@ test("a save refuses to replace an unreadable value whose copy cannot be written
   store.set(DRAFTS, "[1]");
   assert.equal(saveDraft("s", "x"), false);
   assert.equal(store.get(DRAFTS), "[1]");
+});
+
+test("a pad delete the store refuses says so and the note stays; an accepted one returns null", () => {
+  assert.equal(addPadNote({ id: "p1", text: "keep me", ts: 1 }), null);
+  assert.equal(addPadNote({ id: "p2", text: "and me", ts: 2 }), null);
+  failAll = true;
+  assert.equal(removePadNotes(["p1"]), padRemoveRefusal(1));
+  assert.match(removePadNotes(["p1", "p2"]), /refused to delete 2 notes — they are still on the pad/);
+  assert.deepEqual(loadPad().map((n) => n.id).sort(), ["p1", "p2"], "never pretends the notes were removed");
+  failAll = false;
+  assert.equal(removePadNotes(["p1"]), null);
+  assert.deepEqual(loadPad().map((n) => n.id), ["p2"]);
+  assert.equal(removePadNotes([]), null, "nothing to delete is not a refusal");
 });

@@ -135,15 +135,16 @@ function outboxApks(root: string): { rel: string; mtime: number; size: number }[
 export function apkInstallCheck(worktree: string, modules?: string[]): ComplianceCheck | null {
   // `modules`: already found by `appModulesAsync` (the sweep), else walked here.
   const mods = modules ?? appModules(worktree);
-  if (!mods.length) return null;
-  const g = readGradle(readOrEmpty(mods[0]));
+  const mod0 = mods[0];
+  if (mod0 === undefined) return null;
+  const g = readGradle(readOrEmpty(mod0));
   const apks = outboxApks(worktree);
-  const name = g.pkg ?? relative(worktree, mods[0]);
+  const name = g.pkg ?? relative(worktree, mod0);
   const problems: string[] = [];
   const facts: string[] = [];
 
   if (apks.length) {
-    facts.push(`${apks.length} APK${apks.length === 1 ? "" : "s"} in the outbox, newest ${apks[0].rel}.`);
+    facts.push(`${apks.length} APK${apks.length === 1 ? "" : "s"} in the outbox, newest ${apks[0]?.rel}.`);
   } else {
     problems.push(`No APK in ${OUTBOX_SUBDIRS[0]}/ — a build left in the module's build/ directory never ` +
       `reaches the phone. Have the build copy its APK into ${OUTBOX_SUBDIRS[0]}/ (a dated name keeps them apart).`);
@@ -158,7 +159,7 @@ export function apkInstallCheck(worktree: string, modules?: string[]): Complianc
   }
   // A module that reads keystore.properties (the templates do) but has no pointer yet: the
   // `signing-key` fix creates-or-links the desktop key (`signkey.ts`, a confirm-gated fix).
-  const gradleText = readOrEmpty(mods[0]);
+  const gradleText = readOrEmpty(mod0);
   const wantsLink = /keystore\.properties/.test(gradleText);
   const linked = wantsLink ? readLink(worktree) : null;
   let fix: string | null = null;
@@ -225,13 +226,14 @@ export async function apkRepoFacts(
   // a package behind a variable is still an app, just one the phone cannot join.
   const named = read.filter((r) => r.g.pkg);
   return (named.length ? named : read).map(({ m, text, g }) => {
-    const suffixes = [...text.matchAll(/applicationIdSuffix\s*=?\s*["']([\w.]+)["']/g)].map((x) => x[1]);
+    const gpkg = g.pkg;
+    const suffixes = [...text.matchAll(/applicationIdSuffix\s*=?\s*["']([\w.]+)["']/g)].map((x) => x[1] ?? "");
     return {
       repoId: repo.id,
       repoName: repo.repoName,
       repoDir: root,
       pkg: g.pkg,
-      ...(g.pkg && suffixes.length ? { variants: [...new Set(suffixes.map((x) => g.pkg + (x.startsWith(".") ? x : "." + x)))] } : {}),
+      ...(gpkg && suffixes.length ? { variants: [...new Set(suffixes.map((x) => gpkg + (x.startsWith(".") ? x : "." + x)))] } : {}),
       module: relative(root, m),
       targetSdk: g.targetSdk,
       key: keyKind(root, text),

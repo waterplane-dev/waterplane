@@ -1,12 +1,7 @@
 // A slice of the repo-health words (../repoHealthWords.ts is the facade; docs/notes/webclient-architecture.md).
+import { datePattern, dayText } from "@waterplane/shared";
 import { nf } from "./repoHealthWordsFmt.ts";
 import { seriesValueWords } from "./repoHealthWordsRank.ts";
-
-/** Month names for a tick label. Not `toLocaleDateString`: that gives a
- *  different string per device locale, and these three labels have to fit a
- *  measured box on a phone — a locale that spells out "September" overlaps its
- *  neighbour, silently, only on that phone. */
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
  * One x tick, from the day the tool measured.
@@ -23,7 +18,7 @@ export function axisDayWords(day: string | null | undefined): string {
   if (!m) return day;
   const mi = Number(m[2]) - 1;
   if (mi < 0 || mi > 11) return day;
-  return `${Number(m[3])} ${MONTHS[mi]}`;
+  return dayText(new Date(Number(m[1]), mi, Number(m[3])).getTime(), datePattern());
 }
 
 /**

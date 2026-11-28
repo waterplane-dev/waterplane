@@ -64,7 +64,7 @@ Rejected alternatives:
   a `ws://` socket (mixed-content blocking applies to WebSockets whatever the WebView's setting), while
   the daemon's normal address is plain `ws://100.x:8770/ws`.
 - **URL rewriting lives in the web layer.** `shared/hosturl.ts` holds the rules (pure functions, pinned
-  by `scripts/e2e-hosturl.mjs`); `web/hostUrl.ts` patches `fetch`, `XMLHttpRequest.open` and
+  by `packages/shared/test/hosturl.test.mjs`); `web/hostUrl.ts` patches `fetch`, `XMLHttpRequest.open` and
   `sendBeacon` once at boot, so a new `fetch("/api/…")` is correct in the APK on the day it is
   written. URLs that never pass a transport (`<img src>`, Background Fetch) call `abs()`. A native
   `shouldInterceptRequest` proxy cannot see request bodies, so uploads and POSTs would break.

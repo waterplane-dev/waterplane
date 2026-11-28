@@ -67,7 +67,7 @@ export function middleEllipsis(s: string, max: number): string {
   };
   const segs = s.split("/");
   if (segs.length < 2) return cut(s);
-  const file = segs[segs.length - 1];
+  const file = segs[segs.length - 1] ?? s;
   if (`…/${file}`.length > max) return cut(file);
   const dirs = segs.slice(0, -1);
   const head: string[] = [];
@@ -76,8 +76,9 @@ export function middleEllipsis(s: string, max: number): string {
     h.map((x) => `${x}/`).join("").length + 2 + [...t, file].join("/").length <= max;
   let hi = 0;
   let ti = dirs.length - 1;
-  if (fits([dirs[0]], [])) { head.push(dirs[0]); hi = 1; }
-  while (ti >= hi && fits(head, [dirs[ti], ...tail])) { tail.unshift(dirs[ti]); ti--; }
-  while (hi <= ti && fits([...head, dirs[hi]], tail)) { head.push(dirs[hi]); hi++; }
+  const d0 = dirs[0];
+  if (d0 !== undefined && fits([d0], [])) { head.push(d0); hi = 1; }
+  for (let d = dirs[ti]; ti >= hi && d !== undefined && fits(head, [d, ...tail]); d = dirs[ti]) { tail.unshift(d); ti--; }
+  for (let d = dirs[hi]; hi <= ti && d !== undefined && fits([...head, d], tail); d = dirs[hi]) { head.push(d); hi++; }
   return `${head.map((x) => `${x}/`).join("")}…/${[...tail, file].join("/")}`;
 }

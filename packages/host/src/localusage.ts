@@ -45,6 +45,7 @@ import {
   type LocalModelDay, type LocalUsageDay, type LocalUsageDoc, type LocalUsageLog, type MemBreakdown,
 } from "@waterplane/shared";
 import { env } from "./env.js";
+import { slot } from "./slot.js";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded } from "./jsonstore.js";
 import { localRuntimeEnabled, ollamaUrl, parsePs } from "./localrt.js";
@@ -204,13 +205,14 @@ function* runnerLogSteps(buf: Buffer): Generator<void, { events: RunnerEvent[]; 
       const g = GIN_RE.exec(line);
       if (g) {
         stamped = true;
-        const at = new Date(+g[1], +g[2] - 1, +g[3], +g[4], +g[5], +g[6]).getTime();
-        const path = g[10].split("?")[0];
+        const gv = (i: number) => g[i] ?? "";
+        const at = new Date(+gv(1), +gv(2) - 1, +gv(3), +gv(4), +gv(5), +gv(6)).getTime();
+        const path = gv(10).split("?")[0] ?? "";
         if (g[9] === "POST" && INFERENCE.has(path)) {
-          const wallMs = parseGoDuration(g[8]);
+          const wallMs = parseGoDuration(gv(8));
           const status = Number(g[7]);
-          if (done.length === 1) {
-            const b = done[0];
+          const b = done.length === 1 ? done[0] : undefined;
+          if (b) {
             tmp.push({ kind: "request", at, path, ...(wallMs != null ? { wallMs } : {}), ...(b.ctxSlot != null ? { ctxSlot: b.ctxSlot } : {}), timing: timingOf(b) });
           } else if (done.length === 0) {
             if (status < 400 && wallMs != null) tmp.push({ kind: "request", at, path, wallMs });
@@ -223,7 +225,7 @@ function* runnerLogSteps(buf: Buffer): Generator<void, { events: RunnerEvent[]; 
     } else {
       const t = TIME_RE.exec(line);
       if (t) {
-        const at = Date.parse(t[1]);
+        const at = Date.parse(t[1] ?? "");
         if (Number.isFinite(at)) {
           stamped = true;
           const s = STARTED_RE.exec(line);
@@ -254,13 +256,16 @@ export interface PsSample { at: number; models: { name: string; ctx?: number }[]
 function windowAround(atFrom: number, atTo: number, samples: readonly PsSample[], intervalMs: number) {
   let bi = -1, ai = -1;
   for (let i = 0; i < samples.length; i++) {
-    if (samples[i].at < atFrom) bi = i;
-    else if (samples[i].at >= atTo) { ai = i; break; }
+    const s = samples[i];
+    if (!s) continue;
+    if (s.at < atFrom) bi = i;
+    else if (s.at >= atTo) { ai = i; break; }
   }
-  if (bi < 0 || ai < 0) return null;
+  const sb = samples[bi], sa = samples[ai];
+  if (bi < 0 || ai < 0 || !sb || !sa) return null;
   // A hole in the sampling (host down, desktop asleep) is not "nothing changed".
-  if (samples[ai].at - samples[bi].at > 3 * intervalMs + 1000) return null;
-  return { bi, ai };
+  if (sa.at - sb.at > 3 * intervalMs + 1000) return null;
+  return { bi, ai, sb, sa };
 }
 
 /**
@@ -274,30 +279,30 @@ function windowAround(atFrom: number, atTo: number, samples: readonly PsSample[]
 export function pickModel(at: number, ctxSlot: number | undefined, samples: readonly PsSample[], loadAts: readonly number[], intervalMs: number): string | null {
   const w = windowAround(at, at + 1000, samples, intervalMs);
   if (!w) return null;
-  const before = new Set(samples[w.bi].models.map((m) => m.name));
+  const before = new Set(w.sb.models.map((m) => m.name));
   const cands = new Map<string, number | undefined>();
   const fresh = new Set<string>();
   for (let i = w.bi; i <= w.ai; i++) {
-    for (const m of samples[i].models) {
+    for (const m of samples[i]?.models ?? []) {
       cands.set(m.name, m.ctx ?? cands.get(m.name));
       if (!before.has(m.name)) fresh.add(m.name);
     }
   }
-  const loads = loadAts.filter((t) => t > samples[w.bi].at && t <= samples[w.ai].at).length;
+  const loads = loadAts.filter((t) => t > w.sb.at && t <= w.sa.at).length;
   if (loads > 0 && fresh.size !== loads) return null;
-  if (cands.size === 1) return [...cands.keys()][0];
+  if (cands.size === 1) return [...cands.keys()][0] ?? null;
   if (ctxSlot == null) return null;
   const match = [...cands].filter(([, c]) => c === ctxSlot);
-  return match.length === 1 ? match[0][0] : null;
+  return match.length === 1 ? (match[0]?.[0] ?? null) : null;
 }
 
 /** Which model a load at `at` brought in: the ONE model new in the next sample. */
 export function pickLoad(at: number, samples: readonly PsSample[], intervalMs: number): string | null {
   const w = windowAround(at, at, samples, intervalMs);
   if (!w) return null;
-  const before = new Set(samples[w.bi].models.map((m) => m.name));
-  const fresh = samples[w.ai].models.filter((m) => !before.has(m.name));
-  return fresh.length === 1 ? fresh[0].name : null;
+  const before = new Set(w.sb.models.map((m) => m.name));
+  const fresh = w.sa.models.filter((m) => !before.has(m.name));
+  return fresh.length === 1 ? (fresh[0]?.name ?? null) : null;
 }
 
 // ── Folding into days (pure) ────────────────────────────────────────────────
@@ -482,7 +487,7 @@ export class LocalUsageLedger {
       this.reachable = body != null;
       if (body != null) {
         const s = psSample(now, body);
-        const prev = this.samples.length ? this.samples[this.samples.length - 1] : null;
+        const prev = this.samples.at(-1) ?? null;
         const mem = s.models.length ? await sampleMemory() : null;
         foldSample(this.days, s, prev, mem, this.intervalMs);
         this.samples.push(s);
@@ -504,7 +509,7 @@ export class LocalUsageLedger {
    *  get one (too old for the ring, or the host was not watching) goes to null. */
   private resolve(now: number): void {
     const keep: RunnerEvent[] = [];
-    const lastAt = this.samples.length ? this.samples[this.samples.length - 1].at : -Infinity;
+    const lastAt = this.samples.at(-1)?.at ?? -Infinity;
     for (const e of this.unresolved) {
       const endAt = e.kind === "load" ? e.at : e.at + 1000;
       if (lastAt < endAt && now - e.at < 5 * this.intervalMs) { keep.push(e); continue; }
@@ -516,7 +521,7 @@ export class LocalUsageLedger {
     }
     this.unresolved = keep;
     this.capUnresolved();
-    const oldest = this.samples.length ? this.samples[0].at : now;
+    const oldest = this.samples[0]?.at ?? now;
     this.loadAts = this.loadAts.filter((t) => t >= oldest - 60_000);
   }
 
@@ -627,12 +632,13 @@ async function defaultFetchPs(): Promise<unknown> {
 
 // ── The one instance ────────────────────────────────────────────────────────
 
-let ledger: LocalUsageLedger | null = null;
+const ledgerSlot = slot<LocalUsageLedger>("localusage");
 
 /** Called once at boot (never under `--doctor`). Off ⇒ nothing is started. */
 export function startLocalUsage(root: string): void {
-  if (ledger || !localUsageEnabled()) return;
-  ledger = new LocalUsageLedger(root);
+  if (ledgerSlot.peek() || !localUsageEnabled()) return;
+  const ledger = new LocalUsageLedger(root);
+  ledgerSlot.set(ledger);
   ledger.start();
 }
 
@@ -641,9 +647,10 @@ export function localUsageDoc(): LocalUsageDoc {
   if (!localUsageEnabled()) {
     return { available: false, reason: `The local runner's ledger is switched off on this desktop (${envName("LOCAL_USAGE")}=0 or ${envName("LOCAL_RUNTIME")}=0).` };
   }
+  const ledger = ledgerSlot.peek();
   if (!ledger) return { available: false, reason: "The local runner's ledger has not started on this desktop." };
   return ledger.doc();
 }
 
 /** For tests: install a ledger built elsewhere (or none). */
-export function setLocalUsageLedger(l: LocalUsageLedger | null): void { ledger = l; }
+export function setLocalUsageLedger(l: LocalUsageLedger | null): void { ledgerSlot.set(l); }

@@ -16,12 +16,13 @@
  * answer is the same sentence to the person, not a second guess.
  */
 import { periodBounds, type BudgetPeriod } from "@waterplane/shared";
+import { slot } from "./slot.js";
 
 type Source = () => readonly BudgetPeriod[];
-let source: Source = () => [];
+const source = slot<Source>("spendwall.source", { initial: () => () => [], boot: true });
 
 /** Wired once at boot with the budget's dollar periods (`main.ts`). */
-export function setSpendPeriodSource(fn: Source): void { source = fn; }
+export function setSpendPeriodSource(fn: Source): void { source.set(fn); }
 
 /** The earliest upcoming reset among ACTIVE dollar calendar periods, or null. */
 export function spendRetry(now: number): { resetAt: number | null };
@@ -31,7 +32,7 @@ export function spendRetry(now: number, resetAt?: number | null, attempts?: numb
   if (attempts === undefined) {
     let best: number | null = null;
     try {
-      for (const p of source()) {
+      for (const p of source.get()()) {
         if (p.kind !== "calendar" || p.unit !== "usd") continue;
         const b = periodBounds(p, now);
         if (b.active && b.resetAt != null && b.resetAt > now && (best == null || b.resetAt < best)) best = b.resetAt;

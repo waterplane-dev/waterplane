@@ -8,6 +8,8 @@
 import {
   addCost,
   addTotals,
+  datePattern,
+  dayText,
   dayToMs,
   zeroCost,
   zeroTotals,
@@ -174,9 +176,10 @@ export function weekCost(week: WeekDay[]): CostBreakdown {
  */
 export function weekBounds(days: TokenDay[], now: number): { first: number; last: number } {
   const thisWeek = weekStart(now);
-  if (!days.length) return { first: thisWeek, last: thisWeek };
-  const first = weekStart(dayToMs(days[0].day));
-  const last = Math.max(thisWeek, weekStart(dayToMs(days[days.length - 1].day)));
+  const head = days[0], tail = days[days.length - 1];
+  if (!head || !tail) return { first: thisWeek, last: thisWeek };
+  const first = weekStart(dayToMs(head.day));
+  const last = Math.max(thisWeek, weekStart(dayToMs(tail.day)));
   return { first: Math.min(first, last), last };
 }
 
@@ -190,17 +193,8 @@ export function weekBounds(days: TokenDay[], now: number): { first: number; last
 export function weekLabel(start: number): string {
   const end = shiftDay(start, 6);
   const { week } = isoWeek(start);
-  const fmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  // `formatRange` collapses the shared half itself and in the reader's own
-  // order — "Sep 7 – 13" in one locale, "7.–13. Sep." in another. Building the
-  // range by hand printed "7 – Sep 13", which is neither. Guarded because it is
-  // the one Intl method old WebViews may not carry, and a week with no name is
-  // worse than an unabbreviated one.
-  const span = typeof fmt.formatRange === "function"
-    ? fmt.formatRange(new Date(start), new Date(end))
-    : `${fmt.format(new Date(start))} – ${fmt.format(new Date(end))}`;
-  const yr = new Date(end).getFullYear() === new Date().getFullYear() ? "" : ` ${new Date(end).getFullYear()}`;
-  return `Week ${week} · ${span}${yr}`;
+  // The person's own date format names both ends; a shared month is not collapsed, since a custom pattern has no range form.
+  return `Week ${week} · ${dayText(start, datePattern())} – ${dayText(end, datePattern())}`;
 }
 
 /** How this week compares with the one before it, as a signed fraction, or

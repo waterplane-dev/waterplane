@@ -8,7 +8,7 @@
  */
 
 import { X } from "lucide-react";
-import { knobHint } from "../annKnobs";
+import { knobHint } from "./annKnobs";
 import type { AnnModel } from "./useAnnotator";
 import { Button } from "../kit/Button";
 

@@ -3,6 +3,7 @@
  * older conversation), "Resume recent", and the Hidden fold (sessions, recent
  * rows and repos in a hidden repo, each with the verb that brings it back).
  */
+import { dateTimeText } from "../../dateFmt";
 import { PromptPair } from "../../PromptPair";
 import { ContextSparkline, SpendSparkline } from "../../ContextGraph";
 import { useState } from "react";
@@ -172,7 +173,7 @@ export function ClosedRows({ p, m }: { p: LauncherProps; m: LauncherModel }) {
                 </span>
               </span>
               {/* Where the live card says "coding" / "done": what this one IS. */}
-              <span className="row-stat"><Tag className="closed-stat" title={`closed ${new Date(c.closedAt).toLocaleString()}`}>closed {ago(c.closedAt)}</Tag></span>
+              <span className="row-stat"><Tag className="closed-stat" title={`closed ${dateTimeText(c.closedAt)}`}>closed {ago(c.closedAt)}</Tag></span>
               <span className="row-gist">
                 {reason?.tone === "auto" && (
                   <span className="closed-line"><Tag className="closed-auto"><Bot size={12} /> {reason.text}</Tag></span>

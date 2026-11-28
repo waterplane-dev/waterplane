@@ -52,6 +52,7 @@ import { sampleSysStat } from "./sysstat.js";
 import { modelBaseName } from "@waterplane/shared";
 import type { LocalRuntimeSample, LoadedModel } from "@waterplane/shared";
 import { env } from "./env.js";
+import { slot } from "./slot.js";
 
 /**
  * The shapes and the pressure sentence moved to `@waterplane/shared` the moment the
@@ -83,9 +84,9 @@ export const localRuntimeEnabled = (): boolean => env("LOCAL_RUNTIME") !== "0";
  * running it"; an unset provider means the question was never asked at all,
  * and those are different facts (`wire/localrt.ts`'s rule for this field).
  */
-let sessionModels: (() => readonly (string | undefined)[]) | null = null;
+const sessionModels = slot<() => readonly (string | undefined)[]>("localrt.sessionModels", { boot: true });
 export function installSessionModels(fn: () => readonly (string | undefined)[]): void {
-  sessionModels = fn;
+  sessionModels.set(fn);
 }
 
 /**
@@ -95,8 +96,9 @@ export function installSessionModels(fn: () => readonly (string | undefined)[]):
  * runner's `/api/ps` name the same bytes two different ways).
  */
 function withSessionUsage(models: LoadedModel[]): LoadedModel[] {
-  if (!sessionModels) return models;
-  const live = sessionModels();
+  const read = sessionModels.peek();
+  if (!read) return models;
+  const live = read();
   return models.map((m) => ({
     ...m,
     sessionsUsing: live.filter((id) => id && modelBaseName(id) === m.name).length,

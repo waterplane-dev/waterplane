@@ -74,8 +74,8 @@ export function makeDayPlot(inp: DayPlotInput): DayPlot {
   const { width, height, pad, points } = inp;
   const step = inp.stepMs && inp.stepMs > 0 ? inp.stepMs : DAY_MS;
   const { w, h } = plotBox(width, height, pad);
-  const first = points.length ? points[0].t : 0;
-  const last = points.length ? points[points.length - 1].t : step;
+  const first = points[0]?.t ?? 0;
+  const last = points[points.length - 1]?.t ?? step;
   const t0 = first - step / 2;
   const t1 = last + step / 2;
   const span = Math.max(step, t1 - t0);
@@ -106,7 +106,9 @@ export function stepPath(p: DayPlot, pts: DayPoint[]): string {
 export function areaUnder(p: DayPlot, pts: DayPoint[]): string {
   const line = stepPath(p, pts);
   if (!line) return "";
-  return closedArea(line, f1(p.px(pts[0].t)), f1(p.px(pts[pts.length - 1].t)), f1(p.py(0)));
+  const a = pts[0], b = pts[pts.length - 1];
+  if (!a || !b) return "";
+  return closedArea(line, f1(p.px(a.t)), f1(p.px(b.t)), f1(p.py(0)));
 }
 
 export interface Column { x: number; y: number; w: number; h: number; point: DayPoint }
@@ -155,19 +157,23 @@ export function nearestDay(p: DayPlot, pts: DayPoint[], clientX: number): DayPoi
 export function rollingMean(pts: DayPoint[], days = 7): DayPoint[] {
   if (pts.length < 2 || days < 2) return [];
   const out: DayPoint[] = [];
-  const first = pts[0].t;
+  const firstPt = pts[0];
+  if (!firstPt) return [];
+  const first = firstPt.t;
   let lo = 0;
   let sum = 0;
   for (let i = 0; i < pts.length; i++) {
-    sum += pts[i].v;
+    const pt = pts[i];
+    if (!pt) continue;
+    sum += pt.v;
     // Only a point whose whole window lies inside the series is emitted.
     // The window opens `days - 1` CALENDAR days back (a 25 h day is still one day).
     // Snapped to that day's start: where DST switches at midnight the day's own `t`
     // is 01:00 and the point six days back (00:00) would read as outside the window.
-    const open = new Date(addLocalDays(pts[i].t, -(days - 1))).setHours(0, 0, 0, 0);
-    while (lo <= i && pts[lo].t < open) { sum -= pts[lo].v; lo++; }
+    const open = new Date(addLocalDays(pt.t, -(days - 1))).setHours(0, 0, 0, 0);
+    for (let o = pts[lo]; lo <= i && o && o.t < open; o = pts[lo]) { sum -= o.v; lo++; }
     if (open < first) continue;
-    out.push({ t: pts[i].t, day: pts[i].day, v: sum / days });
+    out.push({ t: pt.t, day: pt.day, v: sum / days });
   }
   return out;
 }

@@ -219,6 +219,7 @@ export const RELEASES: readonly Release[] = [
           if (!x.length) return { text: "nothing has failed", door: null };
           if (x.length === 1) {
             const one = x[0];
+            if (!one) return null;
             return { text: `${one.repoName} ${one.verb} failed`, door: { kind: one.kind, repoId: one.repoId }, verb: one.kind === "git" ? "open git" : "open build" };
           }
           const names = x.slice(0, 3).map((y) => `${y.repoName} ${y.verb}`).join(", ") + (x.length > 3 ? ", …" : "");

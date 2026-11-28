@@ -38,5 +38,5 @@ export function weekLastIndices(days: readonly string[]): number[] {
 
 /** Each ISO week's LAST point, oldest first (input assumed oldest first). */
 export function foldWeeks<T extends { day: string }>(points: readonly T[]): T[] {
-  return weekLastIndices(points.map((p) => p.day)).map((i) => points[i]);
+  return weekLastIndices(points.map((p) => p.day)).flatMap((i) => { const p = points[i]; return p ? [p] : []; });
 }

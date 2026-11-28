@@ -1,3 +1,4 @@
+import { dateTimeText, dayText } from "../dateFmt.ts";
 import { BRAND, type RepoTarget } from "@waterplane/shared";
 import type { ArtifactKind, FileEntry } from "../api";
 
@@ -136,9 +137,8 @@ export function fmtCreated(ms: number): string {
   if (min < 60) return `${min}m ago`;
   const hr = Math.floor(min / 60);
   if (hr < 24) return `${hr}h ago`;
-  const d = new Date(ms);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return dayText(ms);
 }
 export function fmtCreatedFull(ms: number): string {
-  return ms ? new Date(ms).toLocaleString() : "";
+  return ms ? dateTimeText(ms) : "";
 }

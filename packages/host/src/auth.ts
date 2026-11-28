@@ -260,7 +260,7 @@ function wsProtocols(h: string | string[] | undefined): string[] {
 
 function bearer(h: string | undefined): string | null {
   const m = /^Bearer\s+([A-Za-z0-9._~+/=-]{1,256})\s*$/i.exec(h ?? "");
-  return m ? m[1] : null;
+  return m?.[1] ?? null;
 }
 
 /**

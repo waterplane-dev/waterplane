@@ -6,7 +6,7 @@ import { AGENT_LARGE_TOK, agentWindowWarnSetting, budgetSparkOf, liveAgentText, 
 import { setPref, useCore, usePref } from "../../sdk";
 import { backendIdOf, backendMark, skillSwitchGate } from "../../backendCaps";
 import { openSkillsFor } from "../../skillsDoor";
-import { ContextSheet } from "../../ContextSheet";
+import { ContextSheet } from "./ContextSheet";
 import { openSessionBudget } from "../../sessionBudgetDoor";
 import { REPLAN_NOTE, budgetLine } from "./logic";
 import { closeContext, compactSubject, explainCostOf, freshFromContext, openSetupFromContext, openTokensFromContext, replanSubject } from "./actions";

@@ -14,7 +14,7 @@
  * subject, reachable two ways, never a second copy of the words.
  *
  * `data-hint` is on the button as well as the handler, for two reasons: the
- * long press keeps working on the chip itself, and `scripts/e2e-hints.mjs`
+ * long press keeps working on the chip itself, and `packages/shared/test/hints.test.mjs`
  * scans that attribute to hold every id in the UI against the catalog. A chip
  * whose id has no definition renders NOTHING rather than a dead tap — the
  * repo's rule that a thing which cannot act is absent, never dimmed — and

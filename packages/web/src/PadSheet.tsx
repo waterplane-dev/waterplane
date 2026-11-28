@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dayTimeText } from "./dateFmt";
 import { TITLE } from "./sheetNames";
 import { ChevronLeft, Files, ListPlus, NotebookPen, Plus, SendHorizontal, Trash2, X } from "lucide-react";
 import { FILE_WORDS, PAD_HINT, type RepoTarget } from "@waterplane/shared";
@@ -11,6 +12,7 @@ import { isAnnotatable } from "./media";
 import { addPadNote, loadPad, removePadNotes, updatePadNote, loadSheetDraft, saveSheetDraft, type OutboxEntry, type PadDraft } from "./outbox";
 import { onSettingsChange } from "./settings";
 import { track } from "./usage";
+import { showToast } from "./toast";
 import { LS } from "./storage";
 import { SheetHead } from "./Sheet";
 import { ConfirmButton } from "./Confirm";
@@ -264,13 +266,15 @@ export function PadSheet({ repos, onDispatch, onFile, outbox, online, repoIdForC
     if (!chain.length) { // emptied = deleted, the obvious reading
       // Through `removePadNotes` like every other delete here: the tombstone is
       // what stops the other device unioning this note straight back in.
-      if (id !== "new") removePadNotes([id]);
+      // A refused delete keeps the editor up with the reason: the note is still on the pad.
+      const why = id !== "new" ? removePadNotes([id]) : null;
+      if (why) { setRefused(why); return; }
       closeEditor();
       setDrafts(loadPad());
       return;
     }
     track("action:pad.save");
-    const [t, ...steps] = chain;
+    const [t = "", ...steps] = chain;
     const isNew = id === "new";
     const existing = isNew ? undefined : loadPad().find((d) => d.id === id);
     // Steps are stored BESIDE the text, never inside it: `text` stays "the note"
@@ -294,7 +298,8 @@ export function PadSheet({ repos, onDispatch, onFile, outbox, online, repoIdForC
   }
   function remove(id: string) {
     track("action:pad.remove");
-    removePadNotes([id]);
+    const why = removePadNotes([id]);
+    if (why) showToast(why); // the note is still on the pad, and the list below still shows it
     setDrafts(loadPad());
   }
   if (editing !== null) {
@@ -379,7 +384,7 @@ export function PadSheet({ repos, onDispatch, onFile, outbox, online, repoIdForC
                       note written for one repo is read as "which of my eleven
                       was this for?", and it has known the answer the whole
                       time — which is also what makes “file it” offerable. */}
-                  <span className="queue-meta">{(d.steps?.length ?? 0) > 0 && <>+{d.steps!.length} step{d.steps!.length > 1 ? "s" : ""} · </>}{home ? <>{home.isPrimary ? home.repoName : `${home.repoName} · ${home.branch}`} · </> : null}{new Date(d.ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                  <span className="queue-meta">{(d.steps?.length ?? 0) > 0 && <>+{d.steps!.length} step{d.steps!.length > 1 ? "s" : ""} · </>}{home ? <>{home.isPrimary ? home.repoName : `${home.repoName} · ${home.branch}`} · </> : null}{dayTimeText(d.ts)}</span>
                 </button>
                 <div className="queue-row-acts">
                   {/* Only where the note's own repo resolves. A note with no

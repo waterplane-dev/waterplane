@@ -156,8 +156,8 @@ The cost view breaks spend down per day, split by repo.
 - asked: 2026-11-22
 
 ### R-cost-032 · requested
-Dollar figures show the subscription's real price alongside the API-equivalent value of usage, so the two are not confused.
-- asked: 2026-11-22
+Dollar figures show the subscription's real price alongside the API-equivalent value of usage, and the weekly price is clearly told apart from the weekly budget, so none of them is confused.
+- asked: 2026-11-22, 2026-11-25
 
 ### R-cost-033 · shipped
 Dollar amounts from $1,000 up use a comma thousands separator in every phone locale, so they never read as decimals.

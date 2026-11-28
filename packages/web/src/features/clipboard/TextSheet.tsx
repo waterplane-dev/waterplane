@@ -9,7 +9,7 @@ import { findUrlsInText } from "@waterplane/shared";
 import { useCore, useStore } from "../../sdk";
 import { copyText } from "../../api";
 import { SheetHead } from "../../Sheet";
-import { TextDumpLines, type TextDumpHandle } from "../../TextDumpLines";
+import { TextDumpLines, type TextDumpHandle } from "./TextDumpLines";
 import { quoteBlock } from "./logic";
 import { dump } from "./store";
 import { copyLink, copySessionRef, openLink, openTextDump } from "./actions";

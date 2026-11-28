@@ -39,7 +39,7 @@ import { isPlainObject, readJsonGuarded, writeJsonAtomic } from "./jsonstore.js"
 
 /** Where a collected artifact goes. The first of `files.ts`' outbox dirs is the
  *  canonical one — `.outbox` is only recognised for reading. */
-const OUTBOX = OUTBOX_SUBDIRS[0];
+const OUTBOX = OUTBOX_SUBDIRS[0] ?? ".claude/outbox";
 
 /** How much of a file is hashed to decide two paths hold the same bytes: the
  *  first and last 64 KB, plus the size. Reading 227 MB twice to answer a

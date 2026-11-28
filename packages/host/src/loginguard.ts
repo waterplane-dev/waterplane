@@ -88,7 +88,7 @@ export class LoginGuard {
     let lockedNow = 0, waitingNow = 0;
     for (const e of this.entries.values()) if (e.until > now) { if (e.locked) lockedNow++; else waitingNow++; }
     const day = this.failTimes.filter((t) => t > now - FAIL_MEMORY_MS);
-    return { lockedNow, waitingNow, recentFailures: day.length, lastFailureAt: day.length ? day[day.length - 1] : null };
+    return { lockedNow, waitingNow, recentFailures: day.length, lastFailureAt: day.at(-1) ?? null };
   }
 
   private sweep(now: number): void {

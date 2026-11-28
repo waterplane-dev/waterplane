@@ -1,7 +1,8 @@
 # apk
 
 ### R-apk-001 · shipped
-APK shows a dialog when a link is tapped, asking whether to open in-app or in an external browser.
+The APK shows a dialog when a link is tapped, asking whether to open it in-app or in an external browser, with a one-tap Copy link beside those choices that puts the link on the clipboard without opening it.
+- asked: 2026-11-23
 - shipped: c2317b5
 
 ### R-apk-002 · shipped

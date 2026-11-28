@@ -173,7 +173,7 @@ export function sparkGeom(values: Values, w: number, h: number): SparkGeom | nul
   const flush = () => {
     if (run.length > 1) runs.push(`M${run.join("L")}`);
     else if (run.length === 1) {
-      const [x, y] = run[0].split(",");
+      const [x, y] = (run[0] ?? "").split(",");
       dots.push({ x: Number(x), y: Number(y) });
     }
     run = [];
@@ -182,7 +182,7 @@ export function sparkGeom(values: Values, w: number, h: number): SparkGeom | nul
   let endY = 0;
   for (let i = 0; i < n; i++) {
     const v = values[i];
-    if (v === null || !Number.isFinite(v)) { flush(); continue; }
+    if (v === null || v === undefined || !Number.isFinite(v)) { flush(); continue; }
     const x = px(i);
     const y = py(v);
     pts.push({ i, x, y });
@@ -231,7 +231,7 @@ export function indexTicks(n: number, w: number, want: number): AxisTick[] {
   const out: AxisTick[] = [];
   for (let k = 0; k < count; k++) {
     const i = Math.round((k / (count - 1)) * (n - 1));
-    if (out.length && out[out.length - 1].i === i) continue;
+    if (out[out.length - 1]?.i === i) continue;
     out.push({ i, x: (i / (n - 1)) * w });
   }
   return out;
@@ -332,7 +332,7 @@ export interface StackGeom {
  */
 export function stackGeom(inputs: readonly StackInput[], w: number, h: number): StackGeom | null {
   if (!inputs.length) return null;
-  const n = inputs[0].values.length;
+  const n = inputs[0]?.values.length;
   if (!n) return null;
   // Every `points` array in one plot is the same length by construction. A
   // caller that has assembled a ragged set has a bug upstream; refusing is the
@@ -347,7 +347,7 @@ export function stackGeom(inputs: readonly StackInput[], w: number, h: number): 
     let whole = true;
     for (const s of inputs) {
       const v = s.values[i];
-      if (v === null || !Number.isFinite(v)) { whole = false; break; }
+      if (v === null || v === undefined || !Number.isFinite(v)) { whole = false; break; }
       sum += v;
     }
     totals.push(whole ? sum : null);
@@ -368,9 +368,9 @@ export function stackGeom(inputs: readonly StackInput[], w: number, h: number): 
     const flush = () => {
       if (topEdge.length > 1) shapes.push(`M${topEdge.join("L")}L${underside.join("L")}Z`);
       else if (topEdge.length === 1) {
-        const [x, y1] = topEdge[0].split(",").map(Number);
-        const y0 = Number(underside[0].split(",")[1]);
-        stubs.push({ x, y0, y1 });
+        const [x, y1] = (topEdge[0] ?? "").split(",").map(Number);
+        const y0 = Number((underside[0] ?? "").split(",")[1]);
+        if (x !== undefined && y1 !== undefined) stubs.push({ x, y0, y1 });
       }
       topEdge = [];
       underside = [];
@@ -378,8 +378,14 @@ export function stackGeom(inputs: readonly StackInput[], w: number, h: number): 
     for (let i = 0; i < n; i++) {
       if (totals[i] === null) { flush(); continue; }
       let below = 0;
-      for (let j = 0; j < si; j++) below += inputs[j].values[i] as number;
-      const v = inputs[si].values[i] as number;
+      let missing = false;
+      for (let j = 0; j < si; j++) {
+        const b = inputs[j]?.values[i];
+        if (b == null) { missing = true; break; }
+        below += b;
+      }
+      const v = s.values[i];
+      if (missing || v == null) { flush(); continue; }
       const x = px(i).toFixed(1);
       topEdge.push(`${x},${py(below + v).toFixed(1)}`);
       underside.unshift(`${x},${py(below).toFixed(1)}`);
@@ -402,7 +408,7 @@ export function stackGeom(inputs: readonly StackInput[], w: number, h: number): 
   const flushLine = () => { if (run.length > 1) runs.push(`M${run.join("L")}`); run = []; };
   for (let i = 0; i < n; i++) {
     const t = totals[i];
-    if (t === null) { flushLine(); continue; }
+    if (t === null || t === undefined) { flushLine(); continue; }
     pts.push({ i, x: px(i), y: py(t) });
     run.push(`${px(i).toFixed(1)},${py(t).toFixed(1)}`);
   }
@@ -672,17 +678,19 @@ export function holderGeom(paths: readonly (string | null)[], pts: readonly Plot
   const byPath = new Map<string, HolderGeom["holders"][number]>();
   let unnamed = false;
   for (let k = pts.length - 1; k >= 0; k--) {
-    const p = paths[pts[k].i] ?? null;
+    const pk = pts[k];
+    if (!pk) continue;
+    const p = paths[pk.i] ?? null;
     if (p == null) { unnamed = true; continue; }
     let h = byPath.get(p);
     if (!h) {
       const slot = slotOf.size < SLOTS ? slotOf.size : FOLDED_SLOT;
       slotOf.set(p, slot);
-      h = { path: p, slot, first: pts[k].i, last: pts[k].i, readings: 0 };
+      h = { path: p, slot, first: pk.i, last: pk.i, readings: 0 };
       byPath.set(p, h);
       holders.push(h);
     }
-    h.first = pts[k].i;
+    h.first = pk.i;
     h.readings++;
   }
 
@@ -697,12 +705,13 @@ export function holderGeom(paths: readonly (string | null)[], pts: readonly Plot
       path: cur.path,
       slot,
       d: one ? "" : `M${cur.at.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("L")}`,
-      dot: one ? { x: cur.at[0].x, y: cur.at[0].y } : null,
+      dot: one && cur.at[0] ? { x: cur.at[0].x, y: cur.at[0].y } : null,
     });
   };
   let lastNamed: { path: string; q: Plotted } | null = null;
   for (let k = 0; k < pts.length; k++) {
     const q = pts[k];
+    if (!q) continue;
     const p = paths[q.i] ?? null;
     const prev = k > 0 ? pts[k - 1] : null;
     const hole = !prev || q.i !== prev.i + 1;

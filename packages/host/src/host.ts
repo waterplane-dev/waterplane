@@ -19,9 +19,9 @@ export function hostStat(): HostStat {
     platform: process.platform,
     hostname: os.hostname(),
     cores,
-    loadavg: [load[0], load[1], load[2]],
+    loadavg: [load[0] ?? 0, load[1] ?? 0, load[2] ?? 0],
     // Under WSL the load average is the VM's own; Task Manager shows Windows-wide.
-    cpuPct: win ? Math.round(win.pct) : Math.round((load[0] / cores) * 100),
+    cpuPct: win ? Math.round(win.pct) : Math.round(((load[0] ?? 0) / cores) * 100),
     ...(win ? { cpuSource: "windows" as const } : {}),
     memTotal: os.totalmem(),
     memFree: os.freemem(),
@@ -73,6 +73,7 @@ export function parseGpuIoreg(text: string): GpuStat | null {
   const blocks = perfBlocks(text);
   if (blocks.length !== 1) return null;
   const body = blocks[0];
+  if (body === undefined) return null;
   const pct = /"Device Utilization %"=(\d+)/.exec(body);
   const mem = /"In use system memory"=(\d+)/.exec(body);
   if (!pct || !mem) return null;

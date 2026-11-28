@@ -36,6 +36,7 @@ import type { ContextWeightLimits } from "@waterplane/shared";
 import { sanitizeContextLimits } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 /** One repo's override, plus when it was set — the stamp is only ever shown
  *  ("set 3 days ago"), never used to decide anything. */
@@ -128,18 +129,18 @@ export class ContextLimitsStore {
 // established the shape here — a settable singleton whose unset state is a
 // silent no-op.
 
-let current: ContextLimitsStore | null = null;
+const s = slot<ContextLimitsStore>("contextlimits", { boot: true });
 
 export function setContextLimitsStore(store: ContextLimitsStore | null): void {
-  current = store;
+  s.set(store);
 }
 
 export function contextLimitsStore(): ContextLimitsStore | null {
-  return current;
+  return s.peek();
 }
 
 /** This repo's override, or null when there is none — or when no store has been
  *  installed at all, which reads the same way on purpose. */
 export function repoContextLimits(worktree: string): Partial<ContextWeightLimits> | null {
-  return current?.get(worktree) ?? null;
+  return s.peek()?.get(worktree) ?? null;
 }

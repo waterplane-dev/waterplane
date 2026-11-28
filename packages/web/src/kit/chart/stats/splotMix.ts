@@ -154,20 +154,21 @@ export function stacks<R extends MixRow>(
  * changes meaning. The caller draws columns instead and says why.
  */
 export function fillSeries(pts: DayPoint[], stepMs = DAY_MS, maxPoints = 4000): DayPoint[] | null {
-  if (pts.length < 2) return pts;
-  const span = pts[pts.length - 1].t - pts[0].t;
+  const head = pts[0], tail = pts[pts.length - 1];
+  if (!head || !tail || pts.length < 2) return pts;
+  const span = tail.t - head.t;
   if (span / stepMs + 1 > maxPoints) return null;
   const have = new Map(pts.map((p) => [p.day, p]));
   const key = stepMs < DAY_MS ? hourKey : dayKey;
   const out: DayPoint[] = [];
-  const end = pts[pts.length - 1].t;
+  const end = tail.t;
   // Half a step of slack on the comparison: an hour walk across a DST switch
   // lands 3_600_000 ms off the local top of the hour, and an exact `<=` would
   // drop the last bucket of that day.
   // A fall-back hour is ONE key (shared `hourKey`): two steps land in it, and it is one bucket.
-  for (let t = pts[0].t; t <= end + stepMs / 2; t = stepDate(t, stepMs)) {
+  for (let t = head.t; t <= end + stepMs / 2; t = stepDate(t, stepMs)) {
     const k = key(t);
-    if (out.length && out[out.length - 1].day === k) continue;
+    if (out[out.length - 1]?.day === k) continue;
     out.push(have.get(k) ?? { t, day: k, v: 0 });
   }
   return out;
@@ -188,13 +189,14 @@ export function fillMix<T extends MixRow>(
   blank: (t: number, day: string) => T,
   maxPoints = 4000,
 ): T[] | null {
-  if (rows.length < 2) return rows;
-  if (localDaysBetween(rows[0].t, rows[rows.length - 1].t) + 1 > maxPoints) return null;
+  const head = rows[0], tail = rows[rows.length - 1];
+  if (!head || !tail || rows.length < 2) return rows;
+  if (localDaysBetween(head.t, tail.t) + 1 > maxPoints) return null;
   const have = new Map(rows.map((r) => [r.day, r]));
   const out: T[] = [];
-  const end = rows[rows.length - 1].t;
+  const end = tail.t;
   const endKey = dayKey(end);
-  for (let t = rows[0].t; dayKey(t) <= endKey; t = stepDate(t, DAY_MS)) {
+  for (let t = head.t; dayKey(t) <= endKey; t = stepDate(t, DAY_MS)) {
     const k = dayKey(t);
     const row = have.get(k);
     out.push(row ?? blank(t, k));
@@ -343,6 +345,7 @@ export function stackAreas<R extends MixRow>(
       const bottom: string[] = [];
       for (const i of run) {
         const r = rows[i];
+        if (!r) continue;
         const whole = kinds.reduce((acc, kk) => acc + seriesValue(kk, r), 0);
         let below = 0;
         for (const kk of kinds) {

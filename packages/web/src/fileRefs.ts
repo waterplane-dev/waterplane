@@ -282,16 +282,16 @@ const unescapeHtml = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, 
  */
 export function linkedImages(text: string): LinkedImage[] {
   const out: LinkedImage[] = [];
-  for (const m of text.matchAll(MD_LINKED_IMG_RE)) out.push({ at: m.index!, end: m.index! + m[0].length, alt: m[1], src: m[2], href: m[3] });
+  for (const m of text.matchAll(MD_LINKED_IMG_RE)) out.push({ at: m.index!, end: m.index! + m[0].length, alt: m[1] ?? "", src: m[2] ?? "", href: m[3] ?? "" });
   for (const m of text.matchAll(HTML_LINKED_IMG_RE)) {
-    const src = attr(m[2], "src");
-    if (src) out.push({ at: m.index!, end: m.index! + m[0].length, alt: unescapeHtml(attr(m[2], "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(m[1]) });
+    const src = attr(m[2] ?? "", "src");
+    if (src) out.push({ at: m.index!, end: m.index! + m[0].length, alt: unescapeHtml(attr(m[2] ?? "", "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(m[1] ?? "") });
   }
   const linked = out.slice();
   for (const m of text.matchAll(HTML_IMG_RE)) {
-    const src = attr(m[1], "src");
+    const src = attr(m[1] ?? "", "src");
     if (!src || linked.some((l) => m.index! >= l.at && m.index! < l.end)) continue;
-    out.push({ at: m.index!, end: m.index! + m[0].length, alt: unescapeHtml(attr(m[1], "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(src) });
+    out.push({ at: m.index!, end: m.index! + m[0].length, alt: unescapeHtml(attr(m[1] ?? "", "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(src) });
   }
   return out.sort((a, b) => a.at - b.at);
 }

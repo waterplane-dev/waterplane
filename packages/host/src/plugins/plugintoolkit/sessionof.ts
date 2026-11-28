@@ -81,12 +81,14 @@ export function matchSessionOf(q: PluginSessionQuery, live: SessionOfCandidate[]
   // 3. a scratchpad (or any path) naming exactly one live conversation id.
   const segs = new Set(cwd.split("/").filter(Boolean));
   const byConv = live.filter((s) => s.claudeSessionId && segs.has(s.claudeSessionId));
-  if (byConv.length === 1) return { id: byConv[0].id, how: "scratchpad" };
+  const conv0 = byConv[0];
+  if (byConv.length === 1 && conv0) return { id: conv0.id, how: "scratchpad" };
   if (byConv.length > 1) return null;
   // 4. the cwd under exactly one session's directory (both realpath'd; an unresolvable one counts as itself).
   const real = probes.realpath(cwd) ?? cwd;
   const hits = live.filter((s) => s.cwd && under(real, probes.realpath(s.cwd) ?? s.cwd));
-  return hits.length === 1 ? { id: hits[0].id, how: "cwd" } : null;
+  const hit0 = hits[0];
+  return hits.length === 1 && hit0 ? { id: hit0.id, how: "cwd" } : null;
 }
 
 /** A prompt as a plugin may see it: ≤ `SESSIONOF_PROMPT_MAX` chars, absent when empty. */

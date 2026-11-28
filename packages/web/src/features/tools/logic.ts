@@ -126,7 +126,7 @@ export const ACTION_IDS = [
   // does, the list is being READ and not cleared, which is the state that
   // produced eighty-four of them in the first place.
   "activity.select", "activity.selectall", "activity.selectnone", "activity.group",
-  "activity.sort", "activity.debris", "activity.expand",
+  "activity.sort", "activity.debris", "activity.expand", "activity.group.ran", "activity.group.more", "activity.focus.back",
   "activity.bulk.refire", "activity.bulk.dismiss", "activity.bulk.restore",
   "queue.confirm.send", "queue.confirm.review", "queue.confirm.hold",
   // `queue.handtodesktop` is what *when it's free* on the next-prompt strip

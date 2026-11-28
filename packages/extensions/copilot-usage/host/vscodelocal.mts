@@ -95,9 +95,10 @@ export function replayRequests(text: string): CopilotRequest[] {
     if (!k || !k.length) continue;
     if (e.kind === 1 || e.kind === 3) {
       const parent = at(state, k.slice(0, -1));
-      if (parent && typeof parent === "object") {
-        if (e.kind === 1) (parent as Obj)[k[k.length - 1]] = e.v;
-        else delete (parent as Obj)[k[k.length - 1]];
+      const key = k[k.length - 1];
+      if (parent && typeof parent === "object" && key !== undefined) {
+        if (e.kind === 1) (parent as Obj)[key] = e.v;
+        else delete (parent as Obj)[key];
       }
     } else if (e.kind === 2) {
       const arr = at(state, k);

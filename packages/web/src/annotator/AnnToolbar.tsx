@@ -14,7 +14,7 @@
 
 import type { ReactNode } from "react";
 import { ArrowUpRight, Circle, Crop, Eraser, EyeOff, Highlighter, Minus, Move, Square, Trash2, Type, Undo2 } from "lucide-react";
-import { shownControls, type AnnControl } from "../annLayout";
+import { shownControls, type AnnControl } from "./annLayout";
 import { COLORS, THICKS, type Tool } from "./annTypes";
 import type { AnnModel } from "./useAnnotator";
 import { Button } from "../kit/Button";

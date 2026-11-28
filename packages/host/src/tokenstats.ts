@@ -282,6 +282,7 @@ export class TokenStatsStore {
       const stats = await Promise.all(rels.map((rel) => stat(join(root, slug, rel)).catch(() => null)));
       for (let i = 0; i < rels.length; i++) {
         const rel = rels[i];
+        if (rel === undefined) continue;
         const p = join(root, slug, rel);
         const st = stats[i];
         if (!st) continue;
@@ -403,7 +404,7 @@ export class TokenStatsStore {
         if (sum.sub) subagentLogs++; else conversations++;
         if (sum.f) fastTurns += sum.f;
         const repoKey = sum.w ? repoOfWorktree(sum.w) : slug;
-        const convoId = fileKey.split("/")[0];
+        const convoId = fileKey.split("/")[0] ?? fileKey;
         const cKey = `${slug}\u0000${convoId}`;
         const cv = convos.get(cKey) ?? convos.set(cKey, {
           id: convoId, repo: repoKey, label: basename(repoKey) || repoKey, firstAt: null, lastAt: null,
@@ -468,7 +469,8 @@ export class TokenStatsStore {
           const slot = hour.length >= 13 ? Number(hour.slice(11, 13)) : NaN;
           if (day) addTotals(days.get(day) ?? days.set(day, zeroTotals()).get(day)!, v);
           if (hour) addTotals(hours.get(hour) ?? hours.set(hour, zeroTotals()).get(hour)!, v);
-          if (slot >= 0 && slot < 24) addTotals(slots[slot], v);
+          const slotT = slots[slot];
+          if (slotT) addTotals(slotT, v);
           addTotals(models.get(model) ?? models.set(model, zeroTotals()).get(model)!, v);
           addTotals(repos.get(repoKey) ?? repos.set(repoKey, zeroTotals()).get(repoKey)!, v);
           addTotals(totals, v);
@@ -507,7 +509,8 @@ export class TokenStatsStore {
           if (sum.sub) addCost(subCost, c);
           if (day) addCost(dayCost.get(day) ?? dayCost.set(day, zeroCost()).get(day)!, c);
           if (hour) addCost(hourCost.get(hour) ?? hourCost.set(hour, zeroCost()).get(hour)!, c);
-          if (slot >= 0 && slot < 24) addCost(slotCost[slot], c);
+          const slotC = slotCost[slot];
+          if (slotC) addCost(slotC, c);
           addCost(modelCost.get(model) ?? modelCost.set(model, zeroCost()).get(model)!, c);
           addCost(repoCost.get(repoKey) ?? repoCost.set(repoKey, zeroCost()).get(repoKey)!, c);
         });
@@ -576,8 +579,9 @@ export class TokenStatsStore {
     // Stated from the ROWS, not from the cut: with nothing in the window the
     // honest answer is "no hours", and a `hoursFrom` pointing at a fortnight
     // that holds nothing would read as a fortnight off.
-    const hoursFrom = hourRows.length ? dayToMs(hourRows[0].hour.slice(0, 10)) : null;
-    const slotRows: TokenHourSlot[] = slots.map((t, hour) => ({ hour, ...t, cost: slotCost[hour] }));
+    const firstHourRow = hourRows[0];
+    const hoursFrom = firstHourRow ? dayToMs(firstHourRow.hour.slice(0, 10)) : null;
+    const slotRows: TokenHourSlot[] = slots.map((t, hour) => ({ hour, ...t, cost: slotCost[hour] ?? zeroCost() }));
 
     const group = (
       m: Map<string, TokenTotals>,
@@ -611,7 +615,7 @@ export class TokenStatsStore {
     const ms = (d: string | null) => {
       if (!d) return null;
       const [y, mo, da] = d.split("-").map(Number);
-      return new Date(y, (mo || 1) - 1, da || 1).getTime();
+      return new Date(y ?? NaN, (mo || 1) - 1, da || 1).getTime();
     };
 
     return {
@@ -705,8 +709,10 @@ export class TokenStatsStore {
       if (!newest || hour > newest) newest = hour;
       const hourMs = hourKeyMs(hour);
       for (let i = 0; i < specs.length; i++) {
-        for (const k of windowCells(hourMs, specs[i].anchor, specs[i].lenMs)) {
-          const cell = cells[i].get(k) ?? cells[i].set(k, new Map()).get(k)!;
+        const spec = specs[i], cellMap = cells[i];
+        if (!spec || !cellMap) continue;
+        for (const k of windowCells(hourMs, spec.anchor, spec.lenMs)) {
+          const cell = cellMap.get(k) ?? cellMap.set(k, new Map()).get(k)!;
           const bag = cell.get(model) ?? cell.set(model, { t: zeroTotals(), c: zeroCost() }).get(model)!;
           addTotals(bag.t, v);
           // An unpriced model adds tokens and no money — never a zero
@@ -721,7 +727,7 @@ export class TokenStatsStore {
       id: spec.id,
       anchor: spec.anchor,
       lenMs: spec.lenMs,
-      windows: [...cells[i].entries()]
+      windows: [...(cells[i] ?? new Map<number, Map<string, { t: TokenTotals; c: CostBreakdown }>>()).entries()]
         .map(([back, byModel]): TokenWindow => {
           const totals = zeroTotals();
           const cost = zeroCost();

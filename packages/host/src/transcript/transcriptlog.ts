@@ -167,7 +167,7 @@ export function localOutputOf(rec: any): string | null {
   const text = parts.map(partText).filter(Boolean).join("\n");
   const m = /^\s*<local-command-(?:stdout|stderr)>([\s\S]*?)<\/local-command-(?:stdout|stderr)>/.exec(text);
   if (!m) return null;
-  return m[1].trim();
+  return (m[1] ?? "").trim();
 }
 
 /**

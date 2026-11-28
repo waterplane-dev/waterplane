@@ -131,6 +131,6 @@ export function fixGateRefusal(req: Pick<IncomingMessage, "headers">, worktree: 
   const gated = fixes.filter((f) => CONFIRM_GATED_FIXES.includes(f));
   if (!gated.length) return null;
   if (fixes.length > 1) return { status: 400, error: `${gated.join(", ")} needs its own confirm and is never part of a list — nothing was applied` };
-  const why = gateRefusal(req, token, FIX_SCOPE, fixBind(worktree, gated[0]), undefined, gate);
+  const why = gateRefusal(req, token, FIX_SCOPE, fixBind(worktree, gated[0] ?? ""), undefined, gate);
   return why ? { status: 403, error: `${why} — nothing was applied` } : null;
 }

@@ -3,7 +3,7 @@
 The queue sheet: the phone's send queue row by row (queued, in flight, failed), grouped by lane,
 plus the launches the desktop is holding until their files land. The sheet is the flat
 `QueueSheet.tsx`; the rules are the `web-send` skill's (`outbox.ts`, `sendConfirm.ts`): the
-queue is the ONE send path, **ref-authoritative** in the core, retried only with the same ackId, a
+queue is the ONE send path, a **store** in the core, retried only with the same ackId, a
 `failed` row kept in full for ever, an `unconfirmed` verdict the desktop's QUESTION and never a
 failure.
 

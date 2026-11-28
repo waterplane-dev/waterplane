@@ -1,3 +1,4 @@
+import { dateTimeText } from "../dateFmt";
 import { useMemo, useState } from "react";
 import {
   CalendarClock, CheckCheck, ChevronDown, ChevronUp, CircleHelp, Inbox, SendHorizontal, Square, SquareCheck, Terminal,
@@ -173,7 +174,7 @@ export function Row({ row, now, sessions, repos, pick, outbox, online, review, r
           ? <span className="act-filed-note"><Inbox size={11} /> filed {ago(row.dismissedAt)} — the words are still here</span>
           : null}
         {row.dueAt != null && row.dueAt > now
-          ? <span className="act-due"><CalendarClock size={11} /> {inWords(row.dueAt, now)} · {new Date(row.dueAt).toLocaleString()}</span>
+          ? <span className="act-due"><CalendarClock size={11} /> {inWords(row.dueAt, now)} · {dateTimeText(row.dueAt)}</span>
           : null}
         {row.progress && row.progress.total > 0 ? (
           <span className="act-prog">
@@ -248,7 +249,7 @@ export function Row({ row, now, sessions, repos, pick, outbox, online, review, r
           {checkDetail && checkOpen ? (
             <div className="bl-check-detail">
               <pre>{checkDetail}</pre>
-              {check.checkedAt ? <span className="bl-check-when">checked {new Date(check.checkedAt).toLocaleString()}</span> : null}
+              {check.checkedAt ? <span className="bl-check-when">checked {dateTimeText(check.checkedAt)}</span> : null}
             </div>
           ) : null}
         </div>

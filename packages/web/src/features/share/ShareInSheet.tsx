@@ -45,11 +45,10 @@ export function ShareInSheet() {
   );
   return (
     <Sheet title={`Shared to ${BRAND.displayName}`} icon={<Share2 size={16} />} onClose={dropShare}
-      footer={
-        <div className="sheet-actions">
-          <Button onClick={dropShare}><X size={16} /> drop it</Button>
-        </div>
-      }>
+      footer={<Button onClick={dropShare}><X size={16} /> drop it</Button>}>
+      {/* One scroller for the whole body: three `.list`s straight in the flex-column `.sheet`
+          each shrank to 0px once 100+ sessions overflowed it, and every row vanished. */}
+      <div className="sheet-scroll">
       <Hint>
         {busy ? "reading what was shared…" : `${shareSummary(s)} — where should it go? In a session, files are uploaded with their paths in the prompt, which is not sent until you send it.`}
       </Hint>
@@ -102,6 +101,7 @@ export function ShareInSheet() {
       {inbox && <Hint>No session: the files upload to the repo's .claude/inbox/ in the background{s.text ? ", and the text is copied" : ""}.</Hint>}
       <RepoPicker repos={repos} label={inbox ? "Into the inbox of…" : "A new session in…"} listClass="list" home={active?.cwd ?? null} worktreeFilter
         emptyText="No repos on this desktop yet." onPick={(repo) => go(inbox ? { kind: "inbox", repo } : { kind: "new", repo, annotate })} />
+      </div>
     </Sheet>
   );
 }

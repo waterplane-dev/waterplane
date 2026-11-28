@@ -31,14 +31,17 @@ const TAPE_H = 64;
 
 const lastOf = (pts: readonly RepoHealthPoint[] | undefined): number | null => {
   if (!pts || !pts.length) return null;
-  const v = pts[pts.length - 1].v;
+  const v = pts[pts.length - 1]?.v;
   return v == null || !Number.isFinite(v) ? null : v;
 };
 
 /** The newest point that HAS a reading: what an untouched readout line says
  *  (the drag instruction is the region's, said once — `SCRUB_HINT`). */
 const lastPoint = (pts: readonly RepoHealthPoint[]): RepoHealthPoint | null => {
-  for (let i = pts.length - 1; i >= 0; i--) if (pts[i].v != null) return pts[i];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    if (p && p.v != null) return p;
+  }
   return null;
 };
 
@@ -112,7 +115,7 @@ export function PackageStack({ classics, width }: {
   return (
     <StackChart
       inputs={folded.map((f) => ({ key: f.key, label: f.label, slot: f.slot, values: f.values }))}
-      points={classics.packages[0].points}
+      points={classics.packages[0]?.points ?? []}
       unit="lines"
       totalLabel="every group"
       label="lines of source by group"
@@ -214,7 +217,7 @@ export function TypeStack({ classics, width }: {
       {folded.length ? (
         <StackChart
           inputs={folded.map((f) => ({ key: f.key, label: f.label, slot: f.slot, values: f.values }))}
-          points={all[0].points}
+          points={all[0]?.points ?? []}
           unit="lines"
           // What the top edge IS, and it changes with the filter: "every type"
           // is a claim about the tree, and with two types switched off it is a
@@ -325,8 +328,9 @@ export function Tape({ tape, paths, width, caption, onOpenFile, holderHue }: {
     const i = Math.floor(((e.clientX - box.left) / Math.max(1, box.width)) * tape.length);
     return Math.max(0, Math.min(tape.length - 1, i));
   };
-  const pick = picked != null && picked < tape.length
-    ? { rank: picked + 1, lines: tape[picked], path: paths?.[picked] ?? null }
+  const pickedLines = picked != null ? tape[picked] : undefined;
+  const pick = picked != null && pickedLines !== undefined
+    ? { rank: picked + 1, lines: pickedLines, path: paths?.[picked] ?? null }
     : null;
 
   return (

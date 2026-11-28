@@ -62,9 +62,11 @@ const OSC8_RE = /\x1b\]8;[^;\x07\x1b]*;(https?:\/\/[^\x07\x1b]+)(?:\x07|\x1b\\)/
 export function hyperlinkTargets(raw: string): string[] {
   const out: string[] = [];
   for (const m of raw.matchAll(OSC8_RE)) {
-    const at = out.indexOf(m[1]);
+    const url = m[1];
+    if (url === undefined) continue;
+    const at = out.indexOf(url);
     if (at !== -1) out.splice(at, 1);
-    out.push(m[1]);
+    out.push(url);
   }
   return out;
 }
@@ -112,7 +114,7 @@ export function detectLogin(screen: string, raw = ""): DetectedLogin | null {
   const targets = raw ? hyperlinkTargets(raw) : [];
   const complete = (url: string, truncated: boolean): string | null => {
     if (url.length >= MIN_PREFIX) {
-      for (let i = targets.length - 1; i >= 0; i--) if (targets[i].startsWith(url)) return targets[i];
+      for (let i = targets.length - 1; i >= 0; i--) { const t = targets[i]; if (t?.startsWith(url)) return t; }
     }
     return truncated ? null : url;
   };
@@ -124,8 +126,9 @@ export function detectLogin(screen: string, raw = ""): DetectedLogin | null {
     .map((h) => complete(h.url, !!h.truncated))
     .filter((u): u is string => !!u)
     .filter((u) => OAUTH_QUERY_RE.test(u) || (awaitingCode && AUTHORIZE_RE.test(u)));
-  if (!hits.length) return null;
-  return { url: hits[hits.length - 1], awaitingCode };
+  const url = hits[hits.length - 1];
+  if (!url) return null;
+  return { url, awaitingCode };
 }
 
 /** Has anything the phone acts on changed? Used to avoid a broadcast per repaint. */

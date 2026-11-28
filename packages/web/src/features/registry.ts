@@ -66,7 +66,7 @@ import { manifest as slowjobs } from "./slowjobs";
 
 // In-repo EXTENSIONS (packages/extensions/<id>/web): the same contract, globbed, listed after the core.
 const EXTENSION_MODULES = import.meta.glob<{ manifest: FeatureManifest }>("../../../extensions/*/web/index.ts", { eager: true });
-const EXTENSIONS: FeatureManifest[] = Object.keys(EXTENSION_MODULES).sort().map((k) => EXTENSION_MODULES[k].manifest);
+const EXTENSIONS: FeatureManifest[] = Object.keys(EXTENSION_MODULES).sort().flatMap((k) => { const m = EXTENSION_MODULES[k]; return m ? [m.manifest] : []; });
 
 export const FEATURES: readonly FeatureManifest[] = [
   authGate,

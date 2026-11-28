@@ -54,7 +54,8 @@ Narrative and incidents: [protocol-and-security.md](../../../docs/notes/protocol
   a CHAIN queued behind a `session.create`, where prompt 2 must not be typed while prompt 1's turn
   runs or the TUI concatenates them. "Wait until this repo is free" as DEFERRED work is
   `trigger:{kind:"idle"}`.
-- `prompt.ts` — two-stage choice-box detector: a lenient scan of a byte window produces a candidate,
+- `render.ts` — the ONE headless VT replay (raw PTY bytes → the text that was on screen). A capture is RENDERED before it is parsed, because the TUI's gaps are cursor jumps, not spaces. Never forked (CLAUDE.md).
+- `prompt.ts` + `promptbase.ts` + `promptmerge.ts` + `promptnav.ts` — two-stage choice-box detector: a lenient scan of a byte window produces a candidate,
   re-detected STRICTLY against `screenText()`. Unparsable dialog ⇒ `awaitingInput`. **Both stages
   must survive a half-read screen.** **A box is PUBLISHED only once two consecutive strict reads agree**
   (`sessions/boxread.ts`'s `readTwice`, `PROMPT_SETTLE_MS`): tmux paints in chunks, and a read between two is a
@@ -160,7 +161,7 @@ Narrative and incidents: [protocol-and-security.md](../../../docs/notes/protocol
   comparing the PLAIN render (holds the words) against the render with dim cells blanked (holds
   nothing); words that survive the blanking were typed, never a proposal; the generic `Try "how
   does <filepath> work?"` placeholder is refused by shape. Null on any doubt.
-- `clihealth.ts` — **An observation is a miss only if the primary rule was the RIGHT RULE and failed**
+- `clihealth.ts` + `clifixtures.ts` — **An observation is a miss only if the primary rule was the RIGHT RULE and failed**
   (the health record, a host singleton; the rule half is `shared/clihealth.ts`). A rule correctly
   declining to fire is a good outcome and records NOTHING — not a miss, and not a `good` either.
   **Record where the fallback is TAKEN**, never wherever a flag happens to be false; **ONE observation
@@ -181,7 +182,7 @@ Narrative and incidents: [protocol-and-security.md](../../../docs/notes/protocol
   copies them in with the role its reader (`test/signalreaders.mjs`) gives; a person reviews. Run it after
   every `claude` CLI update.
   [Why](../../../docs/notes/testing-and-ops.md#harvested-screen-fixtures-clifixturests-toolsharvestfixturesmjs).
-- `limit.ts` — usage-limit banner + reset parsing → auto-continue, plus the **resume queue**
+- `limit.ts` + `headlessauth.ts` (a signed-out `claude -p` envelope, `detectHeadlessLimit`'s sibling) — usage-limit banner + reset parsing → auto-continue, plus the **resume queue**
   (`sessions/resume.ts`, `releaseResume`): a limit is an ACCOUNT fact, so sessions block as a group
   on one reset instant. UI is `features/limits/BlockedSheet.tsx`. `LimitResumeMode` = `one` / `repo` / `all`, and **in
   every mode the first resume of a wave goes alone**. `detectHeadlessLimit` reads the block out of a

@@ -2,7 +2,7 @@
  * Routes about ONE session: its lifecycle, what is typed into it, what it
  * remembers, and the usage limit it may be blocked on.
  */
-import { cleanSessionBudget, isConversationId, promptStillCurrent, safeRel, setsInPlace, slashForkTitle } from "@waterplane/shared";
+import { cleanSessionBudget, createOrigin, isConversationId, promptStillCurrent, safeRel, setsInPlace, slashForkTitle } from "@waterplane/shared";
 import type { SessionInfo } from "@waterplane/shared";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
@@ -119,7 +119,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
         }), now);
         if (posted.ok && posted.intent) {
           a.c.send(a.ws, { t: "toast", text: absent.length === 1
-            ? `waiting for ${absent[0].split("/").pop()} — the session opens here when it lands`
+            ? `waiting for ${(absent[0] ?? "").split("/").pop()} — the session opens here when it lands`
             : `waiting for ${absent.length} files — the session opens here when they land` });
           // `ok` because the host has TAKEN it, and — the part that is stronger
           // than it used to be — because the row is already on disk when this
@@ -235,7 +235,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
       const carry = a.msg.replaceSessionId && !a.msg.forkAtTurn ? a.c.sessions.carryFor(a.msg.replaceSessionId, resumeSessionId) : null;
       if (a.msg.replaceSessionId) a.c.sessions.kill(a.msg.replaceSessionId, undefined, "replaced");
       const info = await a.c.sessions.create(cwd, { cols: a.msg.cols, rows: a.msg.rows, title, resume: a.msg.resume, carry,
-        origin: { kind: a.msg.forkAtTurn ? "fork" : "hand", ...(companionOf ? { companionOf } : {}) },
+        origin: createOrigin(a.msg, companionOf),
         // A forked file is already its own conversation, so it is resumed
         // PLAINLY — `--fork-session` on top would fork the copy again and open a
         // third id. `"fork"` on the wire names the user's verb, not the flag.
@@ -821,3 +821,4 @@ export const sessionRoutes: RouteTable = {
   "limit.resume": onLimitResume,
   "limit.setMode": onLimitSetMode,
 };
+

@@ -17,7 +17,7 @@
  * The maths itself is `@waterplane/shared`'s (`period.ts`), not re-derived.
  */
 import {
-  budgetLimits, fmtUsd, linearPace, normalizeModel, perDayLeft, projectedEnd,
+  budgetLimits, dateText, datePattern, dayText, dayTimeText, fmtUsd, linearPace, normalizeModel, perDayLeft, projectedEnd,
   type BudgetPeriod, type CalendarPeriod, type CostConvo, type CostConvoRest, type ModelSlice, type PeriodState, type UsageBudget,
 } from "@waterplane/shared";
 
@@ -49,7 +49,7 @@ export function primaryUsdPeriod(states: readonly PeriodState[] | null | undefin
   const usd = (states ?? []).filter((s) => s.period.unit === "usd" && s.active && !(s.resetAt != null && now >= s.resetAt));
   if (!usd.length) return null;
   const rank = (s: PeriodState) => (periodCap(budget, s.period.id) != null ? 0 : 10) + KIND_RANK(s.period);
-  return usd.slice().sort((a, b) => rank(a) - rank(b))[0];
+  return usd.slice().sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
 function fmtDate(t: number, tz: string | undefined, o: Intl.DateTimeFormatOptions): string {
@@ -62,6 +62,15 @@ function fmtDate(t: number, tz: string | undefined, o: Intl.DateTimeFormatOption
   return [date, p.hour && p.minute ? `${p.hour}:${p.minute}` : ""].filter(Boolean).join(" ");
 }
 
+/** The wall clock `t` reads in `tz`, as a local-time epoch ms — so the person's date format can print a billing-zone date (`dayText` reads local fields). */
+function wallMs(t: number, tz: string | undefined): number {
+  const fmt = (z?: string) => new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23", ...(z ? { timeZone: z } : {}) });
+  let f: Intl.DateTimeFormat;
+  try { f = fmt(tz); } catch { f = fmt(); }
+  const p = Object.fromEntries(f.formatToParts(t).map((x) => [x.type, Number(x.value)]));
+  return new Date(p.year ?? 1970, (p.month ?? 1) - 1, p.day ?? 1, p.hour ?? 0, p.minute ?? 0).getTime();
+}
+
 const ord = (n: number): string => {
   const t = n % 100;
   return `${n}${t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
@@ -71,7 +80,7 @@ const ord = (n: number): string => {
 export function periodShort(s: PeriodState): string {
   const p = s.period;
   if (p.kind === "calendar") {
-    if (p.cycle === "month") return fmtDate(s.start + 6 * 3_600_000, p.tz, (p.anchorDay ?? 1) > 1 ? { day: "numeric", month: "short" } : { month: "short" });
+    if (p.cycle === "month") return (p.anchorDay ?? 1) > 1 ? dayText(wallMs(s.start + 6 * 3_600_000, p.tz), datePattern()) : fmtDate(s.start + 6 * 3_600_000, p.tz, { month: "short" });
     return p.cycle === "week" ? "wk" : "today";
   }
   return p.kind === "rolling" ? "30d" : "span";
@@ -91,7 +100,7 @@ export function periodDescribe(p: BudgetPeriod): string {
     return `each day · ${p.tz}`;
   }
   if (p.kind === "rolling") return "rolling 30 days";
-  const f = (t: number) => fmtDate(t, undefined, { day: "numeric", month: "short", year: "numeric" });
+  const f = (t: number) => dateText(t, datePattern());
   return `${f(p.from)} to ${f(p.to - 1)}`;
 }
 
@@ -145,7 +154,7 @@ export function periodChip(s: PeriodState, cap: number | null, now: number): Per
   const text = `${periodShort(s)} ${usdWords(spent)}${cap != null ? ` / ${usdWords(cap)}` : ""}${pc.pace ? ` · ${PACE_WORD[pc.pace]}` : ""}`;
   const bits = [
     `${usdWords(spent)} spent${cap != null ? ` of a ${usdWords(cap)} cap` : ""} · ${periodDescribe(s.period)}`,
-    ...(s.resetAt != null ? [`resets ${fmtDate(s.resetAt, s.period.kind === "calendar" ? s.period.tz : undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`] : []),
+    ...(s.resetAt != null ? [`resets ${dayTimeText(wallMs(s.resetAt, s.period.kind === "calendar" ? s.period.tz : undefined), datePattern())}`] : []),
     ...(pc.perDay != null ? [`${usdWords(pc.perDay)}/day left`] : []),
     ...(pc.projected != null ? [`projected ${usdWords(pc.projected)} at the reset`] : []),
     "this desktop, list price",

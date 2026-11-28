@@ -9,7 +9,7 @@
  */
 import { useMemo, useState } from "react";
 import { useCore, useQueueEntries } from "../../sdk";
-import { QuestionsSheet } from "../../QuestionsSheet";
+import { QuestionsSheet } from "./QuestionsSheet";
 import { SNAP_AT_KEY, loadSnap } from "../../localState";
 import { attentionCut, cutWords } from "../../attention";
 import { ackAsking } from "./actions";

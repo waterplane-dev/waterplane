@@ -114,7 +114,7 @@ export function isSpendLine(line: string): boolean {
 export function spendResetOf(text: string): number | null {
   const m = SPEND_RESET_RE.exec(text);
   if (!m) return null;
-  const at = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])); // a missing group is NaN → null
   return Number.isFinite(at) ? at : null;
 }
 
@@ -122,7 +122,7 @@ export function spendResetOf(text: string): number | null {
 export function detectSpendText(text: string): { spend: boolean; resetAt: number | null } {
   const lines = text.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (!isSpendLine(lines[i])) continue;
+    if (!isSpendLine(lines[i] ?? "")) continue;
     return { spend: true, resetAt: spendResetOf(lines.slice(i, i + 3).join("\n")) };
   }
   return { spend: false, resetAt: null };
@@ -158,7 +158,7 @@ export function parseResetTime(text: string, now: number): number | null {
 
   // The banner names its zone in a trailing "(Area/City)" — honor it (else local).
   const zoneM = /\(([a-z]+\/[a-z_\/+-]+|utc|gmt)\)/i.exec(text);
-  const zone = zoneM ? zoneM[1].replace(/^gmt$/i, "UTC") : null;
+  const zone = zoneM?.[1] ? zoneM[1].replace(/^gmt$/i, "UTC") : null;
 
   // Optional weekday ("resets Tue 3am") or month+day ("resets Jul 9 at 7pm").
   const wd = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s/.exec(ctx);
@@ -186,14 +186,14 @@ export function parseResetTime(text: string, now: number): number | null {
   if (md) {
     // Explicit calendar date (weekly limits): this year, or next year if the
     // date already sits more than the grace in the past (a Dec banner read in Jan).
-    mo = MONTHS.indexOf(md[1]);
+    mo = MONTHS.indexOf(md[1] ?? ""); // group 1 is not optional
     d = Number(md[2]);
     let epoch = wallClockToEpoch(y, mo, d, hour, minute, zone);
     if (epoch <= now - PAST_GRACE_MS) epoch = wallClockToEpoch(y + 1, mo, d, hour, minute, zone);
     return epoch;
   }
   if (wd) {
-    const target = WEEKDAYS.indexOf(wd[1]);
+    const target = WEEKDAYS.indexOf(wd[1] ?? ""); // group 1 is not optional
     let delta = (target - g.dow + 7) % 7;
     let epoch = wallClockToEpoch(y, mo, d + delta, hour, minute, zone);
     if (delta === 0 && epoch <= now - PAST_GRACE_MS) epoch = wallClockToEpoch(y, mo, d + 7, hour, minute, zone);

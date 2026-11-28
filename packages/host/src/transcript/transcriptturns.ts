@@ -35,7 +35,7 @@ export function screenCommandTurns(entries: HistoryEntry[], logged: TranscriptTu
   for (const e of entries) {
     const text = (e.text ?? "").trim();
     if (!text.startsWith("/")) continue;
-    const head = text.split(/\s+/)[0];
+    const head = text.split(/\s+/)[0] ?? "";
     const already = logged.some((t) =>
       t.prompt.trim().split(/\s+/)[0] === head &&
       Math.abs((t.sentAt ?? 0) - e.sentAt) < LOCAL_MATCH_MS);
@@ -248,7 +248,7 @@ export function noteQueueOp(rec: any, held: CliHeld[]): boolean {
     if (Number.isFinite(at)) held.push({ at, text });
   } else if (rec.operation === "remove" && rec.reason == null) {
     for (let i = held.length - 1; i >= 0; i--) {
-      if (held[i].text === text) { held.splice(i, 1); break; }
+      if (held[i]?.text === text) { held.splice(i, 1); break; }
     }
   }
   return true;
@@ -326,5 +326,5 @@ export function transcriptFromHistory(entries: HistoryEntry[]): Omit<TranscriptD
   });
   // `full` is the honest label: there are no tool blocks here to have withheld
   // anything from, so the reader must not offer a "load details" affordance.
-  return { turns, truncated: false, bytes: 0, updatedAt: entries.length ? entries[entries.length - 1].sentAt : 0, detail: "full" };
+  return { turns, truncated: false, bytes: 0, updatedAt: entries.at(-1)?.sentAt ?? 0, detail: "full" };
 }

@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pushTransport } from "../dist/pushsend.js";
-import * as push from "../dist/push.js";
+import * as push from "../dist/webpush.js";
 
 const { PushManager } = push;
 const dirs = [];

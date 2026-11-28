@@ -11,7 +11,7 @@ import { useBoxWidth } from "./kit/chart/useBoxWidth";
 import { SERIES, SLOT } from "./kit/chart/TokenComposition";
 
 export const DOWN_HUE = SERIES;
-export const UP_HUE = SLOT[1];
+export const UP_HUE = SLOT[1] ?? SERIES;
 
 const H = 120;
 const PAD_L = 36;
@@ -23,7 +23,7 @@ const PAD_T = 6;
 export function SpeedGraph({ down, up, live }: { down: SpeedPoint[]; up: SpeedPoint[]; live?: "down" | "up" }) {
   const [width, box] = useBoxWidth();
   // One timeline: the upload ran after the download, so it is drawn after it, never on top of it.
-  const upFrom = down.length ? down[down.length - 1].t : 0;
+  const upFrom = down[down.length - 1]?.t ?? 0;
   const upShifted = up.map((p) => ({ t: p.t + upFrom, mbps: p.mbps }));
   const all = [...down, ...upShifted];
   const top = niceCeil(Math.max(0, ...all.map((p) => p.mbps)));
@@ -35,7 +35,7 @@ export function SpeedGraph({ down, up, live }: { down: SpeedPoint[]; up: SpeedPo
   // A line starts at its first window; a single point is drawn as a dot so it is not invisible.
   const line = (pts: SpeedPoint[], hue: string) =>
     pts.length > 1 ? <path d={polyline(pts, x, y)} fill="none" stroke={hue} strokeWidth={2} strokeLinejoin="round" />
-    : pts.length === 1 ? <circle cx={x(pts[0])} cy={y(pts[0])} r={2.5} fill={hue} />
+    : pts[0] ? <circle cx={x(pts[0])} cy={y(pts[0])} r={2.5} fill={hue} />
     : null;
   const base = PAD_T + plotH;
   return (
@@ -72,7 +72,8 @@ export function SpeedGraph({ down, up, live }: { down: SpeedPoint[]; up: SpeedPo
 
 /** The newest window's rate: what the line is doing right now. */
 function now(pts: SpeedPoint[]): string {
-  const v = pts[pts.length - 1].mbps;
+  const v = pts[pts.length - 1]?.mbps;
+  if (v === undefined) return "";
   return ` · now ${v >= 100 ? v.toFixed(0) : v.toFixed(1)} Mbps`;
 }
 

@@ -347,7 +347,7 @@ export function wireSessionEvents(ctx: ServerCtx) {
         body: names + (pics.length > 3 ? "…" : ""),
         sessionId: id,
         tag: `image-${id}`,
-        image: { repoId, relPath: pics[0].relPath },
+        image: { repoId, relPath: pics[0]?.relPath ?? "" },
       });
     }, () => {});
   });

@@ -160,3 +160,25 @@ Pins: `packages/shared/test/logicsurface.test.mjs` reads all four export surface
 checker (written before the move); `tools/sharedshape.test.mjs` holds each barrel to a ratchet and
 each slice to 500 lines. The existing `queue`, `schedule`, `sessioncost`, `clihealth` tests pass
 untouched. Largest slice: `healthrecord` 442.
+
+## Considered and declined: domain folders and subpath exports (2026-11-26)
+
+An architecture pass (2026-11-19) proposed grouping `src/`'s ~150 flat files into domain folders
+(`wire/`, `cost/`, `health/`, `plugin/`) with a subpath export each, because `index.ts` changed 102
+times in 60 days. Measured on 2026-11-26, the proposal was declined:
+
+- **The churn is one-line appends.** 94 commits in 60 days, 66 of them 3 lines or fewer (one
+  `export *` for a new module), spread across the file with no hot line. No commit message in that
+  span names a conflict in it, and the rate is falling (4 in the last 7 days against ~11 a week).
+  Work lands on main from one shared checkout, so a git merge of the barrel is rare.
+- **Subpaths do not remove the edit.** A new module would still edit its domain's `index.ts`. Only
+  wildcard subpaths avoid that, and then every importer names a file.
+- **The move breaks about 1,400 path references:** ~1,050 `shared/src/…` / `shared/dist/…` paths
+  in 161 code files outside the package, 176 imports in `packages/shared/test`, and 169 in
+  Markdown (the `shared` skill indexes modules by file name). 1,893 imports in 1,375 files use the
+  root barrel; they would stay on it (the subpaths then buy nothing) or all be rewritten.
+- **In a shared working tree a file move strands other sessions' edits mid-session.**
+
+The gain would be easier navigation of the flat directory, which the `shared` skill's index already
+gives. Splitting one large module behind its own barrel (the sections above) is still the tool when
+a file conflicts. Revisit if barrel conflicts start showing up in the log.

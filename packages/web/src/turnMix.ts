@@ -70,9 +70,10 @@ export function turnMix(t: TranscriptTurn, slots: MixSlots | null): { by: "cost"
   if (tail.length) {
     const tok = tail.reduce((a, m) => a + m.tok, 0);
     const cost = tail.every((m) => m.costUsd != null) ? tail.reduce((a, m) => a + m.costUsd!, 0) : undefined;
+    const only = tail.length === 1 ? tail[0] : undefined;
     parts.push({
-      id: tail.length === 1 ? tail[0].id : "\u0000rest",
-      name: tail.length === 1 ? modelName(tail[0].id) : `${tail.length} more`,
+      id: only ? only.id : "\u0000rest",
+      name: only ? modelName(only.id) : `${tail.length} more`,
       slot: REST_SLOT, share: tail.reduce((a, m) => a + val(m), 0) / sum, costUsd: cost, tok,
     });
   }

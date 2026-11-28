@@ -352,7 +352,7 @@ export function wslMountPath(p: string): string {
   const m = /^([a-z]):(?:[\\/](.*))?$/i.exec(p.trim());
   if (!m) return p;
   const rest = (m[2] ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
-  return `/mnt/${m[1].toLowerCase()}${rest ? `/${rest}` : ""}`;
+  return `/mnt/${(m[1] ?? "").toLowerCase()}${rest ? `/${rest}` : ""}`;
 }
 
 /** `<PREFIX>ROOT`, else the folder the person chose (`chosen`, from `rootchoice.ts`), else the first

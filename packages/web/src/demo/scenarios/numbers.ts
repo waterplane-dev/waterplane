@@ -59,7 +59,7 @@ export function numbers(now: number): DemoScenario {
       },
       {
         id: g2, cwd: GARDEN, title: "todo-garden · main", tabTitle: "Design sweep", remoteControl: true, running: true,
-        idle: true, idleSince: fan.updatedAt, createdAt: fan.samples[0].t, claudeSessionId: "c-garden-fan",
+        idle: true, idleSince: fan.updatedAt, createdAt: fan.samples[0]?.t ?? fan.updatedAt, claudeSessionId: "c-garden-fan",
         contextLeft: fanoutLeft(fan), contextSpark: fanoutSpark(fan), starred: false,
         firstPrompt: "improve the app's design in rounds, until I stop you",
         lastPrompt: "finish the loose ends and tell me what is still left",

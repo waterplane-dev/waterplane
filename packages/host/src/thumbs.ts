@@ -27,6 +27,7 @@ import { BRAND } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
 import { env } from "./env.js";
 import { writeTextAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 const ENABLED = env("THUMBS") !== "0";
 /** Widths the client may ask for. An open list would let a caller fill the cache. */
@@ -59,19 +60,21 @@ const FFMPEG_DEMUXER: Record<string, string> = {
   ".bmp": "image2", ".tif": "image2", ".tiff": "image2",
 };
 
-let cacheDir = "";
-let policyDir = "";
+const dirs = slot<{ cacheDir: string; policyDir: string }>("thumbs", { initial: () => ({ cacheDir: "", policyDir: "" }) });
+const cacheDir = (): string => dirs.peek()?.cacheDir ?? "";
+const policyDir = (): string => dirs.peek()?.policyDir ?? "";
 /** Set once at boot; until then thumbnails are off (no root = nowhere to cache). */
 export function initThumbs(root: string): void {
   const state = hostStateDir(root);
-  cacheDir = join(state, "thumbs");
-  try { mkdirSync(cacheDir, { recursive: true }); } catch { cacheDir = ""; }
+  let cache = join(state, "thumbs");
+  try { mkdirSync(cache, { recursive: true }); } catch { cache = ""; }
+  dirs.update({ cacheDir: cache });
   try {
     const dir = join(state, "thumbs-policy");
     mkdirSync(dir, { recursive: true });
     writeTextAtomic(join(dir, "policy.xml"), POLICY_XML);
-    policyDir = dir;
-  } catch { policyDir = ""; }
+    dirs.update({ policyDir: dir });
+  } catch { dirs.update({ policyDir: "" }); }
 }
 
 /** MAGICK_CONFIGURE_PATH with our deny policy first, keeping any path the user set. */
@@ -82,7 +85,7 @@ function policyPath(dir: string): string {
 
 /** The env that polices ImageMagick, or null before initThumbs wrote a policy. */
 export function magickEnv(): Record<string, string> | null {
-  return policyDir ? { MAGICK_CONFIGURE_PATH: policyPath(policyDir) } : null;
+  return policyDir() ? { MAGICK_CONFIGURE_PATH: policyPath(policyDir()) } : null;
 }
 
 /** Snap a requested width to the allow-list, or null if it isn't one. */
@@ -173,23 +176,23 @@ export function convertPlan(src: string, out: string, width: number, tools: Conv
 
 async function convert(src: string, out: string, width: number): Promise<boolean> {
   const t = await probeTools();
-  const plan = convertPlan(src, out, width, { ...t, policyDir: policyDir || undefined });
+  const plan = convertPlan(src, out, width, { ...t, policyDir: policyDir() || undefined });
   return plan ? run(plan.cmd, plan.args, plan.env) : false;
 }
 
 /** Trim the cache to CACHE_MAX_BYTES, oldest-used first. Best-effort. */
 function prune(): void {
-  if (!cacheDir) return;
+  if (!cacheDir()) return;
   try {
-    const files = readdirSync(cacheDir).map((n) => {
-      try { const st = statSync(join(cacheDir, n)); return { n, size: st.size, at: st.mtimeMs }; } catch { return null; }
+    const files = readdirSync(cacheDir()).map((n) => {
+      try { const st = statSync(join(cacheDir(), n)); return { n, size: st.size, at: st.mtimeMs }; } catch { return null; }
     }).filter((x): x is { n: string; size: number; at: number } => !!x);
     let total = files.reduce((s, f) => s + f.size, 0);
     if (total <= CACHE_MAX_BYTES) return;
     files.sort((a, b) => a.at - b.at);
     for (const f of files) {
       if (total <= CACHE_MAX_BYTES * 0.8) break;
-      try { rmSync(join(cacheDir, f.n)); total -= f.size; } catch { /* raced */ }
+      try { rmSync(join(cacheDir(), f.n)); total -= f.size; } catch { /* raced */ }
     }
   } catch { /* best-effort */ }
 }
@@ -205,7 +208,7 @@ export interface Thumb { buf: Buffer; mime: string; key: string }
  * conversion failed). Null always means "serve the original".
  */
 export async function thumbnail(absPath: string, width: number): Promise<Thumb | null> {
-  if (!ENABLED || !cacheDir || !canThumb(absPath)) return null;
+  if (!ENABLED || !cacheDir() || !canThumb(absPath)) return null;
   let st;
   try { st = statSync(absPath); } catch { return null; }
   const isVideo = VIDEO.has(extname(absPath).toLowerCase());
@@ -214,7 +217,7 @@ export async function thumbnail(absPath: string, width: number): Promise<Thumb |
   if (!isVideo && st.size < MIN_SOURCE_BYTES) return null;
 
   const key = createHash("sha1").update(`${absPath}\0${st.mtimeMs}\0${st.size}\0${width}`).digest("hex");
-  const cached = join(cacheDir, `${key}.jpg`);
+  const cached = join(cacheDir(), `${key}.jpg`);
   if (existsSync(cached)) {
     try { return { buf: readFileSync(cached), mime: "image/jpeg", key }; } catch { /* fall through, regenerate */ }
   }
@@ -250,13 +253,13 @@ export async function thumbnail(absPath: string, width: number): Promise<Thumb |
  *  module's business — `.jpg` keyed by a hash is an implementation detail, and
  *  a foreign walk of it would break the day it stops being one. */
 export function thumbCacheUsage(): { count: number; bytes: number } | null {
-  if (!cacheDir) return null;
+  if (!cacheDir()) return null;
   try {
     let count = 0;
     let bytes = 0;
-    for (const n of readdirSync(cacheDir)) {
+    for (const n of readdirSync(cacheDir())) {
       try {
-        const st = statSync(join(cacheDir, n));
+        const st = statSync(join(cacheDir(), n));
         if (!st.isFile()) continue;
         count++;
         bytes += st.size;
@@ -290,11 +293,11 @@ export function thumbCacheUsage(): { count: number; bytes: number } | null {
  */
 export function clearThumbCache(before: number): { deleted: number; bytes: number; failed: number } {
   const out = { deleted: 0, bytes: 0, failed: 0 };
-  if (!cacheDir) return out;
+  if (!cacheDir()) return out;
   let names: string[];
-  try { names = readdirSync(cacheDir); } catch { return out; }
+  try { names = readdirSync(cacheDir()); } catch { return out; }
   for (const n of names) {
-    const full = join(cacheDir, n);
+    const full = join(cacheDir(), n);
     let st;
     try { st = lstatSync(full); } catch { continue; }
     if (!st.isFile()) continue;              // a symlink or a directory is not ours

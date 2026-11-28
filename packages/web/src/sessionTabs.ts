@@ -33,7 +33,7 @@
  * is `SessionTabsBar.tsx`.
  */
 import { useEffect, useRef, useState } from "react";
-import { costChip, glueCompanions, repoLabel, repoShown, trimDefaultBranch, usageChip, type FollowUp, type SessionInfo } from "@waterplane/shared";
+import { costChip, glueCompanions, repoLabel, repoShown, trimDefaultBranch, usageChip, type FollowUp, type SessionInfo, type SessionOrigin } from "@waterplane/shared";
 // Type-only, so `node --test` running straight over this file never has to load
 // a `.tsx`: what a tab's state IS belongs to `sessionFacts.tsx` and may not be
 // a second opinion held here.
@@ -76,6 +76,14 @@ export interface SessionTab {
   turns?: number;
   /** What it has cost so far, the launcher's figure. Absent when nothing was measured, never `$0`. */
   spent?: string;
+  /** What the opt-in row facts read (`rowFacts.ts`); each absent when the session never said. */
+  running?: boolean;
+  turnActive?: boolean;
+  lastTurnAt?: number;
+  model?: string;
+  contextLeft?: number;
+  /** How it was opened (`SessionInfo.origin`); the row says so unless it was the default. */
+  origin?: SessionOrigin;
 }
 
 /**
@@ -83,9 +91,18 @@ export interface SessionTab {
  * row never print a session two ways. `spent` climbs the row's own ladder,
  * money where it could be priced and tokens otherwise (`SpendSparkline`).
  */
-export function tabFacts(s: Pick<SessionInfo, "starred" | "followUp" | "contextSpark">, turns: number | null): Pick<SessionTab, "starred" | "flagBy" | "turns" | "spent"> {
+export function tabFacts(
+  s: Partial<Pick<SessionInfo, "starred" | "followUp" | "contextSpark" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin">>,
+  turns: number | null,
+): Pick<SessionTab, "starred" | "flagBy" | "turns" | "spent" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin"> {
   const spent = costChip(s.contextSpark?.costUsd) ?? usageChip(s.contextSpark?.usageTok);
   return {
+    ...(s.running != null ? { running: s.running } : {}),
+    ...(s.turnActive ? { turnActive: true } : {}),
+    ...(s.lastTurnAt ? { lastTurnAt: s.lastTurnAt } : {}),
+    ...(s.model ? { model: s.model } : {}),
+    ...(s.contextLeft != null ? { contextLeft: s.contextLeft } : {}),
+    ...(s.origin ? { origin: s.origin } : {}),
     ...(s.starred ? { starred: true } : {}),
     ...(s.followUp ? { flagBy: s.followUp.by } : {}),
     ...(turns != null ? { turns } : {}),
@@ -449,11 +466,11 @@ export function mergeStrip(sessions: readonly SessionTab[], files: readonly File
     const glued = !!t.companionOf && t.companionOf !== t.id && ids.has(t.companionOf);
     if (!glued) {
       const r = { key: t.id, createdAt: t.createdAt };
-      while (j < fs.length && cmp(fs[j].r, r) < 0) out.push({ kind: "file", file: fs[j++].f });
+      for (let f = fs[j]; f && cmp(f.r, r) < 0; f = fs[j]) { out.push({ kind: "file", file: f.f }); j++; }
     }
     out.push({ kind: "session", tab: t });
   }
-  while (j < fs.length) out.push({ kind: "file", file: fs[j++].f });
+  for (let f = fs[j]; f; f = fs[j]) { out.push({ kind: "file", file: f.f }); j++; }
   return out;
 }
 

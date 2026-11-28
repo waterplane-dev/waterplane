@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { TITLE } from "./sheetNames";
 import { CalendarClock, ChevronDown, ChevronUp, CircleAlert, CircleCheck, CornerDownRight, Flag, Loader, Pencil, Play, Send, Split, Square, SquareCheck, Trash2, Undo2 } from "lucide-react";
 import type { BackendInfo, FanoutRun, FanoutTarget, LaunchOpts, RepoTarget } from "@waterplane/shared";
@@ -8,6 +8,7 @@ import { RepoPicker } from "./RepoPicker";
 import { SnippetSheet } from "./SnippetSheet";
 import { loadPresets, resetPresets, savePresets, type Preset } from "./presets";
 import { onSettingsChange } from "./settings";
+import { createView, useStoreSelect } from "./sdk/store";
 import { LS, lsJson, lsSetJson } from "./storage";
 import { SheetHead } from "./Sheet";
 import { useBackStep } from "./backStep";
@@ -79,6 +80,21 @@ function sweepStart(backends: BackendInfo[] | null, launch: LaunchOpts, pick: Sw
   return { ...pair, effort: "effort" in pick ? pick.effort : launch.effort };
 }
 
+/** The preset list: ONE computed view. Built on first read (no storage at import) from what was
+ *  last written here, else from storage; a write here shows the list written even when storage
+ *  refused it, and the settings event (heard from the first build on) drops that and re-reads, so an
+ *  adopted preset shows without reopening. */
+let presetsHeard = false;
+let presetsWritten: Preset[] | null = null;
+const presetView = createView(() => {
+  if (!presetsHeard && typeof window !== "undefined") {
+    presetsHeard = true;
+    onSettingsChange(() => { presetsWritten = null; presetView.touch(); }, [LS.fanoutPresets]);
+  }
+  return presetsWritten ?? loadPresets();
+});
+function showPresets(list: Preset[]): void { presetsWritten = list; presetView.touch(); }
+
 /** How many preset chips are shown before the "more" toggle. The full list is
  *  long on purpose (it is the routine-sweep menu), and a phone screen has room
  *  for one row of chips above the repo checklist, which is the control that
@@ -100,10 +116,7 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
   const [text, setText] = useState<string>(() => load(TEXT_KEY, ""));
   const [sel, setSel] = useState<Set<string>>(() => new Set(load<string[]>(SEL_KEY, [])));
   /** One-tap routine sweeps. User-owned: editable, reorderable, extendable. */
-  const [presets, setPresets] = useState<Preset[]>(loadPresets);
-  // Presets follow the user across devices (settings.ts) — re-read when another
-  // device edits the list while this sheet is open.
-  useEffect(() => onSettingsChange(() => setPresets(loadPresets()), [LS.fanoutPresets]), []);
+  const presets = useStoreSelect(presetView, (v) => v);
   const [allPresets, setAllPresets] = useState(false);
   const [editPresets, setEditPresets] = useState(false);
   /** Which run's follow-up composer is open, plus its draft and target subset. */
@@ -159,7 +172,7 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
   const [cleared, setCleared] = useState<string | null>(null);
   function writeText(v: string) { setText(v); save(TEXT_KEY, v); if (v.trim()) setCleared(null); }
   function clearText() { track("action:fanout.clear"); setCleared(text); writeText(""); }
-  function writePresets(next: Preset[]) { setPresets(next); savePresets(next); }
+  function writePresets(next: Preset[]) { savePresets(next); showPresets(next); }
 
   /** The one writer of the selection: state + the sticky copy, together. */
   function setAll(next: string[]) {
@@ -220,7 +233,7 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
     return <SnippetSheet
       snippets={presets}
       onSave={writePresets}
-      onReset={() => setPresets(resetPresets())}
+      onReset={() => showPresets(resetPresets())}
       onClose={() => setEditPresets(false)}
       heading={`${TITLE.fanout} presets`}
       hint={<>The one-tap chips over the fan out prompt. Anything the CLI accepts works — slash commands included.</>}

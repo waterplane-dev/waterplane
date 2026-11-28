@@ -163,3 +163,7 @@ In the reader a drag grip under the outline makes it shorter or taller against t
 On a list pane too narrow for both columns, a repo card's count chips go under New session and its lines, never over them; a card with room keeps the chips beside it, and its ⋯ and × stay on the name's line.
 - asked: 2026-11-25 (owner, with a screenshot of the app in a VS Code tab: "the marked thing already looks broken")
 - shipped: 2026-11-25; test: scripts/ui/journey-desktop-workspace.mjs
+### R-layout-038 · requested
+In the VS Code version of waterplane each tab opens as an editor window, and the left-side tab is its own window element, like the explorer.
+- asked: 2026-11-25
+

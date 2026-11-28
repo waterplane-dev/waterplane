@@ -81,7 +81,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { BackendInfo, MeterSummary, TokenConvo, TokenStatsDoc, UsageInfo, UsageReading } from "@waterplane/shared";
-import { ledgers, type LedgerViewDef } from "@waterplane/sdk";
+import { ledgers, useDateFmt, type LedgerViewDef } from "@waterplane/sdk";
 import { useRemoteResource } from "@waterplane/kit";
 import { useRescan } from "./useRescan.ts";
 import { TokenStatsBody, type SpendView } from "./TokenStatsBody.tsx";
@@ -158,6 +158,7 @@ export function TokenStatsSheet({ online, ledgerTabs, usage, spend, hostSpend, o
   isLive?: (id: string) => boolean;
   onOpenConvo?: (id: string) => void;
 }) {
+  useDateFmt(); // re-render on a changed date format: the pure modules read it from @waterplane/shared
   const [fresh, setFresh] = useState(0);
   const res = useRemoteResource<TokenStatsDoc>(
     "tokenstats:ledger",

@@ -58,6 +58,16 @@ const MAX_CORE_FILE_LINES = 900;
  *  is none of these is a single file at `core/`'s top, or a feature. */
 const CORE_DIRS = ["conn", "route", "term", "queue", "launch", "compose", "send", "sessions", "launcher", "session", "settings", "layout"];
 
+/**
+ * The most `.ts`/`.tsx` source modules (tests not counted) `packages/web/src`
+ * may hold at its top level, outside any folder. **Lower it when you move
+ * modules into a folder**, in the same commit — the ratchet. 356 on 2026-11-27
+ * (architecture review 2026-11-19): a new module goes in `core/<dir>`, a
+ * `features/<name>/` or the layer its subject has, never the flat root.
+ * Raising it is a decision, never a fix.
+ */
+const MAX_FLAT_MODULES = 356;
+
 /** A README shorter than this cannot say what the feature is, what it owns
  *  and what it reads from the core. */
 const MIN_README_CHARS = 300;
@@ -161,6 +171,70 @@ test(`no core file is over ${MAX_CORE_FILE_LINES} lines`, () => {
   assert.deepEqual(
     fat.map((f) => `core/${f.rel}: ${f.n}`), [],
     `A core file that big is App.tsx moved one folder down. Split it inside its core/<dir>.`,
+  );
+});
+
+/**
+ * The biggest hooks, held where they stand (every line counted, notes too).
+ * Architecture review 2026-11-19: each sat just under the 900 cap with timers,
+ * deadlines and persistence in one closure. Their pure halves (reducers, state
+ * machines) move to a sibling `.ts` with a `node --test` beside it. **Lower a
+ * number in the commit that moves code out** — the ratchet. Raising one is a
+ * decision, never a fix: cut by subject (skill `refactoring`).
+ */
+const HOOK_LINES = {
+  "core/compose/useCompose.ts": 934,
+  "core/queue/useQueue.ts": 801,
+  "outbox.ts": 774,
+  "core/session/TermArea.tsx": 871,
+  "core/queue/send.ts": 704,
+  "core/launch/useLaunch.ts": 763,
+  "core/send/useSend.tsx": 564,
+};
+
+test("the biggest hooks do not grow (HOOK_LINES)", () => {
+  const over = Object.entries(HOOK_LINES)
+    .map(([rel, max]) => ({ rel, max, n: lines(readFileSync(join(SRC, rel), "utf8")) }))
+    .filter((f) => f.n > f.max);
+  assert.deepEqual(
+    over.map((f) => `${f.rel}: ${f.n} > ${f.max}`), [],
+    `Over its ratchet: move a pure half out (a reducer, a state machine) — never trim notes.`,
+  );
+});
+
+test(`packages/web/src holds at most ${MAX_FLAT_MODULES} flat modules`, () => {
+  const flat = readdirSync(SRC, { withFileTypes: true })
+    .filter((e) => e.isFile() && /\.(ts|tsx)$/.test(e.name) && !/\.test\./.test(e.name)).length;
+  assert.ok(
+    flat <= MAX_FLAT_MODULES,
+    `packages/web/src has ${flat} top-level modules, over the ${MAX_FLAT_MODULES} ratchet by ${flat - MAX_FLAT_MODULES}.\n` +
+    `A new module goes in a folder: core/<dir> if there is one of it, features/<name>/ if one\n` +
+    `feature owns it (docs/notes/web-architecture.md). Raise MAX_FLAT_MODULES in\n` +
+    `tools/webshape.test.mjs only as a decision.`,
+  );
+  if (flat < MAX_FLAT_MODULES) console.log(`# web/src has ${flat} flat modules — lower MAX_FLAT_MODULES in tools/webshape.test.mjs to ${flat}`);
+});
+
+test("a moved module lives in one place (tools/webmove.manifest.json)", () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, "tools", "webmove.manifest.json"), "utf8"));
+  const where = new Map();
+  const walk = (d, rel) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) { if (e.name !== "node_modules" && e.name !== "dist") walk(join(d, e.name), rel ? `${rel}/${e.name}` : e.name); continue; }
+      if (Object.hasOwn(manifest, e.name)) where.set(e.name, [...(where.get(e.name) ?? []), rel]);
+    }
+  };
+  walk(SRC, "");
+  const bad = [];
+  for (const [name, dest] of Object.entries(manifest)) {
+    const at = where.get(name) ?? [];
+    if (at.length !== 1 || at[0] !== dest) bad.push(`${name}: manifest says ${dest}, found at ${at.map((a) => a || "the flat root").join(" and ") || "nowhere"}`);
+  }
+  assert.deepEqual(
+    bad, [],
+    `A module tools/webmove.mjs moved must exist exactly once, in the folder the manifest names.\n` +
+    `Another session recreated the old flat path, or a copy was left behind: delete the stray file\n` +
+    `and edit the one in its new folder.`,
   );
 });
 
@@ -374,12 +448,27 @@ const FEATURE_FILE_NAMES = [
   /^[A-Za-z0-9]+\.test\.mjs$/,     // logic.test.mjs, and any other pure test
 ];
 
+/**
+ * Modules moved INTO a feature folder by `tools/webmove.mjs` keep the name they had
+ * (a rename changes a file's identity), so a name the list above refuses is accepted
+ * when it is listed here under its feature. The prescribed names still bind every new file.
+ * `{ "<feature>": ["connTestWords.ts", …] }`; each move package adds its entries.
+ */
+const FEATURE_MOVED_IN = {
+  setupCheck: ["setupCheckWords.ts"],
+  hosts: ["pairShare.ts"],
+  activity: ["activityDismiss.ts", "activityDone.ts"],
+  schedule: ["clockDirectory.tsx", "useClearOnNewSchedule.ts"],
+  images: ["collage.ts", "fileRemarks.ts", "filesDir.ts"],
+  tools: ["connTestWords.ts", "storageAudit.ts", "storagePlan.ts", "sysStat.ts"],
+};
+
 test("every file in a feature folder has a prescribed name", () => {
   const bad = [];
   for (const d of featureDirs()) {
     for (const e of readdirSync(join(FEATURES, d), { withFileTypes: true })) {
       if (e.isDirectory()) { bad.push(`${d}/${e.name}/: no subfolders — a feature is one flat folder`); continue; }
-      if (!FEATURE_FILE_NAMES.some((re) => re.test(e.name))) bad.push(`${d}/${e.name}`);
+      if (!FEATURE_FILE_NAMES.some((re) => re.test(e.name)) && !(FEATURE_MOVED_IN[d] ?? []).includes(e.name)) bad.push(`${d}/${e.name}`);
     }
   }
   assert.deepEqual(
@@ -519,7 +608,7 @@ const BACKLOG_SPLIT_FILES = {
   "backlog/RepoBar.tsx": 120,
   "backlog/RowActions.tsx": 185,
   "backlog/RowChips.tsx": 300, // +a set cap is a tap to edit (R-automation-044)
-  "backlog/RowEditor.tsx": 95,
+  "backlog/RowEditor.tsx": 115, // +when & where: the row's Send sheet from the edit form, or the save-first sentence
   "backlog/WeekBurnLink.tsx": 45, // the week-end burn from the repo bar: its sentence, its rows as a cut, its sheet
   "backlog/WorthChips.tsx": 50, // the value and cost filter chips
   "backlog/RowBudgetEdit.tsx": 40,
@@ -549,7 +638,7 @@ const BACKLOG_SPLIT_FILES = {
   "backlogFilter/sortDefault.ts": 15,
   "backlogFilter/titleWords.ts": 175,
   "backlogFilter/worthBuckets.ts": 45, // value + cost buckets
-  "backlogFilter/retimeMany.ts": 110, // +clockPicks: one clock's movable rows as one tap
+  "backlogFilter/retimeMany.ts": 140, // +clockPicks: one clock's movable rows as one tap; +editFormDirty and the edit form's when words
   "backlogFilter/rowWords.ts": 120, // +holderOffer (the serial row's way to the session it waits behind)
   "backlogFilter/runAgain.ts": 355,
   "backlogFilter/scheduleWords.ts": 60,
@@ -605,7 +694,7 @@ const SEND_SPLIT_FILES = {
   "send/ToSection.tsx": 247, // +the flag-when-done row (FlagWhenDoneRow) in the repo and sweep arms; +the cap a backend change clears and its sentence (budgetAcrossBackend, C2-2), props one per line; +where a send really starts (sendBackend, review r3-1); +the model row's functional update and the effect that says the clear (review r3-1); +the When/defaults move re-checking the cap by the same rule (withStartAndCap, design round 4); +a cap a start cannot carry is KEPT aside and restored on the way back, with the note-and-apply effect that lands it (capOnStart, review r4-2 M1)
   "send/WhenSection.tsx": 180,
   "send/WindowRule.tsx": 150,
-  "send/sendSheetTypes.ts": 80,
+  "send/sendSheetTypes.ts": 79,
   "send/sendTargets.ts": 90,
   "send/useRuleFields.ts": 120, // the at-rule's fields, shared with BuildScheduleForm
   "send/useSendSheet.ts": 300, // was 350: the at-rule fields moved to useRuleFields.ts
@@ -666,6 +755,7 @@ const TV_SPLIT_FILES = {
   "transcript/spentVerb.ts": 30,
   "transcript/tvRows.ts": 80,
   "transcript/tvTypes.ts": 170,
+  "transcript/turnWhen.ts": 20,
   "transcript/useTranscriptView.ts": 500,
 };
 
@@ -703,14 +793,15 @@ const ACTIVITY_FACADES = {
 };
 const ACTIVITY_SPLIT_FILES = {
   "activity/ActivityBulkBar.tsx": 55,
-  "activity/ActivityGroupCard.tsx": 90,
+  "activity/ActivityGroupCard.tsx": 96, // +6: the two counts are taps (a count is a filter) and say where the copies sit
   "activity/ActivityHead.tsx": 65,
   "activity/ActivityList.tsx": 35,
-  "activity/ActivityNotices.tsx": 46,
+  "activity/ActivityNotices.tsx": 51, // +5: "back to the earlier list" under a shortlist opened from a shortlist
   // 330 → 334 (2026-10-29, R-connection-024 stalled rows): the `NetStalled` import, its one
   // element and its comment line; the note, retry now and the switch live in `NetStalled.tsx`.
-  "activity/ActivityRowCard.tsx": 334,
+  "activity/ActivityRowCard.tsx": 335, // +1: the date import (dateFmt.ts), the two stamps now follow the person's format
   "activity/activityBucket.ts": 35,
+  "activity/activityGroupWords.ts": 35,
   "activity/activityBulk.ts": 125,
   "activity/activityChips.ts": 60,
   "activity/activityFilters.ts": 85,
@@ -724,7 +815,7 @@ const ACTIVITY_SPLIT_FILES = {
   "activity/activitySheetTypes.ts": 140,
   "activity/activityTriage.ts": 210,
   "activity/activityTypes.ts": 360,
-  "activity/useActivityModel.ts": 145,
+  "activity/useActivityModel.ts": 150, // +5: `focusOn` and the `ActivityFocus` it stacks
 };
 const ACTIVITY_SPLIT_DIRS = ["activity"];
 
@@ -779,6 +870,7 @@ const ASSESS_SPLIT_FILES = {
   "assess/AsxStrips.tsx": 110,
   "assess/AsxTail.tsx": 50,
   "assess/AsxTop.tsx": 120,
+  "assess/assessPicks.ts": 120,
   "assess/asxConst.ts": 55,
   "assess/asxTypes.ts": 130,
   "assess/useAssessSheet.ts": 400, // + the slot check's splits (ticks, confirm) and conflict/split cards
@@ -972,6 +1064,11 @@ const ANNOTATOR_SPLIT_FILES = {
   "annotator/annDraw.ts": 270,
   "annotator/annEdit.ts": 150,
   "annotator/annGeom.ts": 95,
+  "annotator/annClip.ts": 115,
+  "annotator/annKnobs.ts": 288,
+  "annotator/annLayout.ts": 123,
+  "annotator/annMove.ts": 91,
+  "annotator/annReadPlan.ts": 87,
   "annotator/annOcr.ts": 70,
   "annotator/annPointer.ts": 280,
   "annotator/annRead.ts": 115,

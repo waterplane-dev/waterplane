@@ -57,3 +57,8 @@ The More button, the Build button and the top-bar menu button show only their ic
 The floating buttons over the terminal and the reader can be dragged by their grip to any place on the session screen, including over the header and the message box, and stay there; parked low they ride up with the keyboard, and a double-tap on the grip puts them back.
 - asked: 2026-11-24
 - shipped: f730dad33
+
+### R-toolbar-013 · shipped
+A hidden shell-links strip stays hidden when the shell prints further links; it comes back by itself only for a new one-time code or when the shell starts waiting for one, and a hide covers only that session's strip.
+- asked: 2026-11-26
+- shipped: 8ab863f08

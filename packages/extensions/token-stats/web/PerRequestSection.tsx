@@ -12,6 +12,7 @@
  * steps in whole units (it was written for tokens), and a price per request is
  * a few cents.
  */
+import { dayText } from "@waterplane/sdk";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { fmtCount, fmtUsd, type TokenStatsDoc } from "@waterplane/shared";
 import { ScrubHint, SERIES, SLOT, dayTicks, makeDayPlot, stepPath } from "@waterplane/kit";
@@ -30,10 +31,10 @@ const REPO_ROWS = 8;
 
 function dayMs(day: string): number {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, d || 1).getTime();
+  return new Date(y ?? NaN, (m || 1) - 1, d || 1).getTime();
 }
 
-const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const fmtDate = (t: number) => dayText(t);
 
 /** The section body. `from`/`to` are the Over-time box's window as day keys. */
 export function PerRequestSection({ doc, from, to, width, table, compare = false }: {
@@ -180,10 +181,10 @@ function PerRequestChart({ all, mine, repoLabel, lo, hi, width }: {
         {p.yTicks.map((v) => (
           <line key={v} x1={p.x} x2={p.x + p.w} y1={p.py(v)} y2={p.py(v)} stroke="var(--line)" strokeWidth={1} />
         ))}
-        {a.map((r, i) => r.length === 1
+        {a.map((r, i) => r.length === 1 && r[0]
           ? <circle key={`a${i}`} cx={p.px(r[0].t)} cy={p.py(r[0].v)} r={2.5} fill={SERIES} />
           : <path key={`a${i}`} d={stepPath(p, r)} fill="none" stroke={SERIES} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
-        {m.map((r, i) => r.length === 1
+        {m.map((r, i) => r.length === 1 && r[0]
           ? <circle key={`m${i}`} cx={p.px(r[0].t)} cy={p.py(r[0].v)} r={2.5} fill={REPO_LINE} />
           : <path key={`m${i}`} d={stepPath(p, r)} fill="none" stroke={REPO_LINE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
         {p.yTicks.map((v) => (

@@ -133,3 +133,14 @@ test("a filled password lands only on the SAME ask in the SAME session, read liv
   assert.match(fn, /setSecret\(value\)/);
   assert.doesNotMatch(fn, /sendInput|setCompose|pushHistory/);
 });
+
+test("useComposeDraft has ONE call site (App): the draft is one store, one per page", () => {
+  const sites = TREE.filter((f) => /\buseComposeDraft\s*\(/.test(f.text) && !/^core\/compose\/useCompose\.ts$/.test(f.rel))
+    .map((f) => f.rel);
+  assert.deepEqual(sites, ["App.tsx"]);
+  assert.equal(count(hook, "export function useComposeDraft("), 1);
+  // The hook reads and writes the store; it keeps no mirror ref of its own.
+  assert.match(hook, /useStore\(composeDraftStore\)/);
+  assert.match(hook, /setCompose = composeDraftStore\.set/);
+  assert.doesNotMatch(hook, /composeNow\.current\s*=[^=]/);
+});

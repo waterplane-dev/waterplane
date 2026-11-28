@@ -84,8 +84,8 @@ export function ReadingsTable({ plot }: { plot: RepoHealthPlot }) {
           </thead>
           <tbody>
             {rows.map((i) => (
-              <tr key={days[i].day ?? i}>
-                <th scope="row">{axisDayWords(days[i].day)}</th>
+              <tr key={days[i]?.day ?? i}>
+                <th scope="row">{axisDayWords(days[i]?.day)}</th>
                 {cols.map((c) => (
                   <td key={c.head} className="num">{seriesValueWords(c.at(i))}</td>
                 ))}

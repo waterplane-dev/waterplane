@@ -4,7 +4,7 @@
  */
 import type { SessionInfo } from "@waterplane/shared";
 import { useCore, useStore } from "../../sdk";
-import { ScrollbackSheet } from "../../ScrollbackSheet";
+import { ScrollbackSheet } from "./ScrollbackSheet";
 import { liveGrid } from "./store";
 
 export function ScrollArchiveSheet({ active }: { active: SessionInfo }) {

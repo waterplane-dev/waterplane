@@ -24,7 +24,7 @@ person holding an unlocked phone. Nothing on the desktop changes.
 - `LockScreen.tsx` — the card. The sheet opens by itself once, when the app is
   visible; then the *unlock* button re-asks.
 - `AppLockSettings.tsx` — Settings › Connection › *lock this app*, native shell only. One authentication each way; the pref is written only after the sheet passed; `lockRowCant` says why it cannot be turned on (never a dimmed switch); a lock that is on always shows its switch.
-- `TokenSealSettings.tsx` — Settings › Connection › *lock the desktop sign-ins*, native shell only: the saved desktops under the switch in both states, the cost for them on the confirm card, the receipts. Its words and `sealRowCant` are `src/tokenSealWords.ts` (test beside it).
+- `TokenSealSettings.tsx` — Settings › Connection › *lock the desktop sign-ins*, native shell only: the saved desktops under the switch in both states, the cost for them on the confirm card, the receipts. Its words and `sealRowCant` are `src/tokenSealWords.ts` (its test is `tokenSealWords.test.mjs` here).
 - Pure half: `src/appLock.ts` — `pickLockPath`, `shouldLockOnWake`, `lockVerdict`,
   `lockWords`. Test: `src/appLock.test.mjs`. The store order: `src/tokenVault.ts`.
 

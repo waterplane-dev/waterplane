@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from "react";
 import { Copy, TriangleAlert, X } from "lucide-react";
 import { Button } from "../../kit/Button";
-import { dismissLoss, getLosses, lossSentence, subscribeLosses, type LossNotice } from "../../lossNotice";
+import { dismissLoss, lossSentence, lossStore, type LossNotice } from "../../lossNotice";
+import { useStore } from "../../sdk/store.ts";
 import { lsGet } from "../../storage";
 import { showToast } from "../../toast";
 import { copyText } from "../../api";
@@ -19,7 +19,7 @@ async function copyKept(n: LossNotice): Promise<void> {
  * own line. `lossNotice.ts` holds the facts, this only draws them.
  */
 export function LossLine() {
-  const notices = useSyncExternalStore(subscribeLosses, getLosses, getLosses);
+  const notices = useStore(lossStore);
   if (!notices.length) return null;
   return (
     <>

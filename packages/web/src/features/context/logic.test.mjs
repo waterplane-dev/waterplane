@@ -38,7 +38,7 @@ test("a door that asked for another conversation says which one it opened", () =
 
 test("the carried section is drawn without samples, and the doors in the unmeasured branch (source pin)", async () => {
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../../ContextSheet.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./ContextSheet.tsx", import.meta.url), "utf8");
   assert.match(src, /!samples\.length && doc && <CarriedSection/);
   const unmeasured = src.slice(src.indexOf("if (unmeasured) {"));
   assert.ok(unmeasured.slice(0, unmeasured.indexOf("</Hint>")).includes("{doorsRow}"));

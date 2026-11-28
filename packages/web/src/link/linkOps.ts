@@ -46,7 +46,7 @@ export function netBegin(label: string): () => void {
  * no subject when you are trying to work out which of three taps is stuck.
  */
 export function labelForUrl(url: string, method = "GET"): string {
-  const path = url.split("?")[0];
+  const path = url.split("?")[0] ?? "";
   const post = method !== "GET";
   if (path.includes("/artifacts") || path.includes("/api/search")) return "loading files";
   if (path.includes("/inbox/seen")) return "marking inbox read";

@@ -72,7 +72,9 @@ function runOnce(argv: string[]): Promise<ExposureRunResult> {
     let timedOut = false;
     let child;
     try {
-      child = spawn(argv[0], argv.slice(1), {
+      const [cmd, ...args] = argv;
+      if (cmd === undefined) throw new Error("no runner command");
+      child = spawn(cmd, args, {
         detached: true, // its own process group, so a timeout reaches what it started
         stdio: ["ignore", "pipe", "pipe"],
         // The collector writes where the readers read: the state dir this host uses.

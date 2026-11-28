@@ -164,6 +164,7 @@ async function scanTargets(root: string): Promise<RepoTarget[]> {
       const worktrees = await repoWorktrees(dir);
       for (let i = 0; i < worktrees.length; i++) {
         const wt = worktrees[i];
+        if (!wt) continue;
         if (seen.has(wt.path)) continue;
         seen.add(wt.path);
         // The probe's and the own-readings backfill's scratch checkouts are linked worktrees for a while; they are not a place to work.

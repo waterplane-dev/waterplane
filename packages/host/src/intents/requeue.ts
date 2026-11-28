@@ -475,7 +475,7 @@ export async function runNow(core: IntentCore, id: string): Promise<{ ok: boolea
   }
   const sessionId = core.resolveSessionFor(row);
   // A sentence back means `starting` never reached the disk and nothing ran.
-  const notStarted = await core.fire(row, { sessionId, missing, spendOccurrence: false });
+  const notStarted = await core.fire(row, { sessionId, missing, spendOccurrence: false, byHand: true });
   if (notStarted) return { ok: false, reason: notStarted };
   return { ok: true };
 }

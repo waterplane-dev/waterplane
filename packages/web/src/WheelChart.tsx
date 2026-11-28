@@ -57,7 +57,8 @@ export function WheelChart({ spokes, efforts, current, value, onPick }: WheelCha
     if (!m) return;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     const hit = nodeAt(p.x, p.y, g);
-    if (hit) onPick({ model: spokes[hit.spoke], effort: efforts.length > 0 ? efforts[hit.ring] : null });
+    const model = hit ? spokes[hit.spoke] : undefined;
+    if (hit && model !== undefined) onPick({ model, effort: efforts.length > 0 ? efforts[hit.ring] ?? null : null });
   };
 
   // Effort labels sit in the gap between the first two spokes, so they never

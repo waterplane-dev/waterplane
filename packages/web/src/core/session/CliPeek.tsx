@@ -80,7 +80,7 @@ export function CliPeek({ chunks, writeSeq, cols, rows, leaving, onGone, onOpen 
     if (term.cols !== c || term.rows !== r) { term.resize(c, r); w.arr = null; }
     if (w.arr !== chunks || w.n > chunks.length) { term.reset(); w.arr = chunks; w.n = 0; }
     if (w.n >= chunks.length) return;
-    for (let i = w.n; i < chunks.length; i++) term.write(chunks[i]);
+    for (let i = w.n; i < chunks.length; i++) { const ch = chunks[i]; if (ch !== undefined) term.write(ch); }
     w.n = chunks.length;
     // Measure once the parser has drawn the batch.
     term.write("", () => {

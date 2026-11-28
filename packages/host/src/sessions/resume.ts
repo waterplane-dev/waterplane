@@ -143,7 +143,7 @@ export class ResumeSlice {
     ];
     return inLine.sort((a, b) => {
       const ka = key(a), kb = key(b);
-      for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
+      for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return (ka[i] ?? 0) - (kb[i] ?? 0);
       return a.info.id < b.info.id ? -1 : 1;
     });
   }

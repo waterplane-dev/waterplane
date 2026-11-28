@@ -93,12 +93,47 @@ export function clockPicks(groups: readonly { key: string; items: readonly Backl
   const out: ClockPick[] = [];
   for (const g of groups) {
     const ids = g.items.filter((it) => on.has(it.id)).map((it) => it.id);
-    if (ids.length < 2 || !g.items[0].at) continue;
-    out.push({ key: g.key, rule: describeRule(g.items[0].at.rule), ids });
+    const at = g.items[0]?.at;
+    if (ids.length < 2 || !at) continue;
+    out.push({ key: g.key, rule: describeRule(at.rule), ids });
   }
   return out;
 }
 /** The button: what it ticks, by the clock's own words (`describeRule`). */
 export function clockPickLabel(c: ClockPick): string {
   return `change time of the ${c.ids.length} on “${c.rule}”`;
+}
+
+// ── When, from the edit form ─────────────────────────────────────────
+
+/**
+ * **The edit form's door to the When editor** — the row's own Send sheet
+ * (`onEditWhen`), never a second time picker. Without it the pencil showed
+ * every field but the one people open it for (*when does this run*), and the
+ * only route to a time on a row with no clock was the bulk pick list.
+ *
+ * Offered on the rows the pick list could move (`retimeEligible`), one edge.
+ * The Send sheet opens on the SAVED row, so with unsaved typing in the form the
+ * verb is absent and the sentence says to save first — opening it would show
+ * the old words, and its save and this form's would overwrite each other.
+ */
+export const EDIT_WHEN_LABEL = "when & where…";
+export const EDIT_WHEN_TITLE = "its time, session and budget — the send sheet, with this row already in it";
+export const EDIT_WHEN_SAVE_FIRST = "save or cancel your edits first — the send sheet opens on the saved row";
+
+/** What the edit form holds, as `useBacklogEdit` seeds it from the row. */
+export interface EditFormValues {
+  text: string; label: string; headline: string; category: string;
+  estimate: string; value: string; repoDir: string; target: string;
+}
+/** True when the form differs from the stored row (the same comparisons `saveEdit` patches on). */
+export function editFormDirty(it: BacklogItem, f: EditFormValues): boolean {
+  return f.text.trim() !== it.text
+    || (f.label || undefined) !== it.label
+    || f.headline.trim() !== (it.headline ?? "")
+    || f.category !== (it.category ?? "")
+    || f.estimate.trim() !== (it.estimate ?? "")
+    || f.value !== (it.value ?? "")
+    || (!!f.repoDir && f.repoDir !== it.repoDir)
+    || f.target !== (it.targetSessionId ?? "");
 }

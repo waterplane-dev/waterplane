@@ -3,7 +3,7 @@
  * prop list `App.tsx`'s `overlayViews.search` used to spell out.
  */
 import { useCore, useStore } from "../../sdk";
-import { SearchSheet } from "../../SearchSheet";
+import { SearchSheet } from "./SearchSheet";
 import { search } from "./store";
 import { fireSearch } from "./actions";
 import { openArchivedConversation } from "../../archiveOpen";

@@ -188,8 +188,8 @@ The Opt-ins list offers Links: it says whether the repo has a pinned link and op
 - shipped: `optins.ts` (host and shared), `OptInRegion.tsx`, `extensions/links`
 
 ### R-onboarding-033 · shipped
-Each repo has one set-up page listing everything that can be turned on in it. It is offered by itself once per repo: leaving it (Back, skip or done) ends the offer on every phone, and it stays in the repo's ⋯ menu › set up this repo.
-- asked: 2026-11-23 (owner, this session)
+Each repo has one set-up page listing everything that can be turned on in it, grouped by the benefit it brings. It is offered by itself once per repo: leaving it (Back, skip or done) ends the offer on every phone, and it stays in the repo's ⋯ menu › set up this repo.
+- asked: 2026-11-23 (owner, this session), 2026-11-23
 - shipped: a440679a4 (page), `core/launch/afterStart.ts`, `RepoGroup.tsx` (entry points)
 
 ### R-onboarding-034 · shipped
@@ -198,8 +198,8 @@ The page opens over the session that just started after a project is created or 
 - shipped: `core/launch/afterStart.ts`, `useLaunch.ts`, `setupprefs.ts` (`madeRepoAnswer`)
 
 ### R-onboarding-035 · shipped
-On the set-up page the free things are ticked in advance, what costs an agent session never is. The button names how many are ticked and runs exactly those: free ones right away, each paid one as its own backlog item or schedule. Every row then says what happened, and nothing is run or posted twice.
-- asked: 2026-11-23 (owner, this session)
+On the set-up page only free, reversible things that fit the repo are ticked in advance; what costs an agent session, or installs by itself, never is. The button names how many are ticked and runs exactly those: free ones right away, each paid one as its own backlog item or schedule. Every row then says what happened, and nothing is run or posted twice.
+- asked: 2026-11-23 (owner, this session), 2026-11-23
 - shipped: a440679a4, 38f385623
 
 ### R-onboarding-036 · shipped

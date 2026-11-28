@@ -17,7 +17,7 @@
  * that drifts into a sheet.
  *
  * The same file pins the other half of the queue's shape: the store is written
- * by `writeOutbox` alone, ref first, never through an updater.
+ * by `writeOutbox` alone, never through an updater.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -162,19 +162,21 @@ test("outside core/queue, only the named creates hand queueOp an ackId of their 
     "something must name the op before it exists, mint it on the line above and add the file here.");
 });
 
-test("the store is written by writeOutbox alone, ref first, never through an updater", () => {
+test("the store is written by writeOutbox alone, never through an updater; outboxRef is its read-only view", () => {
   const writers = files.filter((f) => /outboxStore\.set\(/.test(f.text)).map((f) => f.rel).sort();
   assert.deepEqual(writers, ["core/queue/store.ts", "core/queue/useQueue.ts"],
     "only writeOutbox (useQueue.ts) and the one-shot seed (store.ts) may set the outbox store");
   const hook = files.find((f) => f.rel === "core/queue/useQueue.ts").text;
   assert.equal((hook.match(/outboxStore\.set\(/g) ?? []).length, 1, "one store write in the hook: writeOutbox's");
   const body = hook.slice(hook.indexOf("function writeOutboxImpl("));
-  const order = ["saveOutbox(list)", "outboxRef.current = list", "outboxStore.set(list)", "reportShellQueueDepth(", "publishRelayPlan("]
+  const order = ["saveOutbox(list)", "outboxStore.set(list)", "reportShellQueueDepth(", "publishRelayPlan("]
     .map((s) => body.indexOf(s));
   assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])),
-    "writeOutbox: persist → ref → store → shell depth → relay plan, in that order (the flusher reads the ref\n" +
-    "synchronously, and the relay plan is built off the ref, so it must come after it)");
-  assert.doesNotMatch(hook, /outboxStore\.set\(\s*\(/, "never a functional updater — the ref is the truth");
+    "writeOutbox: persist → store → shell depth → relay plan, in that order (the flusher reads the store\n" +
+    "synchronously, and the relay plan is built off it, so it must come after it)");
+  assert.equal(files.filter((f) => /outboxRef\.current\s*=[^=]/.test(f.text) && !/flushHarness/.test(f.rel)).length, 0,
+    "outboxRef is a read-only view of the store; nothing assigns it");
+  assert.doesNotMatch(hook, /outboxStore\.set\(\s*\(/, "never a functional updater — one writer, one derivation");
   assert.match(body, /persistFailedAtStore\.set\(\s*saveOutbox\(list\)\s*\?\s*null\s*:\s*Date\.now\(\)\s*\)/,
     "saveOutbox's result must reach persistFailedAtStore — a dropped return value hides a refused write");
 });

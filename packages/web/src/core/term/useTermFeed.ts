@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { MIN_PTY_ROWS, type ClientMessage, type HostMessage, type SessionInfo } from "@waterplane/shared";
 import type { TerminalHandle } from "../../Terminal.tsx";
 import type { Overlay } from "../../routing.ts";
-import { PTY_SAVE_BYTES, PTY_SAVE_MS, PTY_TAIL, TRANSCRIPT_SWEEP_MS, escapeSafeTail, loadPtyTails, savePtyTail } from "../../ptyTail.ts";
+import { PTY_SAVE_BYTES, PTY_SAVE_MS, PTY_TAIL, TRANSCRIPT_SWEEP_MS, escapeSafeTail, loadPtyTails, savePtyTail } from "./ptyTail.ts";
 import { api } from "../../api.ts";
 import { dataSaver } from "../../media.ts";
 import { screenSweepIds, sweepScreens, type ScreenSweepDeps } from "./screenSweep.ts";

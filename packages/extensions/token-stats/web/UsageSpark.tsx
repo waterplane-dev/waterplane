@@ -131,7 +131,7 @@ export function UsageSpark({ samples, which, reset, pct, everyMs, width, hours =
   const step = which === "week" && onBack
     ? (
       <div className="ts-wstep ts-wstep-chart">
-        {samples.length > 0 && samples[0].t < span.t0
+        {samples[0] !== undefined && samples[0].t < span.t0
           ? <Button onClick={() => onBack(stepped + 1)} title="the week before this one">
               <ChevronLeft size={14} /> older
             </Button>
@@ -149,7 +149,8 @@ export function UsageSpark({ samples, which, reset, pct, everyMs, width, hours =
     : null;
 
   const pts = segs.flatMap((s) => s.pts);
-  if (pts.length < 2) {
+  const lastPt = pts[pts.length - 1];
+  if (pts.length < 2 || !lastPt) {
     // Absent, and said in words — an empty chart box reads as a broken chart.
     return (
       <>
@@ -168,7 +169,7 @@ export function UsageSpark({ samples, which, reset, pct, everyMs, width, hours =
   }
 
   const now = Date.now();
-  const t1 = Math.max(span.t1, pts[pts.length - 1].t);
+  const t1 = Math.max(span.t1, lastPt.t);
   const t0 = span.t0;
   /** Where "now" falls, when the axis runs past it — the week chart's
    *  remaining room. Absent on the day chart, whose right edge IS now. */
@@ -196,7 +197,7 @@ export function UsageSpark({ samples, which, reset, pct, everyMs, width, hours =
   const area = (seg: { pts: { t: number; v: number }[] }) => {
     if (seg.pts.length < 2) return "";
     const base = py(0).toFixed(1);
-    return `M${px(seg.pts[0].t).toFixed(1)},${base}L${path(seg).slice(1)}L${px(seg.pts[seg.pts.length - 1].t).toFixed(1)},${base}Z`;
+    return `M${px(seg.pts[0]?.t ?? 0).toFixed(1)},${base}L${path(seg).slice(1)}L${px(seg.pts[seg.pts.length - 1]?.t ?? 0).toFixed(1)},${base}Z`;
   };
 
   const ticks = timeTicks(t0, t1, Math.max(2, Math.floor(plotW / SPARK_TICK_PX)));
@@ -281,18 +282,18 @@ export function UsageSpark({ samples, which, reset, pct, everyMs, width, hours =
               {/* A rollover is DRAWN, not smoothed: the break says the drop was
                   a new window rather than usage coming back. */}
               {seg.rolled && seg.pts.length > 0 && (
-                <line x1={px(seg.pts[0].t)} x2={px(seg.pts[0].t)} y1={2} y2={SPARK_H - 2}
+                <line x1={px(seg.pts[0]?.t ?? 0)} x2={px(seg.pts[0]?.t ?? 0)} y1={2} y2={SPARK_H - 2}
                   stroke="var(--fg)" strokeOpacity={0.3} strokeWidth={1} strokeDasharray="3 3" />
               )}
               <path d={area(seg)} fill={SERIES} fillOpacity={0.16} />
               <path d={path(seg)} fill="none" stroke={SERIES} strokeWidth={1.75}
                 strokeLinejoin="round" strokeLinecap="round" />
               {seg.pts.length === 1 && (
-                <circle cx={px(seg.pts[0].t)} cy={py(seg.pts[0].v)} r={2.5} fill={SERIES} />
+                <circle cx={px(seg.pts[0]?.t ?? 0)} cy={py(seg.pts[0]?.v ?? 0)} r={2.5} fill={SERIES} />
               )}
             </g>
           ))}
-          <circle cx={px(pts[pts.length - 1].t)} cy={py(pts[pts.length - 1].v)} r={3}
+          <circle cx={px(lastPt.t)} cy={py(lastPt.v)} r={3}
             fill={SERIES} stroke="var(--panel)" strokeWidth={1.5} />
           {/* The crosshair: ink, never the series colour — the coloured dot
               already means "this is where the line ends". */}

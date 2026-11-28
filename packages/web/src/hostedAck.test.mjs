@@ -125,7 +125,7 @@ test("hostedack is never reload-restored", () => {
  * and adds none of its own, because a second wording of a data-transmission
  * warning is a second thing that can become untrue on its own schedule.
  */
-const SHEET = readFileSync(fileURLToPath(new URL("./HostedAckSheet.tsx", import.meta.url)), "utf8");
+const SHEET = readFileSync(fileURLToPath(new URL("./core/launch/HostedAckSheet.tsx", import.meta.url)), "utf8");
 /** The same file with its prose removed, for the two checks that are about what
  *  the component DOES — a doc comment naming the rule it obeys is not a
  *  violation of it. */

@@ -122,7 +122,7 @@ function MenuCount({ items, base }: { items: ContributedEntry[]; base: number })
   // One hook per counted entry, in a fixed order: the caller keys this component on the entry list,
   // so an item `hideWhen` drops or brings back remounts it rather than shifting the hooks.
   const n = menuBadgeTotal(base, items.map((it) => it.useCount!()));
-  return n > 0 ? <span className="mic-badge">{badgeText(n)}</span> : null;
+  return n > 0 ? <span className="mic-badge count-badge">{badgeText(n)}</span> : null;
 }
 
 /**
@@ -133,7 +133,7 @@ function MenuCount({ items, base }: { items: ContributedEntry[]; base: number })
 export function LauncherMenuBadge({ base }: { base: number }): ReactNode {
   usePluginList();
   const items = launcherItems().filter((it) => it.useCount);
-  if (!items.length) return base > 0 ? <span className="mic-badge">{badgeText(base)}</span> : null;
+  if (!items.length) return base > 0 ? <span className="mic-badge count-badge">{badgeText(base)}</span> : null;
   return (
     <ExtBoundary key={items.map((it) => it.key).join("|")} feature={items.map((it) => it.feature).join(", ")} what="the menu badge">
       <MenuCount key={items.map((it) => it.key).join("|")} items={items} base={base} />

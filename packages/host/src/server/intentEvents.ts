@@ -140,7 +140,7 @@ export function wireIntentEvents(ctx: ServerCtx): void {
           // still tells the agent to look at a path that is not there.
           ctx.notify("info", {
             title: `Session opened · ${shownTitleForCwd(i.cwd, basename(i.cwd))}`,
-            body: `opened without ${i.missing.length === 1 ? basename(i.missing[0]) : `${i.missing.length} files`}`,
+            body: `opened without ${i.missing.length === 1 ? basename(i.missing[0] ?? "") : `${i.missing.length} files`}`,
             sessionId: i.sessionId, tag: `launch-${i.id}`,
           });
         }
@@ -211,7 +211,7 @@ export function wireIntentEvents(ctx: ServerCtx): void {
   });
 
   /** One row's words, for a notification body. */
-  const textOf = (i: Intent): string => (i.payload.kind === "prompt" ? i.payload.steps[0] : i.title || i.id);
+  const textOf = (i: Intent): string => (i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : i.title || i.id);
 
   /**
    * A scheduled occurrence that blew past its grace window.

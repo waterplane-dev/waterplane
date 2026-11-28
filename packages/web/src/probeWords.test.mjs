@@ -9,6 +9,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { dateText } from "./dateFmt.ts";
+
+const D = dateText(Date.UTC(2026, 10, 13, 10));
 
 const w = await import("./probeWords.ts");
 
@@ -42,14 +45,14 @@ test("R-metrics-074: the gate is pass or fail with the counts; an arm line names
 test("R-metrics-074: void says why; the headline's line covers void, paired, baseline and not compared", () => {
   assert.equal(w.probeVoidLine("a tool read outside the scratch checkout"), "Void: a tool read outside the scratch checkout. No figure of this run is read.");
   const r = result();
-  assert.equal(w.probeLastLine(r, analysis({ void: "leak" })), "Last search test: model against model, 2026-11-13 — void (leak).");
+  assert.equal(w.probeLastLine(r, analysis({ void: "leak" })), `Last search test: model against model, ${D} — void (leak).`);
   // Both sides are named (the ratio is B of A) and requests stand beside tokens.
   assert.equal(w.probeLastLine(r, analysis({ paired: { a: "A", b: "B", n: 18, tokens: fig(0.81, true), requests: fig(1.4, true), calls: fig(1, false) } })),
-    "Last search test: model against model, 2026-11-13 — tokens m-b ×0.81 of m-a, outside normal variation; requests m-b ×1.4 of m-a, outside normal variation; correctness gate passed.");
+    `Last search test: model against model, ${D} — tokens m-b ×0.81 of m-a, outside normal variation; requests m-b ×1.4 of m-a, outside normal variation; correctness gate passed.`);
   assert.match(w.probeLastLine(result({ kind: "against", arms: [{ arm: "B", model: "m-a" }], against: "base" }), analysis({ paired: { a: "A", b: "B", n: 18, tokens: fig(0.9, false), requests: fig(1, false), calls: fig(1, false) } }), result({ id: "base", kind: "baseline", arms: [{ arm: "A", model: "m-old" }] })),
     /tokens now \(m-a\) ×0.9 of before \(m-old\), within normal variation; requests now \(m-a\) ×1 of before \(m-old\)/);
-  assert.equal(w.probeLastLine(result({ kind: "baseline" }), analysis()), "Last search test: a baseline, 2026-11-13 — kept as a baseline.");
-  assert.equal(w.probeLastLine(r, analysis({ gate: { pass: false, text: "" } })), "Last search test: model against model, 2026-11-13 — correctness gate not passed.");
+  assert.equal(w.probeLastLine(result({ kind: "baseline" }), analysis()), `Last search test: a baseline, ${D} — kept as a baseline.`);
+  assert.equal(w.probeLastLine(r, analysis({ gate: { pass: false, text: "" } })), `Last search test: model against model, ${D} — correctness gate not passed.`);
 });
 
 test("R-metrics-074: unread results are said as unread, never as none", () => {

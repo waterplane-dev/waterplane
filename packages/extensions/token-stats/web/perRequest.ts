@@ -29,7 +29,7 @@ export interface ReqDay { day: string; t: number; usd: number; priced: number; t
 
 function dayMs(day: string): number {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, d || 1).getTime();
+  return new Date(y ?? NaN, (m || 1) - 1, d || 1).getTime();
 }
 
 /** `YYYY-MM-DD` of local midnight `t`. */
@@ -79,7 +79,8 @@ export interface ReqPoint extends DayPoint { usd: number; priced: number }
 export function rollingPerRequest(rows: readonly ReqDay[], days = PER_REQ_DAYS, min = PER_REQ_MIN): ReqPoint[][] {
   if (!rows.length) return [];
   const byT = new Map(rows.map((r) => [r.t, r]));
-  const first = rows[0].t, last = rows[rows.length - 1].t;
+  const first = rows[0]?.t, last = rows[rows.length - 1]?.t;
+  if (first === undefined || last === undefined) return [];
   const win: ReqDay[] = [];
   let usd = 0, priced = 0;
   const runs: ReqPoint[][] = [];
@@ -92,7 +93,7 @@ export function rollingPerRequest(rows: readonly ReqDay[], days = PER_REQ_DAYS, 
     if (r) { win.push(r); usd += r.usd; priced += r.priced; }
     // Anything older than the window's first day leaves it.
     const lo = new Date(t); lo.setDate(lo.getDate() - (days - 1));
-    while (win.length && win[0].t < lo.getTime()) { const o = win.shift()!; usd -= o.usd; priced -= o.priced; }
+    for (let o = win[0]; o && o.t < lo.getTime(); o = win[0]) { win.shift(); usd -= o.usd; priced -= o.priced; }
     const full = lo.getTime() >= first;
     if (full && priced >= min && usd > 0) {
       run.push({ t, day: keyOf(t), v: usd / priced, usd, priced });
@@ -110,7 +111,7 @@ export function clipRuns(runs: readonly ReqPoint[][], lo: number, hi: number): R
 /** A day key's local midnight — `dayToMs`'s rule, kept here so this file stays import-light. */
 function dayMsOf(key: string): number {
   const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, d || 1).getTime();
+  return new Date(y ?? NaN, (m || 1) - 1, d || 1).getTime();
 }
 
 /** Sum of a span of day rows. */

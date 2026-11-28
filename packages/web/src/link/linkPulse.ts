@@ -1,6 +1,6 @@
 import { LS, lsBool, lsGet, lsSet, lsSetBool } from "../storage"; import type { PulseWhen } from "./pulseTrouble";
 import type { LinkStatus, PulseSample } from "./linkTypes";
-import { noteLinkStatus, status } from "./linkStatus";
+import { linkStatus, noteLinkStatus } from "./linkStatus";
 import { emit, invalidate } from "./linkBus";
 import { seriesProbe } from "./linkSeriesStore";
 
@@ -64,13 +64,13 @@ export interface PulseSource {
   probe(timeoutMs: number): Promise<number | null>;
 }
 
-export let pulseOn = lsBool(LS.netPulse, true);
-export let samples: PulseSample[] = [];
-
+let pulseOn = lsBool(LS.netPulse, true);
+let samples: PulseSample[] = [];
+export function pulseSamples(): PulseSample[] { return samples; }
 export function pulseEnabled(): boolean { return pulseOn; }
 
 /** Drawn always, or only while something is wrong; the probes run either way (`pulseTrouble.ts`). */
-export let pulseWhen: PulseWhen = lsGet(LS.netPulseWhen) === "trouble" ? "trouble" : "always";
+let pulseWhen: PulseWhen = lsGet(LS.netPulseWhen) === "trouble" ? "trouble" : "always";
 export function pulseWhenMode(): PulseWhen { return pulseWhen; }
 export function setPulseWhen(when: PulseWhen): void { pulseWhen = when; lsSet(LS.netPulseWhen, when); invalidate("pulse"); emit(); }
 
@@ -88,7 +88,7 @@ export function setPulseEnabled(on: boolean): void {
 }
 
 function push(s: PulseSample): void {
-  seriesProbe(s.ms, status === "open");
+  seriesProbe(s.ms, linkStatus() === "open");
   samples.push(s);
   if (samples.length > PULSE_CAP) samples.splice(0, samples.length - PULSE_CAP);
   invalidate("pulse");
@@ -125,7 +125,7 @@ async function probeTick(): Promise<void> {
   // The source is the transport itself, so this doubles as the belt-and-braces
   // path for a status edge that never reached `noteLinkStatus`.
   noteLinkStatus(probeSource.status);
-  if (status !== "open") { push({ at: Date.now(), ms: null }); return; }
+  if (linkStatus() !== "open") { push({ at: Date.now(), ms: null }); return; }
   probeInFlight = true;
   try {
     push({ at: Date.now(), ms: await probeSource.probe(PROBE_TIMEOUT_MS) });
@@ -153,9 +153,9 @@ export interface PulseSummary {
 export function summarize(list: readonly PulseSample[], floorMs = 200): PulseSummary {
   const good = list.filter((s) => s.ms != null).map((s) => s.ms as number);
   const sorted = [...good].sort((a, b) => a - b);
-  const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null;
-  const peak = sorted.length ? sorted[sorted.length - 1] : 0;
-  const newest = list.length ? list[list.length - 1] : null;
+  const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] ?? null : null;
+  const peak = sorted.length ? sorted[sorted.length - 1] ?? 0 : 0;
+  const newest = list.length ? list[list.length - 1] ?? null : null;
   return {
     last: newest && newest.ms != null ? newest.ms : null,
     median,

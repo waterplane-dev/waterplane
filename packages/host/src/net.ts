@@ -31,8 +31,9 @@ export function peerKind(addr: string | undefined | null): PeerKind {
   if (ip === "127.0.0.1" || ip === "::1" || ip.startsWith("127.")) return "loopback";
   const p = ip.split(".").map(Number);
   if (p.length === 4 && p.every((n) => Number.isFinite(n))) {
-    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return "tailscale";
-    if (p[0] === 10 || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31)) return "lan";
+    const p0 = p[0] ?? NaN, p1 = p[1] ?? NaN;  // length is 4 here; NaN keeps the types honest
+    if (p0 === 100 && p1 >= 64 && p1 <= 127) return "tailscale";
+    if (p0 === 10 || (p0 === 192 && p1 === 168) || (p0 === 172 && p1 >= 16 && p1 <= 31)) return "lan";
     return "public";
   }
   return "unknown";
@@ -60,7 +61,7 @@ export function hostHeaderIsLocal(h: string | string[] | undefined): boolean {
   if (!raw) return true;
   let host = raw.trim().toLowerCase();
   if (host.startsWith("[")) host = host.slice(1, host.indexOf("]") === -1 ? undefined : host.indexOf("]"));
-  else if (host.split(":").length === 2) host = host.split(":")[0];
+  else if (host.split(":").length === 2) host = host.split(":")[0] ?? host;
   if (!host) return true;
   return isLoopbackName(host);
 }
@@ -359,6 +360,16 @@ export async function readDoorPorts(port: number): Promise<number[] | null> {
   return execFileP(bin, ["serve", "status", "--json"], { timeout: 3000 }).then(({ stdout }) => serveDoorPorts(stdout, port), () => null);
 }
 
+/** One `serve status` read, both ways boot reads it: the doors to `port` (`serveDoorPorts`) and the https door it advertises (`sortFrontDoors`). Null: not readable. */
+export async function readServeDoors(port: number): Promise<{ doors: number[]; serveUrl: string | null } | null> {
+  const bin = await tailscaleBin();
+  if (!bin) return null;
+  return execFileP(bin, ["serve", "status", "--json"], { timeout: 3000 }).then(({ stdout }) => {
+    const doors = serveDoorPorts(stdout, port);
+    return doors && { doors, serveUrl: sortFrontDoors(stdout, port).usable };
+  }, () => null);
+}
+
 const DOORS_AGAIN_MS = 10_000;
 let doorsReadAt = 0;
 let doorsReading: Promise<void> | null = null;
@@ -367,13 +378,13 @@ let doorsReading: Promise<void> | null = null;
  * been run since. Null: nothing to wait for. At most one reading per `DOORS_AGAIN_MS`, shared by whoever
  * waits; one that fails leaves what is known.
  */
-export function learnFrontDoors(remoteAddress: string | undefined, headers: Readonly<Record<string, string | string[] | undefined>>, port: number, read = readDoorPorts, now = Date.now()): Promise<void> | null {
+export function learnFrontDoors(remoteAddress: string | undefined, headers: Readonly<Record<string, string | string[] | undefined>>, port: number, read = readServeDoors, now = Date.now()): Promise<void> | null {
   const host = Array.isArray(headers.host) ? headers.host[0] : headers.host;
   if (peerKind(remoteAddress) !== "loopback" || !unknownDoor(host)) return null;
   if (doorsReading) return doorsReading;
   if (now - doorsReadAt < DOORS_AGAIN_MS) return null;
   doorsReadAt = now;
-  doorsReading = read(port).then((ports) => { if (ports) noteFrontDoors(ports); }, () => { /* unread: as before */ }).finally(() => { doorsReading = null; });
+  doorsReading = read(port).then((r) => { if (r) noteFrontDoors(r.doors, r.serveUrl); }, () => { /* unread: as before */ }).finally(() => { doorsReading = null; });
   return doorsReading;
 }
 

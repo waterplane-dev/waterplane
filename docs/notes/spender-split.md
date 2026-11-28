@@ -5,7 +5,7 @@ _Target document for cutting `assess.ts` in `packages/host/src` and
 timeouts and the rule that nothing applies itself are the same text as before. The spawn seam is
 `sidecar.ts`, not touched here._
 
-(`smartpick` was cut the same way and removed 2026-10-16; see [host.md](host.md#smart-pick--removed-2026-10-16).)
+(`smartpick` was cut the same way and removed 2026-10-16; see [host.md](host/spenders.md#smart-pick--removed-2026-10-16).)
 
 Each original path stays as a **barrel**: the module's header comment and explicit
 `export { … } from "./<name>/<slice>.js"` lists, so no importer changes. Nothing outside

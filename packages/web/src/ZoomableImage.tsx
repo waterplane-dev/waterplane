@@ -129,8 +129,8 @@ export function ZoomableImage({ src, alt, onNav, onError }: { src: string; alt: 
   }
 
   const two = () => {
-    const p = [...ptrs.current.values()];
-    return p.length >= 2 ? p : null;
+    const [a, b] = [...ptrs.current.values()];
+    return a && b ? ([a, b] as const) : null;
   };
 
   function startPinch() {
@@ -211,7 +211,7 @@ export function ZoomableImage({ src, alt, onNav, onError }: { src: string; alt: 
       // Second finger lifted mid-pinch: hand the survivor a fresh pan anchor
       // instead of leaving it inert until it too is lifted.
       const [only] = [...ptrs.current.values()];
-      pan.current = { x: only.x, y: only.y, tx: tRef.current.x, ty: tRef.current.y };
+      if (only) pan.current = { x: only.x, y: only.y, tx: tRef.current.x, ty: tRef.current.y };
     }
     if (ptrs.current.size === 0) {
       setGesture(false);

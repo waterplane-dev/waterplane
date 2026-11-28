@@ -110,7 +110,7 @@ export const NPM_MIN = "11.10.0";
 export function checkNpm(userAgent: string | undefined): Check | null {
   const m = /\bnpm\/(\d+\.\d+\.\d+)/.exec(userAgent ?? "");
   if (!m) return null;
-  if (nodeMeetsMin(m[1], NPM_MIN)) return { id: "npm", status: "ok", detail: `npm ${m[1]}` };
+  if (nodeMeetsMin(m[1] ?? "", NPM_MIN)) return { id: "npm", status: "ok", detail: `npm ${m[1]}` };
   return {
     id: "npm",
     status: "warn",

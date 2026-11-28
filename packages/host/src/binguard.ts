@@ -34,7 +34,7 @@ function namesPackage(low: string, name: string): boolean {
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pkg = new RegExp(`^(?:@[\\w.-]+/)?${esc}(?:-[\\w.-]+)?(?:@\\S*)?$`);
   for (const m of low.matchAll(PM_RE)) {
-    const args = low.slice(m.index + m[0].length).split(/[;&|()\n'"`<>]|\\012/)[0];
+    const args = low.slice(m.index + m[0].length).split(/[;&|()\n'"`<>]|\\012/)[0] ?? "";
     if (args.split(/\s+/).some((t) => pkg.test(t))) return true;
   }
   return false;
@@ -51,7 +51,7 @@ export function installerIn(psText: string, bin: string, selfPid = -1): Installe
   for (const raw of psText.split("\n")) {
     const m = /^\s*(\d+)\s+(.+)$/.exec(raw);
     if (!m) continue;
-    const pid = Number(m[1]); const cmd = m[2].trim();
+    const pid = Number(m[1]); const cmd = (m[2] ?? "").trim();
     if (pid === selfPid) continue;
     const low = cmd.toLowerCase();
     const viaPm = namesPackage(low, name);

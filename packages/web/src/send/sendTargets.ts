@@ -22,7 +22,7 @@ export const hhmm = (min: number): string =>
  *  would silently shut the door on a rule at the moment somebody was opening it. */
 export function minuteOfDay(v: string): number | null {
   const [h, m] = v.split(":").map(Number);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+  if (h === undefined || m === undefined || !Number.isFinite(h) || !Number.isFinite(m)) return null;
   return Math.min(24 * 60 - 1, Math.max(0, h * 60 + m));
 }
 

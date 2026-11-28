@@ -8,12 +8,14 @@
 //   2. budget.set with a calendar-month usd period + cap comes back as
 //      budget.state carrying that period (and its ceiling)
 //   3. the period's spend is folded from the ledger at list price (> 0), and a
-//      cap below it blocks, naming the month, with a reset (the month's edge)
+//      cap below it blocks
 //   4. a timed AUTO backlog item is held, in words that name the budget...
 //   5. ...while a HAND-fired one still runs (the cap holds unattended work only)
 //   6. raising the cap above the spend releases the verdict
-// Not covered here (unit-pinned in host/test/billingperiods + spendlimit): the
-// probe's classification, the pace push, spend-wall recognition.
+// Held by host/test/billingperiods.test.mjs (+ spendlimit): the reset edge and
+// resumeAt of a blocking verdict, the override store, the probe's
+// classification, the pace push, spend-wall recognition. Kept here: the wire
+// messages, the real ledger fold, a live tick's held-item sentence, the restart.
 import { killTmuxServers } from "./lib-tmuxiso.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -118,14 +120,12 @@ check(month(a)?.period.cycle === "month" && month(a)?.period.anchorDay === 1 && 
   "…with its cycle, anchor day and zone intact");
 check(a.budget?.budget.ceilings?.some((l) => l.periodId === "month" && l.max === 10 && l.unit === "usd"),
   "…and the $10 ceiling on it");
-check(month(a)?.resetAt != null && month(a).resetAt > Date.now(), "…and a computed reset (the next month's edge)");
 
 // ── 3 — spend is folded from the ledger; over the cap the verdict blocks ──
 const folded = await waitFor(() => (month(a)?.spentUsd ?? 0) > 10, 30000);
 check(folded, `period-to-date spend is folded from the ledger at list price (spentUsd ${month(a)?.spentUsd})`);
 check(await waitFor(() => a.budget?.verdict.blocked === true, 30000),
   `spend over the $10 cap blocks automatic work (state ${a.budget?.verdict.state})`);
-check(a.budget?.verdict.resumeAt != null, "…and the verdict knows when it lifts (the period's reset)");
 
 // ── 4/5 — it holds auto work, never a hand-fired item ──
 a.send({ t: "backlog.setAuto", enabled: true });

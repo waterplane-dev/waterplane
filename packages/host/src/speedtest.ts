@@ -104,8 +104,9 @@ function normIp(ip: string): string {
 function classify(ip: string): PathKind {
   if (ip === "127.0.0.1" || ip === "::1" || ip.startsWith("127.")) return "loopback";
   const p = ip.split(".").map(Number);
-  if (p.length === 4 && p[0] === 100 && p[1] >= 64 && p[1] <= 127) return "tailscale";
-  if (p.length === 4 && (p[0] === 10 || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31)))
+  const p0 = p[0] ?? NaN, p1 = p[1] ?? NaN;  // NaN compares false: a short address matches nothing
+  if (p.length === 4 && p0 === 100 && p1 >= 64 && p1 <= 127) return "tailscale";
+  if (p.length === 4 && (p0 === 10 || (p0 === 192 && p1 === 168) || (p0 === 172 && p1 >= 16 && p1 <= 31)))
     return "lan";
   if (p.length === 4) return "public";
   return "unknown";
@@ -150,7 +151,7 @@ export async function collectDebug(req: IncomingMessage): Promise<SpeedDebug> {
   let derpRegion: string | null = null;
   if (raw.ping) {
     const derp = /via DERP\(([^)]+)\)/i.exec(raw.ping);
-    if (derp) { route = "derp"; derpRegion = derp[1]; }
+    if (derp) { route = "derp"; derpRegion = derp[1] ?? null; }
     else if (/via \d{1,3}(?:\.\d{1,3}){3}:\d+/i.test(raw.ping)) route = "direct";
   }
 

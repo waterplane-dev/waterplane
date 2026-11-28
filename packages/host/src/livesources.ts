@@ -22,6 +22,7 @@
  *    readers ask the source and trust its `null` — that is the source contract.
  */
 import type { BackendSources, ChannelHealth, SourceSession } from "@waterplane/shared";
+import { slot } from "./slot.js";
 
 /** One live session as the readers see its sources. */
 export interface LiveSource {
@@ -33,17 +34,18 @@ export interface LiveSource {
 
 export type LiveSourceLookup = (sessionId: string) => LiveSource | null;
 
-let lookup: LiveSourceLookup | null = null;
+const lookup = slot<LiveSourceLookup>("livesources.lookup");
 
 /** Installed by the side channel slice (or a test); null uninstalls. */
 export function setLiveSourceLookup(fn: LiveSourceLookup | null): void {
-  lookup = fn;
+  lookup.set(fn);
 }
 
 /** The live session's sources, or null — never a throw. */
 export function liveSourceFor(sessionId: string): LiveSource | null {
-  if (!lookup) return null;
-  try { return lookup(sessionId) ?? null; } catch { return null; }
+  const find = lookup.peek();
+  if (!find) return null;
+  try { return find(sessionId) ?? null; } catch { return null; }
 }
 
 /** Is the channel attached and up? A handle that cannot say is not up. */

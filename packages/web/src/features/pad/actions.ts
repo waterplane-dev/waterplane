@@ -71,8 +71,9 @@ export function fileNote(d: PadDraft, repo: RepoTarget): void {
     steps: d.steps?.length ? [d.text, ...d.steps] : undefined,
   });
   if (offline === null) return; // refused — the words stay where they are
-  c.compose.removePadNotes([d.id]);
   c.say.toast(padFiledToast(repo.repoName, offline));
+  // After the receipt: a delete the store refuses is said by the binding, over it — still on the pad.
+  c.compose.removePadNotes([d.id]);
   // Show where it went, newest on top; Back returns to the pad.
   c.nav.openBacklogCut(d.cwd);
 }

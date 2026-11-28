@@ -19,7 +19,7 @@ import type { PeerStore } from "../peers/store.js";
 import type { PeerKind, RepoTarget } from "@waterplane/shared";
 import type { IntentManager } from "../intents/manager.js";
 import type { BacklogManager } from "../backlog.js";
-import type { PushManager } from "../push.js";
+import type { PushManager } from "../webpush.js";
 import type { SessionManager } from "../sessions.js";
 import type { UiStats } from "../uistats.js";
 import type { NetStats } from "../netstats.js";

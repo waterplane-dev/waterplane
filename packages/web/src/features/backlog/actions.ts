@@ -90,14 +90,15 @@ function noteAssessOp(ackId: string, noteIds: string[]): void {
  * tombstone so the delete travels) — passed in because a feature cannot reach it.
  */
 export function onAssessAck(ackId: string, ok: boolean, filed: string[] | undefined,
-  removePadNotes: (ids: readonly string[]) => void): void {
+  removePadNotes: (ids: readonly string[]) => string | null): void {
   const notes = assessBusy.get().get(ackId);
   if (notes === undefined) return;
   assessBusy.set(mapWithout(assessBusy.get(), ackId));
   if (!ok || !notes.length) return;
   const split = assessFiledSplit(notes, filed);
-  if (split.clear.length) removePadNotes(split.clear);
-  const said = assessFiledWords(split);
+  // A refused delete is said over the receipt: the rows exist AND the notes stay — two copies, never a loss.
+  const refused = split.clear.length ? removePadNotes(split.clear) : null;
+  const said = refused ?? assessFiledWords(split);
   if (said) core().say.toast(said);
 }
 

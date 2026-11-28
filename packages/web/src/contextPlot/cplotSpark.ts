@@ -47,7 +47,7 @@ export interface SparkGeom {
  */
 export function sparkGeom(spark: ContextSpark, w: number, h: number): SparkGeom | null {
   const pts = spark.pts;
-  if (!pts.length) return null;
+  const lastPt = pts[pts.length - 1]; if (lastPt == null) return null;
   const ref = spark.autoCompactTok ?? null;
   // The auto-compact SETTING where set: the session never grows past it.
   const yMax = spark.autoCompactSetTok ? Math.max(spark.autoCompactSetTok, spark.peak, ...pts) : spark.windowTok
@@ -61,7 +61,7 @@ export function sparkGeom(spark: ContextSpark, w: number, h: number): SparkGeom 
     // `L`, not a bare splice — see `areaPath` for what the bare splice draws.
     area: closedArea(line, "0", f1(px(pts.length - 1)), h),
     endX: px(pts.length - 1),
-    endY: py(pts[pts.length - 1]),
+    endY: py(lastPt),
     ticks: spark.marks.map((m) => ({ x: m.at * w, kind: m.kind })),
     refY: ref != null ? py(ref) : null,
     ...agentEnvGeom(spark.agentEnv, pts.length, px, py, h),
@@ -123,8 +123,8 @@ export interface SpendSparkGeom {
  */
 export function spendSparkGeom(spark: ContextSpark, w: number, h: number): SpendSparkGeom | null {
   const pts = spark.usedPts;
-  if (!pts || !pts.length) return null;
-  const end = pts[pts.length - 1];
+  const end = pts?.[pts.length - 1];
+  if (!pts || end == null) return null;
   // A curve that never left the floor is not a measurement of a cheap session;
   // it is a backend that records no output tokens. Absent, never a flat line.
   if (!(end > 0)) return null;
@@ -135,9 +135,9 @@ export function spendSparkGeom(spark: ContextSpark, w: number, h: number): Spend
   // Stacked only when aligned and not past the host's total (the chip beside it).
   const ag = spark.agentUsedPts;
   const stacked = apart != null && ag && ag.length === pts.length && ag.every((v) => Number.isFinite(v) && v >= 0)
-    ? pts.map((v, i) => v + ag[i])
+    ? pts.map((v, i) => v + (ag[i] ?? 0))
     : null;
-  const stack = stacked && stacked[stacked.length - 1] <= apart! * 1.001 ? stacked : null;
+  const stack = stacked && (stacked[stacked.length - 1] ?? Infinity) <= apart! * 1.001 ? stacked : null;
   const top = Math.max(end, apart ?? 0, 1);
   // Half a pixel of headroom at each edge, so the 1.5 px line at the very top
   // and the baseline at the very bottom are both fully drawn.

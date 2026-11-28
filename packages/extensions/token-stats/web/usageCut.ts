@@ -38,7 +38,7 @@
  * three different sentences.
  */
 import {
-  addCost, addTotals, hourKeyMs, normalizeModel, tokenTotal, undatedSince, undatedText, undatedWhy, windowStartHour, zeroCost, zeroTotals,
+  addCost, addTotals, datePattern, dayText, hourKeyMs, normalizeModel, tokenTotal, undatedSince, undatedText, undatedWhy, windowStartHour, zeroCost, zeroTotals,
   type CostBreakdown, type ModelSlice, type TokenGroup, type TokenHour, type TokenStatsDoc,
   type TokenTotals, type TokenWindowsDoc, type TokenWindowSeries, type UsageInfo,
 } from "@waterplane/shared";
@@ -252,7 +252,7 @@ export function foldModels(hours: readonly { byModel?: ModelSlice[] }[], all: To
  */
 export function cutSpan(cut: WindowCut, now: number): string {
   const at = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const day = (t: number) => dayText(t, datePattern());
   const wide = cut.resetAt - cut.fromHour > 26 * HOUR_MS;
   const from = wide ? `${day(cut.fromHour)}, ${at(cut.fromHour)}` : at(cut.fromHour);
   const lead = leadWords(cut.leadMs, at(cut.openedAt));
@@ -310,7 +310,7 @@ export function cutRefusalText(spec: (typeof LIVE_WINDOWS)[number], r: CutRefusa
   }
   return r.hoursFrom == null
     ? `No hourly detail on this desktop yet — the host records it from the next scan of the conversation logs onward, and ${spec.long} can only be cut out of hours.`
-    : `Hourly detail is kept from ${new Date(r.hoursFrom).toLocaleDateString(undefined, { day: "numeric", month: "short" })} onward, which does not reach back to the start of ${spec.long}.`;
+    : `Hourly detail is kept from ${dayText(r.hoursFrom, datePattern())} onward, which does not reach back to the start of ${spec.long}.`;
 }
 
 // ── the windows BEFORE this one ────────────────────────────────────────────
@@ -437,7 +437,7 @@ export function heatGrid(series: GridSeries | null): { cells: WindowCell[]; refu
   const noDates = series?.undatedUntil == null && series?.undatedLogs == null;
   return {
     cells: cells.slice(last + 1),
-    refused: `${lead} ${run[0].refused}` + (noDates
+    refused: `${lead} ${run[0]?.refused}` + (noDates
       ? " The desktop sent no date for the logs holding them, so no window can be told from another."
         + " A host older than this device never sends one: if this desktop's is older, restarting it there lets each window answer on its own."
       : ""),
@@ -536,7 +536,7 @@ function pastWindowLong(spec: (typeof LIVE_WINDOWS)[number], openedAt: number, r
  */
 export function windowWhen(openedAt: number, resetAt: number): string {
   const at = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const day = (t: number) => dayText(t, datePattern());
   if (resetAt - openedAt > 26 * HOUR_MS) return `${day(openedAt)} – ${day(resetAt)}`;
   const sameDay = new Date(openedAt).toDateString() === new Date(resetAt).toDateString();
   return sameDay

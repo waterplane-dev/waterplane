@@ -74,6 +74,7 @@ export async function pushedAlready(wt: string, branch: string, sha: string): Pr
     // is a reset BACK — `sha`'s work is uncommitted or dropped, and a remote holding the older
     // tip says nothing about it. `sha` gone from the store (128) is unknown, never a yes.
     const tip = line[1];
+    if (tip === undefined) return undefined;
     const back = await isAncestor(wt, tip, sha);
     if (back !== false) return back ? false : undefined;
     return onRemote(tip);

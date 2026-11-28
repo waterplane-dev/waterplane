@@ -10,7 +10,7 @@
  * is a false claim ("no build commands yet") that talks you into spending
  * tokens defining them again. `builds.cfgs.at` says when the host last
  * confirmed each repo's list — a cached list that cannot say how old it is
- * reads as current. (`scripts/e2e-offlinelists.mjs` holds both.)
+ * reads as current. (`packages/web/src/offlineLists.test.mjs` holds both.)
  */
 import type { ArtifactPolicy, BuildCandidate, BuildParamAnswer, BuildConfig, BuildRecord, BuildRun, RepoTarget, ScheduleEntry } from "@waterplane/shared";
 import { useCallback } from "react";

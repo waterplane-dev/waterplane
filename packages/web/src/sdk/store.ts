@@ -14,7 +14,7 @@
  * **A store whose VALUE is a function must be set through an updater**
  * (`s.set(() => fn)`): a bare `s.set(fn)` is read as an updater and CALLS `fn`.
  */
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 export interface Store<T> {
   get(): T;
@@ -55,5 +55,74 @@ export function keepStores(...stores: Store<any>[]): () => () => void {
   return () => {
     const vals = stores.map((s) => s.get());
     return () => stores.forEach((s, i) => s.set(() => vals[i]));
+  };
+}
+
+/** What `useStore` and `useStoreSelect` need of a store: held (`createStore`) or computed (`createView`). */
+export interface Readable<T> {
+  get(): T;
+  subscribe(fn: () => void): () => void;
+}
+
+/** The getSnapshot behind `useStoreSelect`: caches the selected result per store value (and per
+ *  selector), so two reads without a change return the identical value, as StrictMode needs. */
+export function selectReader<T, U>(s: Readable<T>, current: () => (v: T) => U): () => U {
+  let have = false;
+  let lastV: T;
+  let lastSel: ((v: T) => U) | undefined;
+  let lastR: U;
+  return () => {
+    const v = s.get();
+    const sel = current();
+    if (have && Object.is(v, lastV) && sel === lastSel) return lastR;
+    const r = sel(v);
+    // An equal result keeps the old identity, so a new store value that selects the same thing is no change.
+    if (!(have && Object.is(r, lastR))) lastR = r;
+    have = true;
+    lastV = v;
+    lastSel = sel;
+    return lastR;
+  };
+}
+
+/** Re-render only when `select(value)` changes (Object.is). The selector is read from a ref, so an
+ *  inline arrow does not resubscribe; the last result is cached per snapshot, so StrictMode's double
+ *  getSnapshot sees one value. The server snapshot is the same read, as in `useStore`. */
+export function useStoreSelect<T, U>(s: Readable<T>, select: (v: T) => U): U {
+  const ref = useRef(select);
+  ref.current = select;
+  const held = useRef<{ s: Readable<T>; fn: () => U } | null>(null);
+  if (!held.current || held.current.s !== s) held.current = { s, fn: selectReader(s, () => ref.current) };
+  const getSnapshot = held.current.fn;
+  return useSyncExternalStore(s.subscribe, getSnapshot, getSnapshot);
+}
+
+/** A store whose value is COMPUTED from a module's private fields, on demand. `get()` calls `build`
+ *  once and keeps the result until `touch()`; `touch()` drops it and emits. With nobody subscribed,
+ *  `touch()` builds nothing. `onWatch(n)` reports the subscriber count on every change of it. */
+export interface View<T> extends Readable<T> { touch(): void }
+
+export function createView<T>(build: () => T, o?: { onWatch?(n: number): void }): View<T> {
+  let built = false;
+  let value: T;
+  const subs = new Set<() => void>();
+  return {
+    get() {
+      if (!built) { value = build(); built = true; }
+      return value;
+    },
+    touch() {
+      built = false;
+      for (const fn of [...subs]) fn();
+    },
+    subscribe(fn) {
+      // A wrapper per call: the same fn subscribed twice is two watchers.
+      const f = () => fn();
+      subs.add(f);
+      o?.onWatch?.(subs.size);
+      return () => {
+        if (subs.delete(f)) o?.onWatch?.(subs.size);
+      };
+    },
   };
 }

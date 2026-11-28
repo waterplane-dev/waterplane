@@ -44,8 +44,9 @@ export function sparkAreaPath(d: string, base: number, flat: boolean): string {
     .filter((run) => run.includes("L"))
     .map((run) => {
       const pts = run.split("L");
-      const first = pts[0].split(",")[0];
-      const last = pts[pts.length - 1].split(",")[0];
+      const first = pts[0]?.split(",")[0];
+      const last = pts[pts.length - 1]?.split(",")[0];
+      if (first === undefined || last === undefined) return "";
       return closedArea(`M${run}`, first, last, b);
     })
     .join("");

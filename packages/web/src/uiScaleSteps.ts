@@ -121,11 +121,13 @@ export function nextZoomStep(cur: number, dir: 1 | -1, effect: (z: number) => nu
   // reason for the buttons to stop working.
   let i = 0;
   for (let k = 1; k < steps.length; k++) {
-    if (Math.abs(steps[k] - cur) < Math.abs(steps[i] - cur)) i = k;
+    const sk = steps[k], si = steps[i];
+    if (sk !== undefined && si !== undefined && Math.abs(sk - cur) < Math.abs(si - cur)) i = k;
   }
   const now = effect(cur);
   for (let k = i + dir; k >= 0 && k < steps.length; k += dir) {
-    if (effect(steps[k]) !== now) return steps[k];
+    const sv = steps[k];
+    if (sv !== undefined && effect(sv) !== now) return sv;
   }
   return null;
 }

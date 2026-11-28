@@ -2,7 +2,7 @@
 
 Everything this app typed into a session, including what it decided by itself (a plugin's
 auto-answers, the usage-limit auto-continue, backlog and fan-out sends), with each delivery's
-verdict. The sheet itself is `SentLogSheet.tsx` at the top level; this folder owns its state and
+verdict. The sheet itself is `SentLogSheet.tsx`, in this folder with its state and
 wiring.
 
 **Owns**

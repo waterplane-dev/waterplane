@@ -50,12 +50,13 @@ export function scanText(
   const lines = body.split("\n");
   let n = total;
   for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].toLowerCase().includes(q)) continue;
+    const lineText = lines[i] ?? "";
+    if (!lineText.toLowerCase().includes(q)) continue;
     n++;
     if (matches.length < SEARCH_HITS_PER_SESSION) {
       matches.push({
         before: lines.slice(Math.max(0, i - SEARCH_CONTEXT_LINES), i),
-        hit: lines[i],
+        hit: lineText,
         after: lines.slice(i + 1, i + 1 + SEARCH_CONTEXT_LINES),
         turn,
       });

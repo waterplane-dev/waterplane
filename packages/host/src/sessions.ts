@@ -252,7 +252,7 @@ export class SessionManager extends EventEmitter {
       title: opts.title ?? basename(cwd),
       remoteControl: true,
       running: true,
-      ...backendField(backend), ...record.shellTitleField(backend, cwd), ...(opts.origin?.companionOf ? { companionOf: opts.origin.companionOf } : {}),
+      ...backendField(backend), ...record.shellTitleField(backend, cwd), ...(opts.origin?.companionOf ? { companionOf: opts.origin.companionOf } : {}), ...(opts.origin ? { origin: opts.origin } : {}),
       model: launch.model,
       effort: launch.effort,
       permissionMode: launch.permissionMode,
@@ -362,7 +362,7 @@ export class SessionManager extends EventEmitter {
       PRIVATE_MODE_RE.lastIndex = 0;
       for (let mm = PRIVATE_MODE_RE.exec(chunk); mm; mm = PRIVATE_MODE_RE.exec(chunk)) {
         const on = mm[2] === "h";
-        for (const part of mm[1].split(";")) {
+        for (const part of (mm[1] ?? "").split(";")) {
           const num = Number(part);
           if (!num) continue;
           if (on) session.privateModes.add(num); else session.privateModes.delete(num);

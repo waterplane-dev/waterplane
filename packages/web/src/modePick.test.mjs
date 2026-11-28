@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   CYCLE_MODES, MODE_SWITCH_MS, RISKY_MODES, badgeMode, modeNow, modeNowText, modeRows, modeTap, modeTimeoutText,
   modedText, ultraCommand, ultraState, ultraText,
-} from "./modePick.ts";
+} from "./core/session/modePick.ts";
 import { RISKY_PERM_MODES } from "./core/settings/permModes.ts";
 import { CLAUDE_PERM_MODES } from "./backendCaps.ts";
 
@@ -94,7 +94,7 @@ test("ultracode: absent is unknown, never off", () => {
 });
 
 test("fast mode: the cost warning quotes this model's fast card, and says so when there is none", async () => {
-  const { fastWarning, fastCommand, fastText } = await import("./modePick.ts");
+  const { fastWarning, fastCommand, fastText } = await import("./core/session/modePick.ts");
   const opus = fastWarning("claude-opus-5-5");
   assert.match(opus.join("\n"), /on opus-5-5:\nfast \$8 in \/ \$40 out per million tokens\nstandard \$4 in \/ \$20 out/);
   assert.match(opus.join(" "), /auto mode off while fast mode is on/);

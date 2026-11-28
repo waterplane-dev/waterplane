@@ -10,7 +10,7 @@ import { localPreview } from "../../attachments";
 import { api } from "../../api";
 import { ensureMtime, knownMtime } from "../../fileMtime";
 import { sized, viewerWidth } from "../../media";
-import type { SwipeItem } from "../../ImageSwiper";
+import type { SwipeItem } from "./ImageSwiper";
 import { core } from "../../sdk";
 import { noteToast, sessionOnScreen } from "../../toast";
 import { ann, galleryCtx, minimizedNewImg, newImages, swipe } from "../../features/images/store";

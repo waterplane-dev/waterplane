@@ -24,6 +24,10 @@ export interface QueueFrameEntry {
   cwd: string;
   text: string;
   mode?: SendMode;
+  /** When the person made the request (the queue row's `ts`, phone clock). A
+   *  `session.create` carries it as `askedAt`, so the host can tell a tap that
+   *  waited out a dead link from one that opened at once (`SessionOrigin.lateMs`). */
+  ts?: number;
   /** First attempt on the wire, never reset — the frame's `firstSentAt`. */
   firstTryAt?: number;
   /** op mode: the exact frozen ClientMessage. */
@@ -66,7 +70,8 @@ export function entryFrame(e: QueueFrameEntry): ClientMessage | null {
     // composer. The stamp rides on top of the frozen payload, not inside it,
     // so the stored op stays byte-identical.
     if (!e.op) return null;
-    return firstSentAt == null ? e.op : withFirstSentAt(e.op, firstSentAt);
+    const op = e.op.t === "session.create" && typeof e.ts === "number" && e.op.askedAt == null ? { ...e.op, askedAt: e.ts } : e.op;
+    return firstSentAt == null ? op : withFirstSentAt(op, firstSentAt);
   }
   if (e.mode === "backlog") {
     // Durable work item: the host de-dupes on the same ackId, so a reconnect

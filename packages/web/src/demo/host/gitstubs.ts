@@ -58,7 +58,7 @@ const WRITES: Record<string, string> = {
 export function demoGitTree(req: DemoHttpRequest, now: number, repoKnown: (id: string) => boolean): DemoHttpResponse | null {
   const m = /^\/api\/repos\/([^/]+)\/(git\/(.+)|tree(?:\/(file))?)$/.exec(req.path);
   if (!m) return null;
-  const id = decodeURIComponent(m[1]);
+  const id = decodeURIComponent(m[1] ?? "");
   if (!repoKnown(id)) return json({ error: "That is not one of the demo's repos." }, 404);
   const q = req.query ?? {};
   const git = m[3];
@@ -116,7 +116,7 @@ export function demoGitTree(req: DemoHttpRequest, now: number, repoKnown: (id: s
   const mtime = now - 5 * 3_600_000;
   if (query) {
     const entries = all.filter((f) => f.toLowerCase().includes(query))
-      .map((f) => ({ name: f.split("/").pop() as string, path: f, dir: false, size: FILES[f].length, mtime }));
+      .map((f) => ({ name: f.split("/").pop() as string, path: f, dir: false, size: FILES[f]?.length ?? 0, mtime }));
     return json({ path: "", entries, truncated: false, query: q.q });
   }
   const prefix = dir ? `${dir}/` : "";
@@ -125,13 +125,13 @@ export function demoGitTree(req: DemoHttpRequest, now: number, repoKnown: (id: s
   for (const f of all) {
     if (!f.startsWith(prefix)) continue;
     const rest = f.slice(prefix.length);
-    const head = rest.split("/")[0];
+    const head = rest.split("/")[0] ?? "";
     if (rest.includes("/")) {
       if (seen.has(head)) continue;
       seen.add(head);
       entries.push({ name: head, path: `${prefix}${head}`, dir: true, size: 0, mtime, count: all.filter((g) => g.startsWith(`${prefix}${head}/`)).length });
     } else {
-      entries.push({ name: head, path: f, dir: false, size: FILES[f].length, mtime, ...(f === "README.md" ? { status: "M" } : {}) });
+      entries.push({ name: head, path: f, dir: false, size: FILES[f]?.length ?? 0, mtime, ...(f === "README.md" ? { status: "M" } : {}) });
     }
   }
   entries.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));

@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef } from "react";
 import { liveAgentText, sessionCostOf, type SessionInfo } from "@waterplane/shared";
-import { shouldNotice, shouldNoticeAgent, shouldNoticeSpend } from "../../costNotice";
+import { shouldNotice, shouldNoticeAgent, shouldNoticeSpend } from "./costNotice";
 import { useSpendWarn } from "../sessions/spendWarn";
 import { showToast } from "../../toast";
 import { agentWarnTok } from "../prefs";

@@ -136,7 +136,7 @@ export function sweepSessionStores(
     try { names = readdirSync(dir); } catch { continue; }   // store never created — nothing to sweep
     for (const name of names) {
       const m = STORE_FILE_RE.exec(name);
-      if (!m || alive.has(m[1])) { kept++; continue; }
+      if (!m || m[1] === undefined || alive.has(m[1])) { kept++; continue; }
       const p = join(dir, name);
       let st;
       try { st = statSync(p); } catch { continue; }         // vanished under us — fine, that was the goal
@@ -240,7 +240,7 @@ export function reclaimStaleLive(core: SessionCore, tmuxNames: ReadonlySet<strin
   const metas = new Map<string, LiveMeta>();
   for (const f of files) {
     const m = STORE_FILE_RE.exec(f);
-    if (!m) continue;
+    if (!m || m[1] === undefined) continue;
     const id = m[1];
     ids.push(id);
     try {
@@ -456,7 +456,7 @@ export function reattach(core: SessionCore, m: LiveMeta): void {
   const re = core.sessions.get(m.id);
   if (re) re.copyMode = inCopyModeSync(TMUX_SERVER, tmuxName(m.id));
   // How it was opened survives the restart for its closed row (`closedRowOf`).
-  if (re && m.origin) re.origin = m.origin;
+  if (re && m.origin) { re.origin = m.origin; re.info.origin = m.origin; }
   if (re && m.origin?.companionOf) re.info.companionOf = m.origin.companionOf;
   // …and so does the budget's latch: a session already told it is over is not
   // told, or interrupted, again because the daemon restarted.

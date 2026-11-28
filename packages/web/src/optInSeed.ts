@@ -9,6 +9,7 @@
  * sees and can change every one of those on the Send sheet before anything
  * goes. The catalog and its wording are `shared/optins.ts`'s.
  */
+import { dayText } from "./dateFmt.ts";
 import { optInDef, optInPrompt, optInRule, optInWalkPrompt } from "@waterplane/shared";
 import type { OptInRow, OptInSent, RepoTarget } from "@waterplane/shared";
 import type { SendSeed } from "./sendIntent/sendTypes.ts";
@@ -99,7 +100,7 @@ export const STARTED_GUIDE =
 
 /** The day a send is named by, in the phone's own words — "24 Oct". */
 export function sentDay(at: number): string {
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return dayText(at);
 }
 
 /** What became of the last send, one sentence — the host's status, never re-guessed here. */

@@ -46,6 +46,7 @@ import { recordSettled } from "./sentlog.js";
 import { env } from "./env.js";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
+import { slot } from "./slot.js";
 
 /** What a delivery attempt answered — mirrors `deliver.ts`'s `DeliveryResult`,
  *  declared structurally so this module does not import the delivery path it is
@@ -185,7 +186,7 @@ export function rivalTexts(sessionId: string, exceptKey?: string): string[] {
     if (d.sessionId !== sessionId || key === exceptKey) continue;
     out.push(d.text);
   }
-  for (const q of current?.open() ?? []) {
+  for (const q of s.peek()?.open() ?? []) {
     if (q.sessionId !== sessionId) continue;
     if ((q.ackId ?? q.id) === exceptKey) continue;
     out.push(q.text);
@@ -295,7 +296,7 @@ export class OpenDeliveries extends EventEmitter {
       cwd,
       repoName: cwd ? basename(cwd) : "",
       text: rec.text,
-      head: rec.text.trim().split("\n")[0].slice(0, HEAD_CAP),
+      head: (rec.text.trim().split("\n")[0] ?? "").slice(0, HEAD_CAP),
       kind: rec.kind,
       source: rec.source,
       reported: rec.result,
@@ -603,11 +604,12 @@ export class OpenDeliveries extends EventEmitter {
  * a prompt whose fate nobody ever asks about again — the exact failure this
  * exists to end. Unset (a unit import, a test) = a silent no-op.
  */
-let current: OpenDeliveries | null = null;
-export function setOpenDeliveries(store: OpenDeliveries | null): void { current = store; }
-export function openDeliveries(): OpenDeliveries | null { return current; }
+const s = slot<OpenDeliveries>("opendeliveries", { boot: true });
+export function setOpenDeliveries(store: OpenDeliveries | null): void { s.set(store); }
+export function openDeliveries(): OpenDeliveries | null { return s.peek(); }
 
 /** Register an unconfirmable delivery, or do nothing if no store is installed. */
 export function noteAmbiguousDelivery(rec: AmbiguousDelivery): OpenDelivery | null {
-  return current ? current.add(rec) : null;
+  const cur = s.peek();
+  return cur ? cur.add(rec) : null;
 }

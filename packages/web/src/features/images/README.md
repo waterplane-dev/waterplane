@@ -4,8 +4,10 @@ Pictures and repo files on the phone: the two hidden pickers, the annotator and 
 through it (the session's compose box, the Send sheet's draft, the pad's editor, a backlog item
 being re-marked), the combine-or-not question, the full-screen viewer, the "new N" strip a turn
 leaves, the gallery, the file tree and the transport-directory sweep. Rules for the components it
-wraps (`ImageAnnotator`, `annNote`/`annClip`/`annKnobs`, `CollageSheet`, `Gallery`, `FilesSheet`,
-`SweepSheet`, `ImageSwiper`): skill `web-files`. Those files are imported, never moved here.
+wraps (`ImageAnnotator`, `annNote`/`annClip`/`annKnobs`, `Gallery`): skill `web-files`, imported
+from the flat root. `CollageSheet`, `FilesSheet`, `FileReview`, `SweepSheet`, `ImageSwiper` and
+their pure halves (`collage.ts`, `fileRemarks.ts`, `filesDir.ts`) live in this folder; the same skill
+holds their rules.
 
 **Owns**
 

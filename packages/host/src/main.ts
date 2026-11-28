@@ -29,7 +29,7 @@ import { CliHealthStore, setCliHealth } from "./clihealth.js";
 import { TokenStatsStore } from "./tokenstats.js";
 import { SentLog, setSentLog } from "./sentlog.js";
 import { SettingsStore } from "./settings.js";
-import { PushManager } from "./push.js";
+import { PushManager } from "./webpush.js";
 import { NotifyPrefsStore } from "./notifyprefs.js";
 import { AttentionStore } from "./attentionstore.js";
 import { setPrNotify } from "./prs.js"; import { setGitOutcomeSink } from "./git.js"; import { reportExplainOutcome, reportGitOutcome, startPushFailureWatch } from "./gitnotify.js"; import { setExplainSink } from "./explainjob.js";
@@ -64,6 +64,7 @@ import { createScan } from "./server/scan.js";
 import { wireSessionEvents } from "./server/sessionEvents.js";
 import { createHttp } from "./server/http.js";
 import { installShutdown } from "./server/shutdown.js";
+import { slotBootBegin, slotBootReport } from "./slot.js";
 import { createWsOps, WS_MAX_PAYLOAD } from "./server/wsops.js";
 
 const PORT = Number(env("PORT") || 8770);
@@ -77,6 +78,7 @@ const PORT = Number(env("PORT") || 8770);
  */
 const DOCTOR = process.argv.includes("--doctor");
 const DOCTOR_DEADLINE_MS = 90_000;
+if (!DOCTOR) slotBootBegin(); // from here an early read of a `boot` slot warns once (slot.ts); the report is at the end of main()
 // Defined in webbundle.ts, which also publishes this directory as a downloadable
 // manifest for the Android shell's over-the-air updates — one definition, so the
 // bytes we serve and the bytes we describe can never be two different trees.
@@ -654,6 +656,8 @@ async function main(): Promise<void> {
   if (lanTls) startLanTls(lanTls, http.handler, attachWs); // the same handler and socket wiring, encrypted; never fatal
   console.log(`${logTag} open the Tailscale URL on your phone; localhost works on this machine.`);
   if (!DOCTOR) plugins.startAuto(); // `autoOn`: after listen, never awaited
+  const slots = slotBootReport(); // one line: which installed stores were read before install, which never were installed
+  if (!DOCTOR && (slots.early.length || slots.missing.length)) console.warn(`${logTag} slots: read before install [${slots.early.join(", ")}]; never installed [${slots.missing.join(", ")}]`);
 
   // Preflight, after we're listening and never blocking it: most first-run
   // breakage (logged-out claude, no tailnet, no node-pty) is otherwise silent.

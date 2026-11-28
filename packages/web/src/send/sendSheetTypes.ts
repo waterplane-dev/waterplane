@@ -2,6 +2,7 @@
 import type { BackendInfo, Intent, LaunchOpts, RepoTarget, SessionInfo, WindowResets } from "@waterplane/shared";
 import { type OutboxEntry } from "../outbox";
 import { type SendIntent, type SendResume, type SendSeed } from "../sendIntent";
+import type { DispatchResult } from "../core/send/sendCut.ts";
 
 export interface SendSheetProps {
   seed: SendSeed;
@@ -63,8 +64,9 @@ export interface SendSheetProps {
   onReattach?: (relPath: string, repoId: string, cwd: string) => Promise<void>;
   /** Repair mode: pick a different file for one mention; resolves to its path. */
   onReplace?: (relPath: string, repoId: string, cwd: string) => Promise<string | null>;
-  /** Post it. True = it went (or queued); false = refused, keep the sheet up. */
-  onSend: (intent: SendIntent) => boolean;
+  /** Post it. True = it went (or queued); false = refused, keep the sheet up; a
+   *  `SendKeep` = refused part-way, keep the sheet up on only what was not queued. */
+  onSend: (intent: SendIntent) => DispatchResult;
   /** Throw the original away without sending (a repair only). */
   onDiscard?: () => void;
   onClose: () => void;

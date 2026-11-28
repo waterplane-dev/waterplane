@@ -171,6 +171,7 @@ export function healthAskContextOf(
       if (!got.length) continue;
       const a = got[0];
       const b = got[got.length - 1];
+      if (!a || !b) continue;
       const span = got.length === 1
         ? `${seriesValueWords(a.v, s.unit)} on ${a.day} (its only reading so far)`
         : `${seriesValueWords(a.v, s.unit)} on ${a.day} → ${seriesValueWords(b.v, s.unit)} on ${b.day} (${got.length} readings)`;
@@ -422,6 +423,7 @@ export function healthTrendRemedyPrompt(
   }
   const first = weeks[0];
   const last = weeks[weeks.length - 1];
+  if (!first || !last) return "";
   const tree = ctx.tree
     ? `\nThe tree went from ${nf(ctx.tree.baselineFiles)} source files at the first scored week to ${nf(ctx.tree.nowFiles)} now — weigh "healthier than then" accordingly.\n`
     : "";

@@ -15,7 +15,7 @@
 export function healthTail(screen: string, anchor: (line: string) => boolean, sampleRows: number): string {
   const rows = screen.split("\n");
   let hit = -1;
-  for (let i = rows.length - 1; i >= 0; i--) if (anchor(rows[i])) { hit = i; break; }
+  for (let i = rows.length - 1; i >= 0; i--) if (anchor(rows[i] ?? "")) { hit = i; break; }
   if (hit < 0) hit = rows.length - 1;
   return rows.slice(Math.max(0, hit - sampleRows + 1), hit + 1).join("\n");
 }

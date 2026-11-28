@@ -4,7 +4,7 @@
  */
 import type { SessionInfo } from "@waterplane/shared";
 import { useCore, useStore } from "../../sdk";
-import { HistorySheet } from "../../HistorySheet";
+import { HistorySheet } from "./HistorySheet";
 import { history } from "./store";
 import { pinEntry, resendToCompose } from "./actions";
 

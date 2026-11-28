@@ -53,9 +53,9 @@ export function carriedNoMovesWords(carried: string): string {
   return `${carried.replace(/^./, (c) => c.toUpperCase())}; there are no moves to show.`;
 }
 
-/** The commit readout's spend clause: the ledger is per week, so it says so. */
-export function commitSpendClause(spendWords: string, hasValue: boolean): string {
-  return hasValue ? `${spendWords} that week` : spendWords;
+/** The commit readout's spend clause: the value is the commit's day's (or week's), so it says which. */
+export function commitSpendClause(spendWords: string, hasValue: boolean, per: "week" | "day" = "week"): string {
+  return hasValue ? `${spendWords} that ${per}` : spendWords;
 }
 
 /** In the fold, after the spend method: what the step line is in commits mode. */

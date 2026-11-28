@@ -14,8 +14,8 @@
  */
 import { describeRule, type ClientMessage, type Intent, type SessionInfo } from "@waterplane/shared";
 import { addPadNote, isEditableEntry, padNoteId, type OutboxEntry } from "../../outbox";
-import { NextPrompt } from "../../NextPrompt";
-import { nextPromptView, tieNote } from "../../nextPromptState";
+import { NextPrompt } from "./NextPrompt";
+import { nextPromptView, tieNote } from "./nextPromptState";
 import { entryProse } from "../../activityRows";
 import { ago, hhmm } from "../../format";
 import type { Overlay } from "../../routing";

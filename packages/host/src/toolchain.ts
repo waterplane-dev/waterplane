@@ -342,7 +342,7 @@ export async function runToolchainInstall(
     const code = await d.run(sdkmanagerPath(root), [`--sdk_root=${root}`, ...pkgs], {
       env: javaEnv(d, r),
       ...(licencesDeferred ? { input: "y\n".repeat(10) } : {}),
-      onLine: (l) => { const m = /^\s*License (\S+?):?\s*$/.exec(l); if (m && !asked.includes(m[1])) asked.push(m[1]); line(l); },
+      onLine: (l) => { const m = /^\s*License (\S+?):?\s*$/.exec(l); if (m && m[1] !== undefined && !asked.includes(m[1])) asked.push(m[1]); line(l); },
     });
     if (code !== 0) throw new Error(`sdkmanager exited ${code}`);
     push("sdk-packages", "done", `installed ${pkgs.join(", ")}`);

@@ -566,7 +566,7 @@ shorter copy of the rules — two lists drifting, and nothing a Claude Code user
 
 ## A second desktop as a peer: WSL2, and an OrbStack VM to rehearse it
 
-Paired hosts delegate jobs to each other ([host.md](host.md#peers--delegating-a-job-to-another-waterplane-host); SECURITY.md for the trust
+Paired hosts delegate jobs to each other ([host.md](host/work.md#peers--delegating-a-job-to-another-waterplane-host); SECURITY.md for the trust
 model). Windows is reached only as a waterplane host inside WSL2, so a peer setup is the WSL2 install
 plus pairing — a release install inside the distro (below), or a Windows checkout or npm install driving WSL
 ([the next section](#windows-the-launcher-drives-the-host-in-wsl)).

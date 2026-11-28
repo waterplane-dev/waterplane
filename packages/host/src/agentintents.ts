@@ -343,7 +343,7 @@ export function agentBacklogFrom(body: any, f: DraftFacts):
   if (b.when != null || b.fire != null) return { refused: "a backlog add never starts by itself — no `when`, no `fire`; POST /api/agent/intents is the route for timed work" };
   return {
     add: {
-      id: agentIntentId(key), repoDir: cwd, text: steps[0], steps, label,
+      id: agentIntentId(key), repoDir: cwd, text: steps[0] ?? "", steps, label,
       ...(estimate ? { estimate } : {}), ...(value ? { value } : {}),
       targetSessionId: sessionId, resume: !sessionId && b.resume === true ? true : undefined,
       ...(!sessionId && typeof b.closeWhenDone === "boolean" ? { closeWhenDone: b.closeWhenDone } : {}),

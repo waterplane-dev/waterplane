@@ -4,7 +4,7 @@ import { Markdown } from "../Markdown";
 import { CostFold } from "../TurnCostCard";
 import { ForkTurnRow } from "../ForkTurn";
 import { clock, turnText, turnTs } from "../transcriptUtil";
-import { stamp, took } from "../turnWhen";
+import { stamp, took } from "./turnWhen";
 import { track } from "../usage";
 import { TvBlocks } from "./TvBlocks";
 import type { TvModel } from "./useTranscriptView";

@@ -292,7 +292,8 @@ export function SetupSheet({
     try {
       // A confirm-gated fix (its second tap is the consent) goes alone with the token the
       // report it was drawn from carried; the host refuses it without one.
-      const confirm = fixes.length === 1 ? report?.confirm?.[fixes[0]] : undefined;
+      const onlyFix = fixes[0];
+      const confirm = fixes.length === 1 && onlyFix !== undefined ? report?.confirm?.[onlyFix] : undefined;
       const r = await api.complianceFix(repoId, fixes, confirm);
       // The fix returns the re-run report, so the list updates without a second
       // round trip. `set` deliberately does not touch the resource's state:
@@ -343,7 +344,7 @@ export function SetupSheet({
     const rest = now ? agentFindings(now.checks.filter((c) => isWatchCheck(c) === (region === "watch"))) : [];
     if (rest.length && onRemedy) {
       onRemedy(remedyPrompt(rest, repo.repoName, setupRows()), repo,
-        rest.length === 1 ? rest[0].label.toLowerCase() : `${rest.length} setup findings`);
+        rest.length === 1 && rest[0] ? rest[0].label.toLowerCase() : `${rest.length} setup findings`);
     }
   }
 

@@ -14,7 +14,7 @@
  *    minutes left is a coffee, the same number with four hours left is a plan
  *    change.
  */
-import { NO_REPO_COLORS, repoHueIn, sessionWindowGoneText, type RepoColors } from "@waterplane/shared";
+import { NO_REPO_COLORS, datePattern, dayTimeText, repoHueIn, sessionWindowGoneText, type RepoColors } from "@waterplane/shared";
 import type { SessionInfo, UsageInfo } from "@waterplane/shared";
 import type React from "react";
 
@@ -338,12 +338,7 @@ export function when(ts: number): string {
   // A weekday alone is only unambiguous inside a six-day window — "Wed" seven
   // days back is this Wednesday to every reader.
   if (days >= 0 && days < 6) return `${d.toLocaleDateString([], { weekday: "short" })} ${t}`;
-  const date = d.toLocaleDateString([], {
-    day: "numeric",
-    month: "short",
-    ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
-  return `${date} ${t}`;
+  return dayTimeText(ts, datePattern());
 }
 
 /**

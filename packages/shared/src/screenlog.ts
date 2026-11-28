@@ -28,7 +28,7 @@
  *    back are taken off the archive again (`scrollDownCount`).
  *  - styling is dropped. Lines land here as text.
  *
- * Pure and dependency-free, in `shared` rather than `web`, so `e2e-screenlog.mjs`
+ * Pure and dependency-free, in `shared` rather than `web`, so `packages/shared/test/screenlog.test.mjs`
  * can run the scroll detection over synthetic screens in node.
  */
 

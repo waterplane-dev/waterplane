@@ -7,6 +7,7 @@
  * before its parent's, so a hook here would reorder them), only the model.
  * Shape: docs/notes/backlog-architecture.md.
  */
+import { dateTimeText } from "../dateFmt";
 import { ArrowDown, ArrowUp, CalendarClock, DoorClosed, DoorOpen, Flag, Flame, Gauge, Hand, History, Hourglass, LifeBuoy, Play, Sparkles, Wallet } from "lucide-react";
 import type { RowFacts } from "./BacklogRow";
 import { budgetWaived, FROM_WEEKBURN_WORDS, isWeekBurnOrigin } from "@waterplane/shared";
@@ -66,22 +67,22 @@ export function RowChips({ m, row }: { m: BacklogModel; row: RowFacts }) {
                         age the filter chips bucket on, so the row and the chip
                         are reading the same clock. An absent timestamp prints
                         nothing rather than a zero. */}
-                    <span className="bl-age" title={`added ${new Date(it.createdAt).toLocaleString()} (${AGE_LABEL[ageBucket(it.createdAt, now)]})`}>
+                    <span className="bl-age" title={`added ${dateTimeText(it.createdAt)} (${AGE_LABEL[ageBucket(it.createdAt, now)]})`}>
                       added {ago(it.createdAt)}
                     </span>
                     {it.status === "running" && it.startedAt != null && (
-                      <span className="bl-age" title={`started ${new Date(it.startedAt).toLocaleString()}`}>
+                      <span className="bl-age" title={`started ${dateTimeText(it.startedAt)}`}>
                         running {fmtSpan(now - it.startedAt)}
                       </span>
                     )}
                     {it.status !== "running" && it.finishedAt != null && (
-                      <span className="bl-age" title={`finished ${new Date(it.finishedAt).toLocaleString()}`}>
+                      <span className="bl-age" title={`finished ${dateTimeText(it.finishedAt)}`}>
                         {it.status === "failed" ? rowStatusWord(it) : "finished"} {ago(it.finishedAt)}
                         {it.startedAt != null && it.finishedAt >= it.startedAt ? ` · took ${fmtSpan(it.finishedAt - it.startedAt)}` : ""}
                       </span>
                     )}
-                    {it.checkedAt != null && <span className="bl-age" title={`checked ${new Date(it.checkedAt).toLocaleString()}`}>checked {ago(it.checkedAt)}</span>}
-                    {it.validatedAt != null && <span className="bl-age" title={`validated ${new Date(it.validatedAt).toLocaleString()}`}>validated {ago(it.validatedAt)}</span>}
+                    {it.checkedAt != null && <span className="bl-age" title={`checked ${dateTimeText(it.checkedAt)}`}>checked {ago(it.checkedAt)}</span>}
+                    {it.validatedAt != null && <span className="bl-age" title={`validated ${dateTimeText(it.validatedAt)}`}>validated {ago(it.validatedAt)}</span>}
                     {/* How many turns it carries. A COUNT, never the words —
                         the chain itself lives on the host, and shipping it here
                         would put a whole prompt into every list every phone

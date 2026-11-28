@@ -1,4 +1,5 @@
 /** The two day charts: tokens or dollars per day, and subagents started per day. */
+import { dateText, dayTimeText } from "@waterplane/sdk";
 import { useCallback, useRef, useState } from "react";
 import { fmtCount, fmtExact, fmtUsd, fmtUsdShort, normalizeModel } from "@waterplane/shared";
 import {
@@ -95,7 +96,7 @@ export function DayChart({ pts, width, kind, slots = false, maxColW, money = fal
           {/* One point is a line with no length and an area with no width, so
               a week whose first day is the only day drawn came out blank — on
               a Monday, which is exactly when the week view is opened. */}
-          {pts.length === 1 && <circle cx={p.px(pts[0].t)} cy={p.py(pts[0].v)} r={4} fill={SERIES} />}
+          {pts.length === 1 && pts[0] && <circle cx={p.px(pts[0].t)} cy={p.py(pts[0].v)} r={4} fill={SERIES} />}
         </> : cols.map((c, i) => (
           // 4px rounded cap, square at the baseline: the spec for a column.
           <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} rx={Math.min(2, c.w / 2)} fill={SERIES}
@@ -136,8 +137,8 @@ export function DayChart({ pts, width, kind, slots = false, maxColW, money = fal
       <div className="ctx-readout">
         {hover
           ? `${intraday
-              ? `${new Date(hover.t).toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${new Date(hover.t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
-              : new Date(hover.t).toLocaleDateString(undefined, { weekday: slots ? "short" : undefined, day: "numeric", month: "short", year: "numeric" })
+              ? dayTimeText(hover.t)
+              : dateText(hover.t)
             } · ${hover.v > 0 ? (money ? fmtUsd(hover.v) : fmtExact(hover.v)) : "nothing recorded"}`
           : <ScrubHint />}
       </div>

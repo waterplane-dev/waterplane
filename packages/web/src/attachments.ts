@@ -14,7 +14,7 @@
  *
  * This module supplies both answers for any text: the thumbnail (from whichever
  * copy exists — the phone's own bytes first, since they need no link) and the
- * state (`@waterplane/shared`'s `attachState`, pure and pinned by `e2e-attach.mjs`).
+ * state (`@waterplane/shared`'s `attachState`, pure and pinned by `packages/shared/test/attach.test.mjs`).
  *
  * It also owns the RETAINED bytes, which is what turns "dead" into a button.
  * When an upload entry dies while text still names its path, the blob is moved

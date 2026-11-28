@@ -5,6 +5,36 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.38
+
+### New
+
+- **You can choose your date format.** Settings › Appearance › date format offers presets or your own pattern, syncs it, and applies it to the dates the app shows.
+- **Session rows can show more facts.** In Settings › Appearance, pick any of opening time, open for, idle for, model and context left, separately for the open-tabs list and the Home session card.
+- **Session rows say how each session was opened.** For example, a row shows when it was run by hand, chained, resumed or started late. A plain New session tap adds nothing.
+- **Header counts are quieter and show the whole number.** The badges are grey with no "9+" cap, and "numbers on buttons" in Settings › Appearance hides them.
+- **Activity counts open exactly what they count.** Tap "already ran" or "more elsewhere" on a repeated prompt to list those copies, then go back to the earlier list.
+- **A backlog row's time can be changed from its edit form.** "when & where…" opens the row's own Send sheet.
+- **The token line in the health chart steps by day in commits mode.** A change in usage now shows without waiting for the week to end.
+- **The VS Code extension can preview the app in a tab.** It is off by default, can be turned on with `waterplane.appTab`, and always uses the wide layout.
+
+### Fixed
+
+- **Chains wait for background work to finish.** A session that ends its turn with agents, workflows or background shells still working now stays running and says what it waits for.
+- **The share sheet shows its rows again.** With many sessions and repos, its lists could shrink to nothing so that none could be picked.
+- **A chain or sweep refused part-way no longer sends steps twice.** Only the unsent rest stays in the box, and a message names what was queued.
+- **A note that could not be deleted now says so.** Full or private phone storage could leave it on the pad without a word.
+- **Back returns to your place in a list.** A sheet you come back to is no longer scrolled to the top.
+- **Dictation no longer lands on older text.** Words arriving while you type are added to the newest draft.
+- **Hidden shell links stay hidden.** New plain links no longer bring the bar back, while a sign-in code or the wait for one still does.
+- **Fan-out presets synced from another phone appear at once.** The sheet no longer needs reopening.
+- **Damaged upload records no longer block unrelated sends.**
+- **A Tailscale serve address added while the desktop is running works without a restart.**
+
+### Security
+
+- **A forged host name can no longer put a proxied request under the desktop's own rate limit.**
+
 ## 0.1.37
 
 ### New

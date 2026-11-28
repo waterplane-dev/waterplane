@@ -179,7 +179,7 @@ function npmSupplyChain(wt: string): Probe {
   const val = (k: string) => {
     for (const l of lines) {
       const m = /^([^=\s]+)\s*=\s*(.*)$/.exec(l);
-      if (m && m[1].replace(/_/g, "-") === k) return m[2].trim();
+      if (m && m[1] !== undefined && m[2] !== undefined && m[1].replace(/_/g, "-") === k) return m[2].trim();
     }
     return null;
   };
@@ -240,8 +240,10 @@ async function apkDownload(wt: string, deps: OptInDeps): Promise<Probe> {
   if (!apps.length) return unfit(NO_APP);
   if (!rule) return { relevant: true, state: "unknown", detail: "This repo's download rule could not be read." };
   if (!rule.enabled) return { relevant: true, state: "off", detail: "This repo's download rule is off, so each new build stays on the desktop until you download it." };
-  const apk = apps[0].newestApk;
-  if (apps[0].autoPull.newestMatches === false && apk) {
+  const app0 = apps[0];
+  if (!app0) return unfit(NO_APP);
+  const apk = app0.newestApk;
+  if (app0.autoPull.newestMatches === false && apk) {
     const why = rule.maxBytes > 0 && apk.size > rule.maxBytes ? "it is over the rule's size cap" : "it is outside the rule's patterns";
     return { relevant: true, state: "off", partial: true, detail: `The download rule is on but does not take the newest APK (${apk.rel}): ${why}. Downloads › rules changes it.` };
   }

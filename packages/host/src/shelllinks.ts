@@ -134,7 +134,7 @@ function okToken(code: string, before: string): boolean {
 function candidates(rows: string[]): Candidate[] {
   const out: Candidate[] = [];
   for (let r = 0; r < rows.length; r++) {
-    const row = rows[r];
+    const row = rows[r] ?? "";
     // Labelled: the token right after a label — on the same row, or the first
     // word of the next non-blank row when the label ends its own.
     LABEL_RE.lastIndex = 0;
@@ -145,9 +145,9 @@ function candidates(rows: string[]): Candidate[] {
       let at = r;
       if (!word || /^\(.*\)?$/.test(rest.trim())) {
         for (let n = r + 1; n < rows.length && n <= r + 2; n++) {
-          const next = rows[n].trim();
+          const next = (rows[n] ?? "").trim();
           if (!next) continue;
-          word = next.split(/\s+/)[0]; at = n; break;
+          word = next.split(/\s+/)[0] ?? ""; at = n; break;
         }
       }
       const code = strip(word);
@@ -178,7 +178,7 @@ const URL_ROW_RE = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/;
  * characters only. Keep joining while each joined row is full too.
  */
 function hardWrapped(rows: string[], url: string, end: number, cols: number): { url: string; end: number } {
-  while (rows[end]?.length === cols && url.endsWith(rows[end].slice(rows[end].lastIndexOf(" ") + 1))) {
+  for (let row = rows[end]; row?.length === cols && url.endsWith(row.slice(row.lastIndexOf(" ") + 1)); row = rows[end]) {
     const next = rows[end + 1];
     if (!next || !URL_ROW_RE.test(next) || /https?:\/\//.test(next)) break;
     url += next;

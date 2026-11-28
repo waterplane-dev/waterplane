@@ -9,9 +9,10 @@
 //
 // Against `claude-stub-tui.mjs`'s STUB_MODE=welcome + STUB_TRUST=1, which draws
 // the box as the binary does (packages/host/test/fixtures/permmode/trust-box.txt).
-// What this pins end to end: the box is published (trust, nav, both options in
-// order), the phone's answer (`promptChoice`, as `PromptAnswer.tsx` sends for a
-// nav box) walks the cursor onto "Yes" before Return, the session is let in
+// Detection, the walk's refusals and the auto-accept's keys are held by
+// packages/host/test/trustbox.test.mjs and delivertrust.test.mjs.
+// What this pins end to end: the box is published (both options in order), the phone's
+// answer (`promptChoice`, as `PromptAnswer.tsx` sends for a nav box) walks the cursor onto "Yes" before Return, the session is let in
 // (the welcome header) and the box retires.
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
@@ -75,11 +76,8 @@ bootWait(PORT, 1500, async () => {
 
     check(await until(() => info?.prompt?.options?.length === 2), "the trust box is published");
     const p = info?.prompt;
-    check(p?.kind === "trust", `...as a trust box (kind ${p?.kind})`);
-    check(p?.nav === true, "...with no numbers: answered by a walk, never a digit");
     check(p?.options?.[0]?.label === "No, exit" && p?.options?.[1]?.label === "Yes, I trust this folder",
       `...its options in order (${JSON.stringify(p?.options?.map((o) => o.label))})`);
-    check(/trust\?/.test(p?.question ?? ""), `...with the CLI's own question (${p?.question})`);
     check(info?.awaitingInput !== true, "...as buttons, not the bare 'open the CLI' signal");
 
     // The phone's tap on "Yes, I trust this folder": option 2 by `promptChoice`.

@@ -50,7 +50,7 @@ export function PrCard({ repoId, rules }: { repoId: string; rules: BranchRules }
       const r = await run();
       const words = r.ok ? (r.output ?? fallback) : (r.error ?? "The desktop refused.");
       setNote(words);
-      showToast(words.split("\n")[0]);
+      showToast(words.split("\n")[0] ?? words);
       setTimeout(() => { void lease(); }, 1500);
     } catch (e) {
       // A timeout is not a refusal: the action may have run on the desktop, so the list is re-read.

@@ -537,6 +537,7 @@ export function repointCompanions(core: SessionCore, from: string, to: string): 
     if (!c?.origin) continue;
     c.origin = { ...c.origin, companionOf: to };
     c.info.companionOf = to;
+    c.info.origin = c.origin;
     const m = core.loadLive(cid);
     if (m) core.persistLive({ ...m, origin: c.origin });
     core.emit("updated", c.info);

@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { autoPlace } from "../annLayout";
+import { autoPlace } from "./annLayout";
 
 export function useAutoPlace(canvasRef: RefObject<HTMLCanvasElement | null>) {
   const bodyRef = useRef<HTMLDivElement>(null);

@@ -6,7 +6,7 @@
  * pure readout with one tap target per reading.
  */
 import { core } from "../../sdk";
-import type { NetHealthFocus } from "../../NetHealthSheet";
+import type { NetHealthFocus } from "./NetHealthSheet";
 import type { LocalRtFocus } from "../../LocalRtBar";
 import { localRtFocus, netFocus } from "./store";
 import { connectionTab } from "../../connTest";

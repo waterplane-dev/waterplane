@@ -7,6 +7,7 @@
  * The span chips cut the days (not a count, so no number on them); every card
  * prints each total with its split; an absent family is a sentence.
  */
+import { dateTimeText, dayText } from "@waterplane/sdk";
 import { useState } from "react";
 import type { LocalUsageDoc } from "@waterplane/shared";
 import { localUsageNotes } from "@waterplane/shared";
@@ -14,8 +15,8 @@ import { Empty, type RemoteResource, Button } from "@waterplane/kit";
 import { NumRow } from "./LedgerParts.tsx";
 import { RUNNER_SPANS, runnerDayRows, runnerViews, spanFromDay, type RunnerModelView, type RunnerSpan } from "./localRunner.ts";
 
-const fmtTime = (ms: number) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+const fmtTime = (ms: number) => dateTimeText(ms);
+const fmtDay = (d: string) => dayText(new Date(`${d}T00:00:00`).getTime());
 
 /** A total and the parts it is made of, as one table row (`LedgerParts.tsx`). */
 function Split({ total, split }: { total: string; split: string[] }) {

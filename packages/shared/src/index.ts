@@ -23,6 +23,8 @@
 export * from "./wire/session.js";
 /** What a *Recently closed* row may say — clipped, optional, never guessed. */
 export * from "./closed.js";
+/** How a session was opened, as one phrase for its row. */
+export * from "./originwords.js";
 /** The follow-up flag: who set it, what it may say, its one wording. */
 export * from "./followup.js";
 /** What a conversation bookmark may say (R-conversations-007). */
@@ -280,6 +282,7 @@ export * from "./tokens.js";
 
 /** Local calendar-day stepping and counting (DST-safe) — the one place a day is added or counted. */
 export * from "./calday.js";
+export * from "./datefmt.js";
 
 /** What those tokens WOULD have cost at Anthropic's published list prices — a
  *  counterfactual, not a bill, and the module says so at length. */

@@ -23,16 +23,16 @@ import { sendActions } from "./annSend";
 import { ocrActions, type OcrState } from "./annOcr";
 import { COLORS, type AnnCtx, type AnnotatorProps, type AnnRect, type Shape, type Tool } from "./annTypes";
 import { LS, lsBool, lsJson, lsSetBool, lsSetJson } from "../storage";
-import { readLayout, type AnnLayout } from "../annLayout";
+import { readLayout, type AnnLayout } from "./annLayout";
 import { useAutoPlace } from "./useAutoPlace";
-import { type Knob } from "../annKnobs";
+import { type Knob } from "./annKnobs";
 
 export function useAnnotator({ source, repoId, index, total, facts, onUploaded, onDispatch, onPark, onSkip, onSendAll, onText, onClose }: AnnotatorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<ImageBitmap | HTMLImageElement | HTMLCanvasElement | null>(null);
   const [tool, setTool] = useState<Tool>("circle");
-  const [color, setColor] = useState(COLORS[0]);
+  const [color, setColor] = useState(COLORS[0] ?? "#ff2d2d");
   const [factor, setFactor] = useState(1);
   const [shapes, setShapes] = useState<Shape[]>([]);
   // Mirror shapes into a ref so async redraws (image decode finishing after a

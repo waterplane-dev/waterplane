@@ -48,9 +48,12 @@ export class RecordReader {
       }
       if (this.have < 4 + n) break;
       const buf = this.take(4 + n);
+      const kind = buf[4];
+      const flags = buf[5];
+      if (kind === undefined || flags === undefined) break;
       out.push({
-        kind: buf[4],
-        key: (buf[5] & 1) === 1,
+        kind,
+        key: (flags & 1) === 1,
         ptsMicros: buf.readBigUInt64LE(6),
         payload: buf.subarray(14),
       });
@@ -63,7 +66,7 @@ export class RecordReader {
 
   private peekU32(): number {
     const first = this.chunks[0];
-    if (first.byteLength >= 4) return first.readUInt32LE(0);
+    if (first && first.byteLength >= 4) return first.readUInt32LE(0);
     const head = Buffer.concat(this.chunks, Math.min(this.have, 4));
     return head.readUInt32LE(0);
   }
@@ -72,7 +75,7 @@ export class RecordReader {
   private take(n: number): Buffer {
     let buf: Buffer;
     const first = this.chunks[0];
-    if (first.byteLength >= n) {
+    if (first && first.byteLength >= n) {
       buf = first.subarray(0, n);
       if (first.byteLength === n) this.chunks.shift();
       else this.chunks[0] = first.subarray(n);

@@ -132,7 +132,7 @@ function AttachThumb({ fref: r, state: s, repoId, localSrc }: {
  * they are the only copy while the upload is still queued) and says, in a
  * sentence, whether it is actually going to be there.
  *
- * The states come from `@waterplane/shared`'s pure decision (`e2e-attach.mjs` pins it);
+ * The states come from `@waterplane/shared`'s pure decision (`packages/shared/test/attach.test.mjs` pins it);
  * everything here is presentation and the three buttons that change a verdict.
  */
 export function AttachStrip({ text, repoId, outbox, online, nonce, onStates, onReattach, onReplace, onForget, onRemove, compact, debounceMs = 0 }: Props) {
@@ -157,17 +157,18 @@ export function AttachStrip({ text, repoId, outbox, online, nonce, onStates, onR
     void (async () => {
       const { refs, states } = await checkAttachments(settled, repoId, outbox, online, ac.signal);
       if (ac.signal.aborted) return;
-      setRows(refs.map((r, i) => ({ ref: r, state: states[i] })));
+      setRows(refs.flatMap((r, i) => { const state = states[i]; return state ? [{ ref: r, state }] : []; }));
       onStates?.(states);
       // Only the LOCAL copies are resolved here: the host's are a versioned URL
       // a row resolves for itself, cache-first, in `AttachThumb`.
       const next: Record<string, string> = {};
       const minted: string[] = [];
       for (let i = 0; i < refs.length; i++) {
-        if (!refs[i].image) continue;
-        const url = await localPreview(refs[i].relPath, states[i].state, outbox);
+        const ref = refs[i], st = states[i];
+        if (!ref || !st || !ref.image) continue;
+        const url = await localPreview(ref.relPath, st.state, outbox);
         if (!url) continue;
-        next[refs[i].relPath] = url;
+        next[ref.relPath] = url;
         minted.push(url);
       }
       if (ac.signal.aborted) { minted.forEach((u) => URL.revokeObjectURL(u)); return; }

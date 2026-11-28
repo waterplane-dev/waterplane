@@ -86,6 +86,7 @@ export function searchPrompts(
   // Newest first, so a conversation's kept snippets are its latest prompts.
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
+    if (!r) continue;
     if (skip.has(r.conv)) continue;
     let g = byConv.get(r.conv);
     const kind = r.text.startsWith("/") ? "command" as const : "prompt" as const;

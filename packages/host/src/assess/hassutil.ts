@@ -16,7 +16,7 @@ import { writeTextAtomic } from "../jsonstore.js";
 export function resultText(stdout: string): { text: string; found: boolean } {
   const lines = stdout.split("\n");
   for (let k = lines.length - 1; k >= 0; k--) {
-    const line = lines[k].trim();
+    const line = (lines[k] ?? "").trim();
     if (!line || line[0] !== "{") continue;
     try {
       const obj = JSON.parse(line) as { result?: unknown };

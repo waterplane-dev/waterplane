@@ -34,7 +34,7 @@ test("nothing but vscodeShell.ts mentions the VS Code frame", () => {
 });
 
 test("main.tsx and openExternal.ts import only the installer / openInVscode", () => {
-  for (const [f, allowed] of [["main.tsx", ["installVscodeLinks"]], ["openExternal.ts", ["openInVscode"]]]) {
+  for (const [f, allowed] of [["main.tsx", ["installVscodeShell"]], ["openExternal.ts", ["openInVscode"]]]) {
     const m = readFileSync(join(root, "packages/web/src", f), "utf8").match(/import\s*\{([^}]*)\}\s*from\s*"\.\/vscodeShell"/);
     assert.ok(m, `${f} imports vscodeShell`);
     assert.deepEqual(m[1].split(",").map((s) => s.trim()).filter(Boolean), allowed);

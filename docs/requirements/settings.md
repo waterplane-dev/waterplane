@@ -81,3 +81,13 @@ A repo can be pinned to a chosen place among the other pinned repos from its own
 - asked: 2026-11-21
 - shipped: 10b74b300
 
+### R-settings-017 · shipped
+The person can pick extra facts, such as when a session was opened, how long it has been open or idle, its model and context left, to show on the rows of the open-tabs list and on the main view's session cards.
+- asked: 2026-11-26
+- shipped: ebf238b19
+
+### R-settings-018 · shipped
+The person can set a favourite date format, a preset or their own pattern such as yyyy.mm.dd, and every date in the app uses it.
+- asked: 2026-11-26
+- shipped: a8c503943
+

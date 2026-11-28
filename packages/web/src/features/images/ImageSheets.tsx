@@ -7,9 +7,9 @@
  * all; these read their store themselves so a change inside an open sheet (the
  * next picture of a batch, a swipe) re-renders it.
  */
-import { CollageSheet } from "../../CollageSheet";
+import { CollageSheet } from "./CollageSheet";
 import { ImageAnnotator } from "../../ImageAnnotator";
-import { ImageSwiper, type SwipeItem } from "../../ImageSwiper";
+import { ImageSwiper, type SwipeItem } from "./ImageSwiper";
 import { api } from "../../api";
 import { sized, viewerWidth } from "../../media";
 import { core, useStore } from "../../sdk";

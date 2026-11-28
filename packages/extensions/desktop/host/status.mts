@@ -45,6 +45,7 @@ function regionOf(v: unknown): NormRect | undefined {
   if (!v || typeof v !== "object") return undefined;
   const r = v as Record<string, unknown>;
   const [x, y, w, h] = [r.x, r.y, r.w, r.h].map((n) => (typeof n === "number" && Number.isFinite(n) ? n : Number.NaN));
+  if (x === undefined || y === undefined || w === undefined || h === undefined) return undefined;
   if ([x, y, w, h].some(Number.isNaN)) return undefined;
   if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001) return undefined;
   return { x, y, w, h };

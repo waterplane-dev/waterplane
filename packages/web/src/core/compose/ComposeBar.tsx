@@ -40,7 +40,7 @@ import { takeBoxReturn, useBoxReturn } from "../../features/images";
 import type { ComposeApi } from "./useCompose";
 import { attach, useFileDrop } from "./useFileDrop";
 import { useSendMenu } from "./useSendMenu";
-import { canPickWindow, pickWindowShot } from "../../windowShot";
+import { canPickWindow, pickWindowShot } from "./windowShot";
 import { isShellBackend } from "../../backendCaps";
 import { isLaterId, isPendingId } from "../queue/logic.ts";
 import { secretFillers } from "../extensionPoints";

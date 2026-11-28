@@ -379,7 +379,7 @@ export const HOST_ROUTES: readonly ApiEntry[] = [
       return json(res, { error: tooBig }, 413), true;
     }
     if (!body.length) return json(res, { error: "empty image" }, 400), true;
-    const mime = String(req.headers["content-type"] || "image/jpeg").split(";")[0].trim();
+    const mime = (String(req.headers["content-type"] || "image/jpeg").split(";")[0] ?? "").trim();
     if (!/^image\//.test(mime)) return json(res, { error: "not an image" }, 400), true;
     json(res, await readImageLocal(body, mime));
     return true;

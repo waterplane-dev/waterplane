@@ -53,15 +53,22 @@ export function median(list: readonly number[]): number | null {
   if (!list.length) return null;
   const s = [...list].sort((a, b) => a - b);
   const mid = s.length >> 1;
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  const hi = s[mid];
+  if (hi === undefined) return null;
+  if (s.length % 2) return hi;
+  const lo = s[mid - 1];
+  return lo === undefined ? null : (lo + hi) / 2;
 }
 
 export type RangeId = "1h" | "24h" | "7d" | "30d";
 export interface LinkRange { id: RangeId; spanMin: number; binMin: number }
 
+/** The range a fresh view opens on. */
+export const DEFAULT_RANGE: LinkRange = { id: "24h", spanMin: 1440, binMin: 15 };
+
 export const RANGES: readonly LinkRange[] = [
   { id: "1h", spanMin: 60, binMin: 1 },
-  { id: "24h", spanMin: 1440, binMin: 15 },
+  DEFAULT_RANGE,
   { id: "7d", spanMin: 10_080, binMin: 120 },
   { id: "30d", spanMin: 43_200, binMin: 720 },
 ];
@@ -108,9 +115,10 @@ export function binSeries(rows: readonly LinkMinute[], range: LinkRange, nowMs: 
     if (r.t < start || r.t >= end) continue;
     const i = Math.floor((r.t - start) / binMin);
     const b = bins[i];
+    if (!b) continue;
     b.measured++;
     b.ok += r.ok; b.miss += r.miss; b.off += r.off;
-    if (r.med != null) meds[i].push(r.med);
+    if (r.med != null) meds[i]?.push(r.med);
     if (r.worst != null) b.worst = Math.max(b.worst ?? 0, r.worst);
     b.down.socket += r.ds; b.down.request += r.dr; b.down.page += r.dp;
     b.up.socket += r.us; b.up.request += r.ur;
@@ -118,7 +126,7 @@ export function binSeries(rows: readonly LinkMinute[], range: LinkRange, nowMs: 
     b.out = Math.max(b.out, r.out);
     b.sent += r.sent; b.fail += r.fail; b.wait = Math.max(b.wait, r.wait);
   }
-  bins.forEach((b, i) => { b.med = median(meds[i]); });
+  bins.forEach((b, i) => { b.med = median(meds[i] ?? []); });
   return bins;
 }
 
@@ -234,7 +242,7 @@ export function spanText(sec: number): string {
 export function pingCeiling(bins: readonly LinkBin[], floorMs = 200): number {
   const w = bins.map((b) => b.worst).filter((v): v is number => v != null).sort((a, b) => a - b);
   if (!w.length) return floorMs;
-  return Math.max(floorMs, w[Math.min(w.length - 1, Math.floor((w.length - 1) * 0.95))]);
+  return Math.max(floorMs, w[Math.min(w.length - 1, Math.floor((w.length - 1) * 0.95))] ?? floorMs);
 }
 
 /** The share of a bin's probes that came back with nothing. */

@@ -329,6 +329,13 @@ export interface IntentDeps {
    *  Stop and not an ending. The sweep neither fails nor completes it; the next
    *  real turn end after a sign-in does. Optional; absent ⇒ never signed out. */
   sessionSignedOut?(sessionId: string): boolean;
+  /** What this session still has running in the BACKGROUND after its main
+   *  loop's turn ended — an Agent/Workflow subagent, a background shell still
+   *  working — as a sentence, or null for none. A Stop then ends the turn, not
+   *  the work: the row stays `running` and completes on the first turn end with
+   *  nothing left under it (`WatchSlice.completeTurn`). Optional; absent or null
+   *  ⇒ nothing known to be running, the Stop completes as before. */
+  sessionBackgroundWork?(sessionId: string): string | null;
   /** How many rows of ONE `groupId` may be delivering at once — a fan-out's
    *  concurrency pool, which is a bound on real `claude` processes. */
   groupConcurrency(): number;
@@ -543,7 +550,7 @@ export interface IntentCore {
   // ── fire (fire.ts) ───────────────────────────────────────────────────────
   fire(
     row: Intent,
-    opts: { sessionId?: string; occurrence?: number; late?: boolean; missing?: string[]; spendOccurrence?: boolean },
+    opts: { sessionId?: string; occurrence?: number; late?: boolean; missing?: string[]; spendOccurrence?: boolean; byHand?: boolean },
   ): Promise<string | void>;
   settle(row: Intent, state: "done" | "failed" | "canceled", result: IntentResult, missing?: string[]): void;
   replace(row: Intent): void;
@@ -554,5 +561,9 @@ export interface IntentCore {
 
   // ── watch (watch.ts) ─────────────────────────────────────────────────────
   complete(row: Intent, detail: string, now?: number): void;
+  /** A turn this row started ENDED (a Stop past its baseline): `complete()`,
+   *  unless the session still has background work — then the row is held
+   *  `running` on a fresh baseline, saying what it waits for. */
+  completeTurn(row: Intent, detail: string, now?: number): void;
   sweepRunning(now: number): void;
 }

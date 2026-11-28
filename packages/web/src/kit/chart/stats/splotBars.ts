@@ -37,14 +37,17 @@ export function barRows<T>(items: T[], value: (t: T) => number, label: (t: T) =>
   const vals = items.map(value);
   const max = vals.reduce((m, v) => (v > m ? v : m), 0);
   const sum = vals.reduce((a, b) => a + b, 0);
-  return items.map((item, i) => ({
-    item,
-    label: label(item),
-    value: vals[i],
-    frac: max > 0 ? vals[i] / max : 0,
-    share: sum > 0 ? vals[i] / sum : 0,
-    text: fmtCount(vals[i]),
-  }));
+  return items.map((item, i) => {
+    const v = vals[i] ?? 0; // vals is items.map(value): same length, never absent
+    return {
+      item,
+      label: label(item),
+      value: v,
+      frac: max > 0 ? v / max : 0,
+      share: sum > 0 ? v / sum : 0,
+      text: fmtCount(v),
+    };
+  });
 }
 
 // ── the composition strip ─────────────────────────────────────────────────

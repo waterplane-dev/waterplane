@@ -7,10 +7,12 @@
  */
 import type { MutableRefObject, ReactNode } from "react";
 import {
-  Activity, ArrowDownToLine, Bot, Siren, ArrowDownWideNarrow, BatteryMedium, BookOpen, Check, ChevronsDownUp, Command, CornerDownLeft, Cpu, HelpCircle, Images, Keyboard, Languages, Layers,
+  Activity, ArrowDownToLine, Bell, Bot, Siren, ArrowDownWideNarrow, BatteryMedium, BookOpen, Check, ChevronsDownUp, Command, CornerDownLeft, Cpu, HelpCircle, Images, Keyboard, Languages, Layers,
   ListOrdered, Moon, Palette, Radio, RotateCw, SendHorizontal, Smartphone, SpellCheck, Sun, SunMoon,
-  Hourglass, Terminal as TerminalIcon, Type as TypeIcon, type LucideIcon,
+  Hourglass, Info, Terminal as TerminalIcon, Type as TypeIcon, type LucideIcon,
 } from "lucide-react";
+import { HOME_FACTS, ROW_FACTS, ROW_FACT_LABEL } from "../../rowFacts.ts";
+import { DateFormatRow } from "./DateFormatRow.tsx";
 import {
   DICTATE_AUTO, DICTATE_TERMS_MAX, dictateLangChoices, dictateLangOffered, dictateLangTitle, dictateTermsDropped,
   parseDictateTerms,
@@ -38,7 +40,7 @@ import { TITLE } from "../../sheetNames.ts";
 import { useHostPush } from "../../features/hostTools";
 import { useHasKeyboard } from "../../ShortcutCard.tsx";
 import { Button } from "../../kit/Button";
-import { DictateLocalRow } from "../../DictateLocalRow.tsx";
+import { DictateLocalRow } from "./DictateLocalRow.tsx";
 import { activeHostId, browserKV } from "../../hosts";
 import { offerTabsUnsync } from "../sessions/tabsSyncSaver";
 
@@ -55,10 +57,13 @@ export function AppearanceRows() {
   const tZoom = usePref("tZoom");
   const tabsOn = usePref("tabsOn");
   const logoCount = usePref("logoCount");
+  const buttonCounts = usePref("buttonCounts");
   const tabsN = usePref("tabsN");
   const tabsSort = usePref("tabsSort");
   const tabsMax = usePref("tabsMax");
   const tabsSync = usePref("tabsSync");
+  const tabFacts = usePref("tabFacts");
+  const homeFacts = usePref("homeFacts");
   const netPulse = usePref("netPulse");
   const netPulseWhen = usePref("netPulseWhen");
   const unfoldToEnd = usePref("unfoldToEnd");
@@ -148,6 +153,8 @@ export function AppearanceRows() {
         more={<p>Pick the <b>ring</b> the colours come from (including one that survives colour blindness), <b>pin a colour</b> to a repo by hand, and see which repos ended up sharing one. Synced: a repo recognised by one colour on the phone and another on the desktop is not recognised at all.</p>}
       />
 
+      <DateFormatRow />
+
       <SetSwitch
         id="tabs" label="session tabs" icon={Layers}
         on={tabsOn}
@@ -168,6 +175,13 @@ export function AppearanceRows() {
         on={logoCount}
         onChange={() => setPref("logoCount", !logoCount)}
         note="How many tabs are open, on the main screen's logo at phone width. Off, tapping the logo still opens the list, and the number stays in the lines at the top."
+      />
+
+      <SetSwitch
+        id="button-counts" label="numbers on buttons" icon={Bell}
+        on={buttonCounts}
+        onChange={() => setPref("buttonCounts", !buttonCounts)}
+        note="The grey number on the bell, the ☰ menu and the keys beside them. Off, the buttons stay and a tap still opens the same list."
       />
 
       {/* How many FIT — never how many exist. Everything past this
@@ -234,6 +248,16 @@ export function AppearanceRows() {
         />
       )}
 
+      {/* Not gated on the strip: Ctrl+E and the logo open the list with the strip off too. */}
+      <SetMulti
+        id="tab-facts" label="more on each open-tabs row" icon={Info}
+        value={tabFacts}
+        options={ROW_FACTS.map((f) => ({ value: f, label: ROW_FACT_LABEL[f] }))}
+        onChange={(next) => { track("action:sessiontabs.facts"); setPref("tabFacts", next); }}
+        note="Added after repo and state on each row of the open-tabs list. None lit shows just those two. Per device."
+        more={<p><b>Idle for</b> is read off the conversation log the CLI writes, so it survives a desktop restart; a session that is working, has ended or has not logged a turn yet leaves it out rather than guess. <b>Context left</b> is what the CLI last printed.</p>}
+      />
+
       <SetChoice
         id="repo-order" radio label="repo order" icon={ArrowDownWideNarrow}
         value={repoSort}
@@ -245,6 +269,15 @@ export function AppearanceRows() {
         }}
         note="The launcher's repo list. Most open sessions first breaks ties alphabetically. Per device."
         more={<p><b>Alphabetical</b> never moves, so a repo's place is something you learn. <b>Most open sessions first</b> keeps the repos you are working in on top — and moves a repo when a session in it starts or ends.</p>}
+      />
+
+      <SetMulti
+        id="home-facts" label="more on each session card" icon={Info}
+        value={homeFacts}
+        options={HOME_FACTS.map((f) => ({ value: f, label: ROW_FACT_LABEL[f] }))}
+        onChange={(next) => { track("action:launcher.facts"); setPref("homeFacts", next); }}
+        note="Beside the model on each session card on the main screen. None lit shows just the model. Per device."
+        more={<p><b>Idle for</b> is read off the conversation log the CLI writes, so it survives a desktop restart; a working or never-logged session leaves it out. The model and the context left already have their own place on the card.</p>}
       />
 
       <SetSwitch
@@ -739,11 +772,13 @@ function AgentMark({ id, label, icon, cfg, k, note, more }: {
   if (i < 0) i = steps.findIndex((s) => s > v);
   if (i < 0) i = steps.length - 2;
   const set = (n: number) => { track(`action:agentWarn.${k}`); setPref("agentWarn", { ...cfg, [k]: n }); };
+  const lessTo = i > 0 ? steps[i - 1] : undefined;
+  const moreTo = i >= 0 && i < steps.length - 1 ? steps[i + 1] : undefined;
   return (
     <SetStepper id={id} label={label} icon={icon}
       readout={v === 0 ? "off" : String(v)}
-      onLess={i > 0 ? () => set(steps[i - 1]) : null}
-      onMore={i >= 0 && i < steps.length - 1 ? () => set(steps[i + 1]) : null}
+      onLess={lessTo !== undefined ? () => set(lessTo) : null}
+      onMore={moreTo !== undefined ? () => set(moreTo) : null}
       lessLabel="fewer" moreLabel={steps[i + 1] === 0 ? "off" : "more"}
       note={note} more={more} />
   );

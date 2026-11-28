@@ -85,7 +85,7 @@ export function packageId(name: string): string {
 }
 
 function titleCase(name: string): string {
-  return name.split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+  return name.split("-").filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
 /** Copied byte-for-byte, never substituted. */
@@ -98,10 +98,10 @@ const BINARY_EXT = new Set([".jar", ".png", ".webp", ".jpg", ".ico"]);
  * the brand's (gitignored) state dir and `_shared/` its committed config dir, which the
  * initial commit picks up. Never overwrites. Returns the repo-relative paths written.
  */
-function copyTemplate(id: TemplateId, dir: string, vars: Record<string, string>): string[] {
+function copyTemplate(id: TemplateId, dir: string, vars: Record<string, string> & { package: string }): string[] {
   const src = join(TEMPLATE_ROOT, id);
   const written: string[] = [];
-  const sub = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+  const sub = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (m, k: string) => (vars[k] ?? m));
   const walk = (rel: string) => {
     for (const ent of readdirSync(join(src, rel), { withFileTypes: true })) {
       if (ent.isSymbolicLink()) continue;
@@ -380,7 +380,7 @@ export function cloneUrl(raw: string): { url: string; name: string } | { error: 
   let path: string;
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url);
   if (scheme) {
-    const s = scheme[1].toLowerCase();
+    const s = (scheme[1] ?? "").toLowerCase(); // "" is refused just below
     if (s !== "https" && s !== "ssh") {
       return { error: s === "http" ? "http:// is cleartext — use the https:// URL" : `${s}:// is not allowed — only https:// or ssh://` };
     }
@@ -391,7 +391,7 @@ export function cloneUrl(raw: string): { url: string; name: string } | { error: 
   } else {
     // scp-like: [user@]host:path — git's own rule is "a colon before any slash".
     const m = /^(?:[A-Za-z0-9._][A-Za-z0-9._-]*@)?([A-Za-z0-9][A-Za-z0-9.-]*):(?!\/\/)(.+)$/.exec(url);
-    if (!m || !m[1]) return { error: "only https://, ssh:// or git@host:path URLs" };
+    if (!m || !m[1] || !m[2]) return { error: "only https://, ssh:// or git@host:path URLs" };
     path = m[2];
   }
   const last = path.replace(/\/+$/, "").split("/").pop() || "";

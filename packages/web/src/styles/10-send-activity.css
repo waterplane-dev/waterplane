@@ -264,17 +264,28 @@ button.sched-clock:active { background: var(--raise); }
 /* A group of rows that say the same thing. The strip is the decision unit; the
    rows under it keep every one of their own buttons. */
 .act-group { border-left: 0; }
+/* The head is the TOP of the card below it, never a footer of the one above:
+   it wears the lead row's stripe (`act-<bucket>`), runs into that row with no
+   divider, and keeps clear of the previous row's divider with top room. */
 .act-group-head {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8);
   padding: var(--sp-6) var(--sp-12) 0 var(--sp-12); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted);
+}
+/* Activity's own heads only (the assess sheet borrows the class above). */
+.act-group > .act-group-head {
+  /* Width and style only: the colour is `.act-<bucket>`'s, which this
+     selector would otherwise outrank and paint transparent. */
+  border-left-width: 3px; border-left-style: solid;
+  padding: var(--sp-10) var(--sp-12) var(--sp-2) calc(var(--gutter) - 3px);
 }
 .act-group-head .act-pick { padding: 0 var(--sp-4) 0 0; }
 .act-group-n { display: flex; align-items: center; gap: var(--sp-4); color: var(--fg); }
 .act-group-span { flex: 0 0 auto; }
 /* The one fact that decides "already done". It is the only thing on this strip
    that gets a colour, because it is the only one that changes the answer. */
-.act-group-ran { display: flex; align-items: center; gap: var(--sp-4); color: var(--ok); }
-.act-group-else { flex: 0 0 auto; }
+.act-group-ran { display: flex; align-items: center; gap: var(--sp-4); color: var(--ok); text-decoration: underline; }
+/* A count, so a tap: it opens exactly those copies (`groupElsewhereWords`). */
+.act-group-else { flex: 0 0 auto; text-decoration: underline; }
 .act-group-more { margin-left: auto; }
 
 /* The bulk bar, pinned in `.sheet-actions`. It always states its counts on the

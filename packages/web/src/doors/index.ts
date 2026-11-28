@@ -32,5 +32,6 @@ export function labelSaysTitle(label: string, title: string): boolean {
   const t = title.trim().toLowerCase();
   if (!l) return false;
   if (l === t) return true;
-  return t.startsWith(l) && !/[\p{L}\p{N}]/u.test(t[l.length]);
+  const next = t[l.length];
+  return t.startsWith(l) && next !== undefined && !/[\p{L}\p{N}]/u.test(next);
 }

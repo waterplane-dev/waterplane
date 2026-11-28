@@ -78,10 +78,11 @@ export function useSessionVerbs(conn: Connection, getSessions: () => SessionInfo
     // An exited session the host still holds in its resume queue is not
     // "exited" (`attention.ts`): it reopens at the reset, so it is kept.
     const gone = getSessions().filter((s) => !s.running && !listedBlockOf(s));
-    if (!gone.length) return;
+    const firstGone = gone[0];
+    if (!firstGone) return;
     if (connRef.current.status !== "open") { showToast("no connection — the desktop didn't get that, the sessions are still listed"); return; }
     for (const s of gone) send({ t: "session.remove", id: s.id });
-    showToast(archivedToast(gone[0].title, gone.length));
+    showToast(archivedToast(firstGone.title, gone.length));
   }
   /** The host's answer to `closeSession`'s ask: close, or say what would be lost first. */
   function onCloseCheck(msg: CloseCheck) {

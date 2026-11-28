@@ -15,6 +15,9 @@ customized: a plugin adds the button, switch or status line your way of working 
 [How it compares](#how-it-compares) · [Security](SECURITY.md) · [Open source (MIT)](LICENSE) ·
 macOS, Linux, Windows via WSL2 · Android app or web app, no iOS app yet
 
+**Like the idea? [Star it on GitHub](https://github.com/waterplane-dev/waterplane)**: a star is
+what helps other people find waterplane.
+
 <a href="https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4"><img src="docs/media/first-look.gif" width="270" alt="A session starts from the phone; Claude Code on the desktop builds the app and screenshots it in the iOS simulator and the Android emulator; the two screenshots are combined, the clipped Android button circled and sent back; Claude fixes it, re-checks both, and the debug APK arrives as a download for the real phone"></a>
 
 *A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4), with pause and seek.*

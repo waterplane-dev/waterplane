@@ -5,7 +5,7 @@ description: "waterplane phone client — the frame around the content (packages
 
 # waterplane web — the app frame
 
-The chrome around whatever is on screen: theme, routing and Back, the link store, the header and its session tabs, the update banner, typing room, the wide layout and the launcher. Router: `web`. Reasoning: [web.md](../../../docs/notes/web.md); moved-out stories: [web.md](../../../docs/notes/web.md#moved-out-of-skill-web-chrome-2026-10-17).
+The chrome around whatever is on screen: theme, routing and Back, the link store, the header and its session tabs, the update banner, typing room, the wide layout and the launcher. Router: `web`. Reasoning: [web.md](../../../docs/notes/web.md); moved-out stories: [web.md](../../../docs/notes/web/chrome.md#moved-out-of-skill-web-chrome-2026-10-17).
 
 - **Side margins are ONE token, `--gutter`** (`00-tokens.css`): the container that meets the screen edge
   (`.form` children, `.set-group`, `.section`, `.row`, `.sheet-actions`, `.fchips`, `.launch-wheel`) pads with
@@ -45,6 +45,7 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   DISCARDS typed words (`PadSheet`'s editor is exempt for that). Features get it from `sdk`. **What is drawn OVER the screen (confirm, ask
   dialog, hint card, popover) calls `useDialogStep(open, dismiss)`**: Back is its backdrop's answer; its entry is dead at once and popped 50 ms later, so a
   route the ANSWER moves lands first. The same guard names one without it, `journey-back-lands-overlays.mjs` takes Back over each; a new overlay is a row in `backlands/_overlays.mjs`.
+- `scrollKeep.ts` — **Back lands where a sheet's list was** (R-navigation-006): every scroll inside a `.sheet` is filed under the Back-stack entry on screen, by its path below the sheet; only a RETURN (`scrollLanded`, called beside `routeLanded`) puts it back, waiting up to `RESTORE_MS` for the list to fill, ending at the first touch; a push or fresh open forgets that depth. A screen with its own rule opts out with `data-scroll-own` (the launcher keeps `launcherScroll`). Journey `back-keeps-scroll`. [Why](../../../docs/notes/web/chrome.md#back-lands-where-the-list-was-scrollkeepts).
 - `resumeRoute.ts` — **landing back where you were when a NEW BUNDLE replaces the running one.** The route is remembered on every change and put back before React mounts, **only when ARMED** by
   `webUpdate.ts` (stage / apply / revert) and consumed once: an ordinary launch still opens the
   launcher, and a bundle that crashes on the restored screen cannot restore it twice. **Only onto a
@@ -167,13 +168,13 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   its own. The list under the chips is the actual rows (`SessionFacts`) with a per-row "keep" toggle; the
   foot sends `session.remove` once per row still in and says `close N · stops M background shells`
   before it stops them (closing a session stops its shells, fully). `N = 0` is a sentence,
-  never a dimmed button. A session a TIMED prompt is aimed at starts KEPT (`isKept`) and `timedKeptNote` says so — never silently spared. Reasoning: [web.md](../../../docs/notes/web.md#the-close-sheet-facets-that-combine-replacing-five-single-cut-buttons).
+  never a dimmed button. A session a TIMED prompt is aimed at starts KEPT (`isKept`) and `timedKeptNote` says so — never silently spared. Reasoning: [web.md](../../../docs/notes/web/chrome.md#the-close-sheet-facets-that-combine-replacing-five-single-cut-buttons).
 - `Stowable.tsx` + `stow.ts` — **a strip above the prompt bar FOLDS, never closes.** Wrap it in `Stowable`
   (slot + `stowKey` = its CONTENT, so new content unfolds by itself) and put `<StowButton />` at the end of
   its head — **one face, no variants, never a × of its own**. Every folded strip comes back from ONE place:
   `StowCorner`, a counted button in the terminal's corner group, present only while something is folded.
   **Folding only inside `StowHome`** (the session screen); elsewhere the strip draws unfolded with no fold
-  control. Used by `ShellLinksBar`, `BlockBar`, `NextPrompt`, `PullBar` (the download strip), `QueueBars` (the standing strip and the reconnect question; `queueFoldKey`: a new row or a failure unfolds). Reasoning: [web.md](../../../docs/notes/web.md#a-strip-above-the-prompt-bar-folds-it-never-closes-stowabletsx--stowts).
+  control. Used by `ShellLinksBar`, `BlockBar`, `NextPrompt`, `PullBar` (the download strip), `QueueBars` (the standing strip and the reconnect question; `queueFoldKey`: a new row or a failure unfolds). Reasoning: [web.md](../../../docs/notes/web/chrome.md#a-strip-above-the-prompt-bar-folds-it-never-closes-stowabletsx--stowts).
 - `layout.ts` + `Workspace.tsx` (`core/layout/`) — **PHONE OR WIDE is one fact, one writer** (`startLayout`'s media-query listener; `WIDE_MIN_PX` 1024, **width ONLY** — pointer/hover decide affordances, never structure). **No hysteresis**: anything that must survive a crossing lives outside the frame (the draft in `App`, PTY bytes in `useTermFeed`, the overlay in the route); **never a remount** — both layouts return the same two-slot fragment, so the session screen sits at the same React position at every width. `html[data-layout="wide"]` carries the CSS (one block, `styles/16-wide-layout.css`, last); the launcher moves to `aside.ws-side`. Read `useLayout()`/`useWide()`, never a second width test.
 - `PassiveScreen.tsx` + `passiveMode.ts` — the kids' phone: **the HOST is the boundary**
   (`host/passive.ts` allows a passive token only what `passiveAllows` names — health, the web bundle the OTA update reads, the passive screen's own state, the theme, and the artifact download of an APK the auto-pull queue holds right now; the WebSocket is refused outright, `server/wsops.ts`); this is a courtesy. `bootMode` (pure) picks the one screen — the host's answer, else the remembered mark — and **a passive boot opens no socket**. Never widen what the passive screen can reach.

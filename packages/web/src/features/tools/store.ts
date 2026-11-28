@@ -7,7 +7,7 @@
  * the sheets' own `onLeave` in `index.ts`.
  */
 import { createStore } from "../../sdk";
-import type { NetHealthFocus } from "../../NetHealthSheet";
+import type { NetHealthFocus } from "./NetHealthSheet";
 import type { LocalRtFocus } from "../../LocalRtBar";
 
 /** Which reading on the connection strip asked for the health sheet. */

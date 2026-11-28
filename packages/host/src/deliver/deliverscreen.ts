@@ -262,7 +262,7 @@ export function makeScreenReader(
     // two windows differ is written out at `composer.ts`'s `FALLBACK_ROWS`.
     const rows = raw.slice(-FALLBACK_ROWS).map(squash);
     let hit = -1;
-    for (let i = rows.length - 1; i >= 0; i--) if (rows[i].includes(probe)) { hit = i; break; }
+    for (let i = rows.length - 1; i >= 0; i--) if ((rows[i] ?? "").includes(probe)) { hit = i; break; }
     // A backend with no composer at all (a shell) draws the line it is given
     // HARD-WRAPPED at the terminal's width, after a prompt of any length — so
     // the probe's fourteen characters straddle a row boundary whenever the
@@ -364,7 +364,7 @@ export function makeScreenReader(
     // behind a bare `[Pasted text #5]` — see `echo.ts`'s `PASTE_CHIT`.
     if (!pasteCollapsible(text) || !tail) return false;
     let hit = -1;
-    for (let i = rows.length - 1; i >= 0; i--) if (PASTE_CHIT.test(rows[i])) { hit = i; break; }
+    for (let i = rows.length - 1; i >= 0; i--) if (PASTE_CHIT.test(rows[i] ?? "")) { hit = i; break; }
     if (hit < 0) return false;
     if (rows.length - 1 - hit > composerRows) return false;
     // The whole run of chits, not the first one (`echo.ts`'s `pastedNewlines`):
@@ -434,7 +434,7 @@ export function wrappedHit(rows: readonly string[], probe: string): number {
   if (at < 0) return -1;
   let off = 0;
   for (let i = 0; i < rows.length; i++) {
-    off += rows[i].length;
+    off += rows[i]?.length ?? 0;
     if (at < off) return i;
   }
   return -1;

@@ -18,7 +18,7 @@
  * So the decision is made here, from facts rather than hope, and it is pure: the
  * caller gathers what it can see (the host's own listing, the send queue, the
  * bytes still parked on this device, the paths already known dead) and this says
- * what may be done about each file. Pinned by `scripts/e2e-attach.mjs` —
+ * what may be done about each file. Pinned by `packages/shared/test/attach.test.mjs` —
  * every branch is a different sentence in the UI and a different button.
  */
 

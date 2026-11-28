@@ -10,9 +10,10 @@ import { claudeProjectDir } from "../claudeconfig.js";
 import { gitWorktrees } from "../repos.js";
 import { SkillUseStore } from "./skilluse.js";
 import { buildInventory, type InventoryOut } from "./skillinventory.js";
+import { slot } from "../slot.js";
 
-let useStore: SkillUseStore | null = null;
-const store = (root: string): SkillUseStore => (useStore ??= new SkillUseStore({ file: join(hostStateDir(root), "skilluse.json") }));
+const useStore = slot<SkillUseStore>("skillrepodoc");
+const store = (root: string): SkillUseStore => useStore.getOr(() => new SkillUseStore({ file: join(hostStateDir(root), "skilluse.json") }));
 
 /** The repo's inventory with this repo's use counts filled in (kicks the background scan). */
 export async function repoDoc(root: string, wt: string, repoId: string): Promise<InventoryOut> {

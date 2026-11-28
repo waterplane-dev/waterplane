@@ -190,12 +190,13 @@ export function readInlineImages(
   for (const f of ordered) {
     if (out.length >= max) break;
     const buf = readInTree(worktree, f.relPath);
-    if (!buf || total + buf.length > maxBytes) continue;
+    const mime = VISION_MIME[extname(f.name).toLowerCase()];
+    if (!mime || !buf || total + buf.length > maxBytes) continue;
     total += buf.length;
     out.push({
       name: f.name,
       relPath: f.relPath,
-      mime: VISION_MIME[extname(f.name).toLowerCase()],
+      mime,
       dataB64: buf.toString("base64"),
       mtime: f.mtime,
     });

@@ -695,10 +695,15 @@ process with its rights: the same trust as the daemon, crossing no boundary it h
 runs plugin code; it draws what a plugin declares. A plugin answers a choice box only through the
 core's answer gate (`answergate.ts`: the manifest's `answers`, a per-session switch that is OFF by
 default and that only the phone flips, the same box it was told about, never a trust, tool or plan box
-or one naming something destructive or secret). It reads files only through the containment guard, and
-when loaded from outside this repo reads only the env names its manifest declares (the in-repo
-extensions under `packages/extensions/` are part of the host and read its own knobs directly). Nothing
-on the network can install, load or reload a plugin.
+or one naming something destructive or secret). The API's file reads go through the containment
+guard, and for a plugin loaded from outside this repo `api.env` returns only the names its manifest
+declares (the in-repo extensions under `packages/extensions/` are part of the host and read its own
+knobs directly). **Those are guards against mistakes, not a sandbox:** a plugin's host module shares
+the daemon's heap and `process.env`, and can import `fs` or `child_process` itself. So an installed
+plugin can read every env value the daemon has, any file you can, and the vault key while the daemon
+holds it during an approval, with every value that approval decrypts
+(`packages/extensions/vault/docs/ARCHITECTURE.md` §13). Install only plugins you would run as
+yourself. Nothing on the network can install, load or reload a plugin.
 
 ### Peer tokens (paired desktops)
 

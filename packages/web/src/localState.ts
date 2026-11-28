@@ -189,7 +189,7 @@ export function saveBuildsSnap(repoDir: string, builds: BuildConfig[]): Record<s
   if (dirs.length > BUILD_SNAP_REPOS) {
     // Oldest first — the repo you have not opened in months is the one whose
     // cached copy is worth least.
-    for (const dir of dirs.sort((a, b) => all[a].at - all[b].at).slice(0, dirs.length - BUILD_SNAP_REPOS)) delete all[dir];
+    for (const dir of dirs.sort((a, b) => (all[a]?.at ?? 0) - (all[b]?.at ?? 0)).slice(0, dirs.length - BUILD_SNAP_REPOS)) delete all[dir];
   }
   lsSetJson(LS.snapBuilds, all);
   return all;

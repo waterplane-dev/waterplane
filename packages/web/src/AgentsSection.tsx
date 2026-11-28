@@ -28,7 +28,7 @@ export const AgentsSection = forwardRef<HTMLElement, { onOpenSession?: (id: stri
     // under them reads as under them — never fitted so tight a 3 looks like 30.
     const peak = total.reduce<number>((m, v) => (v != null && v > m ? v : m), 0);
     const hi = roomyCeiling([...total, ...marks.filter((m) => m <= peak * 2 + 5)], 10, 5);
-    const span = samples.length > 1 ? { from: samples[0].at, to: samples[samples.length - 1].at } : {};
+    const span = samples.length > 1 ? { from: samples[0]?.at, to: samples[samples.length - 1]?.at } : {};
     const level = count ? agentLevel(count.total, cfg) : "ok";
     return (
       <section className="set-group" ref={ref}>

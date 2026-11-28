@@ -17,8 +17,14 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { setDatePattern } from "@waterplane/shared";
 import * as C from "../packages/web/src/contextPlot.ts";
 import * as S from "../packages/web/src/kit/chart/statsPlot.ts";
+
+// Axis dates go through the person's date format, and the year is dropped for "this year": pin both
+// the pattern and "now" so the golden depends on neither the machine's locale nor the calendar.
+setDatePattern("d mmm yyyy");
+Date.now = () => Date.parse("2026-06-01T12:00:00Z");
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const CONTEXT = here("../packages/web/src/contextPlot.ts");

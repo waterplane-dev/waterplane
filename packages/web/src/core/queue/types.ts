@@ -105,7 +105,8 @@ export interface UploadState {
 export interface QueueRefs {
   /** The queue as of this render (the store). Handlers read `outboxRef`. */
   outbox: OutboxEntry[];
-  outboxRef: MutableRefObject<OutboxEntry[]>;
+  /** Read-only view of `outboxStore` (`store.ts`); `writeOutbox` is the one writer. */
+  outboxRef: { readonly current: OutboxEntry[] };
   ackTimers: MutableRefObject<Map<string, number>>;
   uploadsInFlight: MutableRefObject<Set<string>>;
   uploadAborts: MutableRefObject<Map<string, AbortController>>;
@@ -116,8 +117,7 @@ export interface QueueRefs {
   serialWatchRef: MutableRefObject<SerialWatch[]>;
   holdQueueRef: MutableRefObject<boolean>;
   flushIdleReason: MutableRefObject<string | null>;
-  queueBlockedRef: MutableRefObject<ReadonlyMap<string, SendBlockReason>>;
-  /** The store half of `queueBlockedRef` (`blockedStore.set`). */
+  /** The flusher's per-row verdicts, written to `blockedStore` (its one writer). */
   setQueueBlocked(m: ReadonlyMap<string, SendBlockReason>): void;
   pendingKept: MutableRefObject<Map<string, PendingKept>>;
   pendingEntry: OutboxEntry | null;

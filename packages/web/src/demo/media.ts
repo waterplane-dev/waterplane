@@ -80,7 +80,7 @@ export function demoMediaUrl(url: string): string {
     return rel ? `${DEMO_MEDIA_ROOT}/${art[1]}/${rel}` : url;
   }
   const inbox = INBOX.exec(u.pathname);
-  if (inbox) {
+  if (inbox && inbox[1] !== undefined && inbox[2] !== undefined) {
     const kept = uploads.get(`${inbox[1]}/${decodeURIComponent(inbox[2])}`);
     if (kept) return kept;
     const name = encodePath(decodeURIComponent(inbox[2]));

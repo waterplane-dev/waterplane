@@ -18,6 +18,7 @@ test("the cap is one line, only when the score is capped", () => {
 test("readout and aria words", () => {
   assert.equal(commitSpendClause("84k tokens per Claude request", true), "84k tokens per Claude request that week");
   assert.equal(commitSpendClause("no Claude request on record", false), "no Claude request on record");
+  assert.equal(commitSpendClause("84k tokens per Claude request", true, "day"), "84k tokens per Claude request that day");
   assert.equal(scoreChartAria("weeks", 35, 46.2, 100), "Health score over 35 weeks, from 46 to 100, on a 0 to 100 axis");
   assert.equal(scoreChartAria("commits", 1, 50, 50), "Health score over 1 commit, from 50 to 50, on a 0 to 100 axis");
   assert.equal(carriedNoMovesWords("move not compared with the week before"), "Move not compared with the week before; there are no moves to show.");

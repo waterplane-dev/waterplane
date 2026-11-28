@@ -403,7 +403,8 @@ export async function deliver(c: BacklogCore, i: Intent, sessionId: string): Pro
   let last: DeliveryResult = "ok";
   let step = 0;
   for (; step < steps.length; step++) {
-    last = await deliverPrompt(c.sessions, sessionId, steps[step], steps[step].trimStart().startsWith("/") ? "command" : "prompt",
+    const stepText = steps[step] ?? "";
+    last = await deliverPrompt(c.sessions, sessionId, stepText, stepText.trimStart().startsWith("/") ? "command" : "prompt",
       { audit: { source: "backlog", actor: "auto", detail: "a work item fired" } });
     if (last !== "ok") break;
   }

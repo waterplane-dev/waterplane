@@ -389,7 +389,7 @@
       "count": 1
     }
   },
-  "packages/web/src/TextDumpLines.tsx": {
+  "packages/web/src/features/clipboard/TextDumpLines.tsx": {
     "regexp/no-super-linear-move": {
       "count": 1
     }
@@ -409,7 +409,7 @@
       "count": 1
     }
   },
-  "packages/web/src/core/compose/useCompose.ts": {
+  "packages/web/src/core/compose/composeSeed.ts": {
     "regexp/no-super-linear-move": {
       "count": 1
     }
@@ -469,7 +469,7 @@
       "count": 1
     }
   },
-  "packages/web/src/secretAsk.ts": {
+  "packages/web/src/core/compose/secretAsk.ts": {
     "regexp/no-super-linear-move": {
       "count": 1
     }

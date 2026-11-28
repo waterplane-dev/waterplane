@@ -38,13 +38,13 @@ import { LS, lsGet, lsSetJson } from "./storage";
  * Hints for readouts that exist only on this side of the wire.
  *
  * The catalog proper is `@waterplane/shared`'s, and it stays there for the reason
- * stated in that file: `e2e-hints.mjs` pins the rules with no DOM. These are
+ * stated in that file: `packages/shared/test/hints.test.mjs` pins the rules with no DOM. These are
  * the local-runner strip's, registered here because the strip's readings are a
  * pure client rendering of one wire frame, so it was briefly tempting to keep
  * its five hint defs beside the component that draws them.
  *
  * They live in `shared/hints.ts` with every other def instead, and the reason is
- * a check rather than a preference: `scripts/e2e-hints.mjs` scans every
+ * a check rather than a preference: `packages/shared/test/hints.test.mjs` scans every
  * `data-hint` in `packages/web/src/**` and holds each one against SHARED's dist.
  * A second, web-local catalog is invisible to that scan, so every id in it reads
  * as a missing definition — a long-press that silently explains nothing, which
@@ -197,7 +197,7 @@ function defFor(el: HTMLElement): { id: string; def: HintDef } | null {
   return {
     id: id || `title:${title.slice(0, 80)}`,
     def: {
-      title: own || (compound ? head : "What this does"),
+      title: own || (compound ? head ?? "What this does" : "What this does"),
       what: compound && !own ? rest.join(" — ") : title,
     },
   };

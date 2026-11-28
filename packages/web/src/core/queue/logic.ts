@@ -239,7 +239,8 @@ export function sendingLabel(flying: OutboxEntry[], now = Date.now()): string {
     const inWords = ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)} min`;
     // The one row's own words for why it is waiting, when there is one row it
     // can be about — same rule the failed bar follows.
-    const why = flying.length === 1 && flying[0].waitReason ? ` — ${flying[0].waitReason}` : "";
+    const one = flying[0];
+    const why = flying.length === 1 && one?.waitReason ? ` — ${one.waitReason}` : "";
     return `${what}${many}…${why ? `${why};` : ""} retrying in ${inWords}`;
   }
   // Past the receipt window the entry is about to be requeued and retried;

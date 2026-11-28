@@ -151,8 +151,10 @@ export function clockOf(hours: readonly TokenHour[]): TokenHourSlot[] {
   for (const h of hours) {
     const n = Number(h.hour.slice(11, 13));
     if (!Number.isInteger(n) || n < 0 || n > 23) continue;
-    addTotals(slots[n], h);
-    addCost(slots[n].cost, h.cost);
+    const slot = slots[n];
+    if (!slot) continue;
+    addTotals(slot, h);
+    addCost(slot.cost, h.cost);
   }
   return slots;
 }

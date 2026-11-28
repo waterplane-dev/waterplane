@@ -27,8 +27,9 @@ import { deviceId, installLinkMeters, startLinkProbes } from "./link";
 import { makeConnection } from "./ws";
 import { startLanRoute } from "./lanLink";
 import { installShellNet } from "./shellNet";
+import { startScrollKeep } from "./scrollKeep";
 import { installShellShare } from "./shellShare";
-import { installVscodeLinks } from "./vscodeShell";
+import { installVscodeShell } from "./vscodeShell";
 import { BootGuard, armBootTrap } from "./BootGuard";
 import { HostSetup } from "./HostSetup";
 import { hostConfigured, installHostRouting, isNativeShell, seedRouteNet } from "./hostUrl";
@@ -141,11 +142,13 @@ installRelayLifecycle();
 // `window.shellNetChanged` — the shell's network events, for the LAN route
 // (`lanLink.ts`). Same reason as above: defined before anything can miss one.
 installShellNet();
+// Back lands where a sheet's list was, not at its top (`scrollKeep.ts`).
+startScrollKeep();
 // `window.shellShare` — another app's share sheet (`shellShare.ts`). Same
 // reason again: a cold start from a share asks before React has mounted.
 installShellShare();
 // Links that are not `openExternal` calls (`<a target="_blank">`) in an editor frame.
-installVscodeLinks();
+installVscodeShell();
 
 // Ask to be exempt from automatic storage eviction, before anything writes.
 // The queued-upload bytes, the partial downloads and the reconstructed
@@ -481,6 +484,7 @@ if ("serviceWorker" in navigator && !isNativeShell() && import.meta.env.BASE_URL
   // Only an *update* should trigger a reload — not the first-ever install.
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false;
+  let waitingHidden = false; // one hidden-wait however many workers take control
   const reloadNow = () => {
     if (reloading) return;
     reloading = true;
@@ -494,6 +498,8 @@ if ("serviceWorker" in navigator && !isNativeShell() && import.meta.env.BASE_URL
     // working under the new worker meanwhile (single JS bundle, /api and /ws
     // are never intercepted).
     if (document.visibilityState === "hidden") { reloadNow(); return; }
+    if (waitingHidden) return;
+    waitingHidden = true;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") reloadNow();
     });

@@ -172,12 +172,12 @@ A web page under a name the local network answers for (this desktop's own `.loca
 - note: the rule and its residuals are in SECURITY.md (Browser origins).
 
 ### R-security-035 · shipped
-A password sign-in under a name the local network answers for ends by itself after 12 hours and works only under such a name, so whoever answers for the name cannot use its cookie for long, nor over the Wi-Fi door or Funnel. The sign-in card says so, and the paired-devices list names the name and when it ends. Sign-ins over the Wi-Fi door, the apps' device tokens and Tailscale are unchanged.
-- asked: 2026-11-25 (owner: "Create backlog items for all remaining work", remainder of R-security-034)
+A password sign-in under a name the local network answers for ends by itself after 12 hours and works only under such a name, so whoever answers for the name cannot use its cookie for long, nor over the Wi-Fi door or Funnel. The sign-in card says so and reads well at phone widths in dark and light, and the paired-devices list names the name and when it ends; sign-ins over the Wi-Fi door, the apps' device tokens and Tailscale are unchanged.
+- asked: 2026-11-25 (owner: "Create backlog items for all remaining work", remainder of R-security-034), 2026-11-25
 - shipped: 08bc36a30
 
 ### R-security-036 · shipped
-On loopback, this desktop's `*.ts.net` name is trusted only on a port a front door has (none, 80, 443, one `tailscale serve` hands to the daemon on, or one listed in `WATERPLANE_ALLOWED_ORIGINS`), so a hand-made forward on another port is not one. A `tailscale serve` port added while the daemon runs works without a restart.
+On loopback, this desktop's `*.ts.net` name is trusted only on a port a front door has (none, 80, 443, one `tailscale serve` hands to the daemon on, or one listed in `WATERPLANE_ALLOWED_ORIGINS`), so a hand-made forward on another port is not one. A `tailscale serve` port added while the daemon runs works without a restart, for a web page opened on it too: its Origin is let in as a restart would let it in (the https door the serve config hands the daemon), and nothing more.
 - asked: 2026-11-25 (owner: "Create backlog items for all remaining work", remainder of R-security-034)
-- shipped: 08bc36a30
+- shipped: 08bc36a30; a page's Origin on a door added since boot: 0441ac055
 - note: where the serve config was never readable any port still counts.

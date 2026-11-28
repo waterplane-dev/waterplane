@@ -8,8 +8,8 @@
  * could disagree with what was written.
  */
 import { createStore, useStore } from "../../sdk";
-import { dismissedRows, type Dismissals } from "../../activityDismiss";
-import { confirmedDoneRows, type ConfirmedDone } from "../../activityDone";
+import { dismissedRows, type Dismissals } from "./activityDismiss";
+import { confirmedDoneRows, type ConfirmedDone } from "./activityDone";
 import type { PullRecord } from "../../pull";
 
 /** Rows filed away ("dismissed") — row key → when. */

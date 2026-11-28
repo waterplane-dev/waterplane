@@ -1,4 +1,5 @@
 import test from "node:test";
+import { dayText } from "./dateFmt.ts";
 import assert from "node:assert/strict";
 import {
   acceptRefusal, acceptRequest, acceptedLine, digestHead, exposureCut, exposureMeta, exposureSource, inExposureMainList,
@@ -145,5 +146,5 @@ test("watchTally, notMeasuredLine and markShort", () => {
   assert.equal(watchTally({ readAt: "2026-11-21T08:00:00Z", now, marked: 7, accepted: 0, digest: 2 }), "read 2 h ago · 7 fixed, listed below · 2 to consider");
   assert.equal(tidyWhy("ERROR: the vault refused.."), "the vault refused.");
   assert.match(notMeasuredLine({ measure: "D3", why: "x" }), /^The crash list \(Connect IQ ERA\) could not be read: x$/);
-  assert.equal(markShort({ state: "fixed", fixedIn: "1.0.9", commit: "525bd812", at: "2026-10-27T08:24:55Z", by: { kind: "person" } }), "fixed in 1.0.9 · 27 Oct");
+  assert.equal(markShort({ state: "fixed", fixedIn: "1.0.9", commit: "525bd812", at: "2026-10-27T08:24:55Z", by: { kind: "person" } }), `fixed in 1.0.9 · ${dayText(Date.parse("2026-10-27T08:24:55Z"))}`);
 });

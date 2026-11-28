@@ -475,3 +475,8 @@ The release installs tile counts only real release installs and leaves out each 
 Every repo's health score shows on its card without setting anything up: the desktop takes a repo's first reading by itself (free, local), the way it already keeps it current weekly. Nothing lands in the repo's outbox or its git status from it, the first reading sends no notification, and a repo whose "Repo health series" offer was declined, or whose own unapproved engine would have to run, is left alone. A repo missing one of the readings the score is built from (no tests, no source files) is measured but shows no score.
 - asked: 2026-11-23 (owner)
 - shipped: host healthwatch.ts (`sweep`, `mayStart`), stateignore.ts; tests: packages/host/test/healthwatch.test.mjs
+
+### R-metrics-094 · shipped
+The health chart's tokens-per-request line says in its legend what one value covers (a weekly average, or a daily one). With the x-axis on commits it steps by day, so a change in cost shows on the day it happened rather than once the week is over, and the readout says "that day". An older desktop that sends no days keeps the weekly steps and says so.
+- asked: 2026-11-27 (owner)
+- shipped: shared healthspend.ts (`healthSpendDays`), host routes/apirepohealth.ts, web healthSpendWords.ts; tests: packages/shared/test/healthspend.test.mjs, packages/web/src/healthSpendWords.test.mjs

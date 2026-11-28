@@ -19,6 +19,7 @@ import type { SendApi } from "./useSend";
 import { seedDiscard, SEED_ROW_GONE_DISCARD } from "../../relayedRow";
 import { isLaterId } from "../queue/logic.ts";
 import { noteAsk } from "../../lastAsk";
+import { seedAfterCut } from "./sendCut.ts";
 
 export interface SendSheetEntryProps {
   send: SendApi;
@@ -73,7 +74,16 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
       onReattach={send.reattachKept}
       onReplace={send.pickReplacement}
       onSend={(intent) => {
-        if (!dispatchIntent(intent, sendSeed)) return false;
+        const went = dispatchIntent(intent, sendSeed);
+        if (went === false) return false;
+        // Refused PART-way (`sendCut.ts`): what was queued is queued and the sheet keeps only the
+        // rest, so what it was opened from goes now — kept, it would send the queued part again.
+        if (went !== true) {
+          retireSendSource(sendSeed);
+          sendSeed.onPosted?.();
+          setSendSeed(seedAfterCut(sendSeed, went));
+          return went;
+        }
         // How this repo is being driven right now, for the next send from
         // it. Only a single-repo target has a repo to remember against — a
         // sweep is one decision over N — and `rememberSend` drops what
@@ -100,9 +110,10 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
             // "discarded" would claim a cancel of a prompt that ran. The sheet's own words go.
             const row = seedDiscard(sendSeed.ackId, p.outbox, removeQueued);
             if (row === "refused") return;
-            if (sendSeed.padId) removePadNotes([sendSeed.padId]);
+            // A refused pad delete is said instead of "discarded": the note is still on the pad.
+            const kept = sendSeed.padId ? removePadNotes([sendSeed.padId]) : null;
             clearSheetDraft(SEND_DRAFT);
-            showToast(row === "gone" ? SEED_ROW_GONE_DISCARD : "discarded");
+            showToast(kept ?? (row === "gone" ? SEED_ROW_GONE_DISCARD : "discarded"));
           }
         : undefined}
       // `closeSheet`, never a bare `setOverlay(null)`: the send this sheet

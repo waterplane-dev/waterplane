@@ -158,6 +158,8 @@ export const SYNCED_SETTING_KEYS = [
    * colour exists for.
    */
   lsKey("repoColors"),
+  /** How a date is written (`datefmt.ts`, e.g. `yyyy.mm.dd`): a fact about the person, like the colours. */
+  lsKey("dateFormat"),
   /**
    * Which apps a build downloaded from the desktop may install by itself
    * (`web/installPolicy.ts`, mirrored into the Android shell).

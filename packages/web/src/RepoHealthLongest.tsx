@@ -37,7 +37,7 @@ const opacityFor = (slot: number) => (slot === FOLDED_SLOT ? CURVE_OPACITY : 1);
 function runArea(d: string, base: number): string | null {
   const m = /^M([\d.-]+),[\d.-]+/.exec(d);
   const e = /L([\d.-]+),[\d.-]+$/.exec(d);
-  return m && e ? closedArea(d, m[1], e[1], base.toFixed(1)) : null;
+  return m?.[1] !== undefined && e?.[1] !== undefined ? closedArea(d, m[1], e[1], base.toFixed(1)) : null;
 }
 
 function LongestCurve({ longest, width }: { longest: RepoHealthLongest; width: number }) {
@@ -175,8 +175,8 @@ export function LongestFiles({ longest, classics, p95, width, onOpenFile }: {
   const curve = longest && readings >= MIN_READINGS && width > 0;
   const tape = classics.tape && classics.tape.length ? classics.tape : null;
   if (!curve && !tape) return null;
-  const last = longest?.points.length ? longest.points[longest.points.length - 1].v : null;
-  const files = classics.files.length ? classics.files[classics.files.length - 1].v : null;
+  const last = longest?.points.at(-1)?.v ?? null;
+  const files = classics.files.at(-1)?.v ?? null;
   return (
     <div className="rh-longest">
       <div className="rh-tile-head">

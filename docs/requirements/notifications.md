@@ -24,8 +24,8 @@ Users can view a list of snoozed or dismissed installation notifications.
 - shipped: 7bc8c78f
 
 ### R-notifications-006 · shipped
-Toast notifications dismiss on tap, and dismissed toasts still appear in full in the notifications list.
-- asked: 2026-09-30
+Toast notifications dismiss on tap, a dismissed message goes away and does not come back, and dismissed toasts still appear in full in the notifications list.
+- asked: 2026-09-30, 2026-11-25
 - shipped: 8b08b68
 
 ### R-notifications-007 · shipped
@@ -50,7 +50,7 @@ When the backend restarts, the UI shows a notification so the user knows the con
 
 
 ### R-notifications-011 · shipped
-Every notification is either *needs you* or *information*. Only unhandled *needs you* items count on the bell's red badge; with none, the bell shows no number.
+Every notification is either *needs you* or *information*. Only unhandled *needs you* items count on the bell's grey badge; with none, the bell shows no number.
 - asked: 2026-10-25 — "Owner wants the red marker ONLY for things that need them; information stays readable but quiet."
 - shipped: 52910130
 
@@ -132,3 +132,6 @@ Every long-running finisher (assessment, build, backlog item, peer report) notif
 - asked: 2026-11-17
 - shipped: ab7ce07a4
 
+### R-notifications-028 · shipped
+The count badges on header buttons (bell, ☰ menu, counted keys) are grey, never red, and show the whole number rather than stopping at 9+; a setting turns the numbers off entirely while the buttons keep working.
+- asked: 2026-11-26 — "No red but just gray and don't stop at 9+ and also allow the user to disable the number and dot display at all"

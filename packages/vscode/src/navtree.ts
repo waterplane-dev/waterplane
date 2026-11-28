@@ -43,6 +43,8 @@ export interface NavState {
   summary: HeadlineSummary | null;
   /** Some listed session is running or was written to in the last half hour (`anyLive`). */
   live: boolean;
+  /** `waterplane.appTab`: the app tab is a preview, off until a person turns it on (R-integrations-011). */
+  appTab?: boolean;
   /** The ledger's repo keys for the folder (as given and realpath-resolved). */
   folderKeys: string[];
 }
@@ -163,7 +165,7 @@ export class NavTree implements vscode.TreeDataProvider<Node>, vscode.Disposable
       // insight first: the week's figure leads; the session list sits second while something is
       // being worked on and drops to the bottom when nothing is.
       const view = (tab: NavTab): Node => ({ kind: "view", tab });
-      const top: Node[] = [{ kind: "app" }, { kind: "findings" }, view("all")];
+      const top: Node[] = [...(s.appTab ? [{ kind: "app" } as Node] : []), { kind: "findings" }, view("all")];
       if (s.folders.length > 1) top.push({ kind: "folder" });
       if (s.live) top.push(this.sessionsNode);
       top.push(view("health"), view("always-on"));

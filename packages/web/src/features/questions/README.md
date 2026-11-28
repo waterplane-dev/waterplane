@@ -1,7 +1,7 @@
 # questions — every open question, in one sheet
 
 A session parked on a choice box, an unreadable dialog or a question asked in prose is listed here,
-answerable with no link at all. The sheet is the flat `QuestionsSheet.tsx` (its reasoning is in its
+answerable with no link at all. The sheet is `QuestionsSheet.tsx` here (its reasoning is in its
 header comment), wrapped by `OpenQuestionsSheet.tsx`; the card it draws is `PromptAnswer.tsx`, whose
 rules are in the `web-term` skill.
 
@@ -29,4 +29,4 @@ screen nobody is looking at any more.
 **Exports for App**: none — the manifest only.
 
 **Tests**: `src/attention.test.mjs` (the bucket and the cut the chip and this sheet share); e2e: `scripts/e2e-answer.mjs`,
-`scripts/e2e-askbox.mjs`.
+`packages/host/test/askbox.test.mjs`.

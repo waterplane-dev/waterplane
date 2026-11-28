@@ -18,7 +18,7 @@ export function bangLine(code: string): string | null {
   const t = code.trim();
   if (t.includes("\n")) return null;
   const m = /^!\s+(\S.*)$/.exec(t) ?? /^!([A-Za-z][\w.-]*\s+\S.*)$/.exec(t);
-  return m ? m[1].trim() : null;
+  return m ? m[1]?.trim() ?? null : null;
 }
 
 const SHELL_LANGS = /^(sh|bash|zsh|shell|console|terminal|shellsession)$/i;

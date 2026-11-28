@@ -24,7 +24,7 @@ import { askConfirm } from "../../Confirm";
 import {
   MODE_DEFS, fastCommand, fastText, fastWarning, modeNow, modeNowText, modeRows, modeTap, modeTitle, ultraCommand, ultraState, ultraText,
   type ModeIcon,
-} from "../../modePick";
+} from "./modePick";
 import { showToast } from "../../toast";
 import { track } from "../../usage";
 import { RISKY_PERM_WARNING } from "../settings/permModes";

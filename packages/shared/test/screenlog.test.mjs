@@ -91,3 +91,58 @@ test("a real view switch still archives the outgoing screen whole", () => {
   const s = absorbScreen(newScreenLog([], ["a", "b", "c"]), ["usage", "view", "here"]);
   assert.deepEqual(s.archived, ["a", "b", "c"]);
 });
+
+// ── Moved from scripts/e2e-screenlog.mjs ────────────────────────────
+// Both failure directions are silent: too eager (archiving a spinner repaint)
+// fills the cap with near-identical screens; too shy loses lines for ever, since
+// the wire never carries the TUI's own buffer.
+
+test("the bottom row changing (a spinner, a token count) is not a scroll", () => {
+  assert.equal(scrollOffCount(["a", "b", "c", "d"], ["a", "b", "c", "X"]), 0);
+});
+
+test("leading blank rows are not content — the anchor is the first real line", () => {
+  // The composer draws blank rows above itself and their COUNT moves between
+  // repaints; anchoring on the raw first row would report a scroll on every frame.
+  assert.equal(scrollOffCount(["a", "b", "c", "d"], ["", "", "b", "c", "d"]), 1);
+});
+
+test("the round trip: a document scrolled through a 10-row window comes back whole, in order", () => {
+  const doc = Array.from({ length: 60 }, (_, i) => `line ${i}`);
+  let log = newScreenLog();
+  for (let top = 0; top + 10 <= doc.length; top++) log = absorbScreen(log, doc.slice(top, top + 10));
+  assert.deepEqual(screenLogLines(log), doc);
+});
+
+test("a churning composer at the bottom doesn't corrupt the history above it, nor is archived per frame", () => {
+  const doc = Array.from({ length: 60 }, (_, i) => `line ${i}`);
+  let log = newScreenLog();
+  for (let top = 0; top + 8 <= doc.length; top++) {
+    log = absorbScreen(log, [...doc.slice(top, top + 8), `> typing ${top}`, `  ${top} tokens`]);
+  }
+  const lines = screenLogLines(log);
+  assert.ok(doc.every((l, i) => lines[i] === l), "history above the composer is intact");
+  assert.ok(lines.length < doc.length + 8, `a redrawn composer is not archived once per frame (${lines.length} lines from a 60-line document)`);
+});
+
+test("an identical repaint returns the SAME state; trailing blank rows archive nothing", () => {
+  let log = newScreenLog();
+  log = absorbScreen(log, ["hello", "world"]);
+  assert.equal(absorbScreen(log, ["hello", "world"]), log);
+  assert.deepEqual(absorbScreen(log, ["hello", "world", ""]).archived, []);
+});
+
+test("opening a full-screen view archives the screen it replaced, and the view is readable underneath", () => {
+  let log = newScreenLog();
+  log = absorbScreen(log, ["conversation", "in", "progress"]);
+  log = absorbScreen(log, ["Current week", "0% used", "Esc to cancel"]);
+  assert.deepEqual(log.archived, ["conversation", "in", "progress"]);
+  assert.deepEqual(screenLogLines(log), ["conversation", "in", "progress", "Current week", "0% used", "Esc to cancel"]);
+});
+
+test("the default cap trims the front — the newest output is never dropped", () => {
+  let log = newScreenLog();
+  for (let i = 0; i < SCREENLOG_MAX_LINES + 500; i++) log = absorbScreen(log, [`row ${i}`, `row ${i + 1}`, `row ${i + 2}`]);
+  assert.ok(log.archived.length <= SCREENLOG_MAX_LINES, `the archive stays capped (${log.archived.length})`);
+  assert.equal(screenLogLines(log).at(-1), `row ${SCREENLOG_MAX_LINES + 501}`);
+});

@@ -91,13 +91,13 @@ const isRuleRow = (row: string, rule: RegExp = COMPOSER_RULE_RE): boolean => rul
  */
 function closingRuleAfter(rawRows: readonly string[], from: number, cursor: RegExp, rule: RegExp): number {
   for (let k = from; k < rawRows.length; k++) {
-    const row = rawRows[k];
+    const row = rawRows[k] ?? "";
     if (!row.trim()) continue;
     if (cursor.test(bareRow(row))) return -1;
     if (!isRuleRow(row, rule)) continue;
     let next = k + 1;
-    while (next < rawRows.length && !rawRows[next].trim()) next++;
-    return next < rawRows.length && cursor.test(bareRow(rawRows[next])) ? -1 : k;
+    while (next < rawRows.length && !(rawRows[next] ?? "").trim()) next++;
+    return next < rawRows.length && cursor.test(bareRow(rawRows[next] ?? "")) ? -1 : k;
   }
   return -1;
 }
@@ -138,19 +138,19 @@ export function composerSpans(
   const out: ComposerSpan[] = [];
   const scrolledRule = rule === COMPOSER_RULE_RE ? COMPOSER_SCROLLED_RULE_RE : null; // claude's only
   for (let i = 0; i < rawRows.length; i++) {
-    const head = bareRow(rawRows[i]);
+    const head = bareRow(rawRows[i] ?? "");
     let above = i - 1;
-    while (above >= 0 && !rawRows[above].trim()) above--;
+    while (above >= 0 && !(rawRows[above] ?? "").trim()) above--;
     // Under an `↑ N more` rule the first row is the top; believed only if a rule closes it.
-    const scrolled = !!head && !cursor.test(head) && !isRuleRow(rawRows[i], rule) && above >= 0 && !!scrolledRule?.test(rawRows[above].trim());
+    const scrolled = !!head && !cursor.test(head) && !isRuleRow(rawRows[i] ?? "", rule) && above >= 0 && !!scrolledRule?.test((rawRows[above] ?? "").trim());
     if (!scrolled && !cursor.test(head)) continue;
-    if (above < 0 || !isRuleRow(rawRows[above], rule)) continue;
+    if (above < 0 || !isRuleRow(rawRows[above] ?? "", rule)) continue;
     // The cursor itself is not content: an EMPTY box must read as empty, which
     // is how `newestOnly` below tells a live frame from a stale one.
     const rows: string[] = [scrolled ? head : head.replace(cursor, "")];
     let closed = false;
     for (let j = i + 1; j < rawRows.length; j++) {
-      const row = rawRows[j];
+      const row = rawRows[j] ?? "";
       if (!row.trim()) {
         // A blank row is INSIDE the box when the text has a blank line in it
         // (measured on 2.1.301, `fixtures/screens/paste-blankrow.txt`): stopping
@@ -160,7 +160,7 @@ export function composerSpans(
         // the bottom never runs on into the turn printing under it.
         const close = closingRuleAfter(rawRows, j, cursor, rule);
         if (close < 0) break;
-        for (; j < close; j++) rows.push(bareRow(rawRows[j]));
+        for (; j < close; j++) rows.push(bareRow(rawRows[j] ?? ""));
         closed = true;
         break;
       }
@@ -206,9 +206,8 @@ export function composerEcho(
   const spans = composerSpans(rawRows);
   if (!spans.length) return null;
   const bottomUp = [...spans].reverse();
-  const candidates = opts.newestOnly
-    ? [bottomUp.find((s) => composerText(s)) ?? bottomUp[0]]
-    : bottomUp;
+  const newest = bottomUp.find((s) => composerText(s)) ?? bottomUp[0];
+  const candidates = opts.newestOnly ? (newest ? [newest] : []) : bottomUp;
   for (const span of candidates) {
     const held = composerText(span);
     const rule = screenEcho(held, text);
@@ -274,7 +273,8 @@ function scrolledEcho(held: string, text: string): boolean {
 export function composerFramesAmbiguous(rawRows: readonly string[]): boolean {
   const spans = composerSpans(rawRows);
   if (spans.length < 2) return false;                     // one box, nothing to disagree with
-  if (composerText(spans[spans.length - 1])) return false; // the live box speaks for itself
+  const live = spans[spans.length - 1];
+  if (!live || composerText(live)) return false;            // the live box speaks for itself
   return spans.some((s) => composerText(s));
 }
 
@@ -331,9 +331,9 @@ const CURSOR_ONLY_FOOTER_MAX = 4;
  * opinion, never a refusal.
  */
 function cursorOnlyComposerDrawn(rawRows: readonly string[], at: number): boolean {
-  if (/^[\s\u00a0]*\d+[.)][\s\u00a0]/.test(bareRow(rawRows[at]).replace(/^\S+/, ""))) return false;
+  if (/^[\s\u00a0]*\d+[.)][\s\u00a0]/.test(bareRow(rawRows[at] ?? "").replace(/^\S+/, ""))) return false;
   for (let j = at + 1; j < rawRows.length; j++) {
-    const row = rawRows[j];
+    const row = rawRows[j] ?? "";
     if (!row.trim()) return true;
     if (/^\S/.test(row)) return false;
   }
@@ -379,6 +379,7 @@ export function composerHeld(rawRows: readonly string[], a: ComposerAnchors): st
     const spans = composerSpans(rawRows, a.cursor, a.rule);
     if (!spans.length) return null;
     const live = spans[spans.length - 1];
+    if (!live) return null;
     const text = tidy(live.rows.join(" "));
     // The bottom box empty and an older one holding words is the tear
     // `composerFramesAmbiguous` describes: no opinion, never a refusal.
@@ -387,21 +388,21 @@ export function composerHeld(rawRows: readonly string[], a: ComposerAnchors): st
   } else if (a.cursor) {
     let below = 0;
     for (let i = rawRows.length - 1; i >= 0; i--) {
-      const row = bareRow(rawRows[i]);
+      const row = bareRow(rawRows[i] ?? "");
       if (a.cursor.test(row)) {
         if (!cursorOnlyComposerDrawn(rawRows, i)) return null;
         held = tidy(row.replace(a.cursor, ""));
         break;
       }
-      if (rawRows[i].trim() && ++below > CURSOR_ONLY_FOOTER_MAX) return null;
+      if ((rawRows[i] ?? "").trim() && ++below > CURSOR_ONLY_FOOTER_MAX) return null;
     }
     if (held === null) return null;
   } else if (a.rule) {
     let r = -1;
-    for (let i = rawRows.length - 1; i >= 0; i--) if (a.rule.test(rawRows[i])) { r = i; break; }
+    for (let i = rawRows.length - 1; i >= 0; i--) if (a.rule.test(rawRows[i] ?? "")) { r = i; break; }
     if (r < 0) return null;
     const box: string[] = [];
-    for (let i = r - 1; i >= 0 && GUTTER_RE.test(rawRows[i]); i--) box.unshift(bareRow(rawRows[i]));
+    for (let i = r - 1; i >= 0 && GUTTER_RE.test(rawRows[i] ?? ""); i--) box.unshift(bareRow(rawRows[i] ?? ""));
     if (box.length < 2) return null; // no room for a status row AND an input row: not a box we know
     held = tidy(box.slice(0, -1).join(" "));
   } else {
@@ -475,7 +476,9 @@ export function liveComposerEcho(
     const spans = composerSpans(rawRows, a.cursor, a.rule);
     if (!spans.length) return null;
     const bottomUp = [...spans].reverse();
-    held = composerText(bottomUp.find((s) => composerText(s)) ?? bottomUp[0]);
+    const pick = bottomUp.find((s) => composerText(s)) ?? bottomUp[0];
+    if (!pick) return null;
+    held = composerText(pick);
   } else {
     const h = composerHeld(rawRows, a);
     if (h === null) return null;

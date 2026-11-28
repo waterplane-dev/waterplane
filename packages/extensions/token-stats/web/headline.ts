@@ -68,7 +68,7 @@ export function headlineSpan(now: number, n = HEADLINE_DAYS): { day: string; t: 
  */
 export function headline(days: readonly TokenDay[], now: number, n = HEADLINE_DAYS): Headline | null {
   if (!days.length) return null;
-  const first = dayToMs(days[0].day);
+  const first = dayToMs(days[0]?.day ?? "");
   const byDay = new Map(days.map((d) => [d.day, d]));
   const split: TokenTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, turns: 0 };
   const cost: CostBreakdown = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };

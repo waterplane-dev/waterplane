@@ -57,13 +57,13 @@ const TRANSIENT: readonly RegExp[] = [
 export function transientApiError(text: string): string | null {
   const m = /^\s*API Error:\s*([\s\S]*)$/.exec(text);
   if (!m) return null;
-  const body = m[1].trim();
+  const body = (m[1] ?? "").trim();
   if (!body || detectSpendText(text).spend) return null;
   if (!TRANSIENT.some((re) => re.test(body))) return null;
-  const first = body.split("\n")[0];
+  const first = body.split("\n")[0] ?? "";
   // First sentence, but keep a trailing errno in parentheses: "… DNS (ENOTFOUND)".
   const cut = /^(.*?\.)(?:\s|$)/.exec(first);
-  const label = (cut && cut[1].length >= 12 ? cut[1] : first).trim();
+  const label = (cut?.[1] && cut[1].length >= 12 ? cut[1] : first).trim();
   return label.length > 100 ? label.slice(0, 99) + "…" : label;
 }
 
@@ -163,7 +163,7 @@ export const NET_MAX_ATTEMPTS = 8;
 export function netRetryDelay(attempt: number, max = NET_MAX_ATTEMPTS, ladder: readonly number[] = NET_LADDER_MS): number | null {
   if (!(attempt >= 0) || attempt >= max) return null;
   const rungs = ladder.length ? ladder : NET_LADDER_MS;
-  return rungs[Math.min(attempt, rungs.length - 1)];
+  return rungs[Math.min(attempt, rungs.length - 1)] ?? null;
 }
 
 /**

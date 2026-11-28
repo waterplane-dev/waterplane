@@ -8,6 +8,7 @@
  * this phone out. With no host password there is no ledger to list — said as a
  * sentence (`devicesEmptyText`), never as a greyed control.
  */
+import { dateText } from "../../dateFmt";
 import { PIN_MAX, PIN_MIN, cleanDeviceRow, normalizePin, sortDevices, type DeviceRow } from "@waterplane/shared";
 import { Baby, KeyRound, Loader2, Lock, RotateCw, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -101,7 +102,7 @@ export function PairedDevicesSheet() {
               <Row kind="grow">
                 <RowTitle>{d.scope === "passive" ? <Baby size={12} /> : <Smartphone size={12} />} {d.name}{d.current ? " · this device" : ""}{d.scope === "passive" ? " · passive" : ""}</RowTitle>
                 <RowSub className="dim">
-                  paired {new Date(d.createdAt).toLocaleDateString()} · last seen {seenAgo(Math.max(0, now - d.lastSeenAt))} · {deviceWhere(d, now)}
+                  paired {dateText(d.createdAt)} · last seen {seenAgo(Math.max(0, now - d.lastSeenAt))} · {deviceWhere(d, now)}
                 </RowSub>
               </Row>
               <div className="row-acts">

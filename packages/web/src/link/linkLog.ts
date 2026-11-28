@@ -1,7 +1,7 @@
 import { lsGet, lsSet } from "../storage";
 import type { LinkLog } from "./linkTypes";
 import { DEVICE_KEY, SAMPLE_CAP, blankLog, doc, persist, persistNow } from "./linkDoc";
-import { status } from "./linkStatus";
+import { linkStatus } from "./linkStatus";
 import { emit, invalidate } from "./linkBus";
 import { buckets } from "./linkTraffic";
 import { noteStallPong } from "./linkStalls";
@@ -132,7 +132,7 @@ export function rttP95(): number | null {
  */
 export function resetLinkWindow(): void {
   doc.log = blankLog(Date.now());
-  doc.log.online = status === "open";
+  doc.log.online = linkStatus() === "open";
   doc.traffic = { since: Date.now(), up: 0, down: 0 };
   for (const b of buckets) { b.slot = -1; b.up = 0; b.down = 0; }
   persistNow();
@@ -148,7 +148,8 @@ export function resetLinkWindow(): void {
  * queue is a parse of up to five hundred rows. This file holds the number and
  * nothing else — which is the same line the roll-up above draws.
  */
-export let stuckSends = 0;
+let stuckSends = 0;
+export function stuckSendsNow(): number { return stuckSends; }
 export function noteStuckSends(n: number): void {
   const v = Math.max(0, n | 0);
   if (v === stuckSends) return;
@@ -173,8 +174,10 @@ export function noteStuckSends(n: number): void {
  * snapshot ORs it with `doc.log.sent`, which is persisted and answers the same
  * question across reloads.
  */
-export let outstanding = 0;
-export let everOutstanding = false;
+let outstanding = 0;
+let everOutstanding = false;
+export function outstandingNow(): number { return outstanding; }
+export function everOutstandingNow(): boolean { return everOutstanding; }
 export function noteOutstanding(n: number): void {
   const v = Math.max(0, n | 0);
   if (v === outstanding) return;

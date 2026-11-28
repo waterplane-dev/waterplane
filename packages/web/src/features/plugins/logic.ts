@@ -118,8 +118,9 @@ export function sessionControls(plugins: readonly PluginView[] | null, s: Pick<S
     if (m.backends?.length && !m.backends.includes(backend)) continue;
     const set = s.pluginToggles?.[m.id] ?? {};
     const toggles = (m.toggles ?? []).map((def) => {
-      const overridden = typeof set[def.id] === "boolean";
-      return { def, on: overridden ? set[def.id] : def.default, overridden };
+      const own = set[def.id];
+      const overridden = typeof own === "boolean";
+      return { def, on: typeof own === "boolean" ? own : def.default, overridden };
     });
     const actions = (m.actions ?? []).filter((a) => a.scope === "session");
     const mayAnswer = m.answers ? s.pluginAnswer?.[m.id] === true : null;

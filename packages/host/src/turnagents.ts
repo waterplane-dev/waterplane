@@ -73,8 +73,10 @@ export function noteRetired(line: string, at: number, into: Map<string, number>)
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = re.exec(line))) {
-      const prev = into.get(m[1]);
-      if (prev === undefined || at > prev) into.set(m[1], at);
+      const tid = m[1];
+      if (tid === undefined) continue;
+      const prev = into.get(tid);
+      if (prev === undefined || at > prev) into.set(tid, at);
     }
   }
 }
@@ -190,7 +192,8 @@ export function attachAgentSpend(
     if (live) t.agentsRunning = (t.agentsRunning ?? 0) + 1;
     if (f.cost.total > 0) {
       t.agentCostUsd = (t.agentCostUsd ?? 0) + f.cost.total;
-      perTurn[agentTurn.get(t)!] += f.cost.total;
+      const ti = agentTurn.get(t)!;
+      perTurn[ti] = (perTurn[ti] ?? 0) + f.cost.total;
     }
     if (f.unpriced > 0) t.agentUnpricedTok = (t.agentUnpricedTok ?? 0) + f.unpriced;
     if (f.tok > 0) {
@@ -214,7 +217,7 @@ export function attachAgentSpend(
   if (partial || unplaced) return;
   let cum = 0;
   turns.forEach((t, i) => {
-    cum += perTurn[i];
+    cum += perTurn[i] ?? 0;
     if (t.cumCostUsd != null) t.cumAgentCostUsd = cum;
   });
 }

@@ -7,7 +7,7 @@ import { openWaitingId } from "../../waitingWork";
 import { scheduleRemovedToast } from "../../clockCuts";
 import { saveSchedulesSnap } from "../../localState";
 import { scheduleClearedNote, scheduleFocus, scheduleFocusIds, schedules, schedulesAt } from "./store";
-import { SCHEDULE_CLEARED_LINE } from "../../useClearOnNewSchedule";
+import { SCHEDULE_CLEARED_LINE } from "./useClearOnNewSchedule";
 
 /** `schedule.list`: the host's list, cached with the time it was confirmed. */
 export function onScheduleList(entries: ScheduleEntry[]): void {

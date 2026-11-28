@@ -198,7 +198,7 @@ export function foldCostWindow(
 
   for (const [slug, byFile] of Object.entries(files)) {
     for (const [fileKey, sum] of Object.entries(byFile)) {
-      const convoId = fileKey.split("/")[0];
+      const convoId = fileKey.split("/")[0] ?? fileKey;
       const sub = !!sum.sub;
       const cKey = `${slug}\u0000${convoId}`;
       const repo = repoOf.get(cKey)?.repo ?? "";
@@ -358,7 +358,7 @@ export function costMeta(
    *  `id@startedAt` is labelled by its standing row `id`). */
   const runLabel = (runId: string): string | undefined => {
     if (runLabels.has(runId)) return runLabels.get(runId);
-    const it = tryGet(() => intents.get(runId.split("@")[0]));
+    const it = tryGet(() => intents.get(runId.split("@")[0] ?? runId));
     const step = it?.payload?.kind === "prompt" ? it.payload.steps?.[0] : undefined;
     const label = it ? clipClosedText(it.label ?? it.headline ?? it.title ?? step, LABEL_CAP) : undefined;
     runLabels.set(runId, label);

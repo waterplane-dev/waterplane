@@ -7,6 +7,7 @@
  * before its parent's, so a hook here would reorder them), only the model.
  * Shape: docs/notes/backlog-architecture.md.
  */
+import { dateTimeText } from "../dateFmt";
 import { ArrowRight, ChevronDown, ChevronRight, DoorClosed, Lightbulb, Wallet, X } from "lucide-react";
 import { RowFlagChoice } from "./RowFlagChoice";
 import { RowBudgetEdit } from "./RowBudgetEdit";
@@ -135,7 +136,7 @@ export function RowNotes({ m, row }: { m: BacklogModel; row: RowFacts }) {
                        this app refuses, produced by the gate meant to prevent
                        it. The regex stays only as a secondary filter, over the
                        sentences that actually name the session a tap goes to. */
-                    targetLive(it) && /that session/i.test(p.waiting[it.id])
+                    targetLive(it) && /that session/i.test(p.waiting[it.id] ?? "")
                       ? <button className="bl-waiting bl-waiting-act" onClick={() => p.nav.onOpenSession(it.targetSessionId!)}
                           title="go to the session this one is aimed at">
                           {p.waiting[it.id]}
@@ -237,7 +238,7 @@ export function RowNotes({ m, row }: { m: BacklogModel; row: RowFacts }) {
 <ArrowRight size={14} /> Continue in a session
 </Button>)}
                             </div>
-                            {it.checkedAt && <span className="bl-check-when">checked {new Date(it.checkedAt).toLocaleString()}</span>}
+                            {it.checkedAt && <span className="bl-check-when">checked {dateTimeText(it.checkedAt)}</span>}
                           </div>
                         )}
                       </>
@@ -277,7 +278,7 @@ export function RowNotes({ m, row }: { m: BacklogModel; row: RowFacts }) {
 <ArrowRight size={14} /> Continue in a session
 </Button>)}
                             </div>
-                            {it.validatedAt && <span className="bl-check-when">validated {new Date(it.validatedAt).toLocaleString()}</span>}
+                            {it.validatedAt && <span className="bl-check-when">validated {dateTimeText(it.validatedAt)}</span>}
                           </div>
                         )}
                       </>

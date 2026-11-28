@@ -80,7 +80,7 @@ export class RateLimiter {
  *  Behind `tailscale serve` every caller's socket is 127.0.0.1, which would put
  *  everyone in ONE bucket (one attacker starves the rest). serve SETS (never
  *  appends) a single `X-Forwarded-For` to the real source, so when the socket is
- *  loopback AND a proxy header is present, key on that value, if it is an IP.
+ *  loopback AND a proxy header is present, key on that value, if it is an IP and not a loopback one.
  *  A header on a non-loopback socket is client-supplied and never trusted, nor is one on a request
  *  under a name the network can fake (a page there sets any header): those share one bucket of their
  *  own per socket address, so they neither pick their key nor spend the desktop's. */
@@ -91,10 +91,13 @@ export function rateKey(req: IncomingMessage): string {
   // `Tailscale-Funnel-Request`, which a page under the name can add to pick its own key.
   // With a proxy header only `Host` counts: a page under the name that rebinds it shows there, one that calls an
   // address cannot add the header cross-origin, and a Funnel stranger must not pick this bucket with an Origin.
-  const named = isProxied(req.headers ?? {}) ? { host: req.headers.host } : req.headers ?? {};
-  if ((kind === "loopback" || kind === "tailscale") && unverifiedName(named, kind) !== null) return `name:${sock}`;
-  if (kind !== "loopback" || !isProxied(req.headers ?? {})) return sock;
+  // A proxied request on loopback never shares a key with an unproxied one (`proxied:`): a Funnel stranger naming this desktop in `Host`, or
+  // sending no usable source, spends neither the desktop's own bucket nor the one of a page opened here under its name.
+  const proxied = isProxied(req.headers ?? {});
+  const named = proxied ? { host: req.headers.host } : req.headers ?? {};
+  if ((kind === "loopback" || kind === "tailscale") && unverifiedName(named, kind) !== null) return `${proxied && kind === "loopback" ? "proxied:" : ""}name:${sock}`;
+  if (kind !== "loopback" || !proxied) return sock;
   const raw = req.headers["x-forwarded-for"];
   const last = (Array.isArray(raw) ? raw.join(",") : raw ?? "").split(",").pop()?.trim().replace(/^::ffff:/, "") ?? "";
-  return last && isIP(last) ? last : sock;
+  return last && isIP(last) && peerKind(last) !== "loopback" ? last : `proxied:${sock}`;
 }

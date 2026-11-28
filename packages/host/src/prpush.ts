@@ -21,6 +21,7 @@ import { execFileP } from "./proc.js";
 import type { BranchRules } from "@waterplane/shared";
 import { reportLocalCi } from "./localcistatus.js";
 import { forgeOrGh } from "./forge/index.js";
+import { slot } from "./slot.js";
 
 type Result = { ok: boolean; output?: string; error?: string };
 export interface PrPushIo {
@@ -31,13 +32,14 @@ export interface PrPushIo {
 }
 
 type Lookup = (wt: string) => Promise<BranchRules | undefined>;
-let lookup: Lookup | null = null;
+const lookupSlot = slot<Lookup>("prpush-rules");
 /** Test seam: replace (or, with null, restore) how the rules are read. */
-export function setRulesLookup(fn: Lookup | null): void { lookup = fn; }
+export function setRulesLookup(fn: Lookup | null): void { lookupSlot.set(fn); }
 /** What a push decides on: the CACHED reading only — a push never waits on `gh`, so a
  *  direct repo's push is exactly as fast as before. Not read yet = plain push; a rule
  *  refusal then re-reads (git.ts) and the next push opens the PR. */
 export async function rulesFor(wt: string): Promise<BranchRules | undefined> {
+  const lookup = lookupSlot.peek();
   if (lookup) return lookup(wt);
   const { cachedBranchRules } = await import("./branchrules.js");
   return cachedBranchRules(wt);
@@ -278,7 +280,7 @@ async function fromDefault(wt: string, local: string, def: string, defaults: Rea
   let note: string | null = null;
   if (reused) branch = reused;
   else {
-    branch = await uniqueBranch(wt, branchSlug(await out(wt, ["log", "-1", "--format=%s", ahead[0]])));
+    branch = await uniqueBranch(wt, branchSlug(await out(wt, ["log", "-1", "--format=%s", ahead[0] ?? "HEAD"])));
     const refspec = prRefspec(branch, branch, defaults);
     await git(wt, ["branch", branch, tip]);
     let pushed: { stdout: string; stderr: string };

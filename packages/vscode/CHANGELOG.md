@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.17 - 2026-11-28
+
+### New
+
+- **The health chart's token line steps by day in commits mode.** A change in usage shows without waiting for the week to end, and the legend says whether it is a weekly or daily average.
+- **A preview of the waterplane app in an editor tab, off by default.** Turn on `waterplane.appTab` to try it; it needs a waterplane desktop running on this machine.
+
+### Changed
+
+- **The Marketplace listing opens on what the extension shows**: a new name, description and pictures of the prompt list.
+
 ## 0.9.16 - 2026-11-22
 
 ### New

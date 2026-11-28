@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  AWAITING_CODE_HINT, LOCAL_LINK_NOTE, codeRefusedToast, copyCodeLabel, hasShellBar, hasUserinfo, linkSummary, orderLinks, SUSPICIOUS_LINK, sourceLabel,
-} from "./shellLinks.ts";
+  AWAITING_CODE_HINT, LOCAL_LINK_NOTE, codeRefusedToast, copyCodeLabel, hasShellBar, hasUserinfo, linkSummary, orderLinks, shellLinksFoldKey, SUSPICIOUS_LINK, sourceLabel,
+} from "./core/session/shellLinks.ts";
+import { coveringKey, stow } from "./stow.ts";
 
 test("sourceLabel: only a browser-sourced link says where it came from", () => {
   assert.equal(sourceLabel({ source: "browser" }), "a program asked to open this");
@@ -53,4 +54,15 @@ test("linkSummary: userinfo is a warning, never the host it imitates", () => {
   assert.equal(hasUserinfo("https://github.com/login/device"), false);
   assert.equal(linkSummary("https://github.com/a?b=1"), "github.com/a?b=1");
   assert.equal(linkSummary("not a url"), "not a url");
+});
+
+test("shellLinksFoldKey: a hide holds over new plain links, a code or a wait brings it back", () => {
+  const a = { url: "https://ubuntu.com/pro" }, b = { url: "https://github.com/o/r" };
+  const k0 = shellLinksFoldKey("s1", [a], false);
+  stow("shell-links", k0);
+  assert.equal(coveringKey("shell-links", shellLinksFoldKey("s1", [a, b], false)), k0, "a new link stays hidden");
+  assert.equal(coveringKey("shell-links", shellLinksFoldKey("s1", [], false)), k0);
+  assert.equal(coveringKey("shell-links", shellLinksFoldKey("s1", [{ ...b, code: "AB-12" }], false)), null, "a code is news");
+  assert.equal(coveringKey("shell-links", shellLinksFoldKey("s1", [a], true)), null, "waiting for a code is news");
+  assert.equal(coveringKey("shell-links", shellLinksFoldKey("s2", [a], false)), null, "another session is not covered");
 });

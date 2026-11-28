@@ -41,12 +41,22 @@ packages/web/src/
     <name>/      the prescribed layout below — index.ts, store.ts, actions.ts, logic.ts, …
 ```
 
-The rest of `src/` — the ~250 flat modules — stays where it is. `ws.ts`, `routing.ts`,
-`outbox.ts`, `storage.ts`, `download.ts` and `PromptComposer.tsx` are core in all but folder, and a
-feature imports any top-level module it needs directly (`format.ts`, `Sheet.tsx`, `Empty.tsx`,
-`Unavailable.tsx`, …) — except the five that ARE App's side of the contract (`ws`, `outbox`,
-`routing`, `App`, `main`; see the deny-list below). Moving them would be churn in every open branch
-for no boundary gained.
+The flat root of `src/` holds the modules reached from more than one zone (several features, or a
+feature and `core/`/App), which is why it is the one place every feature may import from
+(`format.ts`, `Sheet.tsx`, `Empty.tsx`, `Unavailable.tsx`, …) — except the five that ARE App's side of
+the contract (`ws`, `outbox`, `routing`, `App`, `main`; see the deny-list below). `ws.ts`, `routing.ts`,
+`outbox.ts`, `storage.ts`, `download.ts` and `PromptComposer.tsx` are core in all but folder. A **new**
+module whose only consumer is one feature goes in that feature; one whose only consumer is one
+`core/<dir>` goes there; one used only by a split dir (`annotator/`, `assess/`, `transcript/`, …) goes
+in it. Some single-consumer modules are still flat because they cannot move as they are: a module
+that imports `core/` or takes a value import of `outbox` cannot enter a feature, a sheet in front of a
+split dir would give a feature a subfolder, and the git screens drawn by `core/route` are a screen,
+not a thing there is one of. The plan's "Declined" section lists them.
+`MAX_FLAT_MODULES` in `tools/webshape.test.mjs` holds the flat count, and `tools/webmove.mjs` is how a
+module moves: it rewrites every import and path string, and refuses a file that is modified, staged
+or untracked, a never-fork module, and any edge `featureBoundary` would reject. `tools/webgraph.mjs`
+shows who imports what. Measurements and the declined options:
+[web-flat-modules-plan](../analysis/web-flat-modules-plan.md).
 
 ### The feature layout
 
@@ -267,6 +277,50 @@ Two helpers hold what would otherwise be copied per feature:
   runs upserted by id and capped at 60, and an output buffer per run kept to its 300k TAIL, pruned
   when its run falls off the list, re-rendering only while the sheet reading it is on top.
 
+### What goes where
+
+Not every module-level `let` is state. The test for "observed": is there a listener set, a
+`useSyncExternalStore`, a `useState` mirror or a window event next to it? If yes it is a store; a `let`
+with an `export function useX()` beside it always is.
+
+| kind | criterion | where it lives |
+| --- | --- | --- |
+| observed | a component renders it, or another module subscribes to it | `createStore`, one writer |
+| computed | a snapshot assembled from several private fields | `createView`; the fields stay plain `let` |
+| seam | another module installs it through an exported setter | `let` plus its setter |
+| latch / timer / counter | set once, or a handle, or a sequence | `let` |
+| memo | derived, safe to drop at any time | `let` |
+| private state | changed and read only by the module's own functions, nobody watches | `let` |
+| event | listeners for something that has no current value | a listener `Set` may stay, counted |
+| constant | a Map/Set never reassigned | untouched |
+
+`tools/webstores.test.mjs` counts the `let`s, the listener sets and the own `useSyncExternalStore` calls
+per file, and refuses `export let`: the numbers only go down.
+
+### Computed stores: `createView`
+
+A snapshot built from several private fields is a `createView(build)` (`sdk/store.ts`): `get()` calls
+`build` once and keeps the result, `touch()` drops it and tells the subscribers, and with nobody
+subscribed `touch()` builds nothing. The fields stay plain module `let`s, because nobody reads them
+alone. The link is the example: its sections (status, pulse, sync, traffic, log, ops) are private to
+`link/`, each marks itself changed through the one `linkView` in `link/linkBus.ts`, and
+`linkSnapshot()` rebuilds only the changed sections. Sections are not separate stores because a reader
+wants one consistent snapshot, not six that can disagree for a render. Readers of the link therefore
+read `linkSnapshot` through `useStoreSelect`, passing the view's `subscribe`: the section memo must stay
+the only cache, and `linkView.get()` would miss a sync stamp that was never announced. One field of a
+big store is read with `useStoreSelect(store, select)`, which re-renders only when the selected value
+changes. Both stay off the `@waterplane/sdk` barrel, which is the extension surface.
+
+### Why the queue's store is the truth
+
+The send queue (`core/queue/store.ts`) is read by the flusher on the line after a send is queued. A
+React state updater applies later than that line, so a queue held in component state hides the row
+that was just added, and the send waits for a render that may not come. A store's `set` assigns before
+it returns, so the next read sees the new list at once. The store is therefore the truth, `writeOutbox`
+is its one writer (it computes the next list from the current one, then writes it), and `outboxRef` is
+a read-only view of `outboxStore.get()`: handlers read `outboxRef.current`, and nothing can assign it.
+There is no second copy to keep in step.
+
 ## The boundary, enforced
 
 **Extensions have their own rule, `local/extension-boundary`** (same file, tested in
@@ -351,7 +405,7 @@ same state, one of them is not a feature yet.
 - every file in a feature folder has one of the layout's names.
 
 Two flat scans became recursive so a feature folder is not a blind spot: `strips.test.mjs` (classes
-riding on `outbox-recover`) and `scripts/e2e-hints.mjs` (every `data-hint` names a real hint). The
+riding on `outbox-recover`) and `packages/shared/test/hints.test.mjs` (every `data-hint` names a real hint). The
 unit-test glob is `packages/web/src/**/*.test.mjs`, so a feature's tests run where they live.
 
 **The README-per-feature rule** exists because a folder is the unit a contributor opens first. It
@@ -432,6 +486,16 @@ App's call sites keep their names; `bindCore` then binds `CoreApi` to those retu
 | `session/` | the session screen (`SessionScreen`, `SessionHeader`, `TermArea`, `ToolbarMenu`) and `useSessionChrome` — typing room and its peek, full screen, the dismissed reply: chrome state that must outlive the screen unmounting under every sheet, so a hook App calls once | — |
 | `layout/` | phone or wide: `layout.ts` is the one fact and one writer (`startLayout`'s media-query listener, width only), `Workspace.tsx` the frame that returns the same two-slot fragment at every width so the session screen never remounts across a crossing | `layout.test.mjs` |
 | `settings/` | the settings sheet (the aggregator, like `overlayViews`) | `settingsIndex.test.mjs` (ids both ways, and a feature row's group) |
+
+**A hook's pure half lives beside it** (architecture review 2026-11-19): what a big hook decides —
+reducers, state machines, row builders, verdicts, wording — is a sibling `.ts` with no React, tested
+by `node --test`; the hook keeps the hook calls, effects, refs, timers, mints and writes, and passes
+each pure function what it read at that same moment. `queue/`: `send{Rows,Plan,Guards,Upload}.ts`
+(the flusher's; every `newAckId` stays in `send.ts`), `queueWrites.ts` + `queueEdges.ts` (cap, settle,
+drain, rollback, mount requeue, lane sweep) and `outbox*.ts` (`outbox.ts` stays flat, the store's one
+reader and writer). `send/`: `sendSeeds.ts`, `retimePlan.ts`, `dispatchPlan.ts`. `compose/`:
+`compose{History,Aim,Gates,Seed}.ts`. `launch/`: `launchPlan.ts`. `session/`: `termAreaView.ts`.
+`HOOK_LINES` in `tools/webshape.test.mjs` holds each of those hooks where it stands.
 
 Single files at `core/`'s top are the feature runners (`api`, `dispatch`, `sheets`,
 `settingsRows`, `toolbarItems`, `featureRun`); `prefs.ts`, this device's preferences as one store

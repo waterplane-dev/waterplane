@@ -376,3 +376,8 @@ The daily update runs at 06:00 instead of 10:00.
 ### R-automation-078 · shipped
 A repo's own script (a cron job, a findings collector) can propose work for the backlog with no live session, naming itself; the proposal never starts by itself, sends one push of its own kind (never again on a retry under the same key), and waits on the launcher as a strip in its own colour above the lists — "3 proposals wait for you", whose tap opens exactly those rows — until each is fired, scheduled or deleted. The row says which script proposed it.
 - asked: 2026-11-10
+
+### R-automation-079 · shipped
+A queued or chained piece of work is "done" only when its session's work is finished: while that session still has a background agent, a workflow or a background shell at work after its turn ends, the row stays running and says what it is waiting for, and work chained after it does not start. If that background work's end is never seen, the row still settles after the reap ceiling, saying it settled without seeing the work finish.
+- asked: 2026-11-27
+- shipped: 35487fa8c

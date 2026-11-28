@@ -1,6 +1,7 @@
 /** What a decision is called, and the clock chips it is chosen from. Split from `sendIntent.ts` (docs/notes/send-architecture.md); pure, no React. */
 import { DEFAULT_GRACE_MIN, type ScheduleRule } from "@waterplane/shared";
 import { type SendWhen } from "./sendTypes.ts";
+import { dayTimeText } from "../dateFmt.ts";
 
 // ── What a decision is called ────────────────────────────────────────
 
@@ -13,7 +14,10 @@ export const DEVICE_TZ = (() => {
 // `fmtWhen` and `inWords` moved to `@waterplane/shared` (`schedule.ts`), with
 // `afterWords`/`whenWords` below: the host's agent route answers "when will
 // this fire" in the SAME words this sheet uses, and it cannot import the web.
-export { fmtWhen, inWords } from "@waterplane/shared";
+// The DATE follows the person's pattern (`dateFmt.ts`); the weekday stays: "when" is read by day.
+export { inWords } from "@waterplane/shared";
+export const fmtWhen = (t: number): string =>
+  `${new Date(t).toLocaleDateString(undefined, { weekday: "short" })} ${dayTimeText(t)}`;
 
 /** `<input type="datetime-local">` wants local wall time with no zone suffix. */
 export const toLocalInput = (t: number) => {

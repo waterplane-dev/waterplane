@@ -11,6 +11,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import ts from "typescript";
+import { setDatePattern } from "@waterplane/shared";
+
+// Dates reach these words through the person's format and the clock: pin the zone (the gallery's HH:MM
+// is local time) so no golden depends on the machine. The pattern and "now" are pinned in the words test.
+process.env.TZ = "Europe/Berlin";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SRC = join(ROOT, "packages", "web", "src");
@@ -220,7 +225,12 @@ test("repoHealthWords.ts exports exactly its pinned surface (the five helpers st
 
 test("repoHealthWords: every export answers the fixed battery exactly as when last regoldened (golden)", async () => {
   const m = await import(pathToFileURL(WORDS).href);
-  const digest = createHash("sha256").update(JSON.stringify(battery(m))).digest("hex");
+  // A day word drops the year of "this year" and writes the person's pattern: pin both (2026-06-18 is then "18 Jun").
+  const realNow = Date.now;
+  Date.now = () => Date.parse("2026-06-01T12:00:00Z");
+  setDatePattern("d mmm yyyy");
+  let digest;
+  try { digest = createHash("sha256").update(JSON.stringify(battery(m))).digest("hex"); } finally { Date.now = realNow; setDatePattern(""); }
   if (process.env.REGOLDEN) {
     const g = existsSync(GOLDEN) ? JSON.parse(readFileSync(GOLDEN, "utf8")) : {};
     writeFileSync(GOLDEN, JSON.stringify({ ...g, words: digest }, null, 1) + "\n");
@@ -236,6 +246,8 @@ test("repoHealthWords/: pure — slices import only each other; no status colour
     // A TYPE import from the wire is erased at run time, so it keeps a slice pure.
     for (const m of t.matchAll(/^import (type )?.* from "([^"]+)"/gm)) {
       if (m[1] && m[2] === "@waterplane/shared") continue;
+      // The wire package's own pure date words (datefmt.ts) are as pure as the slices; the phone's store (dateFmt.ts) is not.
+      if (m[2] === "@waterplane/shared") continue;
       assert.match(m[2], /^\.\/repoHealthWords\w+\.ts$/, `${f}: ${m[0]}`);
     }
     for (const token of ["--warn", "--dead", "--limit", "--ok"]) assert.ok(!t.includes(token), );

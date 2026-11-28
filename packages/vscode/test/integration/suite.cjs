@@ -173,6 +173,11 @@ async function run() {
     const cfg = vscode.workspace.getConfiguration("waterplane");
     await cfg.update("desktopUrl", "http://127.0.0.1:9", vscode.ConfigurationTarget.Global);
     try {
+      // Off by default: the command opens nothing (R-integrations-011).
+      await vscode.commands.executeCommand("waterplane.openApp");
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(appTabs().length, 0, "the app tab opened with waterplane.appTab off");
+      await cfg.update("appTab", true, vscode.ConfigurationTarget.Global);
       await vscode.commands.executeCommand("waterplane.openApp");
       await until("the app tab", () => appTabs().length === 1, 15_000);
       await vscode.commands.executeCommand("waterplane.openApp");
@@ -184,6 +189,7 @@ async function run() {
       assert.equal(appTabs().length, 0);
     } finally {
       await cfg.update("desktopUrl", undefined, vscode.ConfigurationTarget.Global);
+      await cfg.update("appTab", undefined, vscode.ConfigurationTarget.Global);
     }
   });
 

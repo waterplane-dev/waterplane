@@ -8,7 +8,7 @@ import { Wifi, AlertTriangle, Bell, Bot, CalendarClock, Check, CircleAlert, Circ
 import { useCore, useStore } from "../../sdk";
 import { SheetHead } from "../../Sheet";
 import { Empty } from "../../Empty";
-import { ToastLog, useToastLog } from "../../ToastLog";
+import { ToastLog, useToastLog } from "./ToastLog";
 import { ConfirmButton } from "../../Confirm";
 import { phoneHalfFirst } from "../../toast";
 import { ago } from "../../format";

@@ -57,7 +57,7 @@ export const emptyTally = (): Tally => [0, 0, 0, 0, 0, 0];
 
 export function bump(bag: Record<string, Tally>, key: string, v: Tally): void {
   const a = (bag[key] ??= emptyTally());
-  for (let i = 0; i < a.length; i++) a[i] += v[i];
+  for (let i = 0; i < a.length; i++) a[i] = (a[i] ?? 0) + (v[i] ?? 0);
 }
 
 /**

@@ -1,24 +1,18 @@
-// Pairing through a live host (`pair.ts`), bound on loopback.
-//
-// Before a password: a redeem answers the host, NO token and a sentence saying
-// why, plus the LAN identity (loopback is a trusted path). After one: mint →
-// the landing page names this desktop → the APK route streams the
-// <ENV>_APK_PATH fixture with the Android content type → redeem hands out a
-// token that works as a Bearer (the device list marks it current) → the same
-// code fails the second time → an expired code fails. A bad code's landing
-// page says nothing about the host. <ENV>_PAIR_TTL_MS shortens the lifetime so
-// "expired" is reachable in seconds.
+// Pairing through a live host (`pair.ts`), bound on loopback. Pins what needs the served router:
+// mint's response, the landing page's headers, the APK route streaming the <ENV>_APK_PATH fixture
+// with the Android content type, a redeemed token working as a Bearer, a Funnel request refused at
+// mint, and the login rate limit. Code lifetime, single use, the no-password and error answers and
+// the landing page's content are pinned in `packages/host/test/pairing.test.mjs` and `pairpake.test.mjs`.
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, PAIR_SCHEME, SLUG, rootEnv } from "./lib-brand.mjs";
 
 const PORT = 8814;
-const TTL = 3000;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-root-`));
 const APK = join(mkdtempSync(join(tmpdir(), `${SLUG}-apk-`)), "fixture.apk");
 const APK_BYTES = Buffer.from("PK\u0003\u0004 not really an apk, but bytes " + "x".repeat(4096));
@@ -30,7 +24,6 @@ const env = {
   ...rootEnv(ROOT),
   [E.HOST]: "127.0.0.1",
   [E.APK_PATH]: APK,
-  [E.PAIR_TTL_MS]: String(TTL),
   [E.CLAUDE_BIN]: process.cwd() + "/scripts/claude-stub.sh",
 };
 delete env[E.ALLOW_PUBLIC];
@@ -57,16 +50,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 bootWait(PORT, 600, async () => {
   try {
-    // ── no password yet ──
+    // ── mint, as served ──
     const m0 = await mint();
     check(m0.status === 200 && /^[2-9A-HJ-NP-Z]{8}$/.test(m0.json?.code ?? ""), "mint answers an 8-character code");
     check(m0.json?.landingUrl?.endsWith(`/pair/${m0.json.code}`) && m0.json?.deepLink?.startsWith(`${PAIR_SCHEME}://pair?u=`), "mint carries the landing URL and the deep link");
     check(m0.headers.get("cache-control") === "no-store", "mint is not cacheable");
-    const r0 = await redeem(m0.json.code);
-    check(r0.status === 200 && r0.json?.ok === true && r0.json.token === undefined, "no password: redeem answers, with no token");
-    check(/no password/.test(r0.json?.note ?? ""), "…and says why there is no token");
-    check(typeof r0.json?.host?.name === "string" && typeof r0.json?.host?.base === "string", "redeem answers the host's name and base");
-    check(typeof r0.json?.lanIdentity?.secret === "string", "a loopback redeemer gets the LAN identity");
 
     // ── set the password from the trusted path, as Settings does ──
     const mgr = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
@@ -79,12 +67,10 @@ bootWait(PORT, 600, async () => {
     const code = m1.json?.code;
     const page = await fetch(`${B}/pair/${code}`);
     const html = await page.text();
-    const name = hostname().replace(/\.local$/i, "");
-    check(page.status === 200 && html.includes(name), "landing page is 200 and names this desktop");
+    check(page.status === 200, "landing page is 200");
     check(page.headers.get("x-frame-options") === "DENY" && /default-src 'none'/.test(page.headers.get("content-security-policy") ?? ""), "landing carries the security headers");
     check(page.headers.get("cache-control") === "no-store", "landing is not cacheable");
-    check(html.includes(`/pair/${code}/apk`) && html.includes("Download the Android app"), "landing offers the APK");
-    check(!/<script/i.test(html), "landing runs no script");
+    check(html.includes(`/pair/${code}/apk`), "landing offers the APK");
 
     const apk = await fetch(`${B}/pair/${code}/apk`);
     const bytes = Buffer.from(await apk.arrayBuffer());
@@ -92,25 +78,11 @@ bootWait(PORT, 600, async () => {
     check(new RegExp(`attachment; filename="${SLUG}-\\d{8}-\\d{4}\\.apk"`).test(apk.headers.get("content-disposition") ?? ""), "APK carries a dated file name");
     check(bytes.equals(APK_BYTES), "APK bytes are the APK_PATH fixture");
 
-    const bad = await fetch(`${B}/pair/ABCDEFGH`);
-    const badHtml = await bad.text();
-    check(bad.status === 404 && !badHtml.includes(name), "a bad code's page is 404 and names nothing");
-    check((await fetch(`${B}/pair/ABCDEFGH/apk`)).status === 404, "a bad code gets no APK");
-
     const r1 = await redeem(code);
     check(r1.status === 200 && typeof r1.json?.token === "string" && typeof r1.json?.deviceId === "string", "redeem after a password hands out a token");
     const list = await api("/api/devices", { headers: { authorization: `Bearer ${r1.json.token}` } });
     const cur = list.json?.devices?.find((d) => d.current);
     check(cur?.id === r1.json.deviceId && cur?.name === "e2e phone", "the token works as a Bearer (its device row is current, named)");
-
-    const r2 = await redeem(code);
-    check(r2.status === 410 && r2.json?.ok === false && r2.json.error === "used" && r2.json.token === undefined, "a second redeem of the same code fails (used)");
-    check((await fetch(`${B}/pair/${code}`)).status === 404, "a spent code's landing page is gone");
-
-    const m2 = await mint();
-    await sleep(TTL + 300);
-    const r3 = await redeem(m2.json.code);
-    check(r3.json?.ok === false && r3.json.error === "expired", "an expired code fails (expired)");
 
     // ── L2: a funnel request (public internet via the serve proxy) is never loopback-trusted ──
     const fm = await api("/api/pair/mint", { method: "POST", headers: { "tailscale-funnel-request": "?1", "x-forwarded-for": "203.0.113.9" } });

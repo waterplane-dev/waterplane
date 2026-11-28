@@ -153,13 +153,17 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "icon-size", group: "appearance", label: "icon size", keywords: "glyph bigger smaller tap target thumb scale" },
   { id: "terminal-zoom", group: "appearance", label: "terminal size", keywords: "console font columns rows grid pty wrap diff cli zoom" },
   { id: "repo-colours", group: "appearance", label: "repo colours", keywords: "color hue ring pin per repo tab stripe colour blind cvd" },
+  { id: "date-format", group: "appearance", label: "date format", keywords: "dates day month year yyyy mm dd iso calendar locale pattern" },
   { id: "tabs", group: "appearance", label: "session tabs", keywords: "strip open sessions switch between bar top" },
   { id: "logo-count", group: "appearance", label: "number on the logo", keywords: "open tabs count badge home main screen hide" },
+  { id: "button-counts", group: "appearance", label: "numbers on buttons", keywords: "bell unread count badge dot menu notifications hide header" },
   { id: "tabs-count", group: "appearance", label: "tabs that fit", keywords: "how many width narrower wider strip" },
   { id: "tabs-limit", group: "appearance", label: "most tabs shown", keywords: "limit cap max maximum how many strip hide" },
   { id: "tabs-order", group: "appearance", label: "tab order", keywords: "sort opened frequent recent where was i" },
   { id: "tabs-sync", group: "appearance", label: "same tab order on every device", keywords: "sync share phone desktop devices order opened recent across" },
+  { id: "tab-facts", group: "appearance", label: "more on each open-tabs row", keywords: "fields columns data points created opened when idle how long model context age details list ctrl+e" },
   { id: "repo-order", group: "appearance", label: "repo order", keywords: "launcher sort alphabetical sessions open busiest list repos rank" },
+  { id: "home-facts", group: "appearance", label: "more on each session card", keywords: "home main screen fields data points created opened when idle how long age details row" },
   { id: "unfold-to-end", group: "appearance", label: "unfolding a repo shows its last row", keywords: "launcher expand collapse fold scroll bottom end list sessions chevron" },
   { id: "net-pulse", group: "appearance", label: "connection strip", keywords: "ping latency graph round trip bar link live network" },
   { id: "local-rt", group: "appearance", label: "desktop strip", keywords: "local runner ollama lm studio model loaded memory pressure cpu gpu utilization machine mac bar" },
@@ -297,7 +301,7 @@ export const ROW_SETS: Readonly<Record<string, { name: string; rows: readonly st
   // asked of any of them, and the other two lines' switches are the next.
   strips: {
     name: "the lines at the top",
-    rows: ["net-pulse", "local-rt", "agent-warn", "agent-alarm", "tabs", "logo-count", "tabs-count", "tabs-limit", "tabs-order", "tabs-sync"],
+    rows: ["net-pulse", "local-rt", "agent-warn", "agent-alarm", "tabs", "logo-count", "button-counts", "tabs-count", "tabs-limit", "tabs-order", "tabs-sync", "tab-facts"],
   },
 };
 

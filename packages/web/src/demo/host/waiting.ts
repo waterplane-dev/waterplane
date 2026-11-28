@@ -83,7 +83,8 @@ export function tickWaiting(d: Desk): void {
     d.broadcast({ t: "intent.changed", intent: i });
     const b = item(d, i.id);
     if (b) { Object.assign(b, { status: "running", sessionId: s.id, startedAt: now }); d.broadcast(backlogFrame(d.m)); }
-    submit(d, s.id, i.payload.steps[0]);
+    const first = i.payload.steps[0];
+    if (first !== undefined) submit(d, s.id, first);
   }
 }
 

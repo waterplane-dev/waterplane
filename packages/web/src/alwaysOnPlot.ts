@@ -94,7 +94,10 @@ export function aoPlot(files: InstructionFile[], scopes: readonly AoScope[]): Ao
     const scope: AoScope = s.f.scope ?? "repo";
     return { key: `${scope}:${s.f.path}:${s.f.kind}`, path: s.f.path, kind: s.f.kind, scope, band: s.band, chars: s.chars, x, w, seam: false };
   });
-  for (let i = 0; i < segs.length - 1; i++) segs[i].seam = segs[i].w >= SEAM_MIN_W && segs[i + 1].w >= SEAM_MIN_W;
+  for (let i = 0; i < segs.length - 1; i++) {
+    const a = segs[i], b = segs[i + 1];
+    if (a && b) a.seam = a.w >= SEAM_MIN_W && b.w >= SEAM_MIN_W;
+  }
   const bands: AoBandTotal[] = AO_BANDS.map((band) => {
     const of = segs.filter((s) => s.band === band);
     return { band, chars: of.reduce((n, s) => n + s.chars, 0), files: of.length };
@@ -106,7 +109,10 @@ export function aoPlot(files: InstructionFile[], scopes: readonly AoScope[]): Ao
 export function aoPick(segs: AoSeg[], frac: number): number | null {
   if (!segs.length || !(frac >= 0) || frac > 1) return null;
   const pct = frac * 100;
-  for (let i = 0; i < segs.length; i++) if (pct < segs[i].x + segs[i].w) return i;
+  for (let i = 0; i < segs.length; i++) {
+    const sg = segs[i];
+    if (sg && pct < sg.x + sg.w) return i;
+  }
   return segs.length - 1;
 }
 

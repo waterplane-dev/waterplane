@@ -153,7 +153,7 @@ function* jdkCandidates(d: AndroidEnvDeps): Generator<{ home: string; source: Jd
   if (d.platform === "darwin") {
     // Lazy: only runs when JAVA_HOME gave nothing usable.
     const out = d.exec("/usr/libexec/java_home", ["-v", `${MIN_JDK_MAJOR}+`])?.trim();
-    if (out) yield { home: out.split("\n")[0], source: "java_home" };
+    if (out) yield { home: out.split("\n")[0] ?? out, source: "java_home" };
   }
   for (const prefix of ["/opt/homebrew/opt", "/usr/local/opt", "/home/linuxbrew/.linuxbrew/opt"]) {
     for (const f of ["openjdk@21", "openjdk@17", "openjdk"]) {
