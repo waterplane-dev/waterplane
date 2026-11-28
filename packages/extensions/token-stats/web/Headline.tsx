@@ -44,7 +44,7 @@ export function Headline({ doc, now = Date.now() }: { doc: TokenStatsDoc; now?: 
                 ))}
               </div>
               <div className="ts-headline-days">
-                {h.days.map((d) => <span key={d.day}>{WD[new Date(d.t).getDay()][0]}</span>)}
+                {h.days.map((d) => <span key={d.day}>{WD[new Date(d.t).getDay()]?.[0]}</span>)}
               </div>
             </div>
           </div>

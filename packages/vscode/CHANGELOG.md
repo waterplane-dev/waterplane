@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.18 - 2026-11-28
+
+- Maintenance release.
+
 ## 0.9.17 - 2026-11-28
 
 ### New
