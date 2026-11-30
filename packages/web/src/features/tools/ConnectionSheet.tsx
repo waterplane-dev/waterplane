@@ -1,7 +1,7 @@
 import { Activity } from "lucide-react";
 import { SheetHead } from "../../Sheet";
 import { StripsGear } from "../../StripsGear";
-import { FilterChip } from "../../kit";
+import { ViewTabs } from "../../kit";
 import { NetHealthSheet, type NetHealthFocus } from "./NetHealthSheet";
 import { SpeedTestSheet } from "./SpeedTestSheet";
 import { connectionTab } from "../../connTest";
@@ -27,11 +27,8 @@ export function ConnectionSheet({ onClose, ...health }: HealthProps & { focus?: 
   return (
     <div className="sheet">
       <SheetHead title={TITLE.connection} icon={<Activity size={16} />} onClose={onClose}><StripsGear /></SheetHead>
-      <div className="fchips" aria-label="Connection" style={{ padding: "0 calc(var(--gutter) - 3px)", flexShrink: 0 }}>
-        {TABS.map((t) => (
-          <FilterChip key={t} on={tab === t} clears={false} onClick={() => connectionTab.set(t)}>{TAB.connection[t]}</FilterChip>
-        ))}
-      </div>
+      <ViewTabs label="Connection" on={tab} tabs={TABS.map((t) => ({ key: t, label: TAB.connection[t] }))}
+        onPick={(t) => connectionTab.set(t)} />
       {tab === "health"
         ? <NetHealthSheet {...health} onClose={onClose} embedded />
         : <SpeedTestSheet onClose={onClose} embedded />}

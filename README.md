@@ -4,23 +4,21 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/waterplane-dev/waterplane/badge)](https://scorecard.dev/viewer/?uri=github.com/waterplane-dev/waterplane)
 
 <!-- site:intro -->
-**An IDE, rethought for the phone in the age of agentic coding.** The agent writes the code; what
-you need in your hand is the steering. waterplane drives the real Claude Code CLI on your own
-desktop, from the next room or, over Tailscale, from anywhere, and puts the workbench around it:
-files and diffs, commits and builds, the screenshots it makes, a queue and a schedule, and what
-every turn costs. And it is made to be
-customized: a plugin adds the button, switch or status line your way of working needs.
+**An IDE, rethought for the phone in the age of agentic coding.** The agent writes the code; you
+steer from your phone. waterplane drives the real Claude Code CLI on your own desktop and puts the
+workbench around it: diffs, commits, builds, screenshots, a queue, and what every turn costs.
 
 [Try the demo](https://waterplane-dev.github.io/demo/) · [Install](#install) ·
 [How it compares](#how-it-compares) · [Security](SECURITY.md) · [Open source (MIT)](LICENSE) ·
 macOS, Linux, Windows via WSL2 · Android app or web app, no iOS app yet
 
-**Like the idea? [Star it on GitHub](https://github.com/waterplane-dev/waterplane)**: a star is
-what helps other people find waterplane.
-
 <a href="https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4"><img src="docs/media/first-look.gif" width="270" alt="A session starts from the phone; Claude Code on the desktop builds the app and screenshots it in the iOS simulator and the Android emulator; the two screenshots are combined, the clipped Android button circled and sent back; Claude fixes it, re-checks both, and the debug APK arrives as a download for the real phone"></a>
 
 *A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4), with pause and seek.*
+
+**Like the idea?** Do me a favour and
+[star waterplane on GitHub](https://github.com/waterplane-dev/waterplane). It helps other people
+find it, and it tells me to keep going.
 <!-- /site:intro -->
 
 - **The real CLI, not a re-implementation.** Every slash command, plan and trust prompt and the
@@ -218,6 +216,8 @@ APK from the [latest release](https://github.com/waterplane-dev/waterplane/relea
 Windows, Docker, agent install, notifications, a second phone or desktop, the background service,
 updating and every environment variable: [docs/install.md](docs/install.md).
 <!-- /site:install -->
+
+Got it running? A [star](https://github.com/waterplane-dev/waterplane) tells me it worked for someone.
 
 ## What you get
 

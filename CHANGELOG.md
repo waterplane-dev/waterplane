@@ -5,6 +5,17 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.40
+
+### New
+
+- **Plugins can show a picture on a repo's card.** Switch it on per repo on the repo's set-up page (it is off by default). You can refresh the picture, tap to enlarge it and use the plugin's actions beside it, or turn on auto-update on your phone, which warns you what it costs.
+- **Switching views now uses tabs.** Apps, Setup & health, Waiting work, Connection, Archive, Pull and the repo and agent readings show underlined tabs, so they no longer look like filters.
+
+### Fixed
+
+- **Signing in from a shell no longer offers a link that only works on the desktop.** During `claude auth login`, the app now leaves out the Open button for the desktop-only sign-in page and keeps the printed code link.
+
 ## 0.1.39
 
 ### Fixed

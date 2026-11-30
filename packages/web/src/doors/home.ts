@@ -34,4 +34,7 @@ export const area: DoorArea = {
     { label: "Images & documents", from: "repo menu", to: "gallery", title: TITLE.gallery, taps: 2 },
     { label: "Setup & health", from: "repo menu", to: "setupcheck", title: TITLE.health, tab: "This repo", task: "Check this repo's setup", taps: 2 },
   ],
+  noDoor: {
+    pluginTile: "opened by tapping the picture on a plugin's tile on a repo's card (features/plugins/PluginTiles.tsx), which exists only while a running plugin has a tile switched on for that repo",
+  },
 };

@@ -55,6 +55,8 @@ import { clearLoss, reportLoss } from "./lossNotice.ts";
  */
 export const LS = {
   healthAxis: lsKey("healthAxis"),
+  /** Which plugin tiles this PHONE auto-updates every 2 s (`{ [pluginId]: true }`), off by default — it spends this phone's data (`features/plugins/tile*`). Never synced. */
+  pluginTileAuto: lsKey("pluginTileAuto"),
   /** The app lock's switch ("1"/"0"). A security switch, so never in `UI_RESET_KEYS`, and never synced. */
   appLock: lsKey("appLock"),
   /** The sentinel path's `{ ct, nonce }`: random bytes under the lock's key, nothing secret (`features/appLock`). */
@@ -134,7 +136,7 @@ export const KEY_SCOPE = {
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
   hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
-  healthAxis: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
+  healthAxis: "device", pluginTileAuto: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
   hostSwitch: "device", hostSwitchFailed: "device", pairCodesSent: "device", hostOpenAfter: "device", hostsGone: "device",
   // that host's ledger row and LAN identity: parked with it
   deviceToken: "host", lanIdentity: "host", passive: "host",

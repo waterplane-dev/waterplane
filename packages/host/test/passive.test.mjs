@@ -214,3 +214,9 @@ test("passiveAllows: a passive token never reaches compliance, the triage mark, 
     for (const m of ["GET", "POST"]) assert.equal(passiveAllows(m, p, q(), none), false, `${m} ${p}`);
   }
 });
+
+test("passiveAllows: a passive token never reads a plugin's tile nor switches it on a repo", () => {
+  for (const p of ["/api/plugin-tile/sim", "/api/plugin-tile/sim/repo"]) {
+    for (const m of ["GET", "POST"]) assert.equal(passiveAllows(m, p, q(), none), false, `${m} ${p}`);
+  }
+});

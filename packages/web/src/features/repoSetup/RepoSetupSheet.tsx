@@ -4,7 +4,7 @@
  *
  * Two reads, each with its own failure: the opt-ins and the setup checklist (the basics row).
  */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronRight, CircleAlert, Clock, SquareCheckBig, Loader, RefreshCw, Search, Wrench } from "lucide-react";
 import { SETUP_BASICS, optInActiveWords, optInDef, repoShown, setupRows } from "@waterplane/shared";
 import type { ComplianceReport, OptInReport, RepoTarget, SetupRow } from "@waterplane/shared";
@@ -17,7 +17,7 @@ import { Sheet } from "../../Sheet";
 import { Empty } from "../../Empty";
 import { CantInline } from "../../Unavailable";
 import { Button, Hint, useOfflineGate } from "../../kit";
-import { useCore, useQueueEntries, useStore } from "../../sdk";
+import { featureManifests, useCore, useQueueEntries, useStore } from "../../sdk";
 import {
   IN_QUEUE_WORDS, activeHead, flatRows, footerView, outcomeWords, pageRows, paidWords, planNow, queuedOptIns, sentLine, shownOutcomes, standing, tickable,
   tickedKeys, NO_RUN, type Outcome,
@@ -162,6 +162,8 @@ function Page({ repo }: { repo: RepoTarget }) {
         {offers.data && checks.data && rows.length === 0 && (
           <div className="empty empty-msg">Nothing left to set up here: everything that fits this repo is on or answered.</div>
         )}
+        {/* Sections other features draw for this repo (the plugins' Simulators): handed over by the manifests, never imported. */}
+        {featureManifests().flatMap((f) => (f.repoSetupSections ?? []).map((d) => <Fragment key={`${f.id}:${d.id}`}>{d.render(repo)}</Fragment>))}
       </div>
     </Sheet>
   );

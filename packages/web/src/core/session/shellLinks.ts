@@ -18,10 +18,11 @@ export function sourceLabel(l: Pick<ShellLink, "source">): string | null {
   return l.source === "browser" ? "a program asked to open this" : null;
 }
 
-/** A `local` link points at the desktop's own localhost, which the phone cannot
- *  reach — so it is a sentence instead of an Open button. */
+/** A `local` link points (or, as a sign-in, returns) at the desktop's own
+ *  localhost, which the phone cannot reach — so it is a sentence instead of an
+ *  Open button. `claude auth login` opens one beside the code link it prints. */
 export const LOCAL_LINK_NOTE =
-  "this link points at the desktop's own localhost — it can't be opened from the phone; use the command's no-browser / device flag (see logins)";
+  "this link points or returns to the desktop's own localhost — it can't be opened from the phone; use the other link if there is one, or the command's no-browser / device flag (see logins)";
 
 /** The code button's words. */
 export function copyCodeLabel(code: string): string {

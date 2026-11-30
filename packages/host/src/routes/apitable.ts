@@ -111,6 +111,10 @@ export interface ApiCtx {
   pluginAsset?(pluginId: string, file: string): import("../plugins/pluginassets.js").AssetResult;
   /** A plugin's README.md (`PluginRegistry.readme`), for the Plugins screen's "Read more". */
   pluginReadme?(pluginId: string): import("../plugins/pluginassets.js").ReadmeResult;
+  /** One reading of a plugin's main-view tile (`api.tile`, `PluginRegistry.readTile`). Never rejects. */
+  pluginTile?(pluginId: string): Promise<{ status: number; body: import("@waterplane/shared").PluginTileAnswer }>;
+  /** Switch a plugin's tile on/off for one repo (`PluginRegistry.setTileRepo`); `dir` is already contained and is turned into the path the repo listing names. */
+  pluginTileRepo?(pluginId: string, dir: string, on: boolean): Promise<string[] | "full" | null>;
   /** A file a plugin offered (`api.offerFile`, `PluginRegistry.offeredFile`); null when gone. */
   pluginFile?(pluginId: string, token: string): { file: string; name: string; size: number; mtime: number; token: string; delivered(): void } | null;
 }

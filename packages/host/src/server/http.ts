@@ -19,6 +19,8 @@ import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { normalizeDeviceName, type DeviceTokenResponse, type PassiveAuthFields, type PassiveStateResponse, type PeerKind, logTag, BRAND, INSTALL_ALLOW_KEY, installAllowSetting } from "@waterplane/shared";
+import { discoverTargets } from "../repos.js";
+import { realResolve } from "../scaffold.js";
 import { SlowJobs } from "../slowjobs.js";
 import { passiveAllows, passiveItems, passiveNeverAllows, queuedApkIn } from "../passive.js";
 import { learnFrontDoors, requestPeerKind, isProxied, localProcessRefusal, tlsServerName, unprovenName, unverifiedNameLine } from "../net.js";
@@ -463,6 +465,13 @@ export function createHttp(ctx: ServerCtx) {
         pluginRoute: (id, method, parts) => ctx.plugins.route(id, method, parts),
         pluginAsset: (id, file) => ctx.plugins.assetFile(id, file),
         pluginReadme: (id) => ctx.plugins.readme(id),
+        pluginTile: (id) => ctx.plugins.readTile(id),
+        pluginTileRepo: async (id, dir, on) => {
+          // Stored as the listing names the repo — the phone compares it to `RepoTarget.worktreePath` by string.
+          let named = dir;
+          try { const r = realResolve(dir); named = (await discoverTargets(ctx.ROOT)).find((t) => realResolve(t.worktreePath) === r)?.worktreePath ?? dir; } catch { /* keep dir */ }
+          return ctx.plugins.setTileRepo(id, named, on);
+        },
         pluginFile: (id, token) => ctx.plugins.offeredFile(id, token),
         peers: ctx.peers, canManage: (k) => ctx.auth.canManage(k),
         // Bound to THIS request's identity — what the token gate above admitted.

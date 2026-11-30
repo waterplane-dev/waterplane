@@ -13,6 +13,8 @@ import { DecisionLogDoor, PluginsSettings } from "./PluginsSettings";
 import { UpdatesAutoRow, UpdatesDoor } from "./UpdatesSettings";
 import { PluginManagerSheet } from "./PluginManagerSheet";
 import { UpdatesSheet } from "./UpdatesSheet";
+import { TileSheet } from "./TileSheet";
+import { RepoSimulators } from "./RepoSimulators";
 import { onResult, onStatus } from "./updatesActions";
 import { PluginsToolbar } from "./PluginsToolbar";
 import { allPlugins, applyLiveList, decisions, plugins } from "./store";
@@ -24,6 +26,7 @@ export { openPluginSettings } from "../../settingsFocus";
 /** The host's plugin list as "is it on" reads it (cached per host), read-only outside this feature:
  *  bound into the SDK's `isExtensionEnabled` by core. */
 export { pluginsLive, pluginsOn } from "./store";
+export { RepoTiles } from "./PluginTiles";
 export { openUpdates } from "./updatesActions";
 export { UpdatesTopDoor } from "./UpdatesSettings";
 export { useUpdatesStatus } from "./store";
@@ -35,6 +38,7 @@ export const manifest: FeatureManifest = {
     { id: "decisions", persisted: false, render: () => createElement(DecisionLogSheet) },
     { id: "pluginManager", persisted: false, render: () => createElement(PluginManagerSheet) },
     { id: "updates", persisted: false, render: () => createElement(UpdatesSheet) },
+    { id: "pluginTile", persisted: false, render: () => createElement(TileSheet) },
   ],
   messages: {
     "plugin.list": (msg) => {
@@ -60,6 +64,7 @@ export const manifest: FeatureManifest = {
     // After the rack: a section per installed plugin.
     { group: "tools", order: 10, render: () => createElement(PluginsSettings) },
   ],
+  repoSetupSections: [{ id: "simulators", render: (repo) => createElement(RepoSimulators, { repo }) }],
   toolbarItems: [
     { id: "plugins", render: (_c, ctx) => createElement(PluginsToolbar, { active: ctx.active, label: ctx.label, dismiss: ctx.dismiss, openMenu: ctx.openMenu }) },
   ],

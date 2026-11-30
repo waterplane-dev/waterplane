@@ -31,6 +31,10 @@ const ROUTES = [
   "GET /api/plugin-file/:id/:token",
   // A plugin's README.md, for the Plugins screen's "Read more".
   "GET /api/plugin-readme/:id",
+  // A plugin's main-view tile (`api.tile`, 2.13): POST, it runs a capture.
+  "POST /api/plugin-tile/:id",
+  // A person's switch for the tile on one repo's card (kept by the host): POST, not passive.
+  "POST /api/plugin-tile/:id/repo",
   // A plugin's static assets (`manifest.assets`): GET|HEAD, flat names, streamed.
   "* /api/plugin/:id/asset/:file",
   // A plugin's own routes (`api.route`, plugin API 1.2) — added in the commit that added them.

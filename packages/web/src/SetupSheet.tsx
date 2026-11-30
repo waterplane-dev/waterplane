@@ -57,7 +57,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Activity, AlertTriangle, Bot, Check, EyeOff, Lightbulb, RefreshCw, Send, ShieldAlert, ToggleRight, Wrench, X,
+  Activity, AlertTriangle, Check, EyeOff, Lightbulb, RefreshCw, Send, Wrench, X,
 } from "lucide-react";
 import { AgentReadingsRegion } from "./AgentReadingsRegion";
 import { AGENT_REGION_WORDS } from "./agentReadingsWords";
@@ -87,12 +87,12 @@ import type { SendSeed } from "./sendIntent";
 import { regionWords } from "./repoHealthWords";
 import { core } from "./core/api";
 import { Explain } from "./Explain";
-import { FilterChip } from "./kit/FilterChip";
 import type { CoreApi } from "./sdk/types";
 import { aimEvidence, peekEvidence } from "./sdk/evidence";
 import { showToast } from "./toast";
 import { Button } from "./kit/Button";
 import { Hint } from "./kit/Hint";
+import { ViewTabs } from "./kit";
 import { AlwaysOnRows, type SessionDoor } from "./AlwaysOnRows";
 import { AcceptControl, AcceptedSection, MarkedSection, DigestGroup, TriageControl, WatchVerdict } from "./ExposureAccept";
 import {
@@ -366,38 +366,28 @@ export function SetupSheet({
             aria-label="repo"
           />
 
-          {/* A body-changing choice: a labelled row of chips, directly above
-              the first thing it changes (`ContextSheet.tsx`'s grammar, written
-              above both its returns). The kit's FilterChips, like the repo-health
-              scope row right under it: a solid `.key.active` here stacked two
-              chip styles on one screen. One of the two is always lit, so no ×. */}
+          {/* A body-changing choice: a tab strip (`ViewTabs`), directly above
+              the first thing it changes, written above both its returns. Tabs, not
+              chips: it opens another body, it does not cut this one. */}
           {embedded ? (
             <Explain of="what this section compares">{region === "optins" ? OPTINS_REGION_WORDS
               : region === "watch" ? WATCH_REGION_WORDS : region === "agents" ? AGENT_REGION_WORDS : regionWords(region)}</Explain>
-          ) : <div className="ts-filter" role="group" aria-label="reading">
-            <span className="ctx-stackpick-lab">reading</span>
+          ) : <>
             {/* Back to the repo's own reading with the region. A subtree's
                 CLAUDE.md series is a different claim about a different file —
                 so the scope is dropped rather than left to leak into a region
                 that has no picker to say it is on. */}
-            <FilterChip on={region === "series"} clears={false} onClick={() => setRegion("series")}>
-              <Activity size={14} /> over time
-            </FilterChip>
-            <FilterChip on={region === "watch"} clears={false}
-              onClick={() => { setRegion("watch"); setScope(null); }}>
-              <ShieldAlert size={14} /> watch
-            </FilterChip>
-            <FilterChip on={region === "optins"} clears={false}
-              onClick={() => { setRegion("optins"); setScope(null); }}>
-              <ToggleRight size={14} /> opt-ins
-            </FilterChip>
-            <FilterChip on={region === "agents"} clears={false}
-              onClick={() => { setRegion("agents"); setScope(null); }}>
-              <Bot size={14} /> agents
-            </FilterChip>
+            <ViewTabs<ReadingsRegion> label="reading" on={region}
+              onPick={(r) => { setRegion(r); if (r !== "series") setScope(null); }}
+              tabs={[
+                { key: "series", label: "over time" },
+                { key: "watch", label: "watch" },
+                { key: "optins", label: "opt-ins" },
+                { key: "agents", label: "agents" },
+              ]} />
             <Explain of="what this region compares">{region === "optins" ? OPTINS_REGION_WORDS
               : region === "watch" ? WATCH_REGION_WORDS : region === "agents" ? AGENT_REGION_WORDS : regionWords(region)}</Explain>
-          </div>}
+          </>}
 
           {region === "watch" ? (<>
             <SetupRegion

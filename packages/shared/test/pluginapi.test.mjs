@@ -41,9 +41,9 @@ test("pluginApiProblem: a newer minor, another major or no version is refused in
 });
 
 test("2.0: a 1.x plugin is refused, and the sentence names where the 2.0 contract is written", () => {
-  assert.equal(PLUGIN_API_VERSION, "2.12.0");
+  assert.equal(PLUGIN_API_VERSION, "2.13.0");
   const why = pluginApiProblem("1.8");
-  assert.match(why, /^apiVersion is "1\.8"; this daemon speaks 2\.12\.0, and loads plugins written for 2\.0 up to 2\.12; this plugin was written for an older API and must be updated/);
+  assert.match(why, /^apiVersion is "1\.8"; this daemon speaks 2\.13\.0, and loads plugins written for 2\.0 up to 2\.13; this plugin was written for an older API and must be updated/);
   assert.ok(why.endsWith(" — the 2.0 contract is docs/plans/backend-contract-v2.md"), why);
   assert.match(pluginApiProblem(1), /docs\/plans\/backend-contract-v2\.md$/);
   assert.equal(pluginApiProblem("2.0"), null);
@@ -59,7 +59,8 @@ test("2.0: a 1.x plugin is refused, and the sentence names where the 2.0 contrac
   assert.equal(pluginApiProblem("2.10"), null); // 2.10: setupFix's newProject
   assert.equal(pluginApiProblem("2.11"), null); // 2.11: api.optIn
   assert.equal(pluginApiProblem("2.12"), null); // 2.12: api.screenCapture
-  assert.match(pluginApiProblem("2.13"), /this daemon speaks 2\.12\.0, and loads plugins written for 2\.0 up to 2\.12; this plugin needs a newer daemon$/);
+  assert.equal(pluginApiProblem("2.13"), null); // 2.13: api.tile, PluginView.tile
+  assert.match(pluginApiProblem("2.14"), /this daemon speaks 2\.13\.0, and loads plugins written for 2\.0 up to 2\.13; this plugin needs a newer daemon$/);
   assert.doesNotMatch(pluginApiProblem("3.0"), /backend-contract-v2/); // a newer plugin needs a newer daemon, not this doc
 });
 

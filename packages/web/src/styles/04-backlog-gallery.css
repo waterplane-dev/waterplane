@@ -104,6 +104,22 @@
 .fchip.on .fchip-pill { color: var(--accent); background: var(--accent-tint); border-color: var(--accent-edge); }
 .fchip.on .fchip-pill:has(.fchip-x) { padding-right: var(--sp-8); }
 .fchip:active .fchip-pill { background: var(--raise); }
+/* `kit/ViewTabs.tsx`: a switch between VIEWS, drawn as an underlined strip so it never reads as a
+   filter pill. Full width with a rule under it; the lit tab is accent text on a 2 px accent bar. */
+.vtabs { display: flex; gap: 0; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.vtabs::-webkit-scrollbar { display: none; }
+.vtab {
+  flex: 1 0 auto; min-height: 44px; padding: 0 var(--sp-12); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-6);
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--fg); font: inherit;
+  font-size: calc(var(--fs-14) * var(--ui-font, 1)); white-space: nowrap; cursor: pointer;
+}
+.vtab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: var(--fw-semibold); }
+.vtab:active { background: var(--raise); }
+/* A second level (`nested`): smaller type, no rule of its own, a gap before the body. */
+.vtabs.sub { border-bottom: 0; margin-bottom: var(--sp-6); }
+.vtabs.sub .vtab { flex: 0 0 auto; min-height: 40px; font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+/* Inside a container that already pads its gutter: the strip runs edge to edge, its tabs on the same margin. */
+.vault-cards > .vtabs, .vault-cards > * > .vtabs { margin-left: calc(var(--gutter) * -1); margin-right: calc(var(--gutter) * -1); }
 /* A choice among worded options (`kit/RadioRows.tsx`): a round dot on the left,
    filled when chosen, and the label as a full wrapping sentence. Never a fill —
    the solid accent means "tap here next" and nothing else (owner, 2026-10-13). */

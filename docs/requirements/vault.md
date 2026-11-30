@@ -975,10 +975,10 @@ A second device is added from the new phone's Connect screen without a recovery 
 - note: R-vault-066 stays requested: the WebAuthn and Mac approvers are not built. Not tried on a second real phone.
 
 ### R-vault-183 · shipped
-A browser on Windows can be added to a vault as a device, from the desktop's `wp-secret devices add --name <name>` and the browser's own Connect screen, and then approves the vault's cards with Windows Hello or a security key. The add takes three taps in the browser, one passkey prompt each: make the passkey, lock the vault key with it, check it; a device that is already in the vault approves the add between the first two. A passkey that can sync to other devices (Chrome's Google Password Manager, iCloud Keychain) is refused in words that name the way out, and a vault never starts on or moves to a browser. A browser that is not one of the vault's devices says how to become one and can still show and deny cards. An answer carries the answering device's own proof (its tag), so a browser cannot answer a phone's copy of a card; an answer without the tag is taken only from an app from before the tag, and only while every device of the vault is, and always was, an Android phone (a browser whose add failed after it was sent the vault key counts as one that was).
+A browser on Windows can be added to a vault as a device, from the desktop's `wp-secret devices add --name <name>` (which still asks for y there) or by a tap in the browser's own Connect screen (R-vault-214), and then approves the vault's cards with Windows Hello or a security key. The add takes three taps in the browser, one passkey prompt each: make the passkey, lock the vault key with it, check it; a device that is already in the vault approves the add between the first two. A passkey that can sync to other devices (Chrome's Google Password Manager, iCloud Keychain) is refused in words that name the way out, and a vault never starts on or moves to a browser. A browser that is not one of the vault's devices says how to become one and can still show and deny cards. An answer carries the answering device's own proof (its tag), so a browser cannot answer a phone's copy of a card; an answer without the tag is taken only from an app from before the tag, and only while every device of the vault is, and always was, an Android phone (a browser whose add failed after it was sent the vault key counts as one that was).
 - asked: 2026-11-24 (owner: a browser passkey as a vault device, WP3 of the multi-device plan)
 - shipped: d629dbf55
-- note: plan in docs/analysis/vault/MULTI-DEVICE-PLAN.md; trial steps in docs/analysis/vault/WP3-TRIAL.md. Not tried on a real Windows machine. R-vault-066 stays requested: the Mac native approver is not built.
+- note: since R-vault-214 the add can also start by a tap in the browser; the desktop command is unchanged. Plan in docs/analysis/vault/MULTI-DEVICE-PLAN.md; trial steps in docs/analysis/vault/WP3-TRIAL.md. Not tried on a real Windows machine. R-vault-066 stays requested: the Mac native approver is not built.
 
 ### R-vault-184 · shipped
 A browser's passkey works only at the address it was added on: the same host at another port, another site on that host, or a page whose browser storage was cleared opens nothing. The screens say so before the first tap and when it happens: what address the passkey belongs to, that clearing the browser's site data ends the device (remove it and add the browser again), that a renamed desktop needs its own, and that removing the device does not delete the passkey from Windows.
@@ -1046,7 +1046,7 @@ A card that exports or backs up the whole vault fits a phone: its title says ALL
 A browser that is not one of the vault's devices shows the add command whole: a name field is filled in with what the browser is ("Edge on Windows") and can be changed, and the command to copy carries it as one shell word. No screen there asks the person to replace a placeholder.
 - asked: 2026-11-25 (owner, screenshot: "what name do i have to put? why not have a button for the user to press?")
 - shipped: 397649363
-- note: the add still starts on the desktop and its code is still confirmed there (R-vault-183); R-vault-214 is the button.
+- note: the command to copy still exists, and the desktop still asks for y there (R-vault-183); R-vault-214 is the button, so a browser can also start the add by a tap, and the approving device then compares the code.
 
 ### R-vault-196 · shipped
 Two daemons on one data folder, on macOS or Linux, never lose each other's save of the vault: a save made from a read that another program has replaced since is refused in words with nothing written, and the last look and the replacement happen while no other daemon saves. A crash or a kill leaves no lock behind, and where the lock cannot be had (an older Node, an odd file system, a program that keeps it) the save goes on as without it and the host log says so once. A reset or start over never throws away another daemon's save, and one refused for that reason leaves the history, found and repos records sealed. - note: not run on Linux or WSL. A save of what was read before vault.json was deleted no longer writes it again.
@@ -1146,3 +1146,58 @@ After one waiting ask is answered on the phone, the next waiting ask opens by it
 - asked: 2026-11-28 (owner, with a screenshot: "After approving the first the second should automatically open up")
 - shipped: (this commit)
 - note: changes JOURNEY-SPEC §3.2, where nothing opened by itself and the receipt had a `Next` button (removed). Not tried on a real phone.
+
+### R-vault-216 · shipped
+The changed card never says a file is "committed" unless its bytes equal the last commit's. A clean `git status` is checked by hashing the file as a git blob and comparing it with `HEAD`, and only bytes that hash to the SHA-256 the card shows count; a difference or an unreadable side says uncommitted; a file under a clean/eol filter, or a path git tracks nowhere while its status is silent, says nothing about git (never "uncommitted change" of something that is not tracked). The terminal's `consumer pin` prints the daemon's git line for the same hashes and asks git nothing itself. A script word reached through symlinks reads every link on the way: a link that is not HEAD's is uncommitted, one git never tracked is "not in git", and a path that is not a repository says nothing.
+- asked: 2026-11-29 (Fable review of the signed pin, finding on `host/runchange.mts`, reproduced with `git update-index --assume-unchanged`)
+- shipped: (this commit)
+
+### R-vault-217 · shipped
+The daemon's git calls in a registration root switch off the two programs a repo's own config could make git run for a read: `core.fsmonitor` (false) and the signature check of `git log` (`log.showSignature=false`, so `gpg.program` never runs), and `refs/replace` is ignored. What is NOT switched off: `git status` can still run a clean/process filter that the repo's `.gitattributes` names for a stat-dirty file; the card's "committed" does not rest on that call (it is bound to the hash of the bytes read here), and a filtered path says nothing about git.
+- asked: 2026-11-29 (same review)
+- shipped: (this commit)
+
+### R-vault-218 · shipped
+A vault-run program whose file name (after the last slash) is `python*` or `pypy*` starts with `PYTHONNOUSERSITE=1`, set by the daemon's relay after the caller's names and the secrets, so the user site (a `.pth` file in the home directory) cannot run with the secret. It does not hold when the command runs python through another program (a wrapper script, `env`, `uv run`), or when python is started with `-E`, which makes it ignore every `PYTHON*` variable (`-I` also switches the user site off and does hold).
+- asked: 2026-11-29 (same review, `host/running.mts` / `shared/running.mts`)
+- shipped: (this commit)
+
+### R-vault-219 · shipped
+`wp-secret consumer pin --changed` (and the phone's "Re-pin changed programs" above the registered programs) recomputes every registered program's pin on the desktop and says per program: unchanged, script changed, interpreter upgraded (the same command word now resolves to a new file, shown as "node 26.12.0 → 26.13.0" read off the two paths, or the two paths when no version can be read), program file changed in place, missing, not pinnable, or not pinned. When the old interpreter file is gone from disk the line says so ("was … (no longer on disk) → now …"); when the new one lies inside the program's own folder, or in a folder the person can write to that is no usual install folder, the line says that instead of presenting an ordinary upgrade; paths printed on the card lose control and bidi characters and are capped.
+- asked: 2026-11-29 (`.claude/outbox/vault-signed-pin/REVIEW.md`, "One card for all changed pins")
+- shipped: (this commit)
+
+### R-vault-220 · shipped
+All changed programs go on ONE card: each with its name (and its id only where two programs on the card share a name), which file changed and where it stands in git (the same git line as a held `wp-secret run`, also for a changed program file that lies inside the folder, such as `./run.sh`); the folder in the card's frame is counted from the re-pinnable rows only; an interpreter upgrade shared by several programs is one line, "used by N programs". One fingerprint re-pins exactly that list; nothing changed, no card; no approval, nothing changes. An interpreter-upgrade line names what changed and never vouches for the new file: it always shows the new path (quoted, shortened in the middle), and says "a folder you can write to" when that folder or any folder above it is owned by this account or group- or world-writable, except a usual install folder (Homebrew `/opt/homebrew`, `/Applications`, `~/.local/bin`, `~/.cargo`, `~/.nvm`), where the account can write too and the caveat is not shown. A path printed on any card or terminal line cannot close the card's quotes or open a new ` · ` part: quote marks inside it print as `'`, the separator as ` - `; two different paths that would print the same show their first differing folder instead.
+- asked: 2026-11-29 (same review)
+- shipped: (this commit)
+
+### R-vault-221 · shipped
+The card re-pins the files as they were when it was raised (and, from the terminal, as the terminal showed them): a program whose files changed again before the approval is not re-pinned and is named in the reply; the others are. A row whose save throws is named apart (`failed`) and never hides the rows saved before it; when no row was re-pinned the card closes as failed, never as approved with "pinned 0".
+- asked: 2026-11-29 (same review)
+- shipped: (this commit)
+
+### R-vault-222 · shipped
+A program whose pinned file or interpreter is missing is listed on the card and never re-pinned by it; when only missing ones are left, no card is raised and the reply says how many are missing instead of claiming every program hashes as pinned. A program that was never pinned is not on the card (`wp-secret consumer pin ID` pins it on its own).
+- asked: 2026-11-29 (same review)
+- shipped: (this commit)
+
+### R-vault-223 · shipped
+The vault's agent skill tells an agent to run `wp-secret consumer pin --changed` after committing a registered program's script, so the card comes while the person is in the session.
+- asked: 2026-11-29 (same review)
+- shipped: (this commit)
+
+### R-vault-230 · shipped
+The vault's README ("What it does not stop") and its architecture notes (13.2) say that on Linux with `kernel.yama.ptrace_scope = 0` (Fedora's default; Ubuntu ships 1) a same-uid process can attach to the daemon or a vault-run program and read its memory, so the vault protects nothing there against the owner's own code. They give the check (`cat /proc/sys/kernel/yama/ptrace_scope`) and the fix (1, via sysctl.d), and say WSL is untested; for macOS they say that with Developer Mode off (`DevToolsSecurity -status`) a debugger attach needs an administrator's authorization (observed: it waits), and that with Developer Mode on or `get-task-allow` a same-user debugger can attach.
+- asked: 2026-11-29 (Fedora finding, signed-pin validation)
+- shipped: (this commit)
+
+### R-vault-231 · shipped
+`wp-secret status` on Linux (WSL included) prints a warning when `/proc/sys/kernel/yama/ptrace_scope` reads 0 or is absent ("Yama is not active"): the setting, its value, what it means in one sentence, and the fix (`echo 'kernel.yama.ptrace_scope = 1' | sudo tee /etc/sysctl.d/10-ptrace.conf && sudo sysctl --system`). A read error says nothing; the setting is never changed. Separately, a path or version a card shows that mixes letters of more than one script, or has a non-ASCII letter among ASCII ones, gets a note after the quoted path naming up to 3 such code points (`has non-Latin letters: а U+0430`); lookalikes are named, never mapped or refused.
+- asked: 2026-11-30 (review of R-vault-230)
+- shipped: (this commit)
+
+### R-vault-232 · shipped
+Vault leads the person to a due re-pin and the re-pin button shows its own state. A registered program whose files no longer hash as pinned, and that the one re-pin card would take (script changed, interpreter upgraded, program changed in place; never a missing or unpinnable one), carries the users mark `pin-changed` ("changed since pinned"), computed with the card's own `computePin` + `classifyPin` (a failure is no mark, never a wrong one; answers cached per registration on its files' stat). Vault home's use row then shows a chip "N to re-pin" that opens Users cut to exactly those N ("n of N — changed since pinned", with a clear); "to look at" does not count them again. Above the registered programs one line says what happened ("2 programs changed since you pinned them. Their runs wait for a card until you re-pin."), and the button carries the count ("Re-pin 2 changed programs"). A tap shows "Checking…" in the button's place; a raised card opens over the screen, and while it waits the block says "Card sent — approve it with your fingerprint." with an `Open card` button; "nothing to re-pin" is said in the button's place with a check. After the approval the list is read again, so the marks, the count and the chip go, and when the desktop checked every pin the block says "All registered programs match their pins." With nothing changed the button stays, quieter, and the desktop still rechecks on a tap.
+- asked: 2026-11-30 (owner, real-phone look)
+- shipped: (this commit)

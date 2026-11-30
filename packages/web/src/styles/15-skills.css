@@ -50,3 +50,28 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .sk-scope .seg { min-width: 0; min-height: 44px; padding: var(--sp-4); font-size: calc(var(--fs-13) * var(--ui-font, 1)); background: none; }
 /* Picked = outlined accent text, never the value selector's fill: two filled pairs on one card read as one control. */
 .sk-scope .seg.on { background: none; color: var(--accent); border-color: var(--accent); font-weight: var(--fw-semibold); }
+
+/* A plugin's picture tile on a repo's card (features/plugins/PluginTiles.tsx) and its enlarged sheet. */
+.tile-card { display: flex; gap: var(--sp-10); align-items: flex-start; padding: var(--sp-14) var(--gutter); background: var(--panel); border-bottom: 1px solid var(--line); }
+.tile-pic { flex: 0 0 auto; width: 96px; min-height: 96px; max-height: 168px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--bg); color: var(--muted); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.tile-pic img { display: block; width: 100%; height: auto; max-height: 168px; object-fit: contain; }
+/* The sheet's picture, lines and age take the gutter the `.set-row`s below them already have. */
+/* In a repo card's left column (under the pending lines): a fixed 12.5em so the chips column keeps its 9em beside it at 390px. */
+.tile-card.in-repo { width: 100%; max-width: 100%; box-sizing: border-box; padding: var(--sp-4) 0; background: none; border-bottom: none; gap: var(--sp-6); }
+.tile-card.in-repo .tile-title { white-space: normal; overflow-wrap: anywhere; }
+.tile-card.in-repo .tile-pic { width: 56px; min-height: 56px; max-height: 100px; }
+.tile-card.in-repo .tile-pic img { max-height: 100px; }
+.tile-card.in-repo .tile-head .key { min-width: 32px; width: 32px; height: 32px; padding: 0; justify-content: center; }
+.tile-sheet-top { padding: 0 var(--gutter); }
+.tile-pic.large { display: flex; width: 100%; max-height: none; height: auto; min-height: 120px; margin-bottom: var(--sp-8); }
+.tile-pic.large img { height: auto; max-height: 70svh; }
+.tile-note { padding: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); text-align: center; }
+.tile-body { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.tile-head { display: flex; align-items: center; gap: var(--sp-6); }
+.tile-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-line { font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); overflow-wrap: anywhere; }
+.tile-ok { color: var(--ok); }
+.tile-warn { color: var(--warn); }
+.tile-bad { color: var(--dead); }
+.tile-dim, .tile-age { color: var(--muted); }
+.tile-age { font-size: calc(var(--fs-12) * var(--ui-font, 1)); }

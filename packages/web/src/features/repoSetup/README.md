@@ -16,6 +16,8 @@ Plan: `docs/analysis/repo-setup/PLAN.md`.
 - `RepoSetupSheet.tsx` — overlay `repoSetup` (not persisted). Its CSS is `.repo-setup …` in
   `styles/13-insights-onboard.css`.
 
+**Sections from other features**: a manifest's `repoSetupSections` are drawn after the rows (`featureManifests()`); the plugins feature's *Simulators* switches (one per plugin with a picture tile) arrive this way, so this feature imports no other.
+
 **Reads from core**: `world.repos/backlogAuto/usage`, `queue.queueOp/queueBacklog/mintAckId/drop`,
 `launch.wire`, `nav.open/close/openSend/openSetup/openRepoHealth`, `say`.
 

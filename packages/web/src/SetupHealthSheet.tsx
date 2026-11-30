@@ -8,8 +8,7 @@
 import type { ReactNode } from "react";
 import { Activity } from "lucide-react";
 import { SheetHead } from "./Sheet";
-import { FilterChip } from "./kit/FilterChip";
-import { Hint } from "./kit";
+import { Hint, ViewTabs } from "./kit";
 import { useStore } from "./sdk";
 import type { Overlay } from "./routing";
 import { HEALTH_SECTION, TAB, TITLE } from "./sheetNames";
@@ -32,22 +31,13 @@ export function SetupHealthSheet({ self, landing, onClose }: {
   return (
     <div className="sheet health-sheet">
       <SheetHead title={TITLE.health} icon={<Activity size={16} />} onClose={close} />
-      <div className="fchips" role="group" aria-label={TITLE.health} style={{ padding: "0 calc(var(--gutter) - 3px)", flexShrink: 0 }}>
-        {(["repo", "desktop"] as const).map((t) => (
-          <FilterChip key={t} on={place.tab === t} clears={false}
-            onClick={() => go({ tab: t, section: t === "repo" ? (place.tab === "repo" ? place.section : "checks") : "checks" })}>
-            {TAB.health[t]}
-          </FilterChip>
-        ))}
-      </div>
+      <ViewTabs label={TITLE.health} on={place.tab}
+        tabs={(["repo", "desktop"] as const).map((t) => ({ key: t, label: TAB.health[t] }))}
+        onPick={(t) => go({ tab: t, section: t === "repo" ? (place.tab === "repo" ? place.section : "checks") : "checks" })} />
       {place.tab === "repo" && (
-        <div className="fchips health-sections" role="group" aria-label={TAB.health.repo} style={{ padding: "0 calc(var(--gutter) - 3px)", flexShrink: 0 }}>
-          {REPO_SECTIONS.map((s) => (
-            <FilterChip key={s} on={place.section === s} clears={false} onClick={() => go({ tab: "repo", section: s })}>
-              {HEALTH_SECTION[s]}
-            </FilterChip>
-          ))}
-        </div>
+        <ViewTabs nested label={TAB.health.repo} on={place.section}
+          tabs={REPO_SECTIONS.map((s) => ({ key: s, label: HEALTH_SECTION[s] }))}
+          onPick={(s) => go({ tab: "repo", section: s })} />
       )}
       {body ? body.render(place) : <div className="sheet-scroll"><Hint>This part of {TITLE.health} is not in this build.</Hint></div>}
     </div>

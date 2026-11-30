@@ -5,7 +5,7 @@
 import { createContext, createElement, useContext } from "react";
 import type { SheetDef } from "./sdk";
 import { useStore } from "./sdk";
-import { FilterChip } from "./kit/FilterChip";
+import { ViewTabs } from "./kit";
 import { TAB } from "./sheetNames";
 import {
   WAITING_TABS, keepWaiting, leaveWaiting, switchWaitingTab, tabOf, waitingBody, waitingTabs, type WaitingId,
@@ -28,11 +28,8 @@ export function WaitingTabs() {
   if (!id) return null;
   const on = tabOf(id, tabs);
   return (
-    <div className="fchips" role="tablist" aria-label="Waiting work" style={{ padding: "0 calc(var(--gutter) - 3px)", flexShrink: 0 }}>
-      {WAITING_TABS.map((t) => (
-        <FilterChip key={t} on={on === t} clears={false} onClick={() => switchWaitingTab(id, t)}>{TAB.waiting[t]}</FilterChip>
-      ))}
-    </div>
+    <ViewTabs label="Waiting work" on={on} tabs={WAITING_TABS.map((t) => ({ key: t, label: TAB.waiting[t] }))}
+      onPick={(t) => switchWaitingTab(id, t)} />
   );
 }
 

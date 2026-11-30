@@ -57,7 +57,7 @@ import { RefreshKey } from "./RepoHealthCards";
 import { AgentWeekBars } from "./AgentWeekBars";
 import { SetupShareCard } from "./SetupShareCard";
 import { ProbeCard } from "./ProbeCard";
-import { FilterChip } from "./kit/FilterChip";
+import { ViewTabs } from "./kit";
 import { Button } from "./kit/Button";
 import { Hint } from "./kit";
 import { CalendarRange, FlaskConical, Gauge, ListChecks, Plug } from "lucide-react";
@@ -246,11 +246,11 @@ export function AgentReadingsRegion({ repo, carried, onSkills, skillsCant }: {
         </Button>
       </div>
       {!onSkills && skillsCant ? <Hint>{skillsCant}</Hint> : null}
-      <div className="ts-filter" role="group" aria-label="agent readings view">
-        <FilterChip on={view === "now"} clears={false} onClick={() => setView("now")}><Gauge size={14} /> {AGENT_VIEW_LABEL.now}</FilterChip>
-        <FilterChip on={view === "weeks"} clears={false} onClick={() => setView("weeks")}><CalendarRange size={14} /> {AGENT_VIEW_LABEL.weeks}</FilterChip>
-        <FilterChip on={view === "tests"} clears={false} onClick={() => setView("tests")}><FlaskConical size={14} /> {AGENT_VIEW_LABEL.tests}</FilterChip>
-      </div>
+      <ViewTabs<AgentView> label="agent readings view" on={view} onPick={setView} tabs={[
+        { key: "now", label: AGENT_VIEW_LABEL.now, icon: <Gauge size={14} /> },
+        { key: "weeks", label: AGENT_VIEW_LABEL.weeks, icon: <CalendarRange size={14} /> },
+        { key: "tests", label: AGENT_VIEW_LABEL.tests, icon: <FlaskConical size={14} /> },
+      ]} />
       <div className="rh-cap rh-gutter">{AGENT_VIEW_HELP[view]}</div>
       {view === "now" ? (<>
         {repoId ? <Headline pts={pts} mk={mk} probes={probes} /> : null}

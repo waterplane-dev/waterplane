@@ -200,10 +200,15 @@ test("a browser link is published, flagged local when it is this desktop, and ke
   assert.equal(emitted.length, 1);
   addBrowserLink(core, "s1", "http://localhost:9005/cb", 2000);
   assert.equal(s.info.links.at(-1).local, true);
+  // A sign-in that comes BACK to this desktop (claude auth login's opened URL) is local too.
+  addBrowserLink(core, "s1", "https://claude.com/cai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A59513%2Fcallback&state=x", 2500);
+  assert.equal(s.info.links.at(-1).local, true);
+  addBrowserLink(core, "s1", "https://claude.ai/oauth/authorize?redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback", 2600);
+  assert.equal(s.info.links.at(-1).local, undefined, "a code-flow redirect elsewhere stays openable");
   // Screen ticks that do not show it keep it until 10 min have passed.
   setScreenLinks(core, "s1", null, undefined, 1000 + BROWSER_KEEP_MS - 1);
-  assert.equal(s.info.links.length, 2);
-  setScreenLinks(core, "s1", null, undefined, 2000 + BROWSER_KEEP_MS);
+  assert.equal(s.info.links.length, 4);
+  setScreenLinks(core, "s1", null, undefined, 2600 + BROWSER_KEEP_MS);
   assert.equal(s.info.links, undefined, "past the window, nothing — absent, never []");
 });
 

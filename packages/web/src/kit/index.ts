@@ -7,6 +7,7 @@ export { FilterBar } from "./FilterBar";
 export { SearchBox } from "./SearchBox";
 export { CountChips } from "./CountChips";
 export { FilterChip } from "./FilterChip";
+export { ViewTabs, type ViewTab } from "./ViewTabs";
 export { RadioRows, type RadioOption } from "./RadioRows";
 export { StaleHead } from "./StaleHead";
 export { Button, type ButtonProps } from "./Button";

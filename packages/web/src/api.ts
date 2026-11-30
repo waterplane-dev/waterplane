@@ -7,6 +7,7 @@ import { gitApi } from "./webapi/webapiGit";
 import { treeApi } from "./webapi/webapiTree";
 import { repoOpsApi } from "./webapi/webapiRepoOps";
 import { hostApi } from "./webapi/webapiHost";
+import { pluginsApi } from "./webapi/webapiPlugins";
 import { netApi } from "./webapi/webapiNet";
 
 /** Re-exported so call sites keep importing their network helpers from one
@@ -30,5 +31,6 @@ export const api = {
   ...treeApi,
   ...repoOpsApi,
   ...hostApi,
+  ...pluginsApi,
   ...netApi,
 };

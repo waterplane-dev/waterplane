@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
-import { BRAND, bindConversation, isDeviceId, pluginValues, PLUGIN_API_V2_DOC, PLUGIN_EVENT_RE, PLUGIN_HOOK_HOLD_DEFAULT_MS, PLUGIN_HOOK_HOLD_MAX_MS, PLUGIN_PUSH_MAX } from "@waterplane/shared";
+import { BRAND, bindConversation, isDeviceId, pluginValues, PLUGIN_API_V2_DOC, PLUGIN_EVENT_RE, PLUGIN_HOOK_HOLD_DEFAULT_MS, PLUGIN_HOOK_HOLD_MAX_MS, PLUGIN_PUSH_MAX, PLUGIN_TILE_TITLE_MAX } from "@waterplane/shared";
 import type { BackendFacts, HandToAgentResult, HostPluginApi, PluginBackendDef, PluginLaunchRequest, PluginRepoScope, PluginSession, PluginSessionMatch, Provider, RepoTarget } from "@waterplane/shared";
 import { forgetRules, gateAnswer, gateRule, rulesFor } from "../answergate.js";
 import { registerBackend, registerScreenReader, registerStoreReader, unregisterBackend, type BackendDescriptor, type BackendModels, type LaunchRequest } from "../backends/index.js";
@@ -574,6 +574,25 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
       const off = registerScreenCapture(name, capture);
       e.readers.add(off);
       return () => { if (e.readers.delete(off)) off(); };
+    },
+    // The main-view picture tile (`plugintile.ts`, `PluginRegistry.readTile`): one per plugin.
+    tile: (def) => {
+      if (!live()) throw new Error(`${e.manifest.name} is not running`);
+      const who = e.manifest.name;
+      if (!def || typeof def !== "object") throw new Error(`${who}: api.tile needs a definition object`);
+      const title = typeof def.title === "string" ? def.title.trim().slice(0, PLUGIN_TILE_TITLE_MAX) : "";
+      if (!title) throw new Error(`${who}: api.tile needs a non-empty title`);
+      if (typeof def.read !== "function") throw new Error(`${who}: api.tile needs a read() function`);
+      if (def.actions !== undefined && !Array.isArray(def.actions)) throw new Error(`${who}: api.tile actions must be a list of action ids`);
+      const globals = new Set((e.manifest.actions ?? []).filter((a) => a.scope === "global").map((a) => a.id));
+      for (const a of def.actions ?? []) {
+        if (typeof a !== "string" || !globals.has(a)) throw new Error(`${who}: api.tile action "${String(a)}" is not a global action in its manifest`);
+      }
+      const mine = { ...def, title, actions: def.actions ? [...def.actions] : [] };
+      e.tile = mine;
+      e.tileRead = undefined;
+      reg.deps.changed();
+      return () => { if (e.tile === mine) { e.tile = undefined; e.tileRead = undefined; reg.deps.changed(); } };
     },
     // One account's quota beside claude's (`usagesources.ts`); unregistered with this activation
     // like the readers, and a probe asked after a switch-off answers nothing.

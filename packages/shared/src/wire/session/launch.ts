@@ -253,8 +253,9 @@ export interface ShellLink {
   line?: number;
   /** A one-time / device code printed beside the link, when one was. */
   code?: string;
-  /** An `http://localhost` / 127.0.0.1 link — it points at the DESKTOP, so the
-   *  phone says so in words instead of offering to open it. */
+  /** An `http://localhost` / 127.0.0.1 link, or a sign-in whose `redirect_uri`
+   *  is one — it points (or comes back) at the DESKTOP, so the phone says so in
+   *  words instead of offering to open it. */
   local?: boolean;
   source: "screen" | "browser";
   /** Epoch ms the link was first seen (kept across repaints). */

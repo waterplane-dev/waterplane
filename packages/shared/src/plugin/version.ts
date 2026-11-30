@@ -60,8 +60,11 @@
  * already on in a repo (the links extension's). 2.10 plugins load as-is.
  * **2.12** (additive): `HostPluginApi.screenCapture` — a plugin whose helper holds Screen Recording takes
  * the screenshot when the core's own tool is refused (the live desktop's). 2.11 plugins load as-is.
+ * **2.13** (additive): `HostPluginApi.tile` and `PluginView.tile` — a picture tile on the phone's main
+ * view (a simulator's screen), drawn by the core from a plugin's `read()`, on the card of each repo whose
+ * set-up page switched it on (`PluginTileView.repos`, kept by the host). 2.12 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.12.0";
+export const PLUGIN_API_VERSION = "2.13.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

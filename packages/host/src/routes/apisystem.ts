@@ -233,6 +233,32 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
     json(res, { text: r.text });
     return true;
   }),
+  // ── a plugin's main-view TILE (`api.tile`, plugin API 2.13) ──────────────
+  // POST because it runs a capture. Own prefix, so no plugin route shadows it. One reading, cleaned
+  // and signature-checked, kept nowhere. NOT in `passive.ts` (refused to a kids' device by default)
+  // and NOT an OPAQUE_READ_ROUTE.
+  route("POST", "/api/plugin-tile/:id", async ({ req, res, params }, ctx) => {
+    if (!PLUGIN_HOOK_ID.test(params.id!) || !ctx.pluginTile) return false;
+    const r = await ctx.pluginTile(params.id!);
+    sendBody(req, res, r.status, Buffer.from(JSON.stringify(r.body), "utf8"), { "content-type": "application/json", "cache-control": "no-store" });
+    return true;
+  }),
+  // A person's switch: show this plugin's tile on one repo's card (default off everywhere). POST,
+  // kept by the host (`plugin-tile-repos.json`), never by the plugin. NOT in `passive.ts`.
+  route("POST", "/api/plugin-tile/:id/repo", async ({ res, params, req }, ctx) => {
+    if (!PLUGIN_HOOK_ID.test(params.id!) || !ctx.pluginTileRepo) return false;
+    const body = await readJson(req) as { repo?: unknown; on?: unknown };
+    const reply = (data: unknown, status: number): void => sendBody(req, res, status, Buffer.from(JSON.stringify(data), "utf8"), { "content-type": "application/json", "cache-control": "no-store" });
+    if (typeof body.repo !== "string" || !body.repo.trim()) { reply({ error: "repo must be the path of a repo this desktop lists" }, 400); return true; }
+    if (typeof body.on !== "boolean") { reply({ error: "on must be true or false" }, 400); return true; }
+    const dir = await ctx.containRepoDir(body.repo);
+    if (!dir) { reply({ error: "that repo is not one this desktop lists" }, 400); return true; }
+    const r = await ctx.pluginTileRepo(params.id!, dir, body.on);
+    if (r === null) { reply({ error: "no such plugin" }, 404); return true; }
+    if (r === "full") { reply({ error: "that plugin's tile is already on for the most repos it can be" }, 409); return true; }
+    reply({ ok: true, repos: r }, 200);
+    return true;
+  }),
   // ── a plugin's static ASSETS (`manifest.assets`) ─────────────────────
   // GET|HEAD only (any other verb falls through to the plugin's own routes), ahead of
   // `* /api/plugin/:id/*` so no plugin route shadows it. Same gates as every /api route; NOT an

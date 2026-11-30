@@ -219,3 +219,33 @@ The links extension is public in the open-source release and off by default; the
 - asked: 2026-11-12
 - shipped: 4d36bd2c5, d3e125073, bc0d411c5
 
+
+### R-plugins-046 · shipped
+A running plugin that registered a tile (plugin API 2.13, `api.tile`) shows a compact tile on the card of each repo whose set-up page switched it on (default off), in the card's stats block beside the count chips: its title, the latest picture, a few status lines and how old they are. The plugin ships no UI; the core draws it. Nothing is drawn on a repo's card where the tile is off, and nothing on Home's top.
+- asked: 2026-11-30
+- shipped: 7578a9c7c
+
+### R-plugins-047 · shipped
+A tile has a refresh button that asks the desktop once. The first showing of a tile in an app run reads once so it is not empty. Nothing else refreshes it: no timer of the core's own, no refresh on a push or a reconnect. A failed refresh keeps the previous picture and lines, says why in a sentence and says how old what is shown is.
+- asked: 2026-11-30
+- shipped: 7578a9c7c
+
+### R-plugins-048 · shipped
+One setting, "auto-update every 2 s", is off by default and kept per phone and per plugin. Turning it on shows next to the switch that it costs mobile data, phone battery and desktop CPU, and the tile says "auto · 2 s" while it is on. It asks again 2 s after the previous answer lands, and only while the page is visible and the tile or its enlarged view is on screen.
+- asked: 2026-11-30
+- shipped: 7578a9c7c
+
+### R-plugins-049 · shipped
+Tapping a tile's picture enlarges it in a sheet (Back closes it): the picture at full width, the status lines, refresh, the auto-update switch with its warning, and the tile's declared global actions as buttons that answer as they do in Settings.
+- asked: 2026-11-30
+- shipped: 7578a9c7c
+
+### R-plugins-050 · shipped
+Only the latest picture of a tile is kept, in memory. It is never written to IndexedDB, localStorage, the gallery or any cache, because it is a picture of a desktop's screen.
+- asked: 2026-11-30
+- shipped: 7578a9c7c
+
+### R-plugins-051 · shipped
+A repo's set-up page has a "Simulators" section with one switch per running plugin that has a tile (its tile title, e.g. "Garmin simulator"); on means the tile shows on that repo's card. Default off. The desktop keeps the switch for every phone (`POST /api/plugin-tile/:id/repo`), so it is the same on each phone; a refusal, or an older desktop, is said in words next to the row. The section is absent when no plugin has a tile.
+- asked: 2026-11-30
+- shipped: dae5dc48e

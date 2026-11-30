@@ -44,3 +44,15 @@ oracle that used to live in `features/oracle` is now such a plugin.
 
 **Tests**: `updatesLogic.test.mjs` (rows, source words, buttons, confirms, count = cut, results, receipt, banner), `logic.test.mjs` (state line, env rows, field parsing, one-key `plugin.set`, which
 toggles/actions a session shows, toggle-to-default, badges, the decision-log cut).
+
+**The main-view tile** (plugin API 2.13, `api.tile`; R-plugins-046..050). A running plugin whose `PluginView.tile`
+is set AND whose `tile.repos` holds a repo gets a compact tile in that repo's card on Home (`RepoTiles` in `PluginTiles.tsx`, drawn by `core/launcher/RepoGroup.tsx` in the empty left column under the pending lines; default off, the switch is the repo's set-up page → *Simulators*, `RepoSimulators.tsx`, handed to that page through the manifest's `repoSetupSections`, saved on the desktop by `setTileRepo` → `POST /api/plugin-tile/:id/repo`): the latest
+picture (a tap enlarges it in the `pluginTile` sheet, `TileSheet.tsx`), the title, the status lines and the age,
+and a refresh button. The plugin ships no UI. `tileActions.ts` is the ONE writer of `tiles`/`autoOn`/`enlarged` (declared in `store.ts`) (per plugin id: the latest
+picture as an in-memory data URL, lines, note, `inflight`, last error) and the only caller of `api.pluginTile`
+(`POST /api/plugin-tile/:id`); the picture is never stored anywhere else. It is asked for by exactly three things: a refresh
+tap, the tile's first showing in an app run, and the per-phone, per-plugin "auto-update every 2 s" switch (`LS.pluginTileAuto`,
+device class, off by default, with its cost warning), which polls 2 s after the previous answer lands and only while the page
+is visible and a tile or the enlarged view is mounted. `tileLogic.ts` holds the pure rules (`shouldPoll`, the answer reducers,
+the age and error words) and is node-tested. A failed refresh keeps the previous picture and lines and says how old they are.
+The sheet's action buttons go through `runPluginAction`, so `plugin.actionResult` toasts still work.

@@ -7,7 +7,7 @@ import {
   deviceId, enableBuilds, pluginClient, pullRules, setInstallAllow, shellInstall, useConnStatus, useCore, useInstallAllow,
   useInstallCaps, useInstallSources, usePullRecords, useStore,
 } from "@waterplane/sdk";
-import { ago, Button, Empty, Hint, hhmm, Row, RowSub, SetLine, SetNote, SheetHead, useOfflineGate, useRemoteResource } from "@waterplane/kit";
+import { ago, Button, Empty, Hint, hhmm, Row, RowSub, SetLine, SetNote, SheetHead, ViewTabs, useOfflineGate, useRemoteResource } from "@waterplane/kit";
 import type { AndroidAppsMethods } from "../shared/wire.mts";
 import {
   appInstallVerb, appRows, installVerbText, appsSummary, appStateText, buildsOf, cleanupLabel, cleanupText, isPlayBuild, NO_INSTALL,
@@ -160,16 +160,12 @@ export function AppsSheet() {
     <div className="sheet">
       <SheetHead title={<><Boxes size={16} /> Android apps</>} onClose={onClose} />
 
-      <div className="segmented">
-        <button className={`seg ${pane === "apps" ? "on" : ""}`}
-          onClick={() => { setPane("apps"); say.track("action:apps.pane.apps"); }}>
-          <Boxes size={14} /> apps{cards.length ? ` · ${cards.length}` : ""}
-        </button>
-        <button className={`seg ${pane === "log" ? "on" : ""}`}
-          onClick={() => { setPane("log"); setLogCut({}); say.track("action:apps.pane.log"); }}>
-          <History size={14} /> history{log.doc.total ? ` · ${log.doc.total}` : ""}
-        </button>
-      </div>
+      <ViewTabs label="Android apps views" on={pane}
+        tabs={[
+          { key: "apps", icon: <Boxes size={14} />, label: `apps${cards.length ? ` · ${cards.length}` : ""}` },
+          { key: "log", icon: <History size={14} />, label: `history${log.doc.total ? ` · ${log.doc.total}` : ""}` },
+        ]}
+        onPick={(k) => { if (k === "apps") { setPane("apps"); say.track("action:apps.pane.apps"); } else { setPane("log"); setLogCut({}); say.track("action:apps.pane.log"); } }} />
 
       <div className="sheet-scroll">
       {pane === "log" ? (

@@ -13,7 +13,7 @@ import { fmtSize } from "./format";
 import { track } from "./usage";
 import { SheetHead } from "./Sheet";
 import { TITLE } from "./sheetNames";
-import { RadioRows, Button, Row, RowTitle, RowSub, Hint } from "./kit";
+import { ViewTabs, RadioRows, Button, Row, RowTitle, RowSub, Hint } from "./kit";
 import { Empty } from "./Empty";
 import { hostBase, isNativeShell } from "./hostUrl";
 import { LS, lsGet, lsSet } from "./storage";
@@ -229,16 +229,12 @@ export function PullSheet({ repos, configs, onLoadConfig, onSaveConfig, onDismis
           the rules tab carries the master switch's STATE instead of a count, so
           "nothing is downloading because auto is off" is readable without
           opening it (`CLAUDE.md`). */}
-      <div className="segmented">
-        <button className={`seg ${pane === "files" ? "on" : ""}`}
-          onClick={() => { setPane("files"); track("action:pull.pane.files"); }}>
-          <Download size={14} /> files{records.length ? ` · ${records.length}` : ""}
-        </button>
-        <button className={`seg ${pane === "rules" ? "on" : ""}`} data-hint="pull.auto"
-          onClick={() => { setPane("rules"); track("action:pull.pane.rules"); }}>
-          <Settings size={14} /> rules · auto {auto ? "on" : "off"}
-        </button>
-      </div>
+      <ViewTabs<"files" | "rules"> label="pull views" on={pane}
+        onPick={(k) => { setPane(k); track(k === "files" ? "action:pull.pane.files" : "action:pull.pane.rules"); }}
+        tabs={[
+          { key: "files", label: `files${records.length ? ` · ${records.length}` : ""}`, icon: <Download size={14} /> },
+          { key: "rules", label: `rules · auto ${auto ? "on" : "off"}`, icon: <Settings size={14} />, hint: "pull.auto" },
+        ]} />
 
       {/* One scroll container for the whole sheet. Three sibling `.list`s each
           claiming `flex: 1` split the screen into competing panes, and the

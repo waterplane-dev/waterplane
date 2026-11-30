@@ -6,7 +6,7 @@ import type { PluginStreamHandlers } from "../stream.js";
 import type { ComplianceCheck } from "../wire/repo.js";
 import type { Finding } from "../findings/types.js";
 import type { AppRepoFacts } from "../wire/install.js";
-import type { PluginScreenCapture, PluginThermalReader, PluginUsageProbe } from "../pluginreadings.js";
+import type { PluginScreenCapture, PluginThermalReader, PluginTileDef, PluginUsageProbe } from "../pluginreadings.js";
 import type { BindLook, BindVerdict } from "../bindconv.js";
 
 /** Who a `handle` method was called by (since 1.8): the socket's trust tier, and the paired
@@ -344,6 +344,16 @@ export interface HostPluginApi {
    * Same naming rules as `screenReader`. Returns an unregister.
    */
   screenCapture(name: string, capture: PluginScreenCapture): () => void;
+  /**
+   * Put a PICTURE TILE on the phone's main view (since 2.13): a title, the latest picture, a few
+   * status lines and buttons for the named global actions, all drawn by the core (`PluginTileDef`).
+   * One tile per plugin; a second call replaces the first. `read()` runs only when a phone asks
+   * (a refresh tap, the tile's first showing, or that phone's opt-in 2 s auto-update); concurrent asks
+   * share one call. THROWS a sentence for a missing title or `read`, or an action id that is not one
+   * of this manifest's global actions. Gone when the plugin is switched off; the returned function
+   * removes it earlier.
+   */
+  tile(def: PluginTileDef): () => void;
   /**
    * Contribute a USAGE PROBE (since 1.7): one account's quota as its own segment beside claude's on
    * the usage chip. `claude` or a taken `source` throws. Null = ABSENT; a throw or timeout keeps

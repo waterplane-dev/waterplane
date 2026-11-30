@@ -653,3 +653,7 @@ The confirmation dialog appears above the open-tabs list, never beneath it.
 - asked: 2026-11-20
 - shipped: 971a94708
 
+
+### R-ui-146 · shipped
+A row that switches to a different view looks like tabs, never like filter chips: filters cut the list you are on, tabs open another view (kit `ViewTabs`), in core and every extension.
+- asked: 2026-11-30

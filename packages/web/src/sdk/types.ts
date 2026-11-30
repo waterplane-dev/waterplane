@@ -605,6 +605,12 @@ export interface RepoActionDef {
   run(repo: RepoTarget, core: CoreApi): void;
 }
 
+/** One section on a repo's set-up page: the extension draws it, the page places it. */
+export interface RepoSetupSectionDef {
+  id: string;
+  render: (repo: RepoTarget) => ReactNode | null;
+}
+
 /** What a repo chip says: a count, the cut it stands for, and the sentence under it. */
 export interface RepoChipCount<F> {
   n: number; filter: F; title: string;
@@ -656,6 +662,8 @@ export interface FeatureManifest {
   boot?: (core: CoreApi) => void | (() => void);
   /** Menu lines in a repo's "⋯" menu. */
   repoActions?: readonly RepoActionDef[];
+  /** Sections on a repo's set-up page (`set up this repo`), after the opt-in rows; one that has nothing to show for the repo draws null. */
+  repoSetupSections?: readonly RepoSetupSectionDef[];
   /** Count chips on a repo's group row. */
   repoChips?: readonly RepoChipDef<any>[];
   /** Words for setup rows this extension's host half contributes. */

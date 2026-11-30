@@ -43,9 +43,21 @@ export function cleanLinkUrl(raw: unknown): string | null {
   return url;
 }
 
-/** An `http://` link to THIS desktop (`localhost`/127.0.0.1/[::1]) — useless on a phone. */
+const LOCAL_HTTP_RE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i;
+
+/**
+ * A link that is, or ENDS AT, this desktop — useless on a phone: an `http://`
+ * link to `localhost`/127.0.0.1/[::1], or a sign-in whose `redirect_uri` is
+ * one. `claude auth login` opens such a URL (`redirect_uri=http://localhost:<port>/callback`)
+ * beside the code-flow link it prints; opened on the phone it signs in and then
+ * lands on the PHONE's localhost (2026-11-30). Unparseable ⇒ the plain test only.
+ */
 export function isLocalLink(url: string): boolean {
-  return /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(url);
+  if (LOCAL_HTTP_RE.test(url)) return true;
+  try {
+    const back = new URL(url).searchParams.get("redirect_uri");
+    return !!back && LOCAL_HTTP_RE.test(back);
+  } catch { return false; }
 }
 
 /** Same list, field for field — the guard every emit hangs off. */

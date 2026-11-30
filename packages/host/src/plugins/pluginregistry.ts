@@ -33,12 +33,12 @@
  */
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { autoOnProbe, BRAND, cleanPluginValue, PLUGIN_MANIFEST, promptFingerprint, pluginValues, PLUGIN_ARGS_MAX } from "@waterplane/shared";
+import { autoOnProbe, BRAND, cleanPluginValue, PLUGIN_MANIFEST, promptFingerprint, pluginValues, PLUGIN_ARGS_MAX, PLUGIN_TILE_TIMEOUT_MS } from "@waterplane/shared";
 import type { AppRepoFacts, Finding, AutoOnProbe, PluginCaller, PluginCallResult, PluginUsageProbe } from "@waterplane/shared";
 import { createCallLedger } from "./pluginrpc.js";
 import type {
   AnswerSuggestion, ComplianceCheck, DecisionLogEntry, DetectedPrompt, HandToAgentResult, HostPluginModule,
-  PluginHookHold, PluginPromptEvent, PluginQuestionEvent, PluginStatus, PluginValue, PluginView, RepoTarget,
+  PluginHookHold, PluginTileAnswer, PluginTileDef, PluginPromptEvent, PluginQuestionEvent, PluginStatus, PluginValue, PluginView, RepoTarget,
   NewProjectOffer, NewProjectOption, OptInAnswer, SetupFixOutcome, SetupSubject, UsageInfo,
 } from "@waterplane/shared";
 import { forgetRules, isBlocked } from "../answergate.js";
@@ -55,6 +55,7 @@ import { PluginStreams, type StreamSink } from "./pluginstreams.js";
 import { setSetupSource } from "./setupcontrib.js";
 import { PluginFiles, type ServedFile } from "./pluginfiles.js";
 import { readReadme, resolveAsset, type AssetResult, type ReadmeResult } from "./pluginassets.js";
+import { cleanTileReading } from "./plugintile.js";
 import { hostStateDir } from "../branddirs.js";
 import { AUTO_PROBE_EVERY_MS, autoWhy, cachedProbe, writeProbeCache, type AutoProbes } from "./pluginauto.js";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
@@ -129,6 +130,10 @@ export interface PluginEntry {
   /** The activation in flight (`activate`), so a tap arriving during a cold `importHost` waits
    *  for it and then reconciles, instead of reading `state: "off"` and doing nothing. */
   activating?: Promise<void>;
+  /** `api.tile` — the main-view picture tile (since 2.13); one per plugin, gone with the activation. */
+  tile?: PluginTileDef;
+  /** The `read()` in flight for this tile: concurrent asks join it. */
+  tileRead?: Promise<PluginTileAnswer>;
 }
 
 /** What `/api/plugin/<id>/hook` answers: an HTTP status and a JSON body. */
@@ -186,6 +191,8 @@ export interface HandToAgentArgs { repoDir: string; text: string; label?: string
 export const CORE_FIX_IDS: readonly string[] = ["gitignore", "claude-md", "auto-compact", "state-dir", "android-toolchain", "signing-key", "builds-configured", "exposure-watch", "protect-main", "era-seen", "local-ci-status"];
 
 const isPlainObject = (v: unknown): boolean => !!v && typeof v === "object" && !Array.isArray(v);
+/** Most repos one plugin's tile may be switched on for. */
+const TILE_REPOS_MAX = 200;
 const isEnabledDoc = (v: unknown): boolean => isPlainObject(v) && ((v as { enabled?: unknown }).enabled === undefined || isPlainObject((v as { enabled?: unknown }).enabled));
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 400);
 
@@ -209,6 +216,7 @@ export class PluginRegistry {
   readonly files = new PluginFiles();
   private readonly stateDir: string;
   private readonly enabledPath: string;
+  private readonly tileReposPath: string;
   private builtinsStarted = false;
   private autoTimer: NodeJS.Timeout | null = null;
   private autoRun: Promise<void> | null = null;
@@ -223,6 +231,7 @@ export class PluginRegistry {
   constructor(readonly deps: RegistryDeps) {
     this.stateDir = hostStateDir(deps.root);
     this.enabledPath = join(this.stateDir, "plugins.json");
+    this.tileReposPath = join(this.stateDir, "plugin-tile-repos.json");
     setSetupSource(this);
     this.streams = new PluginStreams({
       plugin: (id) => {
@@ -340,6 +349,33 @@ export class PluginRegistry {
     return e.state === "error" ? (e.error ?? "failed to start") : null;
   }
 
+  /** The repos (worktree paths as the listing names them) whose card shows this plugin's tile. */
+  tileRepos(pluginId: string): string[] {
+    const doc = readJsonGuarded<Record<string, unknown>>(this.tileReposPath, {}, isPlainObject);
+    const v = doc[pluginId];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, TILE_REPOS_MAX) : [];
+  }
+
+  /**
+   * `POST /api/plugin-tile/<id>/repo`: show (`on`) or hide the tile on one repo's card. `repo` is
+   * already contained by the caller. Kept by the HOST in `<state dir>/plugin-tile-repos.json`, by id,
+   * so a plugin that is off, has no tile now or is updated loses nothing. null = no such plugin;
+   * "full" = the cap is reached.
+   */
+  setTileRepo(pluginId: string, repo: string, on: boolean): string[] | "full" | null {
+    if (!this.byId(pluginId)) return null;
+    const doc = readJsonGuarded<Record<string, unknown>>(this.tileReposPath, {}, isPlainObject);
+    const cur = this.tileRepos(pluginId);
+    const next = on ? (cur.includes(repo) ? cur : [...cur, repo]) : cur.filter((r) => r !== repo);
+    if (next.length > TILE_REPOS_MAX) return "full";
+    if (next.length === cur.length && next.every((r, i) => r === cur[i])) return cur;
+    const out: Record<string, unknown> = { ...doc };
+    if (next.length) out[pluginId] = next; else delete out[pluginId];
+    this.writeJson(this.tileReposPath, out);
+    this.deps.changed();
+    return next;
+  }
+
   /** The loadable plugin with this id (never a duplicate or broken copy). */
   byId(id: string): PluginEntry | null {
     return this.entries.find((e) => e.manifest.id === id && !e.loadError?.startsWith("duplicate id")) ?? null;
@@ -353,6 +389,7 @@ export class PluginRegistry {
       ...(e.manifestLegacy ? { manifestLegacy: true } : {}),
       values: e.loadError ? {} : pluginValues(e.manifest, e.stored),
       status: e.status,
+      ...(e.state === "active" && e.tile ? { tile: { title: e.tile.title, actions: [...(e.tile.actions ?? [])], repos: this.tileRepos(e.manifest.id) } } : {}),
       ...(e.builtin ? { builtin: true as const } : {}),
       ...(e.builtin && e.private ? { privacy: "private" as const } : {}),
       ...(e.builtin && e.state !== "error" && e.manifest.optional !== true ? { fixed: true as const } : {}),
@@ -488,6 +525,7 @@ export class PluginRegistry {
     // plugin switched back on starts asking again.
     forgetRules({ plugin: e.manifest.id });
     e.hook = null;
+    e.tile = undefined; e.tileRead = undefined;
     e.routes.length = 0;
     // Every stream it served ends, and the phones watching are told (`stream.ended`, cause "plugin").
     this.streams.dropPlugin(e.manifest.id, `${e.manifest.name} is no longer running`);
@@ -569,6 +607,38 @@ export class PluginRegistry {
     if (!e) return { ok: false, status: 404, error: "no such plugin" };
     if (e.state !== "active") return { ok: false, status: 403, error: `${e.manifest.name} is ${e.state === "off" ? "turned off" : "not running"}` };
     return resolveAsset(e.manifest.name, e.dir, e.manifest.assets, file);
+  }
+
+  /**
+   * `POST /api/plugin-tile/<id>`: one reading of the plugin's tile, cleaned (`plugintile.ts`).
+   * Unknown plugin / no tile ⇒ 404, switched off or not running ⇒ 403, each in words. Concurrent asks
+   * JOIN one `read()`. A throw or a timeout is a sentence for the phone, never the plugin's status line.
+   * Nothing is kept after answering.
+   */
+  readTile(pluginId: string, timeoutMs: number = PLUGIN_TILE_TIMEOUT_MS): Promise<{ status: number; body: PluginTileAnswer }> {
+    const e = this.byId(pluginId);
+    if (!e) return Promise.resolve({ status: 404, body: { ok: false, error: "no such plugin" } });
+    if (e.state !== "active") return Promise.resolve({ status: 403, body: { ok: false, error: `${e.manifest.name} is ${e.state === "off" ? "turned off" : "not running"}` } });
+    const def = e.tile;
+    if (!def) return Promise.resolve({ status: 404, body: { ok: false, error: `${e.manifest.name} has no tile` } });
+    if (!e.tileRead) {
+      const name = e.manifest.name;
+      const run = (async (): Promise<PluginTileAnswer> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const raw = await Promise.race([
+            Promise.resolve().then(() => def.read()),
+            new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`did not answer within ${Math.round(timeoutMs / 1000)} s`)), timeoutMs); }),
+          ]);
+          return cleanTileReading(raw, Date.now(), name);
+        } catch (err) {
+          return { ok: false, error: `${name}: ${msgOf(err)}` };
+        } finally { if (timer) clearTimeout(timer); }
+      })();
+      const joined = run.finally(() => { if (e.tileRead === joined) e.tileRead = undefined; });
+      e.tileRead = joined;
+    }
+    return e.tileRead.then((body) => ({ status: 200, body }));
   }
 
   /** Its README.md, running or not (`readReadme`). */

@@ -26,6 +26,7 @@ import { openActivity } from "../../features/activity";
 import { openRepoHealth, openSetup } from "../../features/setup";
 import { openSetupCheck } from "../../features/setupCheck";
 import { openRepoSetup } from "../../features/repoSetup";
+import { RepoTiles } from "../../features/plugins";
 import { healthChip } from "../../healthIndexWords";
 import { openBrowseFor, openGalleryFor, openOutboxFor, pickImageFor } from "../../features/images";
 import type { LauncherProps } from "./types";
@@ -263,6 +264,8 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
                   ))}
                 </span>
               )}
+              {/* A plugin's picture tile (the simulators), only where this repo's set-up page switched it on (features/plugins). Under the pending lines, in this column: the owner circled it empty. */}
+              <RepoTiles worktreePath={main.worktreePath} />
             </span>
           );
         })()}

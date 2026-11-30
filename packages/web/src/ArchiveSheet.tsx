@@ -12,7 +12,7 @@ import { useBackStep } from "./backStep";
 import { ArchiveReader } from "./ArchiveReader";
 import { BookmarkIcon, BookmarkNoteEdit, BOOKMARK_ON, BOOKMARK_SET, removeBookmark, setBookmark } from "./core/sessions/bookmark";
 import { archiveRowLines, bookmarkChipText, bookmarkCount, bookmarkCutText, withBookmark } from "./core/sessions/bookmarkFacts";
-import { useRemoteResource, ConfirmButton, Empty, FilterChip, SearchBox, StaleHead, Row, RowTitle, RowSub, Hint, Tag } from "./kit";
+import { useRemoteResource, ConfirmButton, Empty, FilterChip, SearchBox, ViewTabs, StaleHead, Row, RowTitle, RowSub, Hint, Tag } from "./kit";
 import { SheetHead } from "./Sheet";
 import { offlineSentence } from "./kit/offlineGate";
 import { linkOnline } from "./link";
@@ -251,17 +251,10 @@ export function ArchiveSheet({ repos, initialRepoId, initialReading, liveIds, on
           Drawn only when a second backend's facts include `conversations`;
           a claude-only host never sees this row. */}
       {tabs.length > 1 && (
-        <div className="form">
-          <Row kind="wrap">
-            {tabs.map((t) => (
-              <FilterChip key={t.id} on={t.id === tab.id} clears={false} busy={t.id === tab.id && res.inflight}
-                onClick={() => { if (t.id !== tab.id) setBackendId(t.id); }}
-                title={t.id === tab.id ? `showing the conversations ${t.label} wrote` : `show the conversations ${t.label} wrote`}>
-                {t.label}
-              </FilterChip>
-            ))}
-          </Row>
-        </div>
+        <ViewTabs label="Conversations by backend" on={tab.id}
+          tabs={tabs.map((t) => ({ key: t.id, label: t.label, busy: t.id === tab.id && res.inflight,
+            title: t.id === tab.id ? `showing the conversations ${t.label} wrote` : `show the conversations ${t.label} wrote` }))}
+          onPick={(id) => { if (id !== tab.id) setBackendId(id); }} />
       )}
 
       {/* Search is a submit, not a keystroke filter: matching a query costs the

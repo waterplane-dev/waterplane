@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.12.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.13.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -123,6 +123,18 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`PluginScreenCapture`](#pluginscreencapture) — interface
 - [`PluginUsageProbe`](#pluginusageprobe) — interface
 - [`PLUGIN_USAGE_PROBE_TIMEOUT_MS`](#plugin_usage_probe_timeout_ms) — const
+- [`PLUGIN_TILE_TIMEOUT_MS`](#plugin_tile_timeout_ms) — const
+- [`PLUGIN_TILE_FRAME_MAX`](#plugin_tile_frame_max) — const
+- [`PLUGIN_TILE_LINES_MAX`](#plugin_tile_lines_max) — const
+- [`PLUGIN_TILE_LINE_MAX`](#plugin_tile_line_max) — const
+- [`PLUGIN_TILE_TITLE_MAX`](#plugin_tile_title_max) — const
+- [`PluginTileLine`](#plugintileline) — interface
+- [`PluginTileFrame`](#plugintileframe) — interface
+- [`PluginTileReading`](#plugintilereading) — interface
+- [`PluginTileDef`](#plugintiledef) — interface
+- [`PluginTileView`](#plugintileview) — interface
+- [`PluginTileRepoSet`](#plugintilereposet) — interface
+- [`PluginTileAnswer`](#plugintileanswer) — type
 - [`PluginLaunchRequest`](#pluginlaunchrequest) — interface
 - [`InstructionsVia`](#instructionsvia) — type
 - [`AskRulesVia`](#askrulesvia) — type
@@ -197,9 +209,12 @@ a person creates a project. 2.9 plugins load as-is.
 already on in a repo (the links extension's). 2.10 plugins load as-is.
 **2.12** (additive): `HostPluginApi.screenCapture` — a plugin whose helper holds Screen Recording takes
 the screenshot when the core's own tool is refused (the live desktop's). 2.11 plugins load as-is.
+**2.13** (additive): `HostPluginApi.tile` and `PluginView.tile` — a picture tile on the phone's main
+view (a simulator's screen), drawn by the core from a plugin's `read()`, on the card of each repo whose
+set-up page switched it on (`PluginTileView.repos`, kept by the host). 2.12 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.12.0";
+export const PLUGIN_API_VERSION = "2.13.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -573,6 +588,7 @@ export interface PluginView { … }
 | `privacy` | `privacy?: "private"` | Set by the host ONLY for an in-repo builtin whose own `ship.json` says `"ship": false` — an extension the public snapshot leaves out (like the vault). Absent = not private. |
 | `builtin` | `builtin?: true` | An in-repo extension that ships with the product (loaded from the bundle, not installed by the person). Absent = an outside plugin. |
 | `fixed` | `fixed?: true` | A builtin that cannot be switched off (not `optional`, and started). Listed so the plugin manager shows every plugin; every older reader of the list skips these rows. Absent = switchable. |
+| `tile` | `tile?: PluginTileView` | Present while this plugin is running and has registered a main-view tile (`api.tile`, since 2.13). |
 
 ## PluginStatus
 
@@ -859,6 +875,7 @@ export interface HostPluginApi { … }
 | `storeReader` | `storeReader(name: string, reader: PluginStoreReader): () => void` | Contribute a STORE reader under `name` (since 1.1): the reader of a CLI's own conversation record — a database or files on disk it writes (`PluginStoreReader`). A backend may then name it as a `{store}` provider in `facts.transcript`, and the core asks it for the reader view, the context graph, the tool details, which conversation a session is in, and the backend's ledger. Same rules as `screenReader`: register it before the backend; a taken name (`claude-jsonl`) throws. |
 | `thermalReader` | `thermalReader(name: string, reader: PluginThermalReader): () => void` | Contribute a THERMAL reader under `name` (since 1.3): temperature and fan speed for the machine readout, where the core has no reader of its own (macOS keeps the SMC behind root). Asked on the readout's slow cadence, before the core's own sysfs reader; the first reading wins. A reading the core cannot vouch for (non-finite, outside 1..149 °C, a negative rpm) is DROPPED — answer null. A note (`{ note, fix? }`) is shown only when nothing reads. A throw or an answer slower than `PLUGIN_THERMAL_TIMEOUT_MS` counts as no reading. Same naming rules as `screenReader`. |
 | `screenCapture` | `screenCapture(name: string, capture: PluginScreenCapture): () => void` | Contribute a SCREEN CAPTURE under `name` (since 2.12): asked for one still of the desktop only when the core's own screenshot tool failed (macOS refusing node Screen Recording), for a plugin whose helper holds the permission itself. Never asked without a person's tap on the screenshot button. A throw, or no answer within `PLUGIN_SCREEN_CAPTURE_TIMEOUT_MS`, counts as no picture. Same naming rules as `screenReader`. Returns an unregister. |
+| `tile` | `tile(def: PluginTileDef): () => void` | Put a PICTURE TILE on the phone's main view (since 2.13): a title, the latest picture, a few status lines and buttons for the named global actions, all drawn by the core (`PluginTileDef`). One tile per plugin; a second call replaces the first. `read()` runs only when a phone asks (a refresh tap, the tile's first showing, or that phone's opt-in 2 s auto-update); concurrent asks share one call. THROWS a sentence for a missing title or `read`, or an action id that is not one of this manifest's global actions. Gone when the plugin is switched off; the returned function removes it earlier. |
 | `usageProbe` | `usageProbe(def: PluginUsageProbe): () => void` | Contribute a USAGE PROBE (since 1.7): one account's quota as its own segment beside claude's on the usage chip. `claude` or a taken `source` throws. Null = ABSENT; a throw or timeout keeps the last reading until its reset; an unvouchable window is dropped. Returns an unregister. |
 | `hookSink` | `hookSink(): string` | The loopback URL this plugin's hooks POST to: `http://127.0.0.1:<port>/api/plugin/<id>/hook`. Loopback only, like the core's own hook sink; a remote caller is refused. |
 | `onHook` | `onHook(fn: (payload: unknown, hold: PluginHookHold) => unknown \| Promise<unknown>, opts?: { maxHoldMs?: number; }): () => void` | Receive the posts to `hookSink()`. The handler's return value (JSON) is the HTTP response body; `undefined` answers `{}`. Return a Promise to HOLD the response (a CLI that waits on its hook for a permission answer): the core answers `{}` itself after `maxHoldMs` (default `PLUGIN_HOOK_HOLD_DEFAULT_MS`, at most `PLUGIN_HOOK_HOLD_MAX_MS`) and calls `hold.onExpired` — so keep it BELOW the CLI's own hook timeout, or the CLI kills the hook first. One handler per plugin; a second replaces the first. A throw answers `{}` and becomes the status line. |
@@ -1416,6 +1433,181 @@ How long a usage probe may take before it counts as a failure (its last reading 
 
 ```ts
 export const PLUGIN_USAGE_PROBE_TIMEOUT_MS = 20000;
+```
+
+## PLUGIN_TILE_TIMEOUT_MS
+
+*const*
+
+How long the core waits for a tile's `read()` before the phone is told it did not answer.
+
+```ts
+export const PLUGIN_TILE_TIMEOUT_MS = 10000;
+```
+
+## PLUGIN_TILE_FRAME_MAX
+
+*const*
+
+The largest frame the core passes on, in bytes before encoding. A bigger one is dropped and the
+ phone is told so in words — downscale or re-encode before handing it over.
+
+```ts
+export const PLUGIN_TILE_FRAME_MAX = 2000000;
+```
+
+## PLUGIN_TILE_LINES_MAX
+
+*const*
+
+At most this many status lines are drawn; each is cut to `PLUGIN_TILE_LINE_MAX` characters.
+
+```ts
+export const PLUGIN_TILE_LINES_MAX = 6;
+```
+
+## PLUGIN_TILE_LINE_MAX
+
+*const*
+
+```ts
+export const PLUGIN_TILE_LINE_MAX = 160;
+```
+
+## PLUGIN_TILE_TITLE_MAX
+
+*const*
+
+The tile's title is cut to this many characters.
+
+```ts
+export const PLUGIN_TILE_TITLE_MAX = 40;
+```
+
+## PluginTileLine
+
+*interface*
+
+One status line under a tile's picture ("Running: watch-tests · 3 min", "2 queued").
+
+```ts
+export interface PluginTileLine { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `text` | `text: string` |  |
+| `tone` | `tone?: "ok" \| "warn" \| "bad" \| "dim"` | Absent = plain text. |
+
+## PluginTileFrame
+
+*interface*
+
+The picture a tile shows: PNG or JPEG bytes (checked by their signature, not by `mime`).
+
+```ts
+export interface PluginTileFrame { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `mime` | `mime: "image/png" \| "image/jpeg"` |  |
+| `bytes` | `bytes: Uint8Array` |  |
+| `capturedAt` | `capturedAt?: number` | When the picture was taken (ms since the epoch). Absent = when `read()` answered. |
+
+## PluginTileReading
+
+*interface*
+
+What a tile's `read()` answers: its status lines, the latest picture or null when there is none,
+and an optional note saying why there is no picture ("No emulator is running"). The core keeps
+NOTHING of it after answering the phone — no history, no file, no outbox.
+
+```ts
+export interface PluginTileReading { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `lines` | `lines: PluginTileLine[]` |  |
+| `frame` | `frame?: PluginTileFrame \| null` |  |
+| `note` | `note?: string` |  |
+
+## PluginTileDef
+
+*interface*
+
+A picture tile on the phone's main view (`api.tile`, since 2.13). The core draws it — the plugin
+ships no UI: the title, the picture (a tap enlarges it), the lines, a refresh button and the
+phone's own "auto-update every 2 s" switch (off by default, per phone). `read()` runs ONLY when a
+phone asks: a person's refresh tap, the tile's first showing in an app run, or that switch while on
+and the tile is on screen. Never on a timer of the core's own.
+
+```ts
+export interface PluginTileDef { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `title` | `title: string` | The tile's name ("Garmin simulator"). Cut to `PLUGIN_TILE_TITLE_MAX`. |
+| `actions` | `actions?: string[]` | Ids of this plugin's manifest `actions` with `scope: "global"`, drawn as buttons beside the enlarged picture — a person's tap, the same `plugin.action` as in Settings. An id that is not such an action makes `api.tile` throw. Absent = none. |
+| `read` | `read(): Promise<PluginTileReading>` | One reading. A throw, or no answer within `PLUGIN_TILE_TIMEOUT_MS`, reaches the phone as a sentence. |
+
+## PluginTileView
+
+*interface*
+
+What `PluginView.tile` says about a running plugin's tile.
+
+```ts
+export interface PluginTileView { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `title` | `title: string` |  |
+| `actions` | `actions: string[]` | The global action ids to draw beside the enlarged picture (already checked against the manifest). |
+| `repos` | `repos?: string[]` | The repos whose card shows this tile: main-checkout worktree paths, as the host lists them (`RepoTarget.worktreePath`). Set only by a person's switch on that repo's set-up page (`POST /api/plugin-tile/:id/repo`), kept by the host, never by the plugin. Empty = shown nowhere. Optional on the wire: a host from before this field sends none, and the phone updates first (OTA) — absent reads as empty. A required field here crashed the phone at start (2026-11-30). |
+
+## PluginTileRepoSet
+
+*interface*
+
+`POST /api/plugin-tile/:id/repo`'s body: show (`on`) or hide this plugin's tile on one repo's card.
+
+```ts
+export interface PluginTileRepoSet { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `repo` | `repo: string` |  |
+| `on` | `on: boolean` |  |
+
+## PluginTileAnswer
+
+*type*
+
+What `POST /api/plugin-tile/:id` answers the phone. `frame.data` is the picture as base64;
+`bytes` its decoded size (the phone may say what a refresh costs). `ok:false` is a sentence —
+no such plugin, switched off, no tile, a throw or a timeout.
+
+```ts
+export type PluginTileAnswer = {
+    ok: true;
+    at: number;
+    lines: PluginTileLine[];
+    frame: {
+        mime: "image/png" | "image/jpeg";
+        data: string;
+        bytes: number;
+        capturedAt: number;
+    } | null;
+    note?: string;
+} | {
+    ok: false;
+    error: string;
+};
 ```
 
 ## PluginLaunchRequest

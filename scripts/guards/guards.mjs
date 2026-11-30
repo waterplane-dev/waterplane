@@ -55,6 +55,7 @@ export const GUARDS = [
   { test: "hostshape", tier: "edit", paths: [...HOST, ...SKILLS, "eslint.config.js", "tools/skillmap.mjs"] },
   { test: "hostsingletons", tier: "edit", paths: [...HOST, "tools/hostsingletons.test.mjs"] },
   { test: "webstores", tier: "edit", paths: [...WEB, ...EXT, "tools/webstores.test.mjs"] },
+  { test: "viewtabs", tier: "edit", paths: [...WEB, ...EXT, "packages/vscode/webview/**", "tools/viewtabs.test.mjs"] },
   { test: "hostpins", tier: "edit", paths: HOST },
   { test: "hostsyncpins", tier: "edit", paths: HOST },
   { test: "usagerecordpins", tier: "edit", paths: HOST },

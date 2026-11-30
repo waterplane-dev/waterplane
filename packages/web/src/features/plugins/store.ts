@@ -8,7 +8,9 @@
  */
 import type { DecisionLogEntry, PluginView, UpdatesRestart, UpdatesStatus, UpdatesTarget } from "@waterplane/shared";
 import { createStore, useStore } from "../../sdk";
+import { LS, lsJson } from "../../storage.ts";
 import { cacheLiveList, readCachedList, type CachedPlugin } from "./logic";
+import { parseAuto, type TileState } from "./tileLogic.ts";
 
 /** Every SWITCHABLE plugin as the host last listed it (`fixed` rows left out, so every reader below is
  *  exactly what it was before the manager existed); null until it has said. */
@@ -83,3 +85,12 @@ export function targetKey(t: UpdatesTarget): string {
     default: return t.kind;
   }
 }
+
+// ── the main-view tile ─ ONE writer each, `tileActions.ts`: `tiles` — `refreshTile`; `autoOn` — `setTileAuto`; `enlarged` — `openTile`/`closeTile`.
+
+/** One state per plugin id: only the LATEST picture (an in-memory data URL, never stored), lines, note, in-flight, last error. */
+export const tiles = createStore<Record<string, TileState>>({});
+/** Plugin ids this PHONE auto-updates every 2 s (device-scoped, off by default). */
+export const autoOn = createStore<Record<string, true>>(parseAuto(lsJson<unknown>(LS.pluginTileAuto, {})));
+/** The plugin whose picture the enlarged sheet shows. */
+export const enlarged = createStore<string | null>(null);

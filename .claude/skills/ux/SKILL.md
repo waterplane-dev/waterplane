@@ -63,6 +63,15 @@ Where it already holds, as patterns to copy:
   (`+ now`) rather than a coach mark pointing at it. A card that says "tap the X"
   must name the X exactly as drawn ("tap + now on one of your repos below").
 
+## 2a. Three looks for one-of-N, never mixed up
+
+- **A pill is a filter** (`FilterChip`): it cuts the rows already on screen.
+- **Same rows, another order/axis/unit** (sort, weeks vs commits, chart vs values): `FilterChip clears={false}`.
+- **Another view** (a different body, section or page): **`ViewTabs`**, an underlined strip. Never a pill or a
+  boxy `.seg` row: a view switch that looks like a filter reads as "narrows this list" and then opens a
+  page (owner, 2026-11-30, vault Use › History/Users/Reach; R-ui-146). Nested views are a second strip.
+  `tools/viewtabs.test.mjs` lists every `clears={false}` site with its reason; a new one is classified there.
+
 ## 3. Every tap ends in something visible
 
 - A screen opening, a row changing, or a toast. Never nothing (`liveSend` /

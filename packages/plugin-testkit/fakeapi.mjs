@@ -89,7 +89,7 @@ export function fakeApi(opts = {}) {
   const calls = {
     backend: [], onHook: [], setStatus: [], onSettings: [], on: [], setBadge: [], decision: [], ruleAllows: [], bind: [], log: [],
     seedSettings: [], suggest: [], answer: [], meter: [], notify: [], notifyDone: [], notifyDoneExcept: [], revokeDevice: [], handle: [], push: [], handToAgent: [], route: [], stream: [],
-    offerFile: [], screenReader: [], storeReader: [], thermalReader: [], screenCapture: [], usageProbe: [], setupCheck: [], setupFinding: [], setupFix: [], optIn: [], sessionOf: [],
+    offerFile: [], screenReader: [], storeReader: [], thermalReader: [], screenCapture: [], tile: [], usageProbe: [], setupCheck: [], setupFinding: [], setupFix: [], optIn: [], sessionOf: [],
   };
   const screens = new Map();
   const sessions = new Map();
@@ -170,6 +170,7 @@ export function fakeApi(opts = {}) {
     storeReader: (name, reader) => reg(calls.storeReader, { name, reader }),
     thermalReader: (name, reader) => reg(calls.thermalReader, { name, reader }),
     screenCapture: (name, capture) => reg(calls.screenCapture, { name, capture }),
+    tile: (def) => reg(calls.tile, { def }),
     usageProbe: (def) => reg(calls.usageProbe, def),
     hookSink: () => opts.sink ?? `http://127.0.0.1:9/api/plugin/${id}/hook`,
     onHook: (fn, o) => reg(calls.onHook, { fn, opts: o }),

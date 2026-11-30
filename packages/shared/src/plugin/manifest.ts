@@ -2,6 +2,7 @@ import { pluginApiProblem, PLUGIN_API_VERSION } from "./version.js";
 import { PLUGIN_BACKEND_ID_RE } from "./backend.js";
 import { maturityProblems } from "../pluginmaturity.js";
 import { BRAND, LEGACY } from "../brand.js";
+import type { PluginTileView } from "../pluginreadings.js";
 
 /** What a plugin's methods take and answer — a type-level convenience only: args arrive from
  *  the wire UNCHECKED, so every handler validates. */
@@ -165,6 +166,8 @@ export interface PluginView {
   /** A builtin that cannot be switched off (not `optional`, and started). Listed so the plugin manager
    *  shows every plugin; every older reader of the list skips these rows. Absent = switchable. */
   fixed?: true;
+  /** Present while this plugin is running and has registered a main-view tile (`api.tile`, since 2.13). */
+  tile?: PluginTileView;
 }
 
 export interface PluginStatus {
