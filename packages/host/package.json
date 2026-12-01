@@ -15,7 +15,7 @@
     "@waterplane/shared": "*",
     "@xterm/headless": "^5.5.0",
     "node-pty": "1.2.0-beta.15",
-    "ws": "^8.22.0"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
