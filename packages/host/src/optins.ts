@@ -32,17 +32,18 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_AUTOPULL, OPT_INS, OPT_IN_PICKS_FILE, OPT_IN_PICKS_MAX_BYTES, REPOHEALTH_OWN_FILE, cleanOptInPicks, isStandingSchedule, optInMarkedIds, optInMarker, ruleRecurs,
   type AppRepoFacts, type AutoPullConfig, type BranchRules, type HistoryEntry, type Intent, type Lifecycle, type OptInAnswer, type OptInPick, type OptInRow, type OptInSent, type OptInSentStatus, type OptInState,
 } from "@waterplane/shared";
-import { apkRepoFacts } from "./apkcheck.js";
+import { readdir as readdirAsync, readFile as readFileAsync, stat as statAsync } from "node:fs/promises";
+import { apkRepoFacts, appModulesAsync } from "./apkcheck.js";
 import { matches } from "./autopull.js";
 import { repoSharedDir, repoStateDir } from "./branddirs.js";
 import { seriesPathOf } from "./healthwatch.js";
-import { contributedFixIds, contributedOptIn } from "./plugins/setupcontrib.js";
+import { contributedFixIds, contributedOptIn, contributedTileState, type TileState } from "./plugins/setupcontrib.js";
 import { canReadRepoHealth } from "./repohealth.js";
 import { exposureWatchProbe } from "./exposurewatch.js";
 import { cachedBranchRules } from "./branchrules.js";
@@ -70,6 +71,10 @@ export interface OptInDeps {
   pullRule?(worktree: string): AutoPullConfig;
   /** The packages the phone lets install by themselves (synced); `null` = no phone sent the list. */
   installAllow?(): string[] | null;
+  /** Where a plugin's picture tile stands. Defaults to the plugin registry's. */
+  tileState?(pluginId: string): TileState | null;
+  /** Does this worktree hold a Connect IQ app / an Android app / an iOS or watchOS app? Default: the file walks below. */
+  looksLike?(kind: "garmin" | "android" | "apple", worktree: string): Promise<boolean>;
 }
 
 /** One place an offer's marked words are held right now. */
@@ -263,6 +268,99 @@ async function apkInstall(wt: string, deps: OptInDeps): Promise<Probe> {
     : { relevant: true, state: "on", detail: `On for ${named.map((a) => a.pkg).join(", ")}. Android's own permission to install is per phone; the app's card there shows it.` };
 }
 
+const WALK_SKIP = new Set(["node_modules", "build", "bin", "dist", "gen", ".git", "Pods", "DerivedData", "Carthage"]);
+const WALK_MAX_DIRS = 300;
+
+/** Is there a folder, at most three down from `root`, whose entries `hit` accepts? Bounded (300 folders),
+ *  async, skips dot and build folders, never follows a link out of the tree (`isDirectory` on a Dirent
+ *  is false for a symlink). The one walk behind the tile offers. */
+async function someFolder(root: string, hit: (dir: string, ents: Dirent[]) => Promise<boolean>): Promise<boolean> {
+  let dirs = 0;
+  const walk = async (dir: string, depth: number): Promise<boolean> => {
+    if (dirs++ >= WALK_MAX_DIRS) return false;
+    let ents: Dirent[];
+    try { ents = await readdirAsync(dir, { withFileTypes: true }); } catch { return false; }
+    if (await hit(dir, ents)) return true;
+    if (depth >= 3) return false;
+    for (const e of ents) {
+      if (!e.isDirectory() || e.name.startsWith(".") || WALK_SKIP.has(e.name) || /\.(?:xcodeproj|xcworkspace)$/.test(e.name)) continue;
+      if (await walk(join(dir, e.name), depth + 1)) return true;
+    }
+    return false;
+  };
+  return walk(root, 0);
+}
+
+/** A file's text when it is at most `cap` bytes, else null. */
+async function smallText(p: string, cap = FILE_CAP): Promise<string | null> {
+  try { return (await statAsync(p)).size <= cap ? await readFileAsync(p, "utf8") : null; } catch { return null; }
+}
+
+/** A Connect IQ app: a `manifest.xml` whose root is `<iq:manifest`, at most three folders down (a
+ *  monorepo's `apps/<name>/`). */
+export async function hasConnectIqApp(root: string): Promise<boolean> {
+  return someFolder(root, async (dir, ents) => {
+    for (const e of ents) {
+      if (e.name === "manifest.xml" && e.isFile() && /<iq:manifest\b/.test((await smallText(join(dir, e.name))) ?? "")) return true;
+    }
+    return false;
+  });
+}
+
+/** A project file is big (several MB in a large app); it is read, never run. */
+const PBXPROJ_CAP = 8 * 1024 * 1024;
+/** An iOS / iPadOS / watchOS target in a project.pbxproj: its SDK, deployment target or supported platforms. */
+const PBX_APPLE_SIM = /\bSDKROOT = "?(?:iphoneos|watchos)\b|\b(?:IPHONEOS|WATCHOS)_DEPLOYMENT_TARGET = |\bSUPPORTED_PLATFORMS = "[^"]*\b(?:iphone|watch)(?:os|simulator)\b/;
+/** A Swift package declaring an iOS or watchOS platform: `.iOS(.v17)`, `.watchOS("10.0")`. */
+const SWIFTPM_APPLE_SIM = /\.(?:iOS|watchOS)\s*\(/;
+
+/** Something an iPhone, iPad or Watch simulator runs: an Xcode project (`*.xcodeproj`, also the one a
+ *  `*.xcworkspace` sits beside, a Flutter or React Native `ios/`) with an iOS or watchOS target, or a
+ *  `Package.swift` declaring one, at most three folders down. Reads text only. */
+export async function hasAppleSimApp(root: string): Promise<boolean> {
+  return someFolder(root, async (dir, ents) => {
+    for (const e of ents) {
+      if (e.isDirectory() && e.name.endsWith(".xcodeproj")) {
+        if (PBX_APPLE_SIM.test((await smallText(join(dir, e.name, "project.pbxproj"), PBXPROJ_CAP)) ?? "")) return true;
+      } else if (e.isFile() && e.name === "Package.swift") {
+        if (SWIFTPM_APPLE_SIM.test((await smallText(join(dir, e.name))) ?? "")) return true;
+      }
+    }
+    return false;
+  });
+}
+
+type TileKind = "garmin" | "android" | "apple";
+const TILE_KIND: Record<string, { kind: TileKind; plugin: string; what: string; none: string }> = {
+  "garmin-tile": { kind: "garmin", plugin: "ciqkit", what: "Garmin simulator", none: "No Connect IQ manifest.xml (iq:manifest) within three folders of the repo root." },
+  "android-tile": { kind: "android", plugin: "android-emulator", what: "Android emulator", none: "No Android app module (com.android.application or applicationId in a build.gradle)." },
+  "ios-tile": { kind: "apple", plugin: "xcode-simulator", what: "Xcode simulator", none: "No Xcode project with an iOS or watchOS target, and no Package.swift declaring one, within three folders of the repo root." },
+};
+
+function looksLike(kind: TileKind, w: string): Promise<boolean> {
+  if (kind === "garmin") return hasConnectIqApp(w);
+  if (kind === "apple") return hasAppleSimApp(w);
+  return appModulesAsync(w).then((m) => m.length > 0);
+}
+
+/** A plugin's picture tile on this repo's card: fits a repo that holds that kind of app while the plugin
+ *  is missing or off here (that is how a person learns it exists). Once it runs with a tile, the set-up
+ *  page's Simulators section is its switch, so the offer steps back (`relevant: false`) rather than draw
+ *  a second one; its detail says whether this card shows it (the host's `plugin-tile-repos.json`, read). */
+async function tileOffer(id: string, wt: string, deps: OptInDeps): Promise<Probe> {
+  const k = TILE_KIND[id]!;
+  const fits = await (deps.looksLike ?? looksLike)(k.kind, wt);
+  if (!fits) return unfit(k.none);
+  const t = (deps.tileState ?? contributedTileState)(k.plugin);
+  if (!t) return { relevant: true, state: "off", detail: `The ${k.plugin} plugin is not on this desktop: add it under Settings › Plugins, then this card can show the ${k.what}.` };
+  if (!t.enabled) return { relevant: true, state: "off", detail: `${t.name} is switched off on this desktop (Settings › Plugins).` };
+  if (!t.live) return { relevant: true, state: "unknown", detail: `${t.name} is on but not running, so its tile cannot be shown right now.` };
+  const here = realOf(wt);
+  return t.repos.some((r) => r === wt || realOf(r) === here)
+    ? { relevant: false, state: "on", detail: `${t.name} shows its tile on this repo's card (Simulators, on this page).` }
+    : { relevant: false, state: "off", detail: `${t.name} runs here; switch its tile on under Simulators, on this page.` };
+}
+
 /** Off with the extension off too: the card then says where it is switched on. */
 async function links(wt: string, deps: OptInDeps): Promise<Probe> {
   const a = await (deps.plugin ?? contributedOptIn)("links", wt);
@@ -289,6 +387,9 @@ export async function inspectOptIns(worktree: string, deps: OptInDeps): Promise<
     "apk-download": () => apkDownload(worktree, deps),
     "apk-install": () => apkInstall(worktree, deps),
     "local-ci-status": () => localCiStatus(worktree, deps),
+    "garmin-tile": () => tileOffer("garmin-tile", worktree, deps),
+    "android-tile": () => tileOffer("android-tile", worktree, deps),
+    "ios-tile": () => tileOffer("ios-tile", worktree, deps),
   };
   return Promise.all(OPT_INS.map(async (d) => {
     let p: Probe;

@@ -220,6 +220,14 @@ CLAUDE.md keeps the rule under Heuristics; this is the argument, with both false
   the record; only no pipe at all is the fallback worth a word.
   `packages/host/test/deliversubmit.test.mjs` (a fake session manager — a real host cannot be asked
   for those states on demand).
+  A fourth time by **`transcript.jsonl`** (2026-12-01, 2.1.333: "2 misses in a row"): a plain
+  session's log does not exist until the CLI takes its first prompt — only a remote-controlled one
+  writes `bridge-session` at start-up — so any session left at an untouched composer past the 60 s
+  spawn grace filed "fell back to our own record" the first time a reader polled it. Not a CLI
+  change (2.1.332 behaves the same). The no-log branch now asks the question the no-turns branch
+  already asked — does the log OWE a turn (a prompt typed ≥30 s ago, into THIS conversation, i.e.
+  after any `/clear`)? — and records nothing when it does not (`record.ts`'s `logFallbackOutcome`,
+  `packages/host/test/loghealth.test.mjs`).
 - Limit recovery is verified on idle: only banner text at/after the last `continue` echo counts, and
   **a block clears only after an attempt or a TURN STARTING** (`turnStartedAt`) — never on the banner
   merely scrolling out of the scan window, and never on "real user input": an Esc, an arrow or a

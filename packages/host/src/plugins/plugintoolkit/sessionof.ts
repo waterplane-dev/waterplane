@@ -124,13 +124,14 @@ function readPpidTable(fresh: boolean): Promise<Map<number, number> | null> {
 
 /**
  * The live probes: our panes (handed in — the facade's `ourPanes()`), ONE `ps` table (memoised
- * 2 s, re-read fresh when the asked pid is not in it — a requester younger than the memo), and
- * `realpathSync`.
+ * 2 s, re-read fresh once when an asked pid is not in it — a requester younger than the memo), and
+ * `realpathSync`. `pid` is one pid (`api.sessionOf`) or several (a tile's `users`, 2.15).
  */
-export async function liveSessionOfProbes(pid: number | null | undefined, panes: () => Promise<SessionOfPane[] | null>): Promise<SessionOfProbes> {
-  const [paneRows, table0] = await Promise.all([panes().catch(() => null), readPpidTable(false)]);
+export async function liveSessionOfProbes(pid: number | readonly number[] | null | undefined, panes: () => Promise<SessionOfPane[] | null>): Promise<SessionOfProbes> {
+  const [paneRows, table0] = await Promise.all([Promise.resolve().then(panes).catch(() => null), readPpidTable(false)]);
   let table = table0;
-  if (typeof pid === "number" && table && !table.has(pid)) table = await readPpidTable(true);
+  const asked = typeof pid === "number" ? [pid] : Array.isArray(pid) ? pid : [];
+  if (table && asked.some((p) => !table0?.has(p))) table = await readPpidTable(true);
   return {
     panes: paneRows,
     ppid: (p) => table?.get(p) ?? null,

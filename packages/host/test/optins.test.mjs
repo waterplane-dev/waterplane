@@ -362,3 +362,68 @@ test("picks: the repo's own file, cleaned; missing, broken, oversized or a link 
   assert.deepEqual(readOptInPicks(linked), []);
   assert.equal(readFileSync(outside, "utf8"), good);
 });
+
+test("garmin-tile / android-tile: fit only a repo with that app, drawn only while the plugin is missing or off", async () => {
+  const wt = repo("ciq");
+  const none = () => null;
+  assert.equal((await row(wt, "garmin-tile", deps({ tileState: none }))).relevant, false);
+  assert.match((await row(wt, "garmin-tile", deps({ tileState: none }))).detail, /iq:manifest/);
+  // A monorepo's apps/<name>/manifest.xml counts; an Android manifest.xml does not.
+  put(wt, "apps/x/src/main/manifest.xml", "<manifest package=\"a.b\"/>");
+  assert.equal((await row(wt, "garmin-tile", deps({ tileState: none }))).relevant, false);
+  put(wt, "apps/hang/manifest.xml", "<?xml version=\"1.0\"?>\n<iq:manifest xmlns:iq=\"http://www.garmin.com/xml/connectiq\">");
+  const missing = await row(wt, "garmin-tile", deps({ tileState: none }));
+  assert.equal(missing.relevant, true);
+  assert.equal(missing.state, "off");
+  assert.match(missing.detail, /ciqkit plugin is not on this desktop/);
+  const st = (o) => () => ({ name: "ciqkit", enabled: true, live: true, repos: [], ...o });
+  assert.match((await row(wt, "garmin-tile", deps({ tileState: st({ enabled: false }) }))).detail, /switched off/);
+  assert.equal((await row(wt, "garmin-tile", deps({ tileState: st({ live: false }) }))).state, "unknown");
+  // Running: the Simulators switch is the control, so the offer steps back; its state still says.
+  const off = await row(wt, "garmin-tile", deps({ tileState: st() }));
+  assert.equal(off.relevant, false);
+  assert.equal(off.state, "off");
+  const on = await row(wt, "garmin-tile", deps({ tileState: st({ repos: [wt] }) }));
+  assert.equal(on.relevant, false);
+  assert.equal(on.state, "on");
+  // Android: an app module's gradle file.
+  assert.equal((await row(wt, "android-tile", deps({ tileState: none }))).relevant, false);
+  put(wt, "app/build.gradle", "plugins { id 'com.android.application' }");
+  const a = await row(wt, "android-tile", deps({ tileState: none }));
+  assert.equal(a.relevant, true);
+  assert.match(a.detail, /android-emulator plugin/);
+});
+
+test("ios-tile: fits an Xcode project with an iOS or watchOS target, or a Package.swift declaring one; a macOS-only project does not", async () => {
+  const none = () => null;
+  const wt = repo("apple");
+  const ios = (w) => row(w, "ios-tile", deps({ tileState: none }));
+  assert.equal((await ios(wt)).relevant, false);
+  assert.match((await ios(wt)).detail, /No Xcode project/);
+  // A macOS app, and a Package.swift for macOS only: not a simulator's.
+  put(wt, "Mac.xcodeproj/project.pbxproj", "buildSettings = {\n SDKROOT = macosx;\n MACOSX_DEPLOYMENT_TARGET = 15.0;\n};");
+  put(wt, "Package.swift", "let package = Package(name: \"x\", platforms: [.macOS(.v14)])");
+  assert.equal((await ios(wt)).relevant, false);
+  // Flutter's ios/Runner.xcodeproj, two folders down.
+  put(wt, "app/ios/Runner.xcodeproj/project.pbxproj", "buildSettings = {\n IPHONEOS_DEPLOYMENT_TARGET = 13.0;\n SDKROOT = iphoneos;\n};");
+  const r = await ios(wt);
+  assert.equal(r.relevant, true);
+  assert.equal(r.state, "off");
+  assert.match(r.detail, /xcode-simulator plugin is not on this desktop/);
+  // A watchOS-only project, and a Swift package for iOS, each fit on their own.
+  const w2 = repo("watch");
+  put(w2, "W.xcodeproj/project.pbxproj", "buildSettings = { SDKROOT = watchos; };");
+  assert.equal((await ios(w2)).relevant, true);
+  const w3 = repo("spm");
+  put(w3, "Package.swift", "let package = Package(name: \"x\", platforms: [.iOS(.v17), .macOS(.v14)])");
+  assert.equal((await ios(w3)).relevant, true);
+  // Inside node_modules or Pods, or four folders down, it is not looked for.
+  const w4 = repo("deep");
+  put(w4, "node_modules/x/ios/X.xcodeproj/project.pbxproj", "SDKROOT = iphoneos;");
+  put(w4, "a/b/c/d/X.xcodeproj/project.pbxproj", "SDKROOT = iphoneos;");
+  assert.equal((await ios(w4)).relevant, false);
+  // Running with its tile: the Simulators switch is the control.
+  const st = (o) => () => ({ name: "Xcode simulator", enabled: true, live: true, repos: [], ...o });
+  assert.equal((await row(w3, "ios-tile", deps({ tileState: st() }))).relevant, false);
+  assert.equal((await row(w3, "ios-tile", deps({ tileState: st({ repos: [w3] }) }))).state, "on");
+});

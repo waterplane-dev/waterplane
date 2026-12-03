@@ -94,3 +94,13 @@ Documentation with good images explains how the vault is used, how it works and 
 The vault is kept out of public media material.
 - asked: 2026-11-08
 
+### R-content-020 · shipped
+The README and waterplane.dev ask visitors for a GitHub star prominently and early on the page, not only at its end, worded as a friendly request rather than a demand.
+- asked: 2026-11-28, 2026-11-29
+- shipped: 5c973ba0a, abdb30470, 769f6a6ca, 43111e7b3
+
+### R-content-021 · shipped
+The README and site intro is short (about 40 words), so the demo link and star ask come up soon, also on a phone.
+- asked: 2026-11-29
+- shipped: 6c6f08116
+

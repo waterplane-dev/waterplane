@@ -181,8 +181,9 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
             <span className="mode-desc muted">{fastText(cur.fastMode, cur.fastRefused)}</span>
           </span>
           <span className="mode-acts">
-            {/* Unknown gets both verbs, as ultracode's do. */}
-            {fst !== "on" && <Button onClick={() => void fast(true)}>turn on</Button>}
+            {/* Unknown gets both verbs, as ultracode's do. Refused gets none for
+                ON: the CLI would only refuse again, and the text says why. */}
+            {fst !== "on" && !cur.fastRefused && <Button onClick={() => void fast(true)}>turn on</Button>}
             {fst !== "off" && <Button onClick={() => void fast(false)}>turn off</Button>}
           </span>
         </div>

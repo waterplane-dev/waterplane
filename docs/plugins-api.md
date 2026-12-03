@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.13.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.15.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -62,6 +62,7 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`PluginValue`](#pluginvalue) — type
 - [`PluginField`](#pluginfield) — type
 - [`PluginActionDef`](#pluginactiondef) — interface
+- [`PLUGIN_ACTION_CONFIRM_MAX`](#plugin_action_confirm_max) — const
 - [`PluginToggleDef`](#plugintoggledef) — interface
 - [`PLUGIN_MANIFEST`](#plugin_manifest) — const
 - [`LEGACY_PLUGIN_MANIFESTS`](#legacy_plugin_manifests) — const
@@ -128,12 +129,21 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`PLUGIN_TILE_LINES_MAX`](#plugin_tile_lines_max) — const
 - [`PLUGIN_TILE_LINE_MAX`](#plugin_tile_line_max) — const
 - [`PLUGIN_TILE_TITLE_MAX`](#plugin_tile_title_max) — const
+- [`PLUGIN_TILE_CHOICES_MAX`](#plugin_tile_choices_max) — const
+- [`PLUGIN_TILE_CHOICE_LABEL_MAX`](#plugin_tile_choice_label_max) — const
+- [`PLUGIN_TILE_CHOICE_ID_MAX`](#plugin_tile_choice_id_max) — const
+- [`PLUGIN_TILE_CHOOSE_TIMEOUT_MS`](#plugin_tile_choose_timeout_ms) — const
+- [`PluginTileChoice`](#plugintilechoice) — interface
+- [`PLUGIN_TILE_USERS_MAX`](#plugin_tile_users_max) — const
+- [`PluginTileUser`](#plugintileuser) — interface
+- [`PluginTileUsedBy`](#plugintileusedby) — interface
 - [`PluginTileLine`](#plugintileline) — interface
 - [`PluginTileFrame`](#plugintileframe) — interface
 - [`PluginTileReading`](#plugintilereading) — interface
 - [`PluginTileDef`](#plugintiledef) — interface
 - [`PluginTileView`](#plugintileview) — interface
 - [`PluginTileRepoSet`](#plugintilereposet) — interface
+- [`PluginTileChoose`](#plugintilechoose) — interface
 - [`PluginTileAnswer`](#plugintileanswer) — type
 - [`PluginLaunchRequest`](#pluginlaunchrequest) — interface
 - [`InstructionsVia`](#instructionsvia) — type
@@ -212,9 +222,16 @@ the screenshot when the core's own tool is refused (the live desktop's). 2.11 pl
 **2.13** (additive): `HostPluginApi.tile` and `PluginView.tile` — a picture tile on the phone's main
 view (a simulator's screen), drawn by the core from a plugin's `read()`, on the card of each repo whose
 set-up page switched it on (`PluginTileView.repos`, kept by the host). 2.12 plugins load as-is.
+**2.14** (additive): `PluginTileReading.choices`/`chosen` and `PluginTileDef.choose` — a row on the
+tile a person taps to pick which one it shows (one of several emulators). A 2.13 host ignores all
+three, so a 2.13 plugin may offer them without declaring 2.14. 2.13 plugins load as-is.
+**2.15** (additive): `PluginTileReading.users` (the pids using what a tile shows; the core names the
+session they run under to the phone as `PluginTileAnswer.usedBy`, never to the plugin) and
+`PluginActionDef.confirm` (a two-tap confirm on a shut-down or close button). A 2.14 host ignores
+both, so a 2.14 plugin may carry them without declaring 2.15. 2.14 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.13.0";
+export const PLUGIN_API_VERSION = "2.15.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -423,6 +440,17 @@ export interface PluginActionDef { … }
 | `label` | `label: string` |  |
 | `note` | `note?: string` |  |
 | `scope` | `scope: "global" \| "session"` |  |
+| `confirm` | `confirm?: string` | Since 2.15: the question a second tap answers ("Shut down this emulator?"). Present = the button needs two taps: the first arms it and shows this sentence, the second runs the action; it disarms by itself after a few seconds. For an action that ends or destroys something — a shut-down or a close. A non-empty line of at most `PLUGIN_ACTION_CONFIRM_MAX` characters, else the manifest is refused. Drawn for a `scope: "global"` action (Settings and the tile's enlarged view, where it also names the session using what the tile shows); a 2.14 host ignores it, so there the button runs on one tap. |
+
+## PLUGIN_ACTION_CONFIRM_MAX
+
+*const*
+
+The longest `PluginActionDef.confirm` a manifest may carry (since 2.15).
+
+```ts
+export const PLUGIN_ACTION_CONFIRM_MAX = 120;
+```
 
 ## PluginToggleDef
 
@@ -1484,6 +1512,99 @@ The tile's title is cut to this many characters.
 export const PLUGIN_TILE_TITLE_MAX = 40;
 ```
 
+## PLUGIN_TILE_CHOICES_MAX
+
+*const*
+
+At most this many choices are offered on a tile (since 2.14); each label is cut to `PLUGIN_TILE_CHOICE_LABEL_MAX`.
+
+```ts
+export const PLUGIN_TILE_CHOICES_MAX = 8;
+```
+
+## PLUGIN_TILE_CHOICE_LABEL_MAX
+
+*const*
+
+```ts
+export const PLUGIN_TILE_CHOICE_LABEL_MAX = 40;
+```
+
+## PLUGIN_TILE_CHOICE_ID_MAX
+
+*const*
+
+A choice's id longer than this is dropped (never cut: a cut id would name something else).
+
+```ts
+export const PLUGIN_TILE_CHOICE_ID_MAX = 120;
+```
+
+## PLUGIN_TILE_CHOOSE_TIMEOUT_MS
+
+*const*
+
+How long the core waits for a tile's `choose()`.
+
+```ts
+export const PLUGIN_TILE_CHOOSE_TIMEOUT_MS = 10000;
+```
+
+## PluginTileChoice
+
+*interface*
+
+One thing a tile can show ("emulator-5554", labelled "Pixel_7_API_34"), since 2.14.
+
+```ts
+export interface PluginTileChoice { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `id` | `id: string` |  |
+| `label` | `label: string` |  |
+
+## PLUGIN_TILE_USERS_MAX
+
+*const*
+
+At most this many of a reading's `users` are looked at (since 2.15); the rest are dropped.
+
+```ts
+export const PLUGIN_TILE_USERS_MAX = 16;
+```
+
+## PluginTileUser
+
+*interface*
+
+One process the plugin believes is using what its tile shows (since 2.15): an OS process id.
+
+```ts
+export interface PluginTileUser { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `pid` | `pid: number` |  |
+
+## PluginTileUsedBy
+
+*interface*
+
+A waterplane session using what a tile shows (since 2.15), as the PHONE is told it: the session's id
+and the name its tab wears. Never sent to the plugin.
+
+```ts
+export interface PluginTileUsedBy { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `sessionId` | `sessionId: string` |  |
+| `title` | `title: string` |  |
+
 ## PluginTileLine
 
 *interface*
@@ -1532,6 +1653,9 @@ export interface PluginTileReading { … }
 | `lines` | `lines: PluginTileLine[]` |  |
 | `frame` | `frame?: PluginTileFrame \| null` |  |
 | `note` | `note?: string` |  |
+| `choices` | `choices?: PluginTileChoice[]` | Since 2.14: the things this tile could show instead (one per running emulator), drawn as a row a person taps to pick one. Offered to the phone only when there are 2 or more and the tile has `choose`. At most `PLUGIN_TILE_CHOICES_MAX`; a choice with no usable id, or a repeated id, is dropped. |
+| `chosen` | `chosen?: string` | Since 2.14: the id of the choice shown now. One that is not among `choices` is dropped. |
+| `users` | `users?: PluginTileUser[]` | Since 2.15: the processes the plugin believes are using what the tile shows NOW (the test runner on the emulator, the `flutter run` holding it), as OS pids. The core walks each one up its parent processes to a live waterplane session and tells the phone that session's name ("Used by fix the tests"); a pid under no session is dropped, and so is a non-integer or a pid of 1 or less. The pids never reach the phone, and the plugin is never told which sessions they were. At most `PLUGIN_TILE_USERS_MAX` are looked at. Absent or empty = nobody named. A 2.14 host ignores it. |
 
 ## PluginTileDef
 
@@ -1552,6 +1676,7 @@ export interface PluginTileDef { … }
 | `title` | `title: string` | The tile's name ("Garmin simulator"). Cut to `PLUGIN_TILE_TITLE_MAX`. |
 | `actions` | `actions?: string[]` | Ids of this plugin's manifest `actions` with `scope: "global"`, drawn as buttons beside the enlarged picture — a person's tap, the same `plugin.action` as in Settings. An id that is not such an action makes `api.tile` throw. Absent = none. |
 | `read` | `read(): Promise<PluginTileReading>` | One reading. A throw, or no answer within `PLUGIN_TILE_TIMEOUT_MS`, reaches the phone as a sentence. |
+| `choose` | `choose?(id: string): Promise<void>` | Since 2.14: a person tapped one of the last reading's `choices` (`POST /api/plugin-tile/:id/choose`). Called only with an id the plugin itself offered; the phone reads again afterwards. A throw, or no answer within `PLUGIN_TILE_CHOOSE_TIMEOUT_MS`, reaches the phone as a sentence. Only a person's tap calls it — never an agent, a tool or the core on its own. Absent = no choices are drawn. |
 
 ## PluginTileView
 
@@ -1584,6 +1709,20 @@ export interface PluginTileRepoSet { … }
 | `repo` | `repo: string` |  |
 | `on` | `on: boolean` |  |
 
+## PluginTileChoose
+
+*interface*
+
+`POST /api/plugin-tile/:id/choose`'s body (since 2.14): the id of one of the choices the last reading offered.
+
+```ts
+export interface PluginTileChoose { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `choice` | `choice: string` |  |
+
 ## PluginTileAnswer
 
 *type*
@@ -1604,6 +1743,9 @@ export type PluginTileAnswer = {
         capturedAt: number;
     } | null;
     note?: string;
+    choices?: PluginTileChoice[];
+    chosen?: string;
+    usedBy?: PluginTileUsedBy[];
 } | {
     ok: false;
     error: string;

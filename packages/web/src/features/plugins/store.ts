@@ -92,5 +92,7 @@ export function targetKey(t: UpdatesTarget): string {
 export const tiles = createStore<Record<string, TileState>>({});
 /** Plugin ids this PHONE auto-updates every 2 s (device-scoped, off by default). */
 export const autoOn = createStore<Record<string, true>>(parseAuto(lsJson<unknown>(LS.pluginTileAuto, {})));
+/** Tiles this PHONE folds to one line on a repo card, keyed `tileFoldKey(id, path)` (device-scoped, shown by default). Writer: `setTileFolded`. */
+export const folded = createStore<Record<string, true>>(parseAuto(lsJson<unknown>(LS.pluginTileFolded, {})));
 /** The plugin whose picture the enlarged sheet shows. */
 export const enlarged = createStore<string | null>(null);

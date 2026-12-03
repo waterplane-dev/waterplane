@@ -405,6 +405,9 @@
 .newimg-ref { font-size: calc(var(--fs-10) * var(--ui-font, 1)); padding: var(--sp-2) 0; background: var(--raise); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-6); cursor: pointer; }
 .newimg-x, .newimg-min { flex: 0 0 auto; background: none; border: none; color: var(--muted); cursor: pointer; padding: var(--sp-4); border-radius: var(--r-round); }
 .newimg-x:active, .newimg-min:active { background: var(--raise); }
+/* The X's question wraps rather than scrolls, so no answer hides off-screen. */
+.newimg-strip.newimg-ask { flex-wrap: wrap; overflow-x: visible; } .newimg-ask .key { min-height: 44px; }
+.newimg-ask-note { flex-basis: 100%; } .newimg-ask-q { font-weight: var(--fw-semibold); } .newimg-ask-note { color: var(--muted); font-size: var(--fs-12); }
 .newimg-pill { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--sp-4); margin: var(--sp-8); padding: var(--sp-4) var(--sp-10); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--accent); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-pill); cursor: pointer; }
 .tag.img { color: var(--accent); border: 1px solid var(--accent); }
 /* Words already on a clock for this session. `--sched` is the same token the

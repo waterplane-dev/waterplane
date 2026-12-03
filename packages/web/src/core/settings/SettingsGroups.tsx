@@ -34,6 +34,7 @@ import { isIosSafari } from "../../platform.ts";
 import { showToast } from "../../toast.ts";
 import { askConfirm } from "../../Confirm.tsx";
 import { LS, lsDel } from "../../storage.ts";
+import { STRIP_SHOWN, anyStripHidden, stripHideNote } from "@waterplane/shared";
 import { UI_RESET_KEYS } from "../../resetKeys.ts";
 import { track } from "../../usage.ts";
 import { TITLE } from "../../sheetNames.ts";
@@ -51,6 +52,8 @@ const ICON = 16;
 // ── Appearance ──────────────────────────────────────────────────────────────
 
 export function AppearanceRows() {
+  const stripHide = usePref("newStripHide");
+  const stripSessOff = usePref("newStripSessOff");
   const theme = usePref("theme");
   const txtScale = usePref("txtScale");
   const icScale = usePref("icScale");
@@ -343,6 +346,18 @@ export function AppearanceRows() {
           <p><b>“While a model is loaded” still polls</b> — it cannot know whether to draw itself without asking — so what it saves is a line of screen, not battery and not the desktop's work. Pick “always on” to keep it pinned, which is the only way to watch a model <i>not</i> be there.</p>
           <p>It exists for the one question a hosted model never raises and a local one raises constantly — “is the thing I am talking to still resident, or is the desktop swapping?” With no model loaded it is the machine itself — CPU, GPU, memory available, amber when memory is tight. Tap it for the full readout.</p>
         </>}
+      />
+
+      <SetAction
+        id="new-strip" label="new files strip: show again" icon={Images}
+        cant={anyStripHidden(stripHide, stripSessOff) ? undefined : "shown everywhere — nothing to bring back"}
+        onClick={() => {
+          track("action:newimg.hide.reset");
+          setPref("newStripHide", STRIP_SHOWN);
+          setPref("newStripSessOff", []);
+          showToast("the new files strip shows again in every session — files from the next turn on");
+        }}
+        note={stripHideNote(stripHide, stripSessOff)}
       />
 
       {/* The parallel-agent count's two marks (`agentCount.ts`). Synced: how

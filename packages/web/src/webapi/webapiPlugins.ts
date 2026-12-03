@@ -1,4 +1,4 @@
-import type { PluginTileAnswer, PluginTileRepoSet } from "@waterplane/shared";
+import type { PluginTileAnswer, PluginTileChoose, PluginTileRepoSet } from "@waterplane/shared";
 import { nfetch } from "./webapiFetch";
 
 /** Plugins' routes: README, asset files, the main-view tile. One slice of `api` (see api.ts). */
@@ -31,5 +31,13 @@ export const pluginsApi = {
     const b = await r.json().catch(() => null) as { ok?: unknown; repos?: unknown; error?: unknown } | null;
     if (r.ok && b && b.ok === true && Array.isArray(b.repos)) return { ok: true, repos: b.repos.filter((x): x is string => typeof x === "string") };
     return { error: typeof b?.error === "string" ? b.error : `the desktop did not answer (${r.status})` };
+  },
+  /** A person's tap on one of a tile's choices (`PluginTileChoose`, 2.14): which one it shows. A refusal is a sentence. */
+  pluginTileChoose: async (id: string, choice: string): Promise<{ ok: true } | { error: string }> => {
+    const body: PluginTileChoose = { choice };
+    const r = await nfetch(`/api/plugin-tile/${encodeURIComponent(id)}/choose`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, 15_000);
+    const b = await r.json().catch(() => null) as { ok?: unknown; error?: unknown } | null;
+    if (r.ok && b && b.ok === true) return { ok: true };
+    return { error: typeof b?.error === "string" ? b.error : r.status === 404 ? "this desktop runs an older version" : `the desktop did not answer (${r.status})` };
   },
 };

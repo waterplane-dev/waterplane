@@ -472,6 +472,7 @@ export function createHttp(ctx: ServerCtx) {
           try { const r = realResolve(dir); named = (await discoverTargets(ctx.ROOT)).find((t) => realResolve(t.worktreePath) === r)?.worktreePath ?? dir; } catch { /* keep dir */ }
           return ctx.plugins.setTileRepo(id, named, on);
         },
+        pluginTileChoose: (id, choice) => ctx.plugins.chooseTile(id, choice),
         pluginFile: (id, token) => ctx.plugins.offeredFile(id, token),
         peers: ctx.peers, canManage: (k) => ctx.auth.canManage(k),
         // Bound to THIS request's identity — what the token gate above admitted.

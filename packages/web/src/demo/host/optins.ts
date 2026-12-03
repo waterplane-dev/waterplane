@@ -14,6 +14,7 @@ const ROWS: Record<string, Omit<OptInRow, "id">> = {
   "links": { relevant: true, state: "off", detail: "The links extension is off on this desktop, so no links are kept." },
   "apk-download": { relevant: true, state: "on", detail: "This repo's download rule is on." },
   "apk-install": { relevant: true, state: "off", detail: "Off for {pkg}: a new build waits until you tap install." },
+  "android-tile": { relevant: true, state: "off", detail: "The android-emulator plugin is not on this desktop: add it under Settings › Plugins, then this card can show the Android emulator." },
 };
 
 export function demoOptIns(repoId: string, repoName: string, now: number): OptInReport {

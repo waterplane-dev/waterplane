@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Brain, Terminal as TerminalIcon, Wrench } from "lucide-react";
+import { Brain, ScrollText, Terminal as TerminalIcon, Wrench } from "lucide-react";
 import type { TranscriptTurn } from "@waterplane/shared";
 import { Markdown } from "../Markdown";
 import { blockText, matches } from "../transcriptUtil";
@@ -14,8 +14,18 @@ import { Tag } from "../kit/Tag";
 /** One turn's blocks: prose, thinking, screen text, and the tool calls (folded in `fold` mode). */
 export function TvBlocks({ m, t }: { m: TvModel; t: TranscriptTurn }) {
   const { toolsMode, openBlocks, q, toggleBlock, panelOpen, onShowCli, files, copy } = m;
+  const sumKey = `${t.id}:summary`;
+  const sumOpen = !!t.compactSummary && (openBlocks.has(sumKey) || matches(t.compactSummary, q));
   return (
     <>
+      {/* The summary the CLI wrote at a compaction seam: a screenful nobody
+          typed, folded like a tool call and forced open by a find hit. */}
+      {t.compactSummary && (
+        <Collapse open={sumOpen} onToggle={() => toggleBlock(sumKey)}
+          head={<span className="tr-think-head"><ScrollText size={12} /> summary the model continues from</span>}>
+          <div className="tr-think"><Markdown src={t.compactSummary} q={q} onCopy={copy} files={files} /></div>
+        </Collapse>
+      )}
       {rowsFor(t.blocks, toolsMode).map((row) => {
         const key = `${t.id}:${row.i}`;
         // A folded run of tool calls — one line where there were six.

@@ -87,6 +87,12 @@ export const SYNCED_SETTING_KEYS = [
    * fact about the phone it was set on.
    */
   lsKey("spendWarn"),
+  /**
+   * Where the session screen's "new files" strip is switched off: every repo, or
+   * the repos listed (`striphide.ts`). What a person wants to see
+   * follows them to their other phone; the per-session answer stays per device.
+   */
+  lsKey("newStripHide"),
   /** The prompt pad — untargeted drafts, written on one device, sent from another. */
   lsKey("pad"),
   /** Repos hidden from the launcher list. */

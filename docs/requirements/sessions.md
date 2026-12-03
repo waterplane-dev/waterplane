@@ -148,8 +148,8 @@ In Downloads, the newest finished download is at the top of the On this phone li
 - shipped: eeb82bfb
 
 ### R-sessions-033 · shipped
-A shared item can go to the currently open session, a new session, or an existing session the user selects.
-- asked: 2026-10-06
+The share-with-waterplane view shows a send button, and a shared item can go to the currently open session, a new session, or an existing session the user selects.
+- asked: 2026-10-06, 2026-11-27
 - shipped: c1d7d699
 
 ### R-sessions-034 · shipped

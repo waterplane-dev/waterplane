@@ -25,11 +25,23 @@ export interface SetupSource {
   newProjectOffers?(): NewProjectOption[];
   /** One opt-in offer's answer (`api.optIn`); optional so an older source still fits. */
   optInAnswer?(id: string, s: SetupSubject): Promise<OptInAnswer | null>;
+  /** Where one plugin's picture tile stands here (`garmin-tile`/`android-tile`/`ios-tile` offers): null = no
+   *  such plugin on this desktop. Optional so an older source still fits. */
+  tileState?(pluginId: string): TileState | null;
   /** Findings contributed through `api.setupFinding`; optional so an older source still fits. */
   setupFindings?(s: SetupSubject): Promise<{ findings: Finding[]; answered: string[] }>;
 }
 
+/** One plugin's tile as the opt-in probe needs it: its name, whether it runs with a tile now, and the
+ *  repos (worktree paths) whose card shows it. */
+export interface TileState { name: string; enabled: boolean; live: boolean; repos: string[] }
+
 const source = slot<SetupSource>("setupcontrib.source");
+
+/** Where one plugin's tile stands; null with no registry or no such plugin. */
+export function contributedTileState(pluginId: string): TileState | null {
+  return source.peek()?.tileState?.(pluginId) ?? null;
+}
 
 export function setSetupSource(s: SetupSource | null): void { source.set(s); }
 

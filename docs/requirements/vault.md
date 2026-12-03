@@ -1118,9 +1118,10 @@ A secret named like a built-in object property (such as "constructor") never mak
 - asked: 2026-11-26
 - shipped: b5726514c, eb1648d37, fd8ad2836
 
-### R-vault-210 · requested
+### R-vault-210 · shipped
 When the phone's storage refuses writes, only the own-device record of the affected vault key is cleared, never the own-device records of other vaults.
 - asked: 2026-11-26
+- shipped: 133d7ab8a, 78513e955
 
 ### R-vault-211 · shipped
 The key-change steps screen is consistent: equal spacing and indentation for every step, each fact stated once, and the fingerprint touch named the same way throughout.
@@ -1200,4 +1201,92 @@ The vault's README ("What it does not stop") and its architecture notes (13.2) s
 ### R-vault-232 · shipped
 Vault leads the person to a due re-pin and the re-pin button shows its own state. A registered program whose files no longer hash as pinned, and that the one re-pin card would take (script changed, interpreter upgraded, program changed in place; never a missing or unpinnable one), carries the users mark `pin-changed` ("changed since pinned"), computed with the card's own `computePin` + `classifyPin` (a failure is no mark, never a wrong one; answers cached per registration on its files' stat). Vault home's use row then shows a chip "N to re-pin" that opens Users cut to exactly those N ("n of N — changed since pinned", with a clear); "to look at" does not count them again. Above the registered programs one line says what happened ("2 programs changed since you pinned them. Their runs wait for a card until you re-pin."), and the button carries the count ("Re-pin 2 changed programs"). A tap shows "Checking…" in the button's place; a raised card opens over the screen, and while it waits the block says "Card sent — approve it with your fingerprint." with an `Open card` button; "nothing to re-pin" is said in the button's place with a check. After the approval the list is read again, so the marks, the count and the chip go, and when the desktop checked every pin the block says "All registered programs match their pins." With nothing changed the button stays, quieter, and the desktop still rechecks on a tap.
 - asked: 2026-11-30 (owner, real-phone look)
+- shipped: (this commit)
+
+### R-vault-233 · shipped
+The kinds of warning line a release card carries are named in one place, and a card and a History row are judged by the same function: a difference from the secret's earlier approvals (unlike), an orange line for something an ordinary ask has (no coding session, no reason given), an unregistered program, unmasked output, and the first time for this secret with this command here. A History row says only what it can know (a difference and an unregistered program); every other kind is absent there, never guessed.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, A1; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-234 · shipped
+This phone keeps a record of how long each release card it answered was on screen before the person tapped Release or Deny: the card in the window while the app is visible, until the tap, not the fingerprint. It keeps the request id, the kinds of warning line, the time and the outcome, never a value; at most 100 entries, only on this phone, and it is cleared when the vault is reset — also when this phone missed the reset and later reads a listing of another vault. A deny the phone sends by itself is not recorded, and where the time could not be measured the entry has none: a card asked before the app was (re)loaded, or one whose app was put away between first on screen and the tap, has no time.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, A1; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-235 · shipped
+History has one line about asks with a warning line: of the last 20 answered (approved or denied), how many you released (one per ask: a card denied, then released anyway, counts once, as its newest answer), as "n of N" with no percent, and — once at least 5 releases were timed on this phone — the median time they were on screen before you released. Fewer than 5: no time is shown. A denial is never counted as a fast answer. The count is a filter: a "with a warning line" chip opens exactly those rows ("n of N answers", with a clear). The line states facts only and never calls an answer careless or fast.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, A1; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-236 · shipped
+"Spot the change" (a name of its own: "Practice" already means the dummy-secrets repo) replays, read-only and only when the person opens it, cards they already answered: the newest kept program release cards the person approved or denied (up to 60; an ask that lapsed, failed or was cancelled is never replayed), three different ones a round. A round of the invented example cards never moves the level. With fewer than 6 such cards kept it uses the demo's invented example cards and says so. Each card comes back either as it was (about one in three) or with exactly one fact changed, and the person is asked "Same as the ask you answered, or changed?" — never Release or Deny. After each answer one sentence says what changed ("Changed in this round: the folder. Yours was ~/dev/usmc, this one ~/dev/ciqkit.") or that nothing did ("Nothing was changed. You released this on 28 Nov.").
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B1/B2; review REVIEW.md)
+- progress: round, pool and reveal sentences in `web/spotlogic.ts`; the screen is `web/Spot.tsx`
+- shipped: (this commit)
+
+### R-vault-237 · shipped
+The changes use the owner's own data and are three levels, no fourth that imitates perfectly. Level 1 is loud: a session's ask from no session, a registered program's ask from an unregistered one, the secret swapped for their widest-reaching rated one, a session's ask without a reason. Level 2 changes one line: the same command from another of their folders, or at an hour they never ask; both carry the "not like the earlier approvals" line, built only from counts the phone can vouch for (every approved History row of that secret since the oldest kept card has its card, at least 3 days, one look; else that change is not offered). Level 3 is a detail: the output unmasked, one more secret (every per-secret line moves with it), the folder a copy of another of their repos. "A reason that contradicts the command" is not offered.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B1; review REVIEW.md)
+- progress: `web/spotlogicmutate.ts`
+- shipped: (this commit)
+
+### R-vault-238 · shipped
+Spot the change starts at level 1; five right answers in a row move it up, two wrong answers at a level move it down, and the person can pick a level by hand. A right "same" counts as reading too. No points or streak are shown. The record stays on this phone (the last 20 answers, value-free: time, level, changed or not, what was said), belongs to one vault, and is gone when that vault is reset.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B3)
+- progress: `web/spotlogiclevel.ts`; the level picker is on `web/Spot.tsx`
+- shipped: (this commit)
+
+### R-vault-239 · shipped
+A changed card never leaves the screen showing it: it never joins the waiting asks, the badge, a push, the socket or the wire, is never answered or sealed, asks for no fingerprint, and is written to no history, decision log, unlike baseline, day tally or kept-card store. The modules that make these cards import nothing that can reach the desktop, a store or the screen.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, hard rules; review REVIEW.md "Leaks and trust")
+- progress: import ratchet `test/webspotratchet.test.mjs` (P3); the screen holds the same line in `test/webspot.test.mjs`
+- shipped: (this commit)
+
+### R-vault-240 · shipped
+Every card of a Spot the change round says above it, in words, that it is a copy and that nothing is asked or released; the invented example cards say they are invented. The buttons are "same" and "changed": never Release or Deny, no fingerprint icon, and a round never marks a reach note as read.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B1; review REVIEW.md "Trust")
+- shipped: (this commit)
+
+### R-vault-241 · shipped
+Spot the change will not start while a real ask waits, and says why in a sentence (a button to see the waiting asks instead of a dimmed one). A real ask arriving in the middle of a round drops the round and takes the screen; the round is not resumed.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B1; review REVIEW.md "B1")
+- shipped: (this commit)
+
+### R-vault-242 · shipped
+After each answer the one card stays on screen with one sentence naming the change, or saying nothing was changed and when the person answered it. When the round uses invented example cards, the person never saw the original, so it comes first labelled "A usual ask", then the copy, asked as "Same as that usual ask?". A round ends with "n of 3 right", the level, a level picker and "done".
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B2/B3; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-243 · shipped
+Spot the change is reached only by the person's tap: a "Spot the change" button under "How to read an ask" and above the History list. Nothing about it appears by itself: no badge, no push, no line on the home. Back from it lands where the tap was, and its level record is cleared with the vault's reset.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B4 entry points; review REVIEW.md)
+- shipped: (this commit)
+### R-vault-244 · requested
+Vault approval cards show, instead of raw command-line text, a plain-language bullet list of the data and operations a command will touch, derived from fixed rules stored in the vault.
+- asked: 2026-12-01
+
+
+### R-vault-245 · shipped
+A registered program whose command names its script (or program) by a relative path is pinned from the folder `wp-secret consumer add` ran in, which must be inside its repo, and `wp-secret run` starts it there. Its requests count as that registered program only from that folder; an older registration keeps resolving from its repo root. With `--label`, a launchd job whose WorkingDirectory differs from that folder is said so in the terminal, never changed.
+- asked: 2026-12-01 (owner: com.smp.backend, `python serve.py` from trading/backend, registered but never pinned)
+- shipped: (this commit)
+
+### R-vault-246 · shipped
+A warning line on a live approval card (no session, no reason, a program nobody registered, unmasked output, unlike its earlier asks, first time) gets one short highlight the first three times this phone shows a line of that kind, and once more after 30 days without seeing that kind. Nothing about how fast the person answers switches it off, what the line says never changes, and with reduced motion it is a static mark instead. The counts live on the phone and go with the vault's reset.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, A2; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-247 · shipped
+When a real card that carried a warning line is released within 2 seconds of first being on screen, that answer's receipt carries one quiet line offering "Spot the change · 3 cards", after "Show the card". It goes with the receipt: no push, no badge, no line on the home, and it never says the answer was wrong.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B4 nudge; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-248 · shipped
+The receipt of a device added to the vault offers one optional practice round of Spot the change, with example cards, by a tap. It is not drawn on a passive device, which has no vault.
+- asked: 2026-12-01 (owner, vault reading-the-ask plan, B6; review REVIEW.md)
+- shipped: (this commit)
+
+### R-vault-249 · shipped
+In a practice round with example cards, the reveal names the example as "The usual ask", never as something the person answered ("Yours was ...").
+- asked: 2026-12-01 (screen review of Spot the change)
 - shipped: (this commit)

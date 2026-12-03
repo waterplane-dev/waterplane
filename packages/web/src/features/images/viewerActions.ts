@@ -11,7 +11,8 @@ import { api } from "../../api";
 import { ensureMtime, knownMtime } from "../../fileMtime";
 import { sized, viewerWidth } from "../../media";
 import type { SwipeItem } from "./ImageSwiper";
-import { core } from "../../sdk";
+import { core, prefRef, setPref } from "../../sdk";
+import { stripHidden, stripHideToast, stripRepoKey, withRepoHidden, withSessOff, type StripHideScope } from "@waterplane/shared";
 import { noteToast, sessionOnScreen } from "../../toast";
 import { ann, galleryCtx, minimizedNewImg, newImages, swipe } from "../../features/images/store";
 import {
@@ -151,8 +152,13 @@ export function closeSwipe(): void {
 /** `session.images`: the files this turn produced join the session's strip,
  *  which unfolds if it was minimized — they are news. */
 export function onSessionImages(sessionId: string, repoId: string, images: readonly NewImage[]): void {
-  newImages.set((prev) => mergeNewImages(prev, sessionId, repoId, images));
-  restoreNewImages(sessionId);
+  // Switched off by the strip's X (`hideNewStrip`): nothing collects, so turning
+  // it back on starts empty rather than with a pile. The row below still lands.
+  const hidden = stripHiddenFor(sessionId, repoId);
+  if (!hidden) {
+    newImages.set((prev) => mergeNewImages(prev, sessionId, repoId, images));
+    restoreNewImages(sessionId);
+  }
   // The row in the feed opens what the words count: the first picture, swipeable
   // through the session's strip, else (markdown only) the session itself.
   const pic = images.find((x) => isViewable(x.relPath));
@@ -160,7 +166,7 @@ export function onSessionImages(sessionId: string, repoId: string, images: reado
   // would say it twice and cover the words being typed. The row still lands in the log.
   const words = newFilesToast(images);
   const go = pic ? { image: { repoId, relPath: pic.relPath }, sessionId } : { sessionId };
-  if (sessionOnScreen() === sessionId) noteToast(words, go);
+  if (sessionOnScreen() === sessionId && !hidden) noteToast(words, go);
   else core().say.toast(words, undefined, undefined, go);
 }
 /** Reference a new image by path in the compose box without annotating. */
@@ -171,6 +177,31 @@ export function referenceNewImage(im: NewImg): void {
 export function dismissNewImages(sessionId: string): void {
   newImages.set((prev) => dropStrip(prev, sessionId));
   restoreNewImages(sessionId);
+}
+/** The repo's name as the hide list keeps it, or undefined for a repo this phone has not heard of. */
+export function stripRepoKeyOf(repoId: string | undefined): string | undefined {
+  const r = repoId ? core().world.repos.find((x) => x.id === repoId) : undefined;
+  return r ? stripRepoKey(r) : undefined;
+}
+/** THE check, for the strip and the arrival handler alike. */
+export function stripHiddenFor(sessionId: string, repoId: string | undefined): boolean {
+  return stripHidden(prefRef("newStripHide").current, prefRef("newStripSessOff").current, sessionId, stripRepoKeyOf(repoId));
+}
+/** The X's four answers. `clear` is the old dismissal and remembers nothing; the
+ *  other three switch the strip off (and drop what it held in that scope), each
+ *  with a receipt naming Settings' way back. */
+export function hideNewStrip(sessionId: string, repoId: string | undefined, scope: StripHideScope): void {
+  core().say.track(`action:newimg.hide.${scope}`);
+  const key = stripRepoKeyOf(repoId);
+  if (scope === "session") setPref("newStripSessOff", withSessOff(prefRef("newStripSessOff").current, sessionId));
+  else if (scope === "repo" && key) setPref("newStripHide", withRepoHidden(prefRef("newStripHide").current, key));
+  else if (scope === "all") setPref("newStripHide", { ...prefRef("newStripHide").current, all: true });
+  if (scope === "clear" || scope === "session") dismissNewImages(sessionId);
+  else newImages.set((prev) => {
+    const n = new Map([...prev].filter(([id, list]) => !stripHiddenFor(id, list[0]?.repoId)));
+    return n.size === prev.size ? prev : n;
+  });
+  core().say.toast(stripHideToast(scope, key ?? "this repo's"));
 }
 /** Fold the strip down to its "new N" pill without losing the images —
  *  unlike `dismissNewImages`, which deletes them. */

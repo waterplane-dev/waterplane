@@ -241,11 +241,61 @@ Tapping a tile's picture enlarges it in a sheet (Back closes it): the picture at
 - shipped: 7578a9c7c
 
 ### R-plugins-050 · shipped
-Only the latest picture of a tile is kept, in memory. It is never written to IndexedDB, localStorage, the gallery or any cache, because it is a picture of a desktop's screen.
-- asked: 2026-11-30
+A tile's picture shows only the simulator's own screen, captured per device, never a screen region that could show other windows. Only the latest picture is kept, in memory: it is never written to IndexedDB, localStorage, the gallery, any repo's outbox or any cache.
+- asked: 2026-11-30, 2026-12-01, 2026-12-01
 - shipped: 7578a9c7c
 
 ### R-plugins-051 · shipped
 A repo's set-up page has a "Simulators" section with one switch per running plugin that has a tile (its tile title, e.g. "Garmin simulator"); on means the tile shows on that repo's card. Default off. The desktop keeps the switch for every phone (`POST /api/plugin-tile/:id/repo`), so it is the same on each phone; a refusal, or an older desktop, is said in words next to the row. The section is absent when no plugin has a tile.
 - asked: 2026-11-30
 - shipped: dae5dc48e
+
+### R-plugins-052 · shipped
+The same switch is reachable from the plugin's side: a running tile plugin's card in Settings › Plugins (and its own settings) names the repo cards its tile is on, each name a button that takes it off, and an "add a repo" picker for one more. The set-up page's Simulators section is its FIRST section. A plugin's "Where it is in the app" names the repo card, never a main view. Asked because the owner found no switch anywhere: it sat last on a long set-up page and the plugin card said "Main view".
+- asked: 2026-12-01
+
+### R-plugins-053 · shipped
+When several emulators run, a toggle on the tile picks which one it shows: a tile whose plugin offers 2 or more choices draws one compact row of them on the repo card's tile and in the enlarged view, the shown one marked. A tap asks the desktop (`POST /api/plugin-tile/:id/choose`), which passes on only an id the plugin itself offered; the picture follows, and a refusal is said in words under the row. A person's tap only — no agent, tool or automatic path.
+- asked: 2026-12-01
+- shipped: 0f9aec0d9
+
+### R-plugins-054 · shipped
+The tile names the AI session using what it shows, and a tap opens it: a plugin's reading may name the processes (pids) using what its tile shows; the desktop walks each up its parent processes to a live waterplane session, and the repo card's tile and the enlarged view draw one line "Used by <tab name>" (several joined with commas), each name a tap that opens that session. No pid reaches the phone and the plugin is never told which sessions they were; a pid under no session is dropped, and nobody found means no line.
+- asked: 2026-12-01
+- shipped: 39bb2e4e2
+
+### R-plugins-055 · shipped
+Shut down, close and hold buttons on simulator tiles are pressed only by a person, never by an agent, tool or automatic path. An action that declares a `confirm` sentence needs two taps in Settings and beside the enlarged tile picture: the first arms it, red, with that sentence (in the tile's enlarged view also naming the session using what it shows), the second runs it, and it disarms by itself; never `window.confirm`, never a greyed button.
+- asked: 2026-12-01, 2026-12-01, 2026-12-01
+- shipped: 39bb2e4e2
+
+### R-plugins-056 · shipped
+A repo card's plugin tiles (every plugin with a tile, not only the simulators) sit in one frame with a grip under it, like the launcher's top: drag up to shorten it, all the way to nothing; drag down or tap the grip to bring it back. Cut below one tile's head, the grip says "<n> plugin tiles hidden · tap to show". One height for every repo card, kept per phone. Each open tile's head has an enlarge key, picture or none: it is the way to the plugin's buttons (close, hold) when nothing runs. Asked because the tiles took most of the screen, then "allow me to cover both the simulator plugins and/or any potential future plugins".
+- asked: 2026-12-01
+- shipped: c9a7a339c
+
+### R-plugins-057 · shipped
+A repo that holds a Connect IQ app (a `manifest.xml` with `<iq:manifest`, up to three folders down) or an Android app module gets an offer on its set-up page, under "On your phone": the Garmin simulator or the Android emulator on its card. It is drawn while the plugin that draws that tile is missing or switched off on this desktop, so someone who just installed waterplane learns it exists; its button opens the plugin manager (that plugin's settings when it is installed but off). Once the plugin runs, the offer steps back and the page's Simulators switch is the one control. Asked: "are they discoverable for users that just installed wp? And are they part of the repo setup checklist?", then "do step 2 now, and step 3 too".
+- asked: 2026-12-01
+- shipped: cec600f99
+
+### R-plugins-058 · shipped
+A repo with an Xcode project or workspace, or a Swift package, that has an iOS or watchOS target is offered the Xcode simulator tile on its set-up page while that plugin is missing or off (a macOS-only project is not). The plugin (a separate repo, `xcrun simctl` only) shows the booted iOS, iPadOS or watchOS simulator's screen on the repo's card like the Garmin and Android tiles, with lines naming each device and its runtime, a chip to pick among several, and a two-tap shut down that only a person can press; looking never boots a simulator.
+- asked: 2026-12-01, 2026-12-01
+- shipped: 958224859
+
+### R-plugins-059 · shipped
+A repo card's tile with no picture (the simulator not running, or turned off) is one line high: its note, its dim status lines and the age on one line ("The simulator is not running · 6s ago"), not three; a failed read still says so on its own line, and a non-dim line (paused) keeps its own. The Garmin simulator plugin leaves out "Simulator queue idle" when there is no picture, since the note already says it is not running. Asked: "Save more space if simulator is not running or turned off".
+- asked: 2026-12-01
+- shipped: 6a7438e03
+
+### R-plugins-060 · shipped
+Each plugin tile on a repo card has its own on/off switch right on the tile, kept per phone; switched off, it folds to one line and fetches nothing.
+- asked: 2026-12-01
+- shipped: c3f71ef40
+
+### R-plugins-061 · shipped
+The Garmin simulator tile shows the complete watch, not only its round display.
+- asked: 2026-12-01
+- shipped: in the ciqkit repos (waterplane-plugin-ciqkit, ciqkit) — their commits are not in this repo
+

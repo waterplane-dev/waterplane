@@ -20,6 +20,10 @@ export const LS_PREFS = {
   launchAsk: lsKey("launchAsk"),
   /** The spend warnings' orange/red thresholds (`shared/spendwarn.ts`). */
   spendWarn: lsKey("spendWarn"),
+  /** The "new files" strip switched off everywhere or per repo (`shared/striphide.ts`). Synced. */
+  newStripHide: lsKey("newStripHide"),
+  /** Session ids whose "new files" strip is off on this phone, capped (`shared/striphide.ts`). */
+  newStripSessOff: lsKey("newStripSessOff"),
   weekAllDesktops: lsKey("weekAllDesktops"),
   /** The prompt pad — untargeted drafts, written on one device, sent from another. */
   pad: lsKey("pad"),

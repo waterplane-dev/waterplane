@@ -39,7 +39,19 @@ export interface PluginActionDef {
   label: string;
   note?: string;
   scope: "global" | "session";
+  /**
+   * Since 2.15: the question a second tap answers ("Shut down this emulator?"). Present = the button
+   * needs two taps: the first arms it and shows this sentence, the second runs the action; it disarms
+   * by itself after a few seconds. For an action that ends or destroys something — a shut-down or a
+   * close. A non-empty line of at most `PLUGIN_ACTION_CONFIRM_MAX` characters, else the manifest is
+   * refused. Drawn for a `scope: "global"` action (Settings and the tile's enlarged view, where it also
+   * names the session using what the tile shows); a 2.14 host ignores it, so there the button runs on one tap.
+   */
+  confirm?: string;
 }
+
+/** The longest `PluginActionDef.confirm` a manifest may carry (since 2.15). */
+export const PLUGIN_ACTION_CONFIRM_MAX = 120;
 
 /** A per-session switch the plugin reads (`api.session(id).toggles[id]`).
  *  Drawn in the session's toolbar menu; `default` applies until someone flips it. */
@@ -197,6 +209,9 @@ export function manifestProblems(m: unknown): string[] {
   for (const a of Array.isArray(o.actions) ? o.actions as PluginActionDef[] : []) {
     if (!a?.id || !a.label) out.push("an action needs an id and a label");
     else if (a.scope !== "global" && a.scope !== "session") out.push(`action "${a.id}" scope must be global or session`);
+    if (a?.id && a.confirm !== undefined && (typeof a.confirm !== "string" || !a.confirm.trim() || a.confirm.length > PLUGIN_ACTION_CONFIRM_MAX || /[\u0000-\u001f\u007f]/.test(a.confirm))) {
+      out.push(`action "${a.id}" confirm must be one non-empty line of at most ${PLUGIN_ACTION_CONFIRM_MAX} characters`);
+    }
   }
   for (const t of Array.isArray(o.toggles) ? o.toggles as PluginToggleDef[] : []) if (!t?.id || !t.label || typeof t.default !== "boolean") out.push("a toggle needs an id, a label and a boolean default");
   if (o.env !== undefined && (!Array.isArray(o.env) || o.env.some((e) => typeof e !== "string"))) out.push("env must be a list of names");

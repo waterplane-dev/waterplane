@@ -26,7 +26,7 @@ export { openPluginSettings } from "../../settingsFocus";
 /** The host's plugin list as "is it on" reads it (cached per host), read-only outside this feature:
  *  bound into the SDK's `isExtensionEnabled` by core. */
 export { pluginsLive, pluginsOn } from "./store";
-export { RepoTiles } from "./PluginTiles";
+export { RepoTiles, useRepoTileCount } from "./PluginTiles";
 export { openUpdates } from "./updatesActions";
 export { UpdatesTopDoor } from "./UpdatesSettings";
 export { useUpdatesStatus } from "./store";

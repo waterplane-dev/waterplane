@@ -553,6 +553,7 @@ export function refFromSwipe(row: SwipeItem, strip: readonly NewImg[]): void {
 // The viewer and the strip live in viewerActions.ts.
 export {
   seedFromRoute, setSwipe, viewImage, openNewImages, browseNewImages, openFileRef, closeSwipe, onSessionImages, referenceNewImage, dismissNewImages, minimizeNewImages, restoreNewImages,
+  hideNewStrip, stripRepoKeyOf,
 } from "./viewerActions";
 // The gallery / file tree / sweep writers live in galleryActions.ts; this file stays the one import point.
 export {

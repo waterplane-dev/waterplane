@@ -201,6 +201,18 @@ export function parseTranscript(
       }
       const text = promptOf(rec);
       if (text == null) continue;
+      // The CLI's own summary after a compaction: a user-role row nobody typed
+      // ("This session is being continued from a previous conversation…").
+      // Drawn as a prompt it was a screenful of text attributed to a person, so
+      // it opens a `compaction` turn — the reader's divider — and the summary
+      // rides beside it, folded like a tool call.
+      if (rec.isCompactSummary === true) {
+        cur = open(String(rec.uuid ?? ""), "", at);
+        cur.marker = "compaction";
+        cur.promptLabel = "(compacted)";
+        cur.compactSummary = text.slice(0, TEXT_CAP);
+        continue;
+      }
       cur = open(String(rec.uuid ?? ""), text.slice(0, TEXT_CAP), at);
       continue;
     }

@@ -118,3 +118,8 @@ The signal confirming a prompt reached the composer reports degraded only when p
 - asked: 2026-11-21
 - shipped: b345036a6
 
+### R-diagnostics-025 · shipped
+The CLI health board reports the conversation-log reader as healthy when it reads correctly on the installed Claude CLI version, including for a session that has had no prompt yet, and flags only real misses.
+- asked: 2026-12-01
+- shipped: 33657912c
+

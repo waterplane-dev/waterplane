@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
-  AUTO_WARNING, TILE_AUTO_MS, ageWords, errorWords, failRead, landAnswer, needsFirstRead, parseAuto, shouldPoll, shownAt, startRead, toneClass, withAuto,
+  AUTO_WARNING, TILE_AUTO_MS, actionConfirmWords, ageWords, chooseErrorWords, errorWords, failRead, landAnswer, landChoose, markedChoice, needsFirstRead, parseAuto,
+  shouldPoll, shownAt, startChoose, startRead, toneClass, usedByNames, withAuto,
 } from "./tileLogic.ts";
 
 const ago = (t, now) => `${Math.round((now - t) / 1000)}s ago`;
@@ -57,7 +59,70 @@ test("a failed refresh keeps the picture and lines, says the error and the age o
   assert.equal(ageWords(failRead(undefined, "x"), 1, ago), "not read yet");
 });
 
+test("R-plugins-053 an answer's choices are kept only when there are two or more; chosen only as one of them", () => {
+  const two = [{ id: "emulator-5554", label: "Pixel_7" }, { id: "emulator-5556", label: "Tablet" }];
+  const a = landAnswer(undefined, { ...good, choices: two, chosen: "emulator-5556" });
+  assert.deepEqual(a.choices, two);
+  assert.equal(a.chosen, "emulator-5556");
+  assert.equal(markedChoice(a), "emulator-5556");
+  const stray = landAnswer(a, { ...good, choices: two, chosen: "emulator-9" });
+  assert.equal(stray.chosen, null);
+  const one = landAnswer(a, { ...good, choices: [two[0]], chosen: "emulator-5554" });
+  assert.deepEqual(one.choices, [], "one is not a choice: no row");
+  assert.equal(one.chosen, null);
+  const older = landAnswer(a, good);
+  assert.deepEqual(older.choices, [], "an older desktop sends none");
+  const kept = failRead(a, "x");
+  assert.deepEqual(kept.choices, two, "a failed refresh keeps the row");
+});
+
+test("R-plugins-053 a tap marks the pick at once; a refusal is a sentence until the next pick", () => {
+  const a = landAnswer(undefined, { ...good, choices: [{ id: "a", label: "A" }, { id: "b", label: "B" }], chosen: "a" });
+  const c = startChoose(a, "b");
+  assert.equal(markedChoice(c), "b");
+  const bad = landChoose(c, "B no longer offers that choice");
+  assert.equal(markedChoice(bad), "a", "a refused pick falls back to what is shown");
+  assert.equal(chooseErrorWords(bad), "Could not switch: B no longer offers that choice");
+  assert.equal(chooseErrorWords(landAnswer(bad, { ...good, choices: a.choices, chosen: "a" })), "Could not switch: B no longer offers that choice", "a refresh keeps it");
+  assert.equal(chooseErrorWords(startChoose(bad, "b")), null);
+  assert.equal(chooseErrorWords(landChoose(c, null)), null);
+});
+
 test("tone classes use the existing tones", () => {
   assert.equal(toneClass(undefined), "tile-line");
   assert.equal(toneClass("warn"), "tile-line tile-warn");
+});
+
+test("R-plugins-054 an answer's usedBy is kept; an older desktop's answer and a refusal keep what was", () => {
+  const a = landAnswer(undefined, { ...good, usedBy: [{ sessionId: "s1", title: "fix the tests" }, { sessionId: "", title: "x" }, { title: "no id" }, null] });
+  assert.deepEqual(a.usedBy, [{ sessionId: "s1", title: "fix the tests" }], "an entry without an id and a title is dropped");
+  assert.deepEqual(landAnswer(a, good).usedBy, [], "a newer answer naming nobody clears it");
+  assert.deepEqual(failRead(a, "x").usedBy, a.usedBy, "a refusal keeps the last reading, as it keeps the picture");
+});
+
+test("R-plugins-054 the Used by names are this phone's tab names, else the desktop's", () => {
+  const usedBy = [{ sessionId: "s1", title: "myapp" }, { sessionId: "s2", title: "release notes" }, { sessionId: "s3", title: " " }];
+  const tabs = { s1: "fix the tests" };
+  assert.deepEqual(usedByNames(usedBy, (id) => tabs[id] ?? null), [
+    { sessionId: "s1", name: "fix the tests" },
+    { sessionId: "s2", name: "release notes" },
+  ]);
+});
+
+test("R-plugins-055 an armed action says the plugin's question and, with users, who is using it", () => {
+  assert.equal(actionConfirmWords(" Shut down this emulator? ", []), "Shut down this emulator?");
+  assert.equal(actionConfirmWords("Shut down this emulator?", ["fix the tests"]), "Shut down this emulator? In use by fix the tests.");
+  assert.equal(actionConfirmWords("Close it?", ["a", "b"]), "Close it? In use by a, b.");
+});
+
+test("R-plugins-055 an action's confirm is drawn as the kit's two-tap (ConfirmButton) in Settings and the tile sheet, never window.confirm", () => {
+  const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const kit = src("../../SettingsKit.tsx");
+  const setAction = kit.slice(kit.indexOf("export function SetAction"), kit.indexOf("export function SetCustom"));
+  assert.match(setAction, /<ConfirmButton[^>]*onConfirm=\{onClick\}/);
+  for (const f of ["./PluginsSettings.tsx", "./TileSheet.tsx"]) {
+    assert.match(src(f), /<SetAction [^>]*confirm=\{/, f);
+    assert.doesNotMatch(src(f), /window\.confirm/, f);
+  }
+  assert.match(src("./TileSheet.tsx"), /actionConfirmWords\(/, "the sheet's armed sentence names who uses it");
 });

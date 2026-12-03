@@ -284,3 +284,20 @@ test("folding leaves a single-paint capture exactly as it was", () => {
   // other matches would lose the answer altogether.
   assert.equal(foldRepaints("  /btw q\n    same\n  /btw q\n    same", "/btw q"), "  /btw q\n    same");
 });
+
+test("the CLI's compaction summary is a compaction turn with the summary beside it, never a prompt", () => {
+  const p = log([
+    user("first ask"),
+    assistant("done"),
+    { ...user("This session is being continued from a previous conversation that ran out of context.\n\nSummary:\n1. stuff"), isCompactSummary: true, isVisibleInTranscriptOnly: true },
+    assistant("carrying on"),
+  ]);
+  const doc = parseTranscript(p, "/repo");
+  assert.equal(doc.turns.length, 2);
+  const t = doc.turns[1];
+  assert.equal(t.marker, "compaction");
+  assert.equal(t.prompt, "");
+  assert.equal(t.promptLabel, "(compacted)");
+  assert.match(t.compactSummary, /^This session is being continued/);
+  assert.deepEqual(t.blocks, [{ kind: "text", text: "carrying on" }]);
+});

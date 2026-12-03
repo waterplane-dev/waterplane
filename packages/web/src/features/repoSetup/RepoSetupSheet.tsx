@@ -117,6 +117,8 @@ function Page({ repo }: { repo: RepoTarget }) {
         <RefreshCw size={14} className={offers.inflight || checks.inflight ? "spin" : undefined} />
       </Button>}>
       <div className="sheet-scroll">
+        {/* Sections other features draw for this repo (the plugins' Simulators): handed over by the manifests, never imported. FIRST: they act at once, unlike the ticks below, and sat unfound under them. */}
+        {featureManifests().flatMap((f) => (f.repoSetupSections ?? []).map((d) => <Fragment key={`${f.id}:${d.id}`}>{d.render(repo)}</Fragment>))}
         <div className="section-head">
           <span className="section section-hint">Tick what you want. Ticked in advance is free.</span>
         </div>
@@ -162,8 +164,6 @@ function Page({ repo }: { repo: RepoTarget }) {
         {offers.data && checks.data && rows.length === 0 && (
           <div className="empty empty-msg">Nothing left to set up here: everything that fits this repo is on or answered.</div>
         )}
-        {/* Sections other features draw for this repo (the plugins' Simulators): handed over by the manifests, never imported. */}
-        {featureManifests().flatMap((f) => (f.repoSetupSections ?? []).map((d) => <Fragment key={`${f.id}:${d.id}`}>{d.render(repo)}</Fragment>))}
       </div>
     </Sheet>
   );

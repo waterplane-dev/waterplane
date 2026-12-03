@@ -115,6 +115,8 @@ export interface ApiCtx {
   pluginTile?(pluginId: string): Promise<{ status: number; body: import("@waterplane/shared").PluginTileAnswer }>;
   /** Switch a plugin's tile on/off for one repo (`PluginRegistry.setTileRepo`); `dir` is already contained and is turned into the path the repo listing names. */
   pluginTileRepo?(pluginId: string, dir: string, on: boolean): Promise<string[] | "full" | null>;
+  /** A person's tap on one of a tile's choices (`PluginRegistry.chooseTile`, 2.14). Never rejects. */
+  pluginTileChoose?(pluginId: string, choice: string): Promise<{ status: number; body: { ok: true } | { error: string } }>;
   /** A file a plugin offered (`api.offerFile`, `PluginRegistry.offeredFile`); null when gone. */
   pluginFile?(pluginId: string, token: string): { file: string; name: string; size: number; mtime: number; token: string; delivered(): void } | null;
 }

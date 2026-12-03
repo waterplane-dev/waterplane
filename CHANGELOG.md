@@ -5,6 +5,30 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.41
+
+### New
+
+- **Plugin pictures on repo cards are easier to manage.** They now sit in a full-width strip under the chips, each with its own on/off switch for this phone. Turning one off folds it to one line and fetches nothing. Drag the grip all the way up to hide every plugin tile, and tap the enlarge key on any tile to open its larger view and buttons. A tile with no picture takes one line instead of an empty box.
+- **A tile can offer a choice of what it shows.** Pick from a compact row of options beside the picture, on the card or in the enlarged view.
+- **Tiles say which session is using them.** The card and the enlarged view show "Used by" with the session's tab name, and tapping it opens that session. Some tile actions now ask for a second tap before they run.
+- **Simulator tiles are easier to find.** A plugin's card lists the repo cards its tile is on and lets you add one. On a repo's set-up page, Simulators is now the first section. A Connect IQ, Android, iOS or watchOS repo is offered the matching simulator tile there while its plugin is missing or off.
+- **A compaction summary shows as a divider in the reader.** The summary is folded under it like a tool call, no longer shown as a prompt. Find and copy include its text.
+- **The agent strip and This desktop graph show sessions waiting on their subagents.** They appear as a second number and are not counted in the total.
+- **You choose how long to hide the new-files strip.** The X asks whether to hide it for these files, this session, every session of this repo or everywhere. Settings › Look and feel › new files strip shows what is hidden and brings it back.
+
+### Fixed
+
+- **Commit now says it is committing, and why, while the pre-commit hook runs.** Before, a tap looked dead and the second tap read "Still working". A failed commit or branch request no longer leaves the sheet busy forever.
+- **The model wheel no longer reads "9 of 8".** It counts only listed models and says when a session's model is drawn as an extra spoke. Fast mode drops "turn on" once the CLI has refused it.
+- **The enlarged tile sheet no longer sits flush against the screen edges.** Its switches, action rows and notes now have the side gutter.
+
+### Security
+
+- **Updated `ws` to 8.23.0.** It handles the phone socket on the host and fixes a memory exhaustion bug triggered by pong frames (GHSA-37g9-w4hg-h9qr).
+- **Updated `cross-spawn` to 7.1.2.** It fixes command injection through Windows batch files in the dev tooling and the Capacitor CLI.
+- **Updated `minimatch` to 11.0.9, plus `glob` and `tar` in the app's tooling.** The `minimatch` update fixes GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4.
+
 ## 0.1.40
 
 ### New

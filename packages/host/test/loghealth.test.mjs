@@ -1,13 +1,16 @@
 /**
- * When an unparsed conversation log counts against the `transcript.jsonl`
- * health signal. Since 2.1.301 the CLI writes ~5.6 KB of start-up bookkeeping
- * (`mode`, `permission-mode`, `bridge-session`, a SessionStart attachment) before
- * any prompt, and "bytes but no turns" filed a miss for every idle session.
+ * When an unparsed conversation log — or no log at all — counts against the
+ * `transcript.jsonl` health signal. Since 2.1.301 a remote-controlled session
+ * writes ~5.6 KB of start-up bookkeeping (`mode`, `permission-mode`,
+ * `bridge-session`, a SessionStart attachment) before any prompt, and "bytes but
+ * no turns" filed a miss for every idle session. A plain session writes NO log
+ * until its first prompt (2.1.332/2.1.333), and "no log" filed a fallback for
+ * every session left untouched past the spawn grace.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { logHealthOutcome } = await import("../dist/sessions/record.js");
+const { logHealthOutcome, logFallbackOutcome } = await import("../dist/sessions/record.js");
 
 const NOW = 1_800_000_000_000;
 const BORN = NOW - 600_000;
@@ -43,4 +46,25 @@ test("slash commands are never written as turns, so they owe nothing", () => {
 
 test("no birth time means no verdict", () => {
   assert.equal(logHealthOutcome(0, 5602, [sent("fix it", 120_000)], null, NOW), null);
+});
+
+test("no log yet and nothing typed is no fallback (the CLI writes it on the first prompt)", () => {
+  assert.equal(logFallbackOutcome([], 0, NOW), null);
+});
+
+test("no log yet seconds after the first prompt is not owed yet", () => {
+  assert.equal(logFallbackOutcome([sent("fix it", 2_000)], 0, NOW), null);
+});
+
+test("no log long after a prompt is a fallback", () => {
+  assert.equal(logFallbackOutcome([sent("fix it", 120_000)], 0, NOW), "fallback");
+});
+
+test("after a /clear, prompts typed into the old conversation owe the new one nothing", () => {
+  assert.equal(logFallbackOutcome([sent("old", 900_000)], NOW - 600_000, NOW), null);
+  assert.equal(logFallbackOutcome([sent("old", 900_000), sent("new", 120_000)], NOW - 600_000, NOW), "fallback");
+});
+
+test("slash commands owe no log either", () => {
+  assert.equal(logFallbackOutcome([sent("/model", 120_000, "command"), sent("/btw x", 120_000)], 0, NOW), null);
 });

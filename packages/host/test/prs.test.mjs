@@ -112,12 +112,12 @@ test("poll notifies once on a new failing check, on changes requested, and on me
   await sleep(120);
   assert.equal(sent.length, 0, "first reading is silent");
   put("list.json", [raw({ reviewDecision: "CHANGES_REQUESTED", statusCheckRollup: [run(1, "ci", "FAILURE")] })]);
-  await sleep(200);
+  await until(() => sent.length >= 2); // polls are 30 ms apart; under a loaded run a fixed sleep is not enough
   assert.deepEqual(sent.map(([k, p]) => [k, p.outcome, p.title]), [["git", "failed", "Check failed · PR #7"], ["git", "failed", "Changes requested · PR #7"]]);
   assert.deepEqual(sent[0][1].open, { to: "git", repoId: "repo1" });
   put("state.json", { state: "MERGED" });
   put("list.json", []);
-  await sleep(200);
+  await until(() => sent.length >= 3);
   assert.equal(sent.length, 3);
   assert.equal(sent[2][1].outcome, "ok");
   assert.match(sent[2][1].title, /merged/);

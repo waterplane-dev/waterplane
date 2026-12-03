@@ -98,6 +98,13 @@ export interface TranscriptTurn {
    * about a person rather than about the tool.
    */
   marker?: "compaction";
+  /**
+   * The summary the tool wrote at that seam, when it wrote one (claude's
+   * `isCompactSummary` record — a user-role row the CLI authored, which reads
+   * as a wall of prompt text if drawn as one). Folded by the reader, like a
+   * tool call; absent for a backend whose compaction row carries no text.
+   */
+  compactSummary?: string;
   /** 1-based turn number, for the outline. */
   n: number;
   /** Full prompt text. */

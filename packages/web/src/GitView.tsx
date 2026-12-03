@@ -165,6 +165,7 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
   const [diffRead, setDiffRead] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   /**
    * The failed push/pull the note is telling, with the NOTE it was told in:
@@ -292,7 +293,7 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
   // A step is already running: say so in the note line, in words, instead of a greyed button (T8).
   const waiting = (): boolean => {
     if (!busy) return false;
-    setNote("Still working on the last step. Wait for it to finish.");
+    setNote(committing ? "Still committing. The pre-commit checks are running; wait for them to finish." : "Still working on the last step. Wait for it to finish.");
     return true;
   };
   // Keyed on the disclosure too, so opening it reads and closing it stops.
@@ -355,9 +356,14 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
   async function commit() {
     if (refuse("commit")) return;
     track("action:git.commit");
-    setBusy(true); setNote(null);
-    const r = await api.gitCommit(repoId, message, true);
-    setBusy(false);
+    // The commit runs the repo's pre-commit hook first, which can take a while:
+    // the button and the note say it is running, or a tap looks dead (2026-12-02).
+    setBusy(true); setCommitting(true);
+    setNote("Committing. The repo's pre-commit checks run first, which can take a minute.");
+    let r: { ok: boolean; output?: string; error?: string };
+    try { r = await api.gitCommit(repoId, message, true); }
+    catch (e) { r = { ok: false, error: `could not reach the desktop (${e instanceof Error ? e.message : String(e)})` }; }
+    finally { setBusy(false); setCommitting(false); }
     setNote(r.ok ? `Committed: ${r.output?.split("\n")[0] ?? "ok"}` : `Error: ${r.error}`);
     if (r.ok) { setMessage(""); refresh(); }
   }
@@ -507,8 +513,10 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
     if (refuse("change branch")) return { ok: false, error: offlineSentence("change branch") };
     track("action:git.branch");
     setBusy(true); setNote(null);
-    const r = await fn();
-    setBusy(false);
+    let r: { ok: boolean; output?: string; error?: string };
+    try { r = await fn(); }
+    catch (e) { r = { ok: false, error: `could not reach the desktop (${e instanceof Error ? e.message : String(e)})` }; }
+    finally { setBusy(false); }
     setNote(r.ok ? `${label}${r.output ? `: ${r.output.split("\n").slice(-1)[0]}` : ""}` : `Error: ${r.error}`);
     if (r.ok) { refresh(); loadBranches(); }
     return r;
@@ -717,7 +725,7 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
               if (waiting()) return;
               if (!message.trim()) { setNote("Write a commit message first, or tap the message button to have one written."); return; }
               void commit();
-            }}>{status?.files?.length ? `Commit ${status.files.length} file${status.files.length === 1 ? "" : "s"}` : "Commit all"}</button>
+            }}>{committing ? "committing…" : status?.files?.length ? `Commit ${status.files.length} file${status.files.length === 1 ? "" : "s"}` : "Commit all"}</button>
             {/* The desktop writes the message. Last in the row: it is the one
                 control here that spends, and the commit beside it is what
                 this sheet is for. */}

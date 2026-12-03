@@ -30,16 +30,26 @@ export interface AgentCount {
   /** Subagents running under any session. */
   subagents: number;
   total: number;
+  /**
+   * Sessions whose own turn has ended but which still have subagents running
+   * (the terminal's "Waiting for 1 dynamic workflow to finish"). NOT in
+   * `total`: such a session runs no model of its own, its work is counted
+   * through its subagents — this only says how many sessions stand behind them.
+   */
+  waiting: number;
 }
 
 export function countAgents(rows: readonly AgentRow[]): AgentCount {
   let sessions = 0;
   let subagents = 0;
+  let waiting = 0;
   for (const r of rows) {
+    const n = Math.max(0, r.agents | 0);
     if (r.working) sessions++;
-    subagents += Math.max(0, r.agents | 0);
+    else if (n > 0) waiting++;
+    subagents += n;
   }
-  return { sessions, subagents, total: sessions + subagents };
+  return { sessions, subagents, total: sessions + subagents, waiting };
 }
 
 /** The two marks: above `warn` is amber, above `alarm` is red. `0` is off. */
@@ -81,7 +91,8 @@ export function levelRose(prev: AgentLevel, next: AgentLevel): boolean {
 export function agentCountText(c: AgentCount): string {
   const s = `${c.sessions} session${c.sessions === 1 ? "" : "s"} working`;
   const a = `${c.subagents} subagent${c.subagents === 1 ? "" : "s"}`;
-  return `${c.total} agent${c.total === 1 ? "" : "s"} running at once on the desktop: ${s} + ${a}`;
+  const w = c.waiting > 0 ? `; ${c.waiting} more session${c.waiting === 1 ? "" : "s"} waiting on ${c.waiting === 1 ? "its" : "their"} subagents` : "";
+  return `${c.total} agent${c.total === 1 ? "" : "s"} running at once on the desktop: ${s} + ${a}${w}`;
 }
 
 /** The toast for a rise into `level`. */
@@ -101,7 +112,7 @@ export function saveAgentWarn(v: AgentWarnCfg): void {
 // ── History and dismissal (pure) ────────────────────────────────────────────
 
 /** One reading of the count, for the graph on *This desktop*. */
-export interface AgentSample { at: number; total: number; sessions: number; subagents: number }
+export interface AgentSample { at: number; total: number; sessions: number; subagents: number; waiting: number }
 
 /** A reading every this-many ms while the app runs, plus one on every change. */
 export const AGENT_SAMPLE_MS = 10_000;
@@ -192,7 +203,7 @@ function sampleNow(): void {
  * Falling back to `ok` forgets a close, so the next warning shows again.
  */
 export function noteAgentCount(c: AgentCount, rows: readonly AgentSessionRow[], level: AgentLevel): void {
-  const changed = !snap.count || snap.count.total !== c.total || snap.count.sessions !== c.sessions || snap.count.subagents !== c.subagents;
+  const changed = !snap.count || snap.count.total !== c.total || snap.count.sessions !== c.sessions || snap.count.subagents !== c.subagents || snap.count.waiting !== c.waiting;
   emit({ ...snap, count: c, rows, level, dismissed: level === "ok" ? null : snap.dismissed });
   if (changed) sampleNow();
   if (!ticker && typeof window !== "undefined") ticker = setInterval(sampleNow, AGENT_SAMPLE_MS);

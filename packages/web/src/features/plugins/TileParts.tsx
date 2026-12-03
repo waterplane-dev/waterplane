@@ -1,29 +1,64 @@
 /**
  * The pieces the main-view tile and its enlarged sheet share: the picture (or the note in its place),
- * the status lines, the age and error sentences, and the refresh button. Pure drawing — the state is
- * `tileStore.ts`'s and the words are `tileLogic.ts`'s.
+ * the status lines, the "Used by" line, the age and error sentences, the refresh button and the row of
+ * choices. Pure drawing — the state is `tileStore.ts`'s and the words are `tileLogic.ts`'s.
  */
-import { RotateCw } from "lucide-react";
+import { Fragment } from "react";
+import { MonitorOff, RotateCw } from "lucide-react";
 import type { PluginView } from "@waterplane/shared";
 import { ago } from "../../format";
 import { Button, Hint } from "../../kit";
-import { errorWords, ageWords, toneClass, type TileState } from "./tileLogic";
-import { refreshTile } from "./tileActions";
+import { chooseErrorWords, errorWords, ageWords, markedChoice, toneClass, usedByNames, type TileState } from "./tileLogic";
+import { chooseTile, openTileUser, refreshTile, tabNameOf } from "./tileActions";
+
+function noteWords(s: TileState): string {
+  return s.note ?? (s.inflight ? "Reading the picture…" : s.at === null ? "No picture yet." : "No picture.");
+}
 
 /** The latest picture, or the note (or the honest "nothing yet") in its place. `onTap` enlarges. */
 export function TilePicture({ s, onTap, large }: { s: TileState; onTap?: () => void; large?: boolean }) {
   const inner = s.src
     ? <img src={s.src} alt="the plugin's latest picture" draggable={false} />
-    : <span className="tile-note">{s.note ?? (s.inflight ? "Reading the picture…" : s.at === null ? "No picture yet." : "No picture.")}</span>;
-  const cls = `tile-pic${large ? " large" : ""}`;
+    : <span className="tile-note">{noteWords(s)}</span>;
+  // While a switch to another one is under way, the old picture is dimmed: it is no longer what was asked for.
+  const cls = `tile-pic${large ? " large" : ""}${s.choosing ? " choosing" : ""}`;
   // A raw button, not the kit's `.key`: this is a picture-sized tap target, not a key (its title says what it does).
   return onTap
     ? <button className={cls} title="enlarge the picture" onClick={onTap}>{inner}</button>
     : <div className={cls}>{inner}</div>;
 }
 
-export function TileLines({ s }: { s: TileState }) {
-  return <>{s.lines.map((l, i) => <div key={i} className={toneClass(l.tone)}>{l.text}</div>)}</>;
+/** What stands in for the picture on a repo card when there is none: one dim line, not an empty box.
+ *  `tail` (the dim status lines and the age) joins it after " · ", so an idle tile is one line high. */
+export function TileNoteLine({ s, tail = [] }: { s: TileState; tail?: string[] }) {
+  return <div className="tile-line tile-dim tile-noteline"><MonitorOff size={13} aria-hidden="true" />{tail.length ? [noteWords(s).replace(/\.$/, ""), ...tail].join(" · ") : noteWords(s)}</div>;
+}
+
+/** The status lines; `skipDim` leaves out the dim ones (a picture-less repo tile folds them into its note line). */
+export function TileLines({ s, skipDim }: { s: TileState; skipDim?: boolean }) {
+  const lines = skipDim ? s.lines.filter((l) => l.tone !== "dim") : s.lines;
+  return <>{lines.map((l, i) => <div key={i} className={toneClass(l.tone)}>{l.text}</div>)}</>;
+}
+
+/**
+ * "Used by fix the tests, release notes" (2.15, R-plugins-054): the sessions the desktop found using what
+ * the tile shows, each name a tap that opens that session. One line in the tile's own line style; nothing
+ * when nobody was named.
+ */
+export function TileUsedBy({ s }: { s: TileState }) {
+  const names = usedByNames(s.usedBy, tabNameOf);
+  if (names.length === 0) return null;
+  return (
+    <div className="tile-line tile-used">
+      Used by{" "}
+      {names.map((u) => (
+        <Fragment key={u.sessionId}>
+          {/* raw link-btn: a name inside a sentence, not a key (kit `Button` is `.key` only) */}
+          <button className="link-btn" title={`open ${u.name}`} onClick={() => openTileUser(u.sessionId)}>{u.name}</button>
+        </Fragment>
+      ))}
+    </div>
+  );
 }
 
 /** "12s ago" (what is shown) and, after a failed refresh, the sentence saying so. `brief` (the repo
@@ -47,4 +82,37 @@ export function TileRefresh({ p, s }: { p: PluginView; s: TileState }) {
       <RotateCw size={14} className={s.inflight ? "spin" : undefined} />
     </Button>
   );
+}
+
+/**
+ * Which one the tile shows (2.14), when the plugin offers 2 or more: one compact line of segments, the
+ * shown one marked with the pick fill (`.seg.on`), never a solid accent. A tap asks the desktop; a
+ * refusal is the sentence under the row. Nothing for fewer than two.
+ */
+export function TileChoices({ p, s }: { p: PluginView; s: TileState }) {
+  if (s.choices.length < 2) return null;
+  const marked = markedChoice(s);
+  const id = p.manifest.id;
+  return (
+    <>
+      {/* raw buttons: the kit's .segmented/.seg is a plain button pair everywhere (05-rows-approve.css) */}
+      <div className="segmented tile-choices" role="group" aria-label={`which one ${p.tile?.title ?? p.manifest.name} shows`}>
+        {s.choices.map((c) => {
+          const on = c.id === marked;
+          return (
+            <button key={c.id} className={`seg${on ? " on" : ""}`} aria-pressed={on} aria-busy={s.choosing === c.id}
+              title={on ? `showing ${c.label}` : `show ${c.label} here`} onClick={() => { if (!on) void chooseTile(id, c.id); }}>
+              <span className="tile-choice-label">{c.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** A refused switch, said UNDER the picture (above it, it pushed the picture down). */
+export function TileChooseError({ s }: { s: TileState }) {
+  const err = chooseErrorWords(s);
+  return err ? <Hint tone="warn">{err}</Hint> : null;
 }

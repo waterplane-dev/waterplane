@@ -26,7 +26,7 @@ import { openActivity } from "../../features/activity";
 import { openRepoHealth, openSetup } from "../../features/setup";
 import { openSetupCheck } from "../../features/setupCheck";
 import { openRepoSetup } from "../../features/repoSetup";
-import { RepoTiles } from "../../features/plugins";
+import { RepoTilesFrame } from "./RepoTilesFrame";
 import { healthChip } from "../../healthIndexWords";
 import { openBrowseFor, openGalleryFor, openOutboxFor, pickImageFor } from "../../features/images";
 import type { LauncherProps } from "./types";
@@ -264,8 +264,6 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
                   ))}
                 </span>
               )}
-              {/* A plugin's picture tile (the simulators), only where this repo's set-up page switched it on (features/plugins). Under the pending lines, in this column: the owner circled it empty. */}
-              <RepoTiles worktreePath={main.worktreePath} />
             </span>
           );
         })()}
@@ -505,6 +503,8 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
           );
         })()}
         </span>
+        {/* The plugins' picture tiles (the simulators) this repo switched on (features/plugins): a full-width strip under the chips — in the left column it pushed them down and cut its own refresh off — with a grip to shorten it (owner, 12-01). */}
+        {main && <RepoTilesFrame worktreePath={main.worktreePath} />}
       </span>
       {repoMenu === repoName && main && (
         // Grouped by task (whole-app journey spec D6, §1): Work, Files, Git, Set up,

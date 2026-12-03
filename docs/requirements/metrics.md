@@ -480,3 +480,8 @@ Every repo's health score shows on its card without setting anything up: the des
 The health chart's tokens-per-request line says in its legend what one value covers (a weekly average, or a daily one). With the x-axis on commits it steps by day, so a change in cost shows on the day it happened rather than once the week is over, and the readout says "that day". An older desktop that sends no days keeps the weekly steps and says so.
 - asked: 2026-11-27 (owner)
 - shipped: shared healthspend.ts (`healthSpendDays`), host routes/apirepohealth.ts, web healthSpendWords.ts; tests: packages/shared/test/healthspend.test.mjs, packages/web/src/healthSpendWords.test.mjs
+### R-metrics-095 · shipped
+When the repo-health chart is set to commits, its selection pills show commits as the selected choice.
+- asked: 2026-11-27
+- shipped: d358a4662
+

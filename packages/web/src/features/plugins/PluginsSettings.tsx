@@ -26,6 +26,7 @@ import { updatePlugin } from "./updatesActions";
 import { installedRows } from "./logic";
 import type { InstalledRow } from "./logic";
 import { updatesStatus } from "./store";
+import { TileRepos } from "./TileRepos";
 
 /** The rack's door to the decision log. */
 export function DecisionLogDoor() {
@@ -109,6 +110,7 @@ function PluginSection({ p, row }: { p: PluginView; row: InstalledRow | undefine
       {err && <SetWarn icon={AlertTriangle}>{err}</SetWarn>}
       <SetSwitch label={`use ${m.name}`} icon={Puzzle} on={p.enabled} onChange={() => enablePlugin(p, !p.enabled)}
         note={autoLine(p) ?? (p.enabled ? undefined : "Off: the desktop does not activate it, and it sees nothing.")} />
+      <TileRepos p={p} />
       {env.length > 0 && (
         <SetNote className="plugin-env">
           <KeyRound size={12} /> {env.map((e, i) => (
@@ -122,7 +124,7 @@ function PluginSection({ p, row }: { p: PluginView; row: InstalledRow | undefine
         const r = res[actionKey(m.id, a.id)];
         return (
           <SetAction key={a.id} label={a.label} icon={Play} note={a.note} busy={r?.pending === true}
-            onClick={() => runPluginAction(m.id, a.id)}>
+            confirm={a.confirm?.trim() || undefined} onClick={() => runPluginAction(m.id, a.id)}>
             {r && !r.pending && <SetWarn tone={r.ok ? "plain" : "bad"}>{r.message}</SetWarn>}
           </SetAction>
         );

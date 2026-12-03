@@ -3,7 +3,7 @@
  * No timers and no DOM here; `tileStore.ts` runs them. Rules (owner 2026-11-30): ONE refresh button, ONE
  * setting "auto-update every 2 s" (off by default, per phone), nothing else asks the desktop.
  */
-import type { PluginTileAnswer, PluginTileLine } from "@waterplane/shared";
+import type { PluginTileAnswer, PluginTileChoice, PluginTileLine, PluginTileUsedBy } from "@waterplane/shared";
 
 /** The auto-update period, measured from the previous answer landing. */
 export const TILE_AUTO_MS = 2000;
@@ -22,9 +22,22 @@ export interface TileState {
   note: string | null;
   /** The last refresh's refusal, in words; cleared by the next good answer. */
   error: string | null;
+  /** What the tile could show instead (2.14), from the last good answer; empty = no row of choices. */
+  choices: PluginTileChoice[];
+  /** The id shown now, as the plugin said; null = it did not say. */
+  chosen: string | null;
+  /** The id a person just tapped, while that `choose` is out. */
+  choosing: string | null;
+  /** The last pick's refusal, in words; cleared by the next pick. */
+  chooseError: string | null;
+  /** The sessions using what the tile shows (2.15), from the last good answer; empty = nobody named. */
+  usedBy: PluginTileUsedBy[];
 }
 
-export const EMPTY_TILE: TileState = { inflight: false, at: null, src: null, capturedAt: null, lines: [], note: null, error: null };
+export const EMPTY_TILE: TileState = {
+  inflight: false, at: null, src: null, capturedAt: null, lines: [], note: null, error: null,
+  choices: [], chosen: null, choosing: null, chooseError: null, usedBy: [],
+};
 
 /** A read begins: the previous picture and lines stay. */
 export function startRead(prev: TileState | undefined): TileState {
@@ -35,7 +48,10 @@ export function startRead(prev: TileState | undefined): TileState {
 export function landAnswer(prev: TileState | undefined, a: PluginTileAnswer): TileState {
   const p = prev ?? EMPTY_TILE;
   if (!a.ok) return { ...p, inflight: false, error: a.error || "the desktop refused" };
+  // Fewer than two is no choice (an older desktop sends none); the chosen id only as one of them.
+  const choices = Array.isArray(a.choices) && a.choices.length >= 2 ? a.choices : [];
   return {
+    ...p,
     inflight: false,
     at: a.at,
     src: a.frame ? `data:${a.frame.mime};base64,${a.frame.data}` : null,
@@ -43,7 +59,31 @@ export function landAnswer(prev: TileState | undefined, a: PluginTileAnswer): Ti
     lines: a.lines,
     note: a.note ?? null,
     error: null,
+    choices,
+    chosen: choices.some((c) => c.id === a.chosen) ? a.chosen ?? null : null,
+    // An older desktop sends none; an entry without both strings is dropped, never drawn as a blank name.
+    usedBy: Array.isArray(a.usedBy) ? a.usedBy.filter((u) => typeof u?.sessionId === "string" && u.sessionId !== "" && typeof u.title === "string") : [],
   };
+}
+
+/** A person tapped a choice: it is marked at once, the previous refusal goes. */
+export function startChoose(prev: TileState | undefined, id: string): TileState {
+  return { ...(prev ?? EMPTY_TILE), choosing: id, chooseError: null };
+}
+
+/** The pick was answered: null = taken (the refresh that follows shows it), else the refusal in words. */
+export function landChoose(prev: TileState | undefined, error: string | null): TileState {
+  return { ...(prev ?? EMPTY_TILE), choosing: null, chooseError: error };
+}
+
+/** The id to mark: the one being chosen, else the one the plugin says it shows. */
+export function markedChoice(s: TileState): string | null {
+  return s.choosing ?? s.chosen;
+}
+
+/** The sentence under the row after a refused pick. */
+export function chooseErrorWords(s: TileState): string | null {
+  return s.chooseError ? `Could not switch: ${s.chooseError}` : null;
 }
 
 /** The read could not be made at all (offline, a throw). Same keep-what-was rule. */
@@ -90,6 +130,11 @@ export function parseAuto(raw: unknown): Record<string, true> {
 }
 
 /** The next map with `id` switched; an off switch leaves no key (a default is never written back). */
+/** The key of one tile on one repo card, for `folded`. */
+export function tileFoldKey(id: string, worktreePath: string): string {
+  return `${id}|${worktreePath}`;
+}
+
 export function withAuto(map: Record<string, true>, id: string, on: boolean): Record<string, true> {
   const next = { ...map };
   if (on) next[id] = true; else delete next[id];
@@ -98,6 +143,25 @@ export function withAuto(map: Record<string, true>, id: string, on: boolean): Re
 
 /** The one sentence beside the switch. */
 export const AUTO_WARNING = "Costs mobile data, phone battery and desktop CPU while the tile is on screen.";
+
+/**
+ * The names the "Used by" line draws (2.15): the name the session's tab wears on THIS phone when the
+ * phone lists that session (`tabOf`), else the desktop's own name for it. Blank names are dropped.
+ */
+export function usedByNames(usedBy: readonly PluginTileUsedBy[], tabOf: (sessionId: string) => string | null): { sessionId: string; name: string }[] {
+  return usedBy
+    .map((u) => ({ sessionId: u.sessionId, name: (tabOf(u.sessionId) ?? u.title).trim() }))
+    .filter((u) => u.name !== "");
+}
+
+/**
+ * What an armed two-tap action says (2.15, `PluginActionDef.confirm`): the plugin's own question and,
+ * when sessions are using what the tile shows, who ("Shut down this emulator? In use by fix the tests.").
+ */
+export function actionConfirmWords(confirm: string, users: readonly string[]): string {
+  const q = confirm.trim();
+  return users.length ? `${q} In use by ${users.join(", ")}.` : q;
+}
 
 /** The CSS class for a line's tone (existing tokens). */
 export function toneClass(t: PluginTileLine["tone"]): string {

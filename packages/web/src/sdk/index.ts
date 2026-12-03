@@ -24,7 +24,7 @@ export { armStep, useBackStep } from "../backStep.ts";
  *  Settings sheet is their writer. */
 export { useConnStatus, watchConnStatus } from "./connStatus.ts";
 export { activeHostName } from "./hostName.ts";
-export { setPref, usePref, type DevicePrefs, type PrefKey } from "../core/prefs.ts";
+export { prefRef, setPref, usePref, type DevicePrefs, type PrefKey } from "../core/prefs.ts";
 /** Every date an extension prints goes through these: the person's own pattern (Settings › date format). */
 export { clockText, dateText, dateTimeText, dayText, dayTimeText, useDateFmt } from "../dateFmt.ts";
 export type { CachedListStore, CachedLists } from "./cached.ts";

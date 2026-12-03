@@ -1,12 +1,18 @@
 /**
  * The pure half of `api.tile` (plugin API 2.13): what a plugin's `read()` answered, cleaned into
  * what the phone is sent. Nothing is kept: no cache, no file. The picture is trusted only by its
- * SIGNATURE (PNG or JPEG), never by the mime the plugin claimed.
+ * SIGNATURE (PNG or JPEG), never by the mime the plugin claimed. Since 2.14 a reading may offer
+ * `choices` (which one the tile shows); a bad one is DROPPED, never thrown, and they reach the phone
+ * only with 2 or more left and a tile that can `choose`. Since 2.15 a reading may name `users` (pids):
+ * `cleanTileUsers` keeps the pids, `tileUsedBy` maps them to the live sessions they run under — the
+ * phone gets those sessions (`usedBy`), never a pid, and the plugin gets nothing back.
  */
 import {
-  PLUGIN_TILE_FRAME_MAX, PLUGIN_TILE_LINES_MAX, PLUGIN_TILE_LINE_MAX,
-  type PluginTileAnswer, type PluginTileLine,
+  PLUGIN_TILE_CHOICE_ID_MAX, PLUGIN_TILE_CHOICE_LABEL_MAX, PLUGIN_TILE_CHOICES_MAX,
+  PLUGIN_TILE_FRAME_MAX, PLUGIN_TILE_LINES_MAX, PLUGIN_TILE_LINE_MAX, PLUGIN_TILE_USERS_MAX, trimDefaultBranch,
+  type PluginTileAnswer, type PluginTileChoice, type PluginTileLine, type PluginTileUsedBy, type SessionInfo,
 } from "@waterplane/shared";
+import { walkToPane, type SessionOfPane } from "./plugintoolkit/sessionof.js";
 
 const NOTE_MAX = 300;
 const FUTURE_SLACK_MS = 5000;
@@ -22,11 +28,41 @@ export function frameMime(b: Uint8Array): "image/png" | "image/jpeg" | null {
   return null;
 }
 
-export function cleanTileReading(raw: unknown, now: number, name: string): PluginTileAnswer {
+/** No control characters in an id or label (`\u0000`–`\u001f`, `\u007f`). */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/**
+ * A reading's `choices`/`chosen`, cleaned (2.14). An entry without a non-empty string id (at most
+ * `PLUGIN_TILE_CHOICE_ID_MAX`, no control character) or with a repeated id is dropped; a label is
+ * trimmed and cut to `PLUGIN_TILE_CHOICE_LABEL_MAX`, the id standing in for a missing one. At most
+ * `PLUGIN_TILE_CHOICES_MAX`. Fewer than 2 left ⇒ nothing (one is not a choice). `chosen` survives
+ * only as one of the ids kept.
+ */
+export function cleanTileChoices(rawChoices: unknown, rawChosen: unknown): { choices: PluginTileChoice[]; chosen?: string } | null {
+  if (!Array.isArray(rawChoices)) return null;
+  const out: PluginTileChoice[] = [];
+  const seen = new Set<string>();
+  for (const c of rawChoices) {
+    if (out.length >= PLUGIN_TILE_CHOICES_MAX) break;
+    if (!c || typeof c !== "object") continue;
+    const id = (c as { id?: unknown }).id;
+    if (typeof id !== "string" || !id || id.length > PLUGIN_TILE_CHOICE_ID_MAX || CONTROL.test(id) || seen.has(id)) continue;
+    const rawLabel = (c as { label?: unknown }).label;
+    const label = cut((typeof rawLabel === "string" && !CONTROL.test(rawLabel) && rawLabel.trim() ? rawLabel : id).trim(), PLUGIN_TILE_CHOICE_LABEL_MAX);
+    if (!label) continue;
+    seen.add(id);
+    out.push({ id, label });
+  }
+  if (out.length < 2) return null;
+  return typeof rawChosen === "string" && seen.has(rawChosen) ? { choices: out, chosen: rawChosen } : { choices: out };
+}
+
+/** `canChoose`: the tile has a `choose()` — without one, choices are never offered (nothing could act on a tap). */
+export function cleanTileReading(raw: unknown, now: number, name: string, canChoose = false): PluginTileAnswer {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ok: false, error: `${name}: its tile answered something that is not a reading` };
   }
-  const r = raw as { lines?: unknown; frame?: unknown; note?: unknown };
+  const r = raw as { lines?: unknown; frame?: unknown; note?: unknown; choices?: unknown; chosen?: unknown };
   const lines: PluginTileLine[] = [];
   if (Array.isArray(r.lines)) {
     for (const l of r.lines) {
@@ -57,5 +93,59 @@ export function cleanTileReading(raw: unknown, now: number, name: string): Plugi
       }
     }
   }
-  return { ok: true, at: now, lines, frame, ...(note ? { note } : {}) };
+  const picks = canChoose ? cleanTileChoices(r.choices, r.chosen) : null;
+  return { ok: true, at: now, lines, frame, ...(note ? { note } : {}), ...(picks ?? {}) };
+}
+
+/**
+ * A reading's `users` (2.15), cleaned to pids: a safe integer above 1, each once, at most
+ * `PLUGIN_TILE_USERS_MAX`. Anything else is dropped, never thrown. Not a reading of its own: these
+ * pids are only ever walked (`tileUsedBy`), never sent anywhere.
+ */
+export function cleanTileUsers(raw: unknown): number[] {
+  const users = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as { users?: unknown }).users : undefined;
+  if (!Array.isArray(users)) return [];
+  const out: number[] = [];
+  for (const u of users) {
+    if (out.length >= PLUGIN_TILE_USERS_MAX) break;
+    const pid = u && typeof u === "object" ? (u as { pid?: unknown }).pid : undefined;
+    if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 1 || out.includes(pid)) continue;
+    out.push(pid);
+  }
+  return out;
+}
+
+/** The name a session's tab wears, as far as the desktop knows it: its derived tab title, else its own title (an ordinary branch off). */
+export function tileSessionTitle(s: Pick<SessionInfo, "title" | "tabTitle">): string {
+  return (s.tabTitle ?? "").trim() || trimDefaultBranch(s.title) || "a session";
+}
+
+/**
+ * Which live sessions the pids run under (2.15) — `PluginTileAnswer.usedBy`. A pid that IS one of our
+ * panes' own process (the CLI or shell the pane runs) is that pane's session; any other pid walks up
+ * its parents (`walkToPane`, the walk `api.sessionOf` uses, at most `SESSIONOF_MAX_HOPS`) to one of our
+ * panes. Only panes of a session in `live` count. A pid under no session is dropped; each session is
+ * named once, in the order its first pid was given. `panes` null (tmux could not be listed) ⇒ none —
+ * never a guess.
+ */
+export function tileUsedBy(
+  pids: readonly number[],
+  live: readonly Pick<SessionInfo, "id" | "title" | "tabTitle">[],
+  panes: readonly SessionOfPane[] | null,
+  ppid: (pid: number) => number | null,
+): PluginTileUsedBy[] {
+  if (!panes || pids.length === 0) return [];
+  const byId = new Map(live.map((s) => [s.id, s]));
+  const ours = panes.filter((p) => byId.has(p.sessionId));
+  const byPid = new Map(ours.map((p) => [p.panePid, p]));
+  const out: PluginTileUsedBy[] = [];
+  const seen = new Set<string>();
+  for (const pid of pids) {
+    const pane = byPid.get(pid) ?? walkToPane(pid, ours, ppid);
+    const s = pane ? byId.get(pane.sessionId) : undefined;
+    if (!s || seen.has(s.id)) continue;
+    seen.add(s.id);
+    out.push({ sessionId: s.id, title: tileSessionTitle(s) });
+  }
+  return out;
 }

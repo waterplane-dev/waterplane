@@ -46,6 +46,11 @@ jobs:
               - '**/*.test.mjs'
               - '**/test/**'
               - 'scripts/e2e-*.mjs'
+              # Test-only helpers without a .test name. flushHarness.mjs swaps in a Map-backed
+              # localStorage, and CodeQL then joined unrelated keys into a false hash-to-href path
+              # (Markdown.tsx js/client-side-unvalidated-url-redirection, alerts #96/#97).
+              - 'packages/web/src/core/queue/flushHarness.mjs'
+              - 'packages/web/src/core/queue/flushStubs.mjs'
               - '**/dist/**'
               - '**/node_modules/**'
       - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1

@@ -23,11 +23,12 @@ export const AgentsSection = forwardRef<HTMLElement, { onOpenSession?: (id: stri
     const rows = orderAgentRows(all);
     const total = agentSeries(samples);
     const subs = agentSeries(samples, (s) => s.subagents);
+    const waits = agentSeries(samples, (s) => s.waiting);
     const marks = [cfg.warn, cfg.alarm].filter((m) => m > 0);
     // The marks are on the axis whenever they are near the data, so a line
     // under them reads as under them — never fitted so tight a 3 looks like 30.
     const peak = total.reduce<number>((m, v) => (v != null && v > m ? v : m), 0);
-    const hi = roomyCeiling([...total, ...marks.filter((m) => m <= peak * 2 + 5)], 10, 5);
+    const hi = roomyCeiling([...total, ...waits, ...marks.filter((m) => m <= peak * 2 + 5)], 10, 5);
     const span = samples.length > 1 ? { from: samples[0]?.at, to: samples[samples.length - 1]?.at } : {};
     const level = count ? agentLevel(count.total, cfg) : "ok";
     return (
@@ -46,10 +47,12 @@ export const AgentsSection = forwardRef<HTMLElement, { onOpenSession?: (id: stri
             <SysGraph lines={[
               { key: "agents", label: "all agents", tone: "app", series: total },
               { key: "subagents", label: "of them subagents", tone: "wired", series: subs },
+              { key: "waiting", label: "sessions waiting on their subagents (not in the total)", tone: "compressed", series: waits },
             ]} lo={0} hi={hi} fmt={(v) => String(Math.round(v))} {...span} />
             <SetNote as="span">
               One reading every 10 seconds and one on every change, while this app is open — kept in memory
               only, so a reload starts it again. A break is a stretch this device was not watching, never bridged.
+              A waiting session has ended its own turn and runs no model; it is not in the total, its subagents are.
               {marks.length > 0 && <> Your marks: amber above {cfg.warn || "—"}, red above {cfg.alarm || "—"} (Settings → Appearance).</>}
             </SetNote>
           </>
@@ -65,7 +68,7 @@ export const AgentsSection = forwardRef<HTMLElement, { onOpenSession?: (id: stri
                 <span className="lrt-size">
                   {r.agents.length > 0 ? `${r.agents.length} subagent${r.agents.length === 1 ? "" : "s"}` : ""}
                   {r.agents.length > 0 && r.working ? " + " : ""}
-                  {r.working ? "its own turn" : ""}
+                  {r.working ? "its own turn" : r.agents.length > 0 ? " — its own turn ended, waiting on them" : ""}
                 </span>
                 <ChevronRight size={14} aria-hidden="true" className="lrt-agent-go" />
                 <span className="lrt-vram">{shownRepo(r.repo)}</span>

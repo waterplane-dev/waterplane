@@ -63,8 +63,15 @@
  * **2.13** (additive): `HostPluginApi.tile` and `PluginView.tile` — a picture tile on the phone's main
  * view (a simulator's screen), drawn by the core from a plugin's `read()`, on the card of each repo whose
  * set-up page switched it on (`PluginTileView.repos`, kept by the host). 2.12 plugins load as-is.
+ * **2.14** (additive): `PluginTileReading.choices`/`chosen` and `PluginTileDef.choose` — a row on the
+ * tile a person taps to pick which one it shows (one of several emulators). A 2.13 host ignores all
+ * three, so a 2.13 plugin may offer them without declaring 2.14. 2.13 plugins load as-is.
+ * **2.15** (additive): `PluginTileReading.users` (the pids using what a tile shows; the core names the
+ * session they run under to the phone as `PluginTileAnswer.usedBy`, never to the plugin) and
+ * `PluginActionDef.confirm` (a two-tap confirm on a shut-down or close button). A 2.14 host ignores
+ * both, so a 2.14 plugin may carry them without declaring 2.15. 2.14 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.13.0";
+export const PLUGIN_API_VERSION = "2.15.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

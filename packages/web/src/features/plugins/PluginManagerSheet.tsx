@@ -24,6 +24,7 @@ import { FILTER_LABEL, MANAGER_FILTERS, cardPlaces, cutRows, filterCounts, filte
 import type { ManagerFilter, ManagerPlace, ManagerRow } from "./managerLogic";
 import { allPlugins, errors } from "./store";
 import { openUpdates } from "./updatesActions";
+import { TileRepos } from "./TileRepos";
 
 export function PluginManagerSheet() {
   const c = useCore();
@@ -76,6 +77,7 @@ function PluginCard({ r, over, core }: { r: ManagerRow; over: (then: () => void)
       {r.canSwitch
         ? <SetSwitch label={`use ${r.name}`} on={r.view.enabled} onChange={() => enablePlugin(r.view, !r.view.enabled)} />
         : r.fixedWhy && <Unavailable cants={[{ label: "switch", reason: r.fixedWhy }]} />}
+      <TileRepos p={r.view} />
       {err && <SetWarn icon={AlertTriangle}>{err}</SetWarn>}
       {r.error && <SetWarn icon={AlertTriangle}>{r.error}</SetWarn>}
       {r.status && r.state === "on" && (

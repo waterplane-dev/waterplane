@@ -46,13 +46,24 @@ oracle that used to live in `features/oracle` is now such a plugin.
 toggles/actions a session shows, toggle-to-default, badges, the decision-log cut).
 
 **The main-view tile** (plugin API 2.13, `api.tile`; R-plugins-046..050). A running plugin whose `PluginView.tile`
-is set AND whose `tile.repos` holds a repo gets a compact tile in that repo's card on Home (`RepoTiles` in `PluginTiles.tsx`, drawn by `core/launcher/RepoGroup.tsx` in the empty left column under the pending lines; default off, the switch is the repo's set-up page → *Simulators*, `RepoSimulators.tsx`, handed to that page through the manifest's `repoSetupSections`, saved on the desktop by `setTileRepo` → `POST /api/plugin-tile/:id/repo`): the latest
+is set AND whose `tile.repos` holds a repo gets a compact tile in that repo's card on Home (`RepoTiles` in `PluginTiles.tsx`, drawn by `core/launcher/RepoGroup.tsx` in the empty left column under the pending lines; default off, the switch is the repo's set-up page → *Simulators* (`RepoSimulators.tsx`, FIRST on that page) and, from the plugin's side, its card in the plugin manager and its settings (`TileRepos.tsx`: a switch per repo it is on, a picker for one more), handed to that page through the manifest's `repoSetupSections`, saved on the desktop by `setTileRepo` → `POST /api/plugin-tile/:id/repo`): the latest
 picture (a tap enlarges it in the `pluginTile` sheet, `TileSheet.tsx`), the title, the status lines and the age,
 and a refresh button. The plugin ships no UI. `tileActions.ts` is the ONE writer of `tiles`/`autoOn`/`enlarged` (declared in `store.ts`) (per plugin id: the latest
 picture as an in-memory data URL, lines, note, `inflight`, last error) and the only caller of `api.pluginTile`
-(`POST /api/plugin-tile/:id`); the picture is never stored anywhere else. It is asked for by exactly three things: a refresh
+(`POST /api/plugin-tile/:id`); the picture is never stored anywhere else. It is asked for by exactly four things (the fourth: once after a taken pick, below): a refresh
 tap, the tile's first showing in an app run, and the per-phone, per-plugin "auto-update every 2 s" switch (`LS.pluginTileAuto`,
 device class, off by default, with its cost warning), which polls 2 s after the previous answer lands and only while the page
 is visible and a tile or the enlarged view is mounted. `tileLogic.ts` holds the pure rules (`shouldPoll`, the answer reducers,
 the age and error words) and is node-tested. A failed refresh keeps the previous picture and lines and says how old they are.
 The sheet's action buttons go through `runPluginAction`, so `plugin.actionResult` toasts still work.
+**Which one it shows** (2.14, R-plugins-053): when an answer offers 2 or more `choices`, the open tile and the enlarged
+sheet draw one compact row of `.seg` segments above the picture (`TileChoices` in `TileParts.tsx`), the shown one in the
+pick fill. A tap is `chooseTile` → `api.pluginTileChoose` (`POST /api/plugin-tile/:id/choose`), then one fresh read; the
+pick stays marked until that read lands, and a refusal is a sentence under the row (`chooseErrorWords`).
+**Who uses it** (2.15, R-plugins-054): an answer's `usedBy` (the sessions the desktop found the plugin's pids running
+under) is one `TileUsedBy` line on the open tile and in the sheet, "Used by <name>, <name>", each name a `link-btn` that
+opens that session (`openTileUser` → `core().nav.attach`, closing the sheet first; a session this phone no longer lists
+is a toast). The name is the tab's own (`tabLabel` via `tabNameOf`), else the desktop's `title`.
+**Two-tap actions** (2.15, R-plugins-055): a manifest action with `confirm` is drawn as `SetAction confirm=…`, the
+settings row's `ConfirmButton` (first tap arms it red with the sentence, second runs it, it disarms by itself) in
+Settings and beside the enlarged picture, where the armed sentence also says "In use by <names>." (`actionConfirmWords`).

@@ -66,3 +66,7 @@ Numbered lists in read mode show the correct sequential numbers, with nested bul
 A table wider than the screen wraps its long-text columns instead of scrolling sideways, keeps short cells on one line, and offers a remembered toggle back to one line per row.
 - asked: 2026-11-12
 - shipped: 4e992e4c
+
+### R-read-mode-015 · shipped
+The summary claude writes after a compaction is not shown as a prompt: the turn gets the "conversation compacted here" divider and the summary sits under it folded, like a tool call, opened by a tap or a find hit.
+- asked: 2026-12-02 (owner, of a phone screenshot: turn #13 showing the whole "This session is being continued…" summary as a prompt)

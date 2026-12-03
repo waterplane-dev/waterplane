@@ -259,6 +259,17 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
     reply({ ok: true, repos: r }, 200);
     return true;
   }),
+  // A person's tap on one of the tile's choices (2.14, `PluginTileChoose`): which one it shows. The
+  // registry calls `choose()` only with an id the plugin itself offered. NOT in `passive.ts`.
+  route("POST", "/api/plugin-tile/:id/choose", async ({ res, params, req }, ctx) => {
+    if (!PLUGIN_HOOK_ID.test(params.id!) || !ctx.pluginTileChoose) return false;
+    const body = await readJson(req) as { choice?: unknown } | null;
+    const reply = (data: unknown, status: number): void => sendBody(req, res, status, Buffer.from(JSON.stringify(data), "utf8"), { "content-type": "application/json", "cache-control": "no-store" });
+    if (typeof body?.choice !== "string" || !body.choice) { reply({ error: "choice must be the id of one of the tile's choices" }, 400); return true; }
+    const r = await ctx.pluginTileChoose(params.id!, body.choice);
+    reply(r.body, r.status);
+    return true;
+  }),
   // ── a plugin's static ASSETS (`manifest.assets`) ─────────────────────
   // GET|HEAD only (any other verb falls through to the plugin's own routes), ahead of
   // `* /api/plugin/:id/*` so no plugin route shadows it. Same gates as every /api route; NOT an

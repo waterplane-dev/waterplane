@@ -71,6 +71,29 @@ export const PLUGIN_TILE_LINE_MAX = 160;
 /** The tile's title is cut to this many characters. */
 export const PLUGIN_TILE_TITLE_MAX = 40;
 
+/** At most this many choices are offered on a tile (since 2.14); each label is cut to `PLUGIN_TILE_CHOICE_LABEL_MAX`. */
+export const PLUGIN_TILE_CHOICES_MAX = 8;
+export const PLUGIN_TILE_CHOICE_LABEL_MAX = 40;
+/** A choice's id longer than this is dropped (never cut: a cut id would name something else). */
+export const PLUGIN_TILE_CHOICE_ID_MAX = 120;
+/** How long the core waits for a tile's `choose()`. */
+export const PLUGIN_TILE_CHOOSE_TIMEOUT_MS = 10_000;
+
+/** One thing a tile can show ("emulator-5554", labelled "Pixel_7_API_34"), since 2.14. */
+export interface PluginTileChoice { id: string; label: string }
+
+/** At most this many of a reading's `users` are looked at (since 2.15); the rest are dropped. */
+export const PLUGIN_TILE_USERS_MAX = 16;
+
+/** One process the plugin believes is using what its tile shows (since 2.15): an OS process id. */
+export interface PluginTileUser { pid: number }
+
+/**
+ * A waterplane session using what a tile shows (since 2.15), as the PHONE is told it: the session's id
+ * and the name its tab wears. Never sent to the plugin.
+ */
+export interface PluginTileUsedBy { sessionId: string; title: string }
+
 /** One status line under a tile's picture ("Running: watch-tests · 3 min", "2 queued"). */
 export interface PluginTileLine {
   text: string;
@@ -95,6 +118,23 @@ export interface PluginTileReading {
   lines: PluginTileLine[];
   frame?: PluginTileFrame | null;
   note?: string;
+  /**
+   * Since 2.14: the things this tile could show instead (one per running emulator), drawn as a row
+   * a person taps to pick one. Offered to the phone only when there are 2 or more and the tile has
+   * `choose`. At most `PLUGIN_TILE_CHOICES_MAX`; a choice with no usable id, or a repeated id, is dropped.
+   */
+  choices?: PluginTileChoice[];
+  /** Since 2.14: the id of the choice shown now. One that is not among `choices` is dropped. */
+  chosen?: string;
+  /**
+   * Since 2.15: the processes the plugin believes are using what the tile shows NOW (the test runner on
+   * the emulator, the `flutter run` holding it), as OS pids. The core walks each one up its parent
+   * processes to a live waterplane session and tells the phone that session's name ("Used by fix the
+   * tests"); a pid under no session is dropped, and so is a non-integer or a pid of 1 or less. The pids
+   * never reach the phone, and the plugin is never told which sessions they were. At most
+   * `PLUGIN_TILE_USERS_MAX` are looked at. Absent or empty = nobody named. A 2.14 host ignores it.
+   */
+  users?: PluginTileUser[];
 }
 
 /**
@@ -113,6 +153,13 @@ export interface PluginTileDef {
   actions?: string[];
   /** One reading. A throw, or no answer within `PLUGIN_TILE_TIMEOUT_MS`, reaches the phone as a sentence. */
   read(): Promise<PluginTileReading>;
+  /**
+   * Since 2.14: a person tapped one of the last reading's `choices` (`POST /api/plugin-tile/:id/choose`).
+   * Called only with an id the plugin itself offered; the phone reads again afterwards. A throw, or no
+   * answer within `PLUGIN_TILE_CHOOSE_TIMEOUT_MS`, reaches the phone as a sentence. Only a person's tap
+   * calls it — never an agent, a tool or the core on its own. Absent = no choices are drawn.
+   */
+  choose?(id: string): Promise<void>;
 }
 
 /** What `PluginView.tile` says about a running plugin's tile. */
@@ -133,6 +180,9 @@ export interface PluginTileView {
 /** `POST /api/plugin-tile/:id/repo`'s body: show (`on`) or hide this plugin's tile on one repo's card. */
 export interface PluginTileRepoSet { repo: string; on: boolean }
 
+/** `POST /api/plugin-tile/:id/choose`'s body (since 2.14): the id of one of the choices the last reading offered. */
+export interface PluginTileChoose { choice: string }
+
 /**
  * What `POST /api/plugin-tile/:id` answers the phone. `frame.data` is the picture as base64;
  * `bytes` its decoded size (the phone may say what a refresh costs). `ok:false` is a sentence —
@@ -146,5 +196,14 @@ export type PluginTileAnswer =
     lines: PluginTileLine[];
     frame: { mime: "image/png" | "image/jpeg"; data: string; bytes: number; capturedAt: number } | null;
     note?: string;
+    /** Since 2.14, cleaned: present only with 2 or more choices and a tile that has `choose`. */
+    choices?: PluginTileChoice[];
+    /** Since 2.14: present only with `choices`, and always one of their ids. */
+    chosen?: string;
+    /**
+     * Since 2.15: the live sessions the reading's `users` run under, each once, in the order their first
+     * pid was given. Absent when none of them runs under a session (or the desktop could not tell).
+     */
+    usedBy?: PluginTileUsedBy[];
   }
   | { ok: false; error: string };

@@ -271,3 +271,8 @@ The install.sh script offers local dictation setup as an optional step.
 - asked: 2026-11-12
 - shipped: e03a2e4df
 
+### R-distribution-057 · shipped
+ciqkit is licensed under Apache 2.0.
+- asked: 2026-11-27
+- shipped: in the ciqkit repo — its commit is not in this repo
+

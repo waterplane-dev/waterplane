@@ -15,7 +15,7 @@ test("a working session counts once, each subagent once, an idle session with ag
     { working: false, agents: 2 },
     { working: false, agents: 0 },
   ]);
-  assert.deepEqual(c, { sessions: 2, subagents: 5, total: 7 });
+  assert.deepEqual(c, { sessions: 2, subagents: 5, total: 7, waiting: 1 });
 });
 
 test("more than the mark, not at it", () => {
@@ -48,8 +48,15 @@ test("a stored value: garbage falls back per mark to the default, never to off",
 });
 
 test("the total is said with its split", () => {
-  assert.equal(agentCountText({ sessions: 1, subagents: 12, total: 13 }),
+  assert.equal(agentCountText({ sessions: 1, subagents: 12, total: 13, waiting: 0 }),
     "13 agents running at once on the desktop: 1 session working + 12 subagents");
+  assert.equal(agentCountText({ sessions: 0, subagents: 1, total: 1, waiting: 1 }),
+    "1 agent running at once on the desktop: 0 sessions working + 1 subagent; 1 more session waiting on its subagents");
+});
+
+test("a session whose own turn ended over running subagents is waiting, and not in the total", () => {
+  assert.deepEqual(countAgents([{ working: false, agents: 1 }, { working: true, agents: 2 }, { working: false, agents: 0 }]),
+    { sessions: 1, subagents: 3, total: 4, waiting: 1 });
 });
 
 import { agentSeries, orderAgentRows, pushAgentSample, stripForced, AGENT_SAMPLE_MS } from "./agentCount.ts";
@@ -64,9 +71,9 @@ test("the forced strip: past a mark, until closed at that level; a higher mark b
 
 test("the ring keeps the newest, and a gap is a break, never bridged", () => {
   let ring = [];
-  for (let i = 0; i < 5; i++) ring = pushAgentSample(ring, { at: i, total: i, sessions: 0, subagents: i }, 3);
+  for (let i = 0; i < 5; i++) ring = pushAgentSample(ring, { at: i, total: i, sessions: 0, subagents: i, waiting: 0 }, 3);
   assert.deepEqual(ring.map((s) => s.total), [2, 3, 4]);
-  const t = (at, total) => ({ at, total, sessions: 0, subagents: total });
+  const t = (at, total) => ({ at, total, sessions: 0, subagents: total, waiting: 0 });
   assert.deepEqual(agentSeries([t(0, 1), t(AGENT_SAMPLE_MS, 2), t(AGENT_SAMPLE_MS * 10, 3)]), [1, 2, null, 3]);
 });
 

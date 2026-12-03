@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  manifestProblems, parsePluginApiVersion, pluginApiProblem, PLUGIN_API_VERSION,
+  manifestProblems, parsePluginApiVersion, pluginApiProblem, PLUGIN_ACTION_CONFIRM_MAX, PLUGIN_API_VERSION,
 } from "../dist/plugin.js";
 
 test("PLUGIN_API_VERSION is semver", () => {
@@ -41,9 +41,9 @@ test("pluginApiProblem: a newer minor, another major or no version is refused in
 });
 
 test("2.0: a 1.x plugin is refused, and the sentence names where the 2.0 contract is written", () => {
-  assert.equal(PLUGIN_API_VERSION, "2.13.0");
+  assert.equal(PLUGIN_API_VERSION, "2.15.0");
   const why = pluginApiProblem("1.8");
-  assert.match(why, /^apiVersion is "1\.8"; this daemon speaks 2\.13\.0, and loads plugins written for 2\.0 up to 2\.13; this plugin was written for an older API and must be updated/);
+  assert.match(why, /^apiVersion is "1\.8"; this daemon speaks 2\.15\.0, and loads plugins written for 2\.0 up to 2\.15; this plugin was written for an older API and must be updated/);
   assert.ok(why.endsWith(" — the 2.0 contract is docs/plans/backend-contract-v2.md"), why);
   assert.match(pluginApiProblem(1), /docs\/plans\/backend-contract-v2\.md$/);
   assert.equal(pluginApiProblem("2.0"), null);
@@ -60,7 +60,9 @@ test("2.0: a 1.x plugin is refused, and the sentence names where the 2.0 contrac
   assert.equal(pluginApiProblem("2.11"), null); // 2.11: api.optIn
   assert.equal(pluginApiProblem("2.12"), null); // 2.12: api.screenCapture
   assert.equal(pluginApiProblem("2.13"), null); // 2.13: api.tile, PluginView.tile
-  assert.match(pluginApiProblem("2.14"), /this daemon speaks 2\.13\.0, and loads plugins written for 2\.0 up to 2\.13; this plugin needs a newer daemon$/);
+  assert.equal(pluginApiProblem("2.14"), null); // 2.14: tile choices / chosen / choose
+  assert.equal(pluginApiProblem("2.15"), null); // 2.15: tile users → usedBy, action confirm
+  assert.match(pluginApiProblem("2.16"), /this daemon speaks 2\.15\.0, and loads plugins written for 2\.0 up to 2\.15; this plugin needs a newer daemon$/);
   assert.doesNotMatch(pluginApiProblem("3.0"), /backend-contract-v2/); // a newer plugin needs a newer daemon, not this doc
 });
 
@@ -74,4 +76,15 @@ test("a 2.x manifest (a bare 2 too) loads on this daemon; a 1.x one and 99 are r
   assert.match(manifestProblems({ ...base, apiVersion: "1.9" }).join(";"), /older API and must be updated/);
   assert.deepEqual(manifestProblems({ ...base, apiVersion: PLUGIN_API_VERSION }), []);
   assert.match(manifestProblems({ ...base, apiVersion: 99 }).join(";"), /apiVersion is 99; this daemon speaks/);
+});
+
+test("2.15: an action's confirm is one non-empty line of at most PLUGIN_ACTION_CONFIRM_MAX characters (R-plugins-055)", () => {
+  const base = { id: "sims", name: "Sims", version: "1.0.0", apiVersion: PLUGIN_API_VERSION };
+  const act = (confirm) => manifestProblems({ ...base, actions: [{ id: "off", label: "Shut down", scope: "global", confirm }] });
+  assert.deepEqual(act(undefined), [], "absent: one tap, as before");
+  assert.deepEqual(act("Shut down this emulator?"), []);
+  assert.deepEqual(act("x".repeat(PLUGIN_ACTION_CONFIRM_MAX)), []);
+  for (const bad of ["", "   ", 5, true, "x".repeat(PLUGIN_ACTION_CONFIRM_MAX + 1), "two\nlines"]) {
+    assert.match(act(bad).join(";"), /action "off" confirm must be one non-empty line of at most 120 characters/, JSON.stringify(bad));
+  }
 });

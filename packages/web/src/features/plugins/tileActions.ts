@@ -1,18 +1,21 @@
 /**
  * The only things that ask the desktop for a tile, and the ONE writer of its stores (`store.ts`):
- * `tiles` — `refreshTile` (start, land, fail); `autoOn` — `setTileAuto`; `enlarged` — `openTile`/`closeTile`.
+ * `tiles` — `refreshTile` (start, land, fail) and `chooseTile` (a pick); `autoOn` — `setTileAuto`; `enlarged` — `openTile`/`closeTile`.
+ * `openTileUser` is a tap on a "Used by" name (2.15): it opens that session, and asks the desktop nothing.
  *
  * The latest picture lives in `tiles` and nowhere else: never IndexedDB, localStorage, the gallery or a
- * cache (it is a picture of a desktop's screen). `refreshTile` is asked by exactly three things — a tap
- * on refresh, a tile's first showing in an app run (`mountTile`), and the auto switch while the tile or
- * the enlarged view is on screen and the page visible (`syncPoll`). Never on a push or a reconnect.
+ * cache (it is a picture of a desktop's screen). `refreshTile` is asked by exactly four things — a tap
+ * on refresh, a tile's first showing in an app run (`mountTile`), the auto switch while the tile or
+ * the enlarged view is on screen and the page visible (`syncPoll`), and once after a tap on one of its
+ * choices was taken (`chooseTile`). Never on a push or a reconnect.
  */
 import { core } from "../../sdk";
 import { api } from "../../api";
+import { tabLabel } from "../../sessionTabs";
 import { LS, lsSetJson } from "../../storage.ts";
-import { autoOn, enlarged, tiles } from "./store";
+import { autoOn, enlarged, folded, tiles } from "./store";
 import {
-  TILE_AUTO_MS, failRead, landAnswer, needsFirstRead, shouldPoll, startRead, withAuto,
+  TILE_AUTO_MS, failRead, landAnswer, landChoose, needsFirstRead, shouldPoll, startChoose, startRead, tileFoldKey, withAuto,
   type TileState,
 } from "./tileLogic";
 
@@ -87,6 +90,13 @@ export function setTileAuto(id: string, on: boolean): void {
   syncPoll(id);
 }
 
+/** Fold (one line, nothing fetched) or unfold one tile on one repo card, on this phone. */
+export function setTileFolded(id: string, worktreePath: string, fold: boolean): void {
+  const next = withAuto(folded.get(), tileFoldKey(id, worktreePath), fold);
+  lsSetJson(LS.pluginTileFolded, next);
+  folded.set(next);
+}
+
 export function openTile(id: string): void {
   enlarged.set(id);
   core().nav.open("pluginTile");
@@ -113,3 +123,48 @@ export async function setTileRepo(id: string, repo: string, on: boolean): Promis
 }
 
 const OFFLINE_SWITCH = "no connection — the desktop keeps this switch, so it needs the link.";
+
+/**
+ * A person tapped one of the tile's choices (2.14): ask the desktop to show that one, then read once so
+ * the picture follows. A refusal is said in words under the row (`chooseErrorWords`), and nothing is read.
+ * Only a tap calls this — no agent path, no tool, nothing automatic.
+ * One pick at a time per tile; a tap while one is out is dropped.
+ */
+export async function chooseTile(id: string, choice: string): Promise<void> {
+  if (tiles.get()[id]?.choosing) return;
+  if (core().conn.status !== "open") {
+    put(id, (p) => landChoose(p, "no connection — the desktop switches it, so it needs the link."));
+    return;
+  }
+  put(id, (p) => startChoose(p, choice));
+  let error: string | null;
+  try {
+    const a = await api.pluginTileChoose(id, choice);
+    error = "error" in a ? a.error : null;
+  } catch {
+    error = "the desktop did not answer.";
+  }
+  // Taken: the pick stays marked until a reading made AFTER it lands (one already out may predate it).
+  if (error === null) { await out.get(id); await refreshTile(id); }
+  put(id, (p) => landChoose(p, error));
+}
+
+/** The name `sessionId`'s tab wears on this phone (`tabLabel`, as the strip draws it), or null when this phone does not list it. */
+export function tabNameOf(sessionId: string): string | null {
+  const c = core();
+  const s = c.world.sessions.find((x) => x.id === sessionId);
+  return s ? tabLabel(s, c.world.sessionRepo(s)?.repoName ?? "") : null;
+}
+
+/**
+ * A tap on a "Used by" name (2.15, R-plugins-054): that session's screen. From the enlarged view the
+ * sheet closes first (a sheet closes only itself). A session this phone no longer lists is said, never
+ * guessed at. A person's tap only.
+ */
+export function openTileUser(sessionId: string): void {
+  const c = core();
+  const s = c.world.sessions.find((x) => x.id === sessionId);
+  if (!s) { c.say.toast("that session is no longer open"); return; }
+  if (enlarged.get() !== null) closeTile();
+  c.nav.attach(s);
+}

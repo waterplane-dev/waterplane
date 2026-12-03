@@ -101,8 +101,10 @@ export function noteContextHealth(s: Session, cleaned: string, pct: number | nul
  * Two gates on top. A CLOSED session is skipped (no `Session`, so nowhere to
  * hang the edge — and its log is a historical artifact, not a live check), and
  * a session inside its spawn grace is skipped because the CLI writes the log
- * when it accepts the first prompt: a reader opened on a two-second-old
- * session would otherwise record a fallback for every session ever created.
+ * when it accepts the first prompt. The grace alone does not cover a session
+ * nobody types into for a minute, so the callers also ask whether the log OWES
+ * a turn (`record.ts`'s `logHealthOutcome` / `logFallbackOutcome`) and pass
+ * null when it does not.
  */
 export function noteLogHealth(s: Session | null, outcome: "good" | "miss" | "fallback" | null, raw: string, fixture?: FixtureSource): void {
   if (!s || outcome == null) return;

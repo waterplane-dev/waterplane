@@ -412,6 +412,12 @@ export interface Session {
    *  `SessionStart` that follows matches no session by id; this stamp is what routes it
    *  home (`turn.ts`'s `routeHook`). Memory only. */
   clearedAt?: number;
+  /** When the CURRENT conversation id replaced another in this process (a `/clear`,
+   *  `convid.ts`'s `adoptClaudeId` with `replace`). The new id has no log until the
+   *  CLI takes its first prompt, so a prompt typed before this is owed by the OLD
+   *  log and proves nothing about the new one (`record.ts`'s `logFallbackOutcome`).
+   *  Memory only. */
+  convFrom?: number;
   /** The newest hook payload, as it arrived — read only for its SHAPE, by the
    *  `hook.pipe` fixture capture (`clifixtures.ts`). Memory only. */
   lastHook?: unknown;

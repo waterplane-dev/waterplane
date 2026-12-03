@@ -40,6 +40,13 @@ export function openSettingsSet(name: string): void {
   c.nav.open("settings");
 }
 
+/** Open the plugin manager itself: where a plugin this desktop has not got is added. */
+export function openPluginManager(): void {
+  const c = core();
+  c.say.track("action:settings.door");
+  c.nav.open("pluginManager");
+}
+
 /**
  * Open the `pluginSettings` overlay (Settings narrowed to ONE plugin): its section in the plugins row plus every settings row its
  * extension contributes. The filter bar says what is hidden ("n of N") and its clear closes back to the manager.

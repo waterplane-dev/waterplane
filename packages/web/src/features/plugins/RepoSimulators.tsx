@@ -36,7 +36,7 @@ export function RepoSimulators({ repo }: { repo: RepoTarget }) {
           </SetSwitch>
         );
       })}
-      <SetNote>A switch takes effect at once, on every phone — not part of the set-up below.</SetNote>
+      <SetNote>Takes effect at once, on every phone.</SetNote>
     </section>
   );
 }

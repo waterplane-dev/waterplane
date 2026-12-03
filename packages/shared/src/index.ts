@@ -105,6 +105,7 @@ export * from "./contextclock.js";
 /** The generic efficiency rules and the one block format a repo carries them in (`planEfficiencyWrite`). */
 export * from "./efficiencyrules.js";
 export * from "./spendwarn.js";
+export * from "./striphide.js";
 
 // Send-queue scheduling (offline outbox): the one-send-per-session lane rule.
 export * from "./queue.js";

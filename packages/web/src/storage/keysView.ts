@@ -73,6 +73,7 @@ export const LS_VIEW = {
   wideBesideW: lsKey("wideBesideW"), // the annotator column beside the session (`BesideGrip.tsx`), px; absent = half the room
   widePanelW: lsKey("widePanelW"), // the wide side panel (`.ws-panel`, `BesideGrip.tsx`), px; absent = CSS default
   sessChromeH: lsKey("sessChromeH"), // the session header + status line's dragged height cap (`chromeCap.ts`), px; absent = all of it
+  repoTilesH: lsKey("repoTilesH"), // a repo card's simulator tiles, dragged height cap (`RepoTilesFrame.tsx`), px, one for every card; absent = all of them
   launcherChromeH: lsKey("launcherChromeH"), // the launcher's top bar + strips, dragged height cap (`LauncherChrome.tsx`), px; absent = all of it
   agentListH: lsKey("agentListH"), // the reader's agent rows + outline count line, dragged height cap (`TvTop.tsx`), px; absent = all of it
   outlineH: lsKey("outlineH"), // the reader's outline drawer, dragged height (`TvOutline.tsx`), px; absent = its usual 45%

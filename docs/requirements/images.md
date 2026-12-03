@@ -99,3 +99,20 @@ Combining images finishes quickly: the full-size render starts while the preview
 - asked: 2026-11-22
 - shipped: a53b73cd6
 
+
+### R-images-021 · shipped
+The X on a session's new-files strip asks how long to hide it: clear these files only, this session, every session of this repo, or everywhere; Back answers cancel. Settings › Look and feel › new files strip: show again says what is hidden and brings it back.
+- asked: 2026-12-01 (session a7dd78cc: "if the user does x this ask if he wants to permanently for all sessions in any repo close it and not see it again, or for this one session in this repo... some meaningful options and option in the settings menu to reset this")
+- shipped: the commit naming R-images-021
+### R-images-022 · requested
+All images in the inbox are displayed with proper, consistent spacing.
+- asked: 2026-11-27
+
+### R-images-023 · requested
+Tapping the picture button opens the image picker and does not also trigger the back button.
+- asked: 2026-11-28
+
+### R-images-024 · requested
+The camera button takes a photo and adds it to the message.
+- asked: 2026-11-28
+

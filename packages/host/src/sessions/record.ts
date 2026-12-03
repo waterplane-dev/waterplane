@@ -243,8 +243,9 @@ export function getTranscript(core: SessionCore, id: string, since = 0, detail: 
   // Falling back to OUR OWN record of what we typed. It keeps the reader view
   // useful and it is not the same witness: `settle.ts` refuses to prove
   // anything from it, precisely because a prompt that echoed and was never
-  // submitted is in it.
-  core.noteLogHealth(live, "fallback", `${live.history.length} recorded turns`);
+  // submitted is in it. Recorded only when the log OWES us a turn — an
+  // untouched session has no log yet (`logFallbackOutcome`).
+  core.noteLogHealth(live, logFallbackOutcome(live.history, live.convFrom ?? 0), `${live.history.length} recorded turns`);
   if (since && hist.updatedAt && hist.updatedAt <= since) return "unchanged";
   return { sessionId: id, claudeSessionId: cid, source: "history", ...hist };
 }
@@ -274,9 +275,33 @@ function logBirth(path: string): number | null {
 export function logHealthOutcome(logTurns: number, bytes: number, history: readonly HistoryEntry[], bornAt: number | null, now = Date.now()): "good" | "miss" | null {
   if (logTurns > 0) return "good";
   if (bytes <= 0 || bornAt == null) return null;
-  const owed = history.some((h) => h.kind !== "command" && !h.text.trimStart().startsWith("/")
-    && h.sentAt >= bornAt && h.sentAt <= now - LOG_WRITE_GRACE_MS);
-  return owed ? "miss" : null;
+  return owesTurn(history, bornAt, now) ? "miss" : null;
+}
+
+/**
+ * Whether reading OUR OWN record instead of the log (no conversation id, or no
+ * log file under it) is the reader failing — `fallback` — or proves nothing.
+ *
+ * The CLI creates the log when it takes the FIRST prompt. Only a
+ * remote-controlled session writes one at start-up (its `bridge-session` row);
+ * a plain session's log is born with its first prompt (measured on 2.1.332 and
+ * 2.1.333, 2026-12-01: born +16 s, +40 s, +66 s, +85 s, +96 s after spawn, each
+ * the second its first prompt was typed). So a session left at an untouched
+ * composer past `HEALTH_SPAWN_GRACE_MS` filed a fallback the first time a reader
+ * polled it, the board's whole "degraded" streak on 2.1.333. Same rule as a
+ * log with no turns: only a prompt typed long enough ago is owed — and only one
+ * typed into THIS conversation, so `since` is when a `/clear` handed over the
+ * current id (`Session.convFrom`).
+ */
+export function logFallbackOutcome(history: readonly HistoryEntry[], since: number, now = Date.now()): "fallback" | null {
+  return owesTurn(history, since, now) ? "fallback" : null;
+}
+
+/** A prompt (never a slash command — the parser drops those) typed at or after
+ *  `since` and at least `LOG_WRITE_GRACE_MS` ago: the log should hold a turn. */
+function owesTurn(history: readonly HistoryEntry[], since: number, now: number): boolean {
+  return history.some((h) => h.kind !== "command" && !h.text.trimStart().startsWith("/")
+    && h.sentAt >= since && h.sentAt <= now - LOG_WRITE_GRACE_MS);
 }
 
 /** The live side channel's change stamp for this session's conversation, or

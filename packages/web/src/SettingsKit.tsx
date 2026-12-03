@@ -49,12 +49,13 @@
  * same render pass without a second tally that could disagree with the screen.
  */
 import { createContext, createElement, useContext, type HTMLAttributes, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, Loader, Minus, Plus, Search, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, Loader, Minus, Plus, Search, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { RadioRows } from "./kit/RadioRows";
 import { filterSummary, groupShown, nestedMatches, pluginScopeOf, rowShown } from "./settingsIndex";
 import { Button } from "./kit/Button";
+import { ConfirmButton } from "./Confirm";
 import { noteClass } from "./kit/hintClass";
 
 /** Matches `App.tsx`'s own constant; the icon SCALE setting is applied in CSS
@@ -516,10 +517,17 @@ export function SetSlider({ id, label, icon: Icon, value, min, max, step, readou
  * instead — push-to-host with no link, "explain them again" with nothing
  * dismissed, a key test while it runs. `busy` is the separate case: a
  * verb that IS running says so in its own glyph, and the tap is swallowed.
+ *
+ * `confirm` makes it the settings row's two-tap (`ConfirmButton`, `Confirm.tsx`):
+ * the first tap arms the row, which turns `danger` and says this sentence; the
+ * second runs `onClick`; it disarms by itself. For an act that ends or destroys
+ * something — never on a harmless one.
  */
-export function SetAction({ id, label, icon: Icon, onClick, opens, cant, busy, tone, compact, title, note, more, children }: Omit<RowBase, "label"> & {
+export function SetAction({ id, label, icon: Icon, onClick, opens, cant, busy, tone, compact, title, note, more, confirm, children }: Omit<RowBase, "label"> & {
   label: ReactNode;
   onClick: () => void;
+  /** The question the second tap answers ("Shut down this emulator?"); present = two taps. */
+  confirm?: ReactNode;
   /** True when the tap opens another screen. Draws the chevron. */
   opens?: boolean;
   /** Why it cannot be done — drawn INSTEAD of the button, as a sentence. */
@@ -553,6 +561,12 @@ export function SetAction({ id, label, icon: Icon, onClick, opens, cant, busy, t
           <span className="set-lbl">{label}</span>
           <span className="set-cant-why">{cant}</span>
         </div>
+      ) : confirm != null && confirm !== "" && !busy ? (
+        <ConfirmButton className={`set-act${tone ? ` ${tone}` : ""}`} title={title} onConfirm={onClick}
+          confirm={<><AlertTriangle size={ICON} className="set-ico" /><span className="set-lbl">{confirm}</span></>}>
+          {Icon && <Icon size={ICON} className="set-ico" />}
+          <span className="set-lbl">{label}</span>
+        </ConfirmButton>
       ) : (
         <button
           className={`set-act${tone ? ` ${tone}` : ""}${busy ? " busy" : ""}`}

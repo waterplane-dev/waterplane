@@ -1,4 +1,4 @@
-import { Bot, Boxes, Cpu, Gpu, MemoryStick, X } from "lucide-react";
+import { Bot, Boxes, Cpu, Gpu, Hourglass, MemoryStick, X } from "lucide-react";
 import { useEffect } from "react";
 import {
   acquireLocalRtWatch, barVisible, cpuBusyPct, cpuSeries, gbText, heldBytes, heldSeries, heldUntil,
@@ -316,7 +316,7 @@ function Strip({ closable }: { closable: boolean }) {
 function AgentCountReading() {
   const c = useAgentCount();
   const cfg = usePref("agentWarn");
-  if (!c || c.total === 0) return null;
+  if (!c || (c.total === 0 && c.waiting === 0)) return null;
   const level = agentLevel(c.total, cfg);
   const mark = level === "alarm" ? ` — more than your limit of ${cfg.alarm}` : level === "warn" ? ` — more than your warning of ${cfg.warn}` : "";
   return (
@@ -324,6 +324,7 @@ function AgentCountReading() {
       title={`${agentCountText(c)}${mark}. Tap for which sessions and the count over time`}
       onClick={(e) => openLocalRt("agents", e)}>
       <Bot size={10} aria-hidden="true" /> {c.total}
+      {c.waiting > 0 && <span className="lrt-agents-wait"> · <Hourglass size={10} aria-hidden="true" /> {c.waiting} waiting</span>}
     </span>
   );
 }

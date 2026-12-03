@@ -43,6 +43,7 @@ import { onSettingsChange } from "../settings.ts";
 import type { RepoOrder } from "./launcher/model.ts";
 import { HOME_FACTS, HOME_FACTS_DEFAULT, parseRowFacts, TAB_FACTS_DEFAULT, type RowFact } from "../rowFacts.ts";
 import { track } from "../usage.ts";
+import { cleanSessOff, cleanStripHide, type StripHide } from "@waterplane/shared";
 import { loadAgentWarn, saveAgentWarn, type AgentWarnCfg } from "../agentCount.ts";
 
 export interface DevicePrefs {
@@ -68,6 +69,10 @@ export interface DevicePrefs {
   tokenSeal: boolean;
   /** The spend marks' thresholds (`shared/spendwarn.ts`). Default ON at 2%/5% of a week, synced. */
   spendWarn: SpendWarnCfg;
+  /** The "new files" strip off everywhere or per repo. Synced (`shared/striphide.ts`). */
+  newStripHide: StripHide;
+  /** Sessions whose "new files" strip is off on this phone. Per device. */
+  newStripSessOff: string[];
   /** Close an automatic session once its work is done. Default OFF, synced —
    *  read by the HOST; a backlog row's own answer overrides it. */
   closeWhenDone: boolean;
@@ -186,6 +191,18 @@ export const prefs = createPrefs<DevicePrefs>({
   // A reading, never a switch: the flag moves only inside `tokenVault.ts`'s commits, after the
   // blob is on disk. `setPref` only refreshes what a mounted row shows.
   tokenSeal: { load: () => lsBool(LS.tokenSealOn), save: () => { /* the vault is the one writer */ } },
+  newStripHide: {
+    load: () => cleanStripHide(lsJson<unknown>(LS.newStripHide, null)),
+    // A default is never written back: shown everywhere deletes the key.
+    save: (v) => { if (v.all || v.repos.length) lsSetJson(LS.newStripHide, v); else lsDel(LS.newStripHide); },
+    keys: [LS.newStripHide],
+    same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  },
+  newStripSessOff: {
+    load: () => cleanSessOff(lsJson<unknown>(LS.newStripSessOff, null)),
+    save: (v) => { if (v.length) lsSetJson(LS.newStripSessOff, v); else lsDel(LS.newStripSessOff); },
+    same: sameList,
+  },
   spendWarn: {
     load: () => cleanSpendWarn(lsJson<unknown>(LS.spendWarn, null)),
     save: (v) => lsSetJson(LS.spendWarn, v),

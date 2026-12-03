@@ -152,7 +152,9 @@ export function WheelPicker({ cat, efforts, current, value, onPick, onClear, now
       {children}
       {all.length > 1 && (
         <div className="mw-models">
-          <div className="mw-models-head muted">On the wheel · {spokes.length} of {all.length}</div>
+          {/* Count only chips: the session's model can be a spoke the catalogue
+              does not name (opus-5-5 beside the aliases) — counting it read "9 of 8". */}
+          <div className="mw-models-head muted">On the wheel · {spokes.filter((m) => all.includes(m)).length} of {all.length}</div>
           <div className="mw-chips">
             {all.map((m) => {
               const on = !hidden.includes(m);
@@ -163,6 +165,9 @@ export function WheelPicker({ cat, efforts, current, value, onPick, onClear, now
               );
             })}
           </div>
+          {keep && !all.includes(keep) && spokes.includes(keep) && (
+            <Hint>{spokeLabel(keep)} is drawn too, as {current ? "this session’s model" : "the pick"}.</Hint>
+          )}
           {keep && hidden.includes(keep) && (
             <Hint>{spokeLabel(keep)} stays on the wheel while it is {current ? "this session’s model" : "the pick"}.</Hint>
           )}

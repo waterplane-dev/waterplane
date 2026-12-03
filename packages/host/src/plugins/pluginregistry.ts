@@ -33,7 +33,7 @@
  */
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { autoOnProbe, BRAND, cleanPluginValue, PLUGIN_MANIFEST, promptFingerprint, pluginValues, PLUGIN_ARGS_MAX, PLUGIN_TILE_TIMEOUT_MS } from "@waterplane/shared";
+import { autoOnProbe, BRAND, cleanPluginValue, PLUGIN_MANIFEST, promptFingerprint, pluginValues, PLUGIN_ARGS_MAX, PLUGIN_TILE_CHOOSE_TIMEOUT_MS, PLUGIN_TILE_TIMEOUT_MS } from "@waterplane/shared";
 import type { AppRepoFacts, Finding, AutoOnProbe, PluginCaller, PluginCallResult, PluginUsageProbe } from "@waterplane/shared";
 import { createCallLedger } from "./pluginrpc.js";
 import type {
@@ -52,10 +52,11 @@ import { builtinDir, builtinHostModule, isPrivateExtension, releaseBuiltins, shi
 import { discoverPluginDirs, importHost, readPluginDir } from "./pluginloader.js";
 import { makeApi } from "./pluginapi.js";
 import { PluginStreams, type StreamSink } from "./pluginstreams.js";
-import { setSetupSource } from "./setupcontrib.js";
+import { setSetupSource, type TileState } from "./setupcontrib.js";
 import { PluginFiles, type ServedFile } from "./pluginfiles.js";
 import { readReadme, resolveAsset, type AssetResult, type ReadmeResult } from "./pluginassets.js";
-import { cleanTileReading } from "./plugintile.js";
+import { cleanTileReading, cleanTileUsers, tileUsedBy } from "./plugintile.js";
+import { liveSessionOfProbes, type SessionOfProbes } from "./plugintoolkit/sessionof.js";
 import { hostStateDir } from "../branddirs.js";
 import { AUTO_PROBE_EVERY_MS, autoWhy, cachedProbe, writeProbeCache, type AutoProbes } from "./pluginauto.js";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
@@ -134,6 +135,8 @@ export interface PluginEntry {
   tile?: PluginTileDef;
   /** The `read()` in flight for this tile: concurrent asks join it. */
   tileRead?: Promise<PluginTileAnswer>;
+  /** The choice ids the last good reading offered the phone (2.14); `chooseTile` calls `choose()` only with one of them. */
+  tileChoices?: Set<string>;
 }
 
 /** What `/api/plugin/<id>/hook` answers: an HTTP status and a JSON body. */
@@ -183,6 +186,9 @@ export interface RegistryDeps {
   revokeDevice?(id: string): { revoked: boolean; closedSockets: number };
   /** Test seam: where builtin `id` lives. Absent ⇒ `builtin.ts`'s `packages/extensions/<id>/`. */
   locateBuiltin?(id: string): { dir: string; hostFile: string };
+  /** Test seam over a tile's `users` walk (2.15): our panes and one parent table. Absent ⇒ `liveSessionOfProbes`
+   *  (the facade's `ourPanes()` and one `ps -axo pid=,ppid=`, the probes `api.sessionOf` reads). */
+  tileProbes?(pids: readonly number[]): Promise<Pick<SessionOfProbes, "panes" | "ppid">>;
 }
 
 export interface HandToAgentArgs { repoDir: string; text: string; label?: string; id?: string; origin: string; fire: boolean }
@@ -525,7 +531,7 @@ export class PluginRegistry {
     // plugin switched back on starts asking again.
     forgetRules({ plugin: e.manifest.id });
     e.hook = null;
-    e.tile = undefined; e.tileRead = undefined;
+    e.tile = undefined; e.tileRead = undefined; e.tileChoices = undefined;
     e.routes.length = 0;
     // Every stream it served ends, and the phones watching are told (`stream.ended`, cause "plugin").
     this.streams.dropPlugin(e.manifest.id, `${e.manifest.name} is no longer running`);
@@ -613,7 +619,7 @@ export class PluginRegistry {
    * `POST /api/plugin-tile/<id>`: one reading of the plugin's tile, cleaned (`plugintile.ts`).
    * Unknown plugin / no tile ⇒ 404, switched off or not running ⇒ 403, each in words. Concurrent asks
    * JOIN one `read()`. A throw or a timeout is a sentence for the phone, never the plugin's status line.
-   * Nothing is kept after answering.
+   * A reading's `users` (2.15) leave as `usedBy` (`tileUsers`), never as pids. Nothing is kept after answering.
    */
   readTile(pluginId: string, timeoutMs: number = PLUGIN_TILE_TIMEOUT_MS): Promise<{ status: number; body: PluginTileAnswer }> {
     const e = this.byId(pluginId);
@@ -630,7 +636,16 @@ export class PluginRegistry {
             Promise.resolve().then(() => def.read()),
             new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`did not answer within ${Math.round(timeoutMs / 1000)} s`)), timeoutMs); }),
           ]);
-          return cleanTileReading(raw, Date.now(), name);
+          const body = cleanTileReading(raw, Date.now(), name, typeof def.choose === "function");
+          // Only the reading of the tile still registered may say what can be chosen.
+          if (e.tile === def) e.tileChoices = new Set(body.ok ? (body.choices ?? []).map((c) => c.id) : []);
+          // 2.15: the pids it names become the sessions they run under — for the phone only, never a pid.
+          const pids = body.ok ? cleanTileUsers(raw) : [];
+          if (body.ok && pids.length) {
+            const usedBy = await this.tileUsers(pids);
+            if (usedBy.length) body.usedBy = usedBy;
+          }
+          return body;
         } catch (err) {
           return { ok: false, error: `${name}: ${msgOf(err)}` };
         } finally { if (timer) clearTimeout(timer); }
@@ -639,6 +654,51 @@ export class PluginRegistry {
       e.tileRead = joined;
     }
     return e.tileRead.then((body) => ({ status: 200, body }));
+  }
+
+  /**
+   * A tile reading's `users` (2.15) as the live sessions they run under (`tileUsedBy`). Every probe
+   * failure is no session, never a wrong one: tmux unlisted ⇒ none, `ps` failed ⇒ only pids that are a
+   * pane's own process. Nothing goes back to the plugin.
+   */
+  private async tileUsers(pids: readonly number[]): Promise<ReturnType<typeof tileUsedBy>> {
+    try {
+      const sessions = this.deps.sessions;
+      const probes = await (this.deps.tileProbes?.(pids) ?? liveSessionOfProbes(pids, () => sessions.ourPanes()));
+      return tileUsedBy(pids, sessions.list(), probes.panes, probes.ppid);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * `POST /api/plugin-tile/<id>/choose` (2.14): a person tapped one of the tile's choices. `choose()` is
+   * called ONLY with an id the plugin's last reading offered; an id it did not is checked against one
+   * fresh reading first, and refused in words if still absent. A throw or `timeoutMs` of silence is a 502 with a
+   * sentence. Same 404/403 as `readTile`; a tile without `choose` is 404. Nothing is kept by the core.
+   */
+  async chooseTile(pluginId: string, choice: string, timeoutMs: number = PLUGIN_TILE_CHOOSE_TIMEOUT_MS): Promise<{ status: number; body: { ok: true } | { error: string } }> {
+    const e = this.byId(pluginId);
+    if (!e) return { status: 404, body: { error: "no such plugin" } };
+    if (e.state !== "active") return { status: 403, body: { error: `${e.manifest.name} is ${e.state === "off" ? "turned off" : "not running"}` } };
+    const def = e.tile;
+    if (!def) return { status: 404, body: { error: `${e.manifest.name} has no tile` } };
+    const choose = def.choose;
+    if (typeof choose !== "function") return { status: 404, body: { error: `${e.manifest.name}'s tile offers no choice` } };
+    if (!e.tileChoices?.has(choice)) {
+      await this.readTile(pluginId);
+      if (e.tile !== def || !e.tileChoices?.has(choice)) return { status: 409, body: { error: `${e.manifest.name} no longer offers that choice` } };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.resolve().then(() => choose.call(def, choice)),
+        new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`did not answer within ${Math.round(timeoutMs / 1000)} s`)), timeoutMs); }),
+      ]);
+      return { status: 200, body: { ok: true } };
+    } catch (err) {
+      return { status: 502, body: { error: `${e.manifest.name}: ${msgOf(err)}` } };
+    } finally { if (timer) clearTimeout(timer); }
   }
 
   /** Its README.md, running or not (`readReadme`). */
@@ -845,6 +905,13 @@ export class PluginRegistry {
       }
     }
     return out;
+  }
+
+  /** Where one plugin's tile stands, for the `*-tile` opt-ins; null = no such plugin here. */
+  tileState(pluginId: string): TileState | null {
+    const e = this.byId(pluginId);
+    if (!e) return null;
+    return { name: e.manifest.name, enabled: e.enabled, live: e.state === "active" && !!e.tile, repos: this.tileRepos(pluginId) };
   }
 
   /** One opt-in offer as the first active plugin answering it sees this worktree; null when none does.

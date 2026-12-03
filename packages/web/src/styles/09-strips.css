@@ -155,6 +155,7 @@
    lead's graph and the right-hand numbers; amber/red past the person's marks. */
 .localrt-bar .lrt-agents { display: flex; align-items: center; gap: var(--sp-4); white-space: nowrap; flex: 0 0 auto; }
 .localrt-bar .lrt-agents svg { opacity: .65; flex: 0 0 auto; }
+.localrt-bar .lrt-agents-wait { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--muted); font-weight: normal; }
 .localrt-bar .lrt-agents-warn { color: var(--warn); font-weight: var(--fw-semibold); }
 .localrt-bar .lrt-agents-alarm { color: var(--dead); font-weight: var(--fw-bold); }
 .localrt-bar.lrt-agents-only .lrt-agents { margin-left: 0; }

@@ -4,14 +4,18 @@
  * and the session toolbar's `inbox` count. A count is a filter: each opens
  * exactly what it counted.
  */
+import { useState } from "react";
 import { FileText, Images, Minimize2, X } from "lucide-react";
 import type { RepoTarget } from "@waterplane/shared";
 import { api } from "../../api";
 import { pickThumbWidth, sized } from "../../media";
 import { useNewImagesMinimized, useNewImagesOf } from "./store";
 import {
-  browseNewImages, dismissNewImages, minimizeNewImages, openFileRef, openNewImages, openOutboxFor, referenceNewImage, restoreNewImages,
+  browseNewImages, hideNewStrip, minimizeNewImages, openFileRef, openNewImages, openOutboxFor, referenceNewImage, restoreNewImages,
+  stripRepoKeyOf,
 } from "./actions";
+import { useBackStep, usePref } from "../../sdk";
+import { stripHidden, type StripHideScope } from "@waterplane/shared";
 import { isMarkdownPath, isVideoPath, isViewable } from "./logic";
 import { Button, Tag } from "../../kit";
 
@@ -26,7 +30,29 @@ function docFolder(relPath: string): string {
 export function NewImagesStrip({ sessionId }: { sessionId: string }) {
   const list = useNewImagesOf(sessionId);
   const folded = useNewImagesMinimized(sessionId);
-  if (!list.length) return null;
+  const hide = usePref("newStripHide");
+  const sessOff = usePref("newStripSessOff");
+  // The X asks how long to hide it; the question belongs to the session it was
+  // asked on, so switching tabs never carries it over. Back answers "cancel".
+  const [askOn, setAskOn] = useState<string | null>(null);
+  const asking = askOn === sessionId;
+  useBackStep(asking, () => setAskOn(null));
+  const repoKey = stripRepoKeyOf(list[0]?.repoId);
+  if (!list.length || stripHidden(hide, sessOff, sessionId, repoKey)) return null;
+  if (asking) {
+    const pick = (scope: StripHideScope) => { setAskOn(null); hideNewStrip(sessionId, list[0]?.repoId, scope); };
+    return (
+      <div className="newimg-strip newimg-ask" role="group" aria-label="hide new files">
+        <span className="newimg-ask-q">Hide new files</span>
+        <Button onClick={() => pick("clear")} title="remove these; files from the next turns still show here">clear these {list.length}</Button>
+        <Button onClick={() => pick("session")} title="no strip in this session again, on this phone">this session</Button>
+        {repoKey && <Button onClick={() => pick("repo")} title={`no strip in any ${repoKey} session, on every phone`}>all {repoKey}</Button>}
+        <Button onClick={() => pick("all")} title="no strip in any session of any repo, on every phone">everywhere</Button>
+        <Button onClick={() => setAskOn(null)} title="keep the strip as it is">cancel</Button>
+        <span className="newimg-ask-note">This session: this phone. Repo, everywhere: every phone. Settings › Look and feel undoes it.</span>
+      </div>
+    );
+  }
   if (folded) return (
     <button className="newimg-pill" onClick={() => restoreNewImages(sessionId)} title="show new files">
       <Images size={14} /> new {list.length}
@@ -39,7 +65,7 @@ export function NewImagesStrip({ sessionId }: { sessionId: string }) {
         <span className="newimg-label"><Images size={14} /> new {list.length}</span>
         <div className="newimg-ctl-btns">
           <button className="newimg-min" onClick={() => minimizeNewImages(sessionId)} title="minimize"><Minimize2 size={14} /></button>
-          <button className="newimg-x" onClick={() => dismissNewImages(sessionId)} title="dismiss"><X size={14} /></button>
+          <button className="newimg-x" onClick={() => setAskOn(sessionId)} title="hide — asks: these files, this session, this repo or everywhere"><X size={14} /></button>
         </div>
       </div>
       {list.map((im) => {

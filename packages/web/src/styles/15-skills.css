@@ -56,13 +56,40 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .tile-pic { flex: 0 0 auto; width: 96px; min-height: 96px; max-height: 168px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--bg); color: var(--muted); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .tile-pic img { display: block; width: 100%; height: auto; max-height: 168px; object-fit: contain; }
 /* The sheet's picture, lines and age take the gutter the `.set-row`s below them already have. */
-/* In a repo card's left column (under the pending lines): a fixed 12.5em so the chips column keeps its 9em beside it at 390px. */
-.tile-card.in-repo { width: 100%; max-width: 100%; box-sizing: border-box; padding: var(--sp-4) 0; background: none; border-bottom: none; gap: var(--sp-6); }
-.tile-card.in-repo .tile-title { white-space: normal; overflow-wrap: anywhere; }
-.tile-card.in-repo .tile-pic { width: 56px; min-height: 56px; max-height: 100px; }
-.tile-card.in-repo .tile-pic img { max-height: 100px; }
-.tile-card.in-repo .tile-head .key { min-width: 32px; width: 32px; height: 32px; padding: 0; justify-content: center; }
-.tile-sheet-top { padding: 0 var(--gutter); }
+/* On a repo card: a full-width strip under the chips (RepoGroup.tsx), one tile per switched-on plugin. Its head is a switch (.tile-toggle, the look of a settings row's .set-sw); folded = that head alone. */
+.repo-tiles-frame { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; }
+/* Cut by its grip (RepoTilesFrame.tsx): the strip scrolls inside the height a person dragged it to. */
+.repo-tiles-box.capped { overflow-y: auto; overscroll-behavior: contain; }
+.repo-tiles-box.hidden { visibility: hidden; }
+.repo-tiles { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.tile-card.in-repo { flex-direction: column; align-items: stretch; width: 100%; box-sizing: border-box; padding: var(--sp-4) 0 0; gap: var(--sp-4); background: none; border-bottom: none; border-top: 1px solid var(--line); }
+.tile-card.in-repo .tile-head { min-width: 0; }
+.tile-toggle { flex: 1 1 auto; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-6); background: none; border: 0; border-radius: var(--r-10); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.tile-toggle > .set-state { margin-left: auto; flex: none; }
+.tile-toggle:active { background: color-mix(in srgb, var(--repo-accent, var(--fg)) 16%, transparent); }
+.tile-toggle > .tile-title { white-space: normal; overflow-wrap: anywhere; font-weight: var(--fw-semibold); }
+.tile-card.in-repo .tile-row { display: flex; gap: var(--sp-8); align-items: flex-start; min-width: 0; }
+.tile-card.in-repo .tile-pic { width: 72px; min-height: 72px; max-height: 128px; }
+.tile-card.in-repo .tile-pic img { max-height: 128px; }
+.tile-refresh-slot { flex: none; width: calc(2 * 40px + var(--sp-6)); }
+/* Which one a tile shows (2.14, TileChoices): one compact line of .seg, the shown one in the pick fill (.seg.on); wraps past what fits. */
+/* Equal columns at any count (a lone wrapped chip stretched full width); labels wrap to two lines, since emulator names share long prefixes and a cut one read like its neighbour. */
+.segmented.tile-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(7em, 1fr)); gap: var(--sp-4); padding: 0; background: none; border-bottom: 0; }
+/* Light: an outline for the others, the pick fill for the one shown (a grey fill on every chip read as a heavy bar). */
+.tile-choices .seg { min-width: 0; min-height: 40px; padding: var(--sp-2) var(--sp-6); font-size: calc(var(--fs-13) * var(--ui-font, 1)); background: none; }
+.tile-noteline { display: flex; align-items: center; gap: var(--sp-6); }
+.tile-choice-label { min-width: 0; overflow: hidden; overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tile-choices .seg.on { font-weight: var(--fw-semibold); }
+.tile-pic.choosing img { opacity: .5; }
+.tile-sheet-top .tile-choices { margin: var(--sp-8) 0; }
+.tile-card.in-repo .tile-head .key { flex: none; min-width: 40px; width: 40px; height: 40px; padding: 0; justify-content: center; }
+/* The enlarged tile (TileSheet.tsx): its switch and action rows are bare `.set-item`s, padded only inside a `.set-group`, so the whole form takes the gutter, not just the top. */
+.tile-sheet { padding-left: var(--gutter); padding-right: var(--gutter); }
+/* A tile plugin's repo cards on its plugin card (features/plugins/TileRepos.tsx): the names wrap as small buttons after the label. */
+.tile-repos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-6); }
+.tile-repos-lead { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
+/* The set-up page's Simulators group (RepoSimulators.tsx) takes the page gutter its .rs-row neighbours have. */
+.repo-setup [data-group="repo-simulators"] > :not(.section) { margin-left: var(--gutter); margin-right: var(--gutter); }
 .tile-pic.large { display: flex; width: 100%; max-height: none; height: auto; min-height: 120px; margin-bottom: var(--sp-8); }
 .tile-pic.large img { height: auto; max-height: 70svh; }
 .tile-note { padding: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); text-align: center; }
@@ -75,3 +102,7 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .tile-bad { color: var(--dead); }
 .tile-dim, .tile-age { color: var(--muted); }
 .tile-age { font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
+/* "Used by <session>, <session>" (2.15): each name a link-btn in the line; a long tab name wraps inside the narrow repo-card tile rather than running off it. */
+/* Each name is a tap into a session: a 32px-tall target with space between, so two names a comma apart are not one mis-tap apart. */
+.tile-used { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-8); }
+.tile-used .link-btn { white-space: normal; overflow-wrap: anywhere; text-align: left; min-height: 32px; padding: var(--sp-4) var(--sp-6); }

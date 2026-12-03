@@ -68,9 +68,8 @@ A prompt sends from the app as it does in CLI mode when the CLI labels the compo
 - shipped: d10eceb4
 
 ### R-messaging-015 · requested
-The send queue decides each message's fate correctly from each acknowledgement or verdict it receives.
-- asked: 2026-11-10
-
+The send queue decides each message's fate correctly from each acknowledgement or verdict it receives, so every queued message is sent exactly once and is never lost.
+- asked: 2026-11-10, 2026-11-27
 
 ### R-messaging-016 · shipped
 The snippet picker (compose bar, Send sheet, pad) inserts a tapped snippet at once (one snippet stays one tap) and lets the person tick several with the circle on each row, each showing its tap-order number; an Insert button above the list appends them, in tap order and one per line, to the draft. Typed words are never overwritten, and closing the picker drops the ticks.

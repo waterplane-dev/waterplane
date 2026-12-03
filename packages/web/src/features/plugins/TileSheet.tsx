@@ -1,7 +1,9 @@
 /**
- * The enlarged tile: the picture at full width, the lines, refresh, this phone's "auto-update every
- * 2 s" switch with its cost warning, and the tile's declared actions (the same `plugin.action` as in
- * Settings, answered the same way). Reached by tapping the picture on the main view; Back closes it.
+ * The enlarged tile: the row picking which one it shows (2.14, when offered), the picture at full width, the lines,
+ * the "Used by" line (2.15: the sessions using what it shows, each a tap that opens it), refresh, this phone's
+ * "auto-update every 2 s" switch with its cost warning, and the tile's declared actions (the same `plugin.action` as in
+ * Settings, answered the same way). An action with `confirm` (2.15) takes two taps, and its armed sentence also
+ * names who is using what it would shut down. Reached by tapping the picture on the main view; Back closes it.
  */
 import { Play, Radio } from "lucide-react";
 import { useEffect } from "react";
@@ -13,9 +15,9 @@ import { SetAction, SetSwitch, SetWarn } from "../../SettingsKit";
 import { runPluginAction } from "./actions";
 import { actionKey } from "./logic";
 import { allPlugins, autoOn, enlarged, results, tiles } from "./store";
-import { TileAge, TileLines, TilePicture, TileRefresh } from "./TileParts";
-import { AUTO_WARNING, EMPTY_TILE } from "./tileLogic";
-import { closeTile, mountTile, setTileAuto } from "./tileActions";
+import { TileAge, TileChooseError, TileChoices, TileLines, TilePicture, TileRefresh, TileUsedBy } from "./TileParts";
+import { AUTO_WARNING, EMPTY_TILE, actionConfirmWords, usedByNames } from "./tileLogic";
+import { closeTile, mountTile, setTileAuto, tabNameOf } from "./tileActions";
 
 export function TileSheet() {
   const id = useStore(enlarged);
@@ -37,8 +39,11 @@ export function TileSheet() {
       ) : (
         <div className="form tile-sheet">
           <div className="tile-sheet-top">
+            <TileChoices p={p} s={s} />
             <TilePicture s={s} large />
+            <TileChooseError s={s} />
             <TileLines s={s} />
+            <TileUsedBy s={s} />
             <TileAge s={s} now={now} />
           </div>
           <SetSwitch label="auto-update every 2 s" icon={Radio} on={auto} onChange={() => setTileAuto(id, !auto)}
@@ -49,8 +54,10 @@ export function TileSheet() {
             const a = p.manifest.actions?.find((x) => x.id === aid);
             if (!a) return null;
             const r = res[actionKey(p.manifest.id, a.id)];
+            const ask = a.confirm?.trim();
             return (
               <SetAction key={a.id} label={a.label} icon={Play} note={a.note} busy={r?.pending === true}
+                confirm={ask ? actionConfirmWords(ask, usedByNames(s.usedBy, tabNameOf).map((u) => u.name)) : undefined}
                 onClick={() => runPluginAction(p.manifest.id, a.id)}>
                 {r && !r.pending && <SetWarn tone={r.ok ? "plain" : "bad"}>{r.message}</SetWarn>}
               </SetAction>

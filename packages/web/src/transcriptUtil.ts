@@ -31,7 +31,7 @@ export const blockText = (b: TranscriptBlock): string =>
   b.kind === "tool" ? `${b.name} ${b.label} ${b.input ?? ""} ${b.result ?? ""}` : b.text;
 
 export const turnText = (t: TranscriptTurn): string =>
-  `${t.prompt}\n${t.blocks.map(blockText).join("\n")}`;
+  `${t.compactSummary ? `${t.compactSummary}\n` : ""}${t.prompt}\n${t.blocks.map(blockText).join("\n")}`;
 
 export const matches = (text: string, q: string): boolean =>
   !!q && text.toLowerCase().includes(q.toLowerCase());

@@ -131,8 +131,8 @@ The circled control sits at the very right edge of the screen.
 - asked: 2026-11-07
 
 ### R-layout-031 · shipped
-Text in panels, such as Settings' Plugins door and the plugin list, has comfortable side margins and does not run into its container's edges.
-- asked: 2026-11-09
+Text and controls in panels, such as Settings' Plugins door, the plugin list and the enlarged plugin tile, keep comfortable left and right margins and never run into their container's or the screen's edges or get cut off there.
+- asked: 2026-11-09, 2026-12-01
 - shipped: ad691235
 
 ### R-layout-032 · requested

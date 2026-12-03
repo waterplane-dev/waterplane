@@ -61,6 +61,10 @@ export type OptInAction =
   | { kind: "fix"; fix: string }
   /** Open the screen that already does this job. */
   | { kind: "open"; to: "series" | "install" | "links" }
+  /** A plugin whose picture tile fits this repo, while it is missing or off here: the door is the plugin
+   *  manager (that plugin's settings when it is installed). Once it runs, the offer is not drawn: the
+   *  set-up page's Simulators switch is the one control. */
+  | { kind: "open"; to: "tile"; plugin: string }
   /** Turn this repo's download rule on, keeping the rest of it (`pull.save` — the same write the
    *  Apps and Downloads screens make). */
   | { kind: "download" }
@@ -356,6 +360,36 @@ Apply with \`--no-dry-run\` only after I agree. The size metric lags about 24h a
     cost: "Spends no tokens. The phone has to allow installs; the app's card checks that and asks for it. Turning it on there also turns the download on.",
     verb: "open the app's card",
     action: { kind: "open", to: "install" },
+  },
+  {
+    id: "garmin-tile",
+    group: "phone",
+    title: "Garmin simulator on the card",
+    short: "The Connect IQ simulator's watch on this repo's card.",
+    pitch: "A tap makes it big, with its buttons. Needs ciqkit and the ciqkit plugin on this desktop.",
+    cost: "Spends no tokens. Looking never starts or touches the simulator; the picture is read only while the card is on screen.",
+    verb: "add the plugin",
+    action: { kind: "open", to: "tile", plugin: "ciqkit" },
+  },
+  {
+    id: "android-tile",
+    group: "phone",
+    title: "Android emulator on the card",
+    short: "The running Android emulator's screen on this repo's card.",
+    pitch: "A tap makes it big, with its buttons. Needs the Android SDK and the android-emulator plugin on this desktop.",
+    cost: "Spends no tokens. Looking never starts an emulator; the picture is read only while the card is on screen.",
+    verb: "add the plugin",
+    action: { kind: "open", to: "tile", plugin: "android-emulator" },
+  },
+  {
+    id: "ios-tile",
+    group: "phone",
+    title: "iPhone or Watch simulator on the card",
+    short: "A booted Xcode simulator's screen on this repo's card.",
+    pitch: "A tap makes it big, with its buttons. Needs Xcode and the xcode-simulator plugin on this desktop.",
+    cost: "Spends no tokens. Looking never boots a simulator; the picture is read only while the card is on screen.",
+    verb: "add the plugin",
+    action: { kind: "open", to: "tile", plugin: "xcode-simulator" },
   },
   {
     id: "local-ci-status",

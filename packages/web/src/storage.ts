@@ -57,6 +57,8 @@ export const LS = {
   healthAxis: lsKey("healthAxis"),
   /** Which plugin tiles this PHONE auto-updates every 2 s (`{ [pluginId]: true }`), off by default — it spends this phone's data (`features/plugins/tile*`). Never synced. */
   pluginTileAuto: lsKey("pluginTileAuto"),
+  /** Which tiles this PHONE folds to one line on a repo card (`{ "<pluginId>|<worktreePath>": true }`): no picture is fetched for a folded one. Never synced. */
+  pluginTileFolded: lsKey("pluginTileFolded"),
   /** The app lock's switch ("1"/"0"). A security switch, so never in `UI_RESET_KEYS`, and never synced. */
   appLock: lsKey("appLock"),
   /** The sentinel path's `{ ct, nonce }`: random bytes under the lock's key, nothing secret (`features/appLock`). */
@@ -132,11 +134,11 @@ export type KeyScope = "device" | "host";
 export const KEY_SCOPE = {
   // synced — the settings document is per host
   snippets: "host", headerCmds: "host", fanoutPresets: "host", toolbar: "host", launch: "host",
-  launchAsk: "host", spendWarn: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", dictateTerms: "host",
+  launchAsk: "host", spendWarn: "host", newStripHide: "host", newStripSessOff: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", dictateTerms: "host",
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
   hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
-  healthAxis: "device", pluginTileAuto: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
+  healthAxis: "device", pluginTileAuto: "device", pluginTileFolded: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
   hostSwitch: "device", hostSwitchFailed: "device", pairCodesSent: "device", hostOpenAfter: "device", hostsGone: "device",
   // that host's ledger row and LAN identity: parked with it
   deviceToken: "host", lanIdentity: "host", passive: "host",
@@ -167,7 +169,7 @@ export const KEY_SCOPE = {
   sessionOrder: "host", collapsedRepos: "host", sendMemory: "host", slotAskOff: "host", launchLast: "host", newProjectPicks: "host", wheelHidden: "host",
   // how this phone is held and read
   toolbarOpen: "device", readMode: "device", cliMode: "device", termCostOpen: "device",
-  typingRoom: "device", hintChip: "device", termCornerPos: "device", wideSideW: "device", wideBesideW: "device", widePanelW: "device", sessChromeH: "device", agentListH: "device", outlineH: "device", launcherChromeH: "device", closeKbOnSend: "device", shortcutCard: "device", busySend: "device", btwToCli: "device", theme: "device", textScale: "device", iconScale: "device", termZoom: "device",
+  typingRoom: "device", hintChip: "device", termCornerPos: "device", wideSideW: "device", wideBesideW: "device", widePanelW: "device", sessChromeH: "device", agentListH: "device", outlineH: "device", launcherChromeH: "device", repoTilesH: "device", closeKbOnSend: "device", shortcutCard: "device", busySend: "device", btwToCli: "device", theme: "device", textScale: "device", iconScale: "device", termZoom: "device",
   readerZoom: "device", scrollZoom: "device", gitZoom: "device", gitExplainFoci: "device", gitExplainNote: "device", gitExplainLast: "device", textDumpWrap: "device", readerTableWrap: "device", closeCustomH: "device",
   schedPctLeft: "device", schedLeadMin: "device", closeBy: "device", closeKeepStar: "device", collageGap: "device",
   collageLabels: "device", toastLog: "device", hostedAck: "device", notifInfoNote: "device", whatsNewSeen: "device",
