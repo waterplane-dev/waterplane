@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { ReactNode } from "react";
 import { ChevronsUp, CloudOff, FolderTree, Hourglass, KeyRound, Layers, ListOrdered, LogIn, OctagonPause, Play, PlugZap, Power, Settings2, Star, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
 import { NET_RETRY_NOW_NOTE, SIGNED_IN_AGAIN_DETAIL, SIGNIN_UNSURE_DETAIL, blockOf, netRetryLine, type BlockKind, type LimitResumeMode, type SessionInfo } from "@waterplane/shared";

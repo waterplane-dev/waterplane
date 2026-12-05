@@ -95,4 +95,5 @@ process.stdin.on("data", (d) => {
 });
 process.stdin.on("end", () => { if (MODE !== "stubborn") process.exit(0); });
 if (MODE === "stubborn") { process.on("SIGTERM", () => note({ ignored: "SIGTERM" })); setInterval(() => {}, 1000); }
+if (MODE === "stderrdie") { process.stderr.write("boom: capture failed\n"); process.stdin.on("data", () => process.exit(5)); }
 if (MODE === "die") setTimeout(() => process.exit(7), 300);

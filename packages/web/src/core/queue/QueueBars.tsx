@@ -22,6 +22,7 @@ import type { PullRecord } from "../../pull";
 import type { Overlay } from "../../routing";
 import { PullBar, PullBrowserAsk } from "../../PullSheet";
 import { autoPull, pulls } from "../../pull";
+import { noApkHere } from "../../pull/pullConsts";
 import { core } from "../api.ts";
 import { stripRows } from "../../downloadState";
 import { confirmingLine } from "../../sendConfirm";
@@ -62,7 +63,7 @@ export interface QueueBarsProps {
   stripSessionId?: string;
   /**
    * The create behind a PENDING screen (its ackId). That screen's line already says where the open
-   * is and when what is written goes in (`TermArea.tsx` `.term-pending`), so while every row this
+   * is and when what is written goes in (`PendingCard.tsx` `.term-pending`), so while every row this
    * bar would count is that create or a prompt chained behind it, the bar keeps its buttons and
    * drops its icon and sentence — the owner's 11-18 screenshot said the same fact five times.
    */
@@ -134,7 +135,7 @@ export function QueueBars(props: QueueBarsProps) {
     onOpen={() => { track("overlay:pull"); setOverlay("pull"); }} />;
   // The same cut the strip draws (`stripRows`): a file waiting for a tap with
   // auto-download off here keeps no bar on screen.
-  const pullActive = stripRows(pullRecords, autoPull()).length > 0;
+  const pullActive = stripRows(pullRecords, autoPull(), { noApk: noApkHere() }).length > 0;
   // What the standing strip is drawing, as its fold sees it: the rows of the
   // branch on screen, and the chip's words and icon for that branch.
   const standing = failed.length ? { rows: failed, label: "not delivered", icon: AlertTriangle }

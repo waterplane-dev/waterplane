@@ -40,7 +40,7 @@ export const demoCalls: Record<string, (args: unknown) => unknown> = {
  *  app (the demo's `todo-garden` does). The manifest words are `waterplane-plugin.json`'s. */
 export const demoListed: PluginView = {
   manifest: {
-    id: "android-apps", name: "Android apps", version: "0.1.0", apiVersion: "2.5", optional: true, autoOn: "androidRepo",
+    id: "android-apps", name: "Android apps", version: "0.1.0", apiVersion: "2.9", optional: true, autoOn: "androidRepo",
     description: "Your repos' Android apps on this phone: build, download and install each one, and the history of what installed itself where. On by itself when a repo here builds an Android app.",
   },
   source: "builtin", builtin: true, enabled: true, state: "active", values: {},

@@ -1,78 +1,48 @@
 /** Everything the screen draws, given a document: all of the sheet's state and derivations, the skeleton, and the contributed tabs. */
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, Loader, RefreshCw, X } from "lucide-react";
 import {
-  coldStartText, type CostBreakdown, type CostWindowDoc, cumulative, dayToMs, hourKeyMs, ptsCalibration, ptsText,
-  rankRepos, repoRowAsGroup, weekUsdPerPct,
-  type TokenConvo, type TokenStatsDoc, tokenTotal, type TokenTotals, type TokenWindowsDoc,
-  type UsageHistoryDoc, type UsageInfo, zeroCost, zeroTotals, fmtCount,
-  hasScrapedWindows, periodStates, windowStartHour, type BillingProfile, type PeriodState, type UsageBudget,
+  coldStartText, type CostBreakdown, fmtCount, ptsCalibration, ptsText, tokenTotal, type TokenTotals, weekUsdPerPct,
+  readingAfterResets, type LocalUsageDoc,
 } from "@waterplane/shared";
 import { HostSpendLine } from "./HostSpendLine.tsx";
-import { cutTop, focusSpan, type TokenFocus } from "./tokenFocus.ts";
-import { dayText, periodCap, periodReadSpan, primaryUsdPeriod } from "@waterplane/sdk";
+import { cutTop, focusSpan } from "./tokenFocus.ts";
 import { ScopeCard, ScopeTag } from "./TokenInsights.tsx";
-import {
-  type CutRefusal, isCut, LIVE_WINDOWS, type LiveWindowId, seriesCut, windowCut, windowGrids, type WindowCut,
-  windowSpecs,
-} from "./usageCut.ts";
-import { ledgers, type LedgerViewParts } from "@waterplane/sdk";
-import {
-  type DayPoint, Empty, fillMix, fillSeries, HOUR_MS, hourPoints, modelBands, type ResourceState,
-  rollingMean, SheetHead, useBoxWidth, useOfflineGate, useRemoteResource,
-  Button,
-} from "@waterplane/kit";
-import { FETCH_HOURS, type SourceId, TREND_DAYS } from "./constants.ts";
-import {
-  calendarFrom, clockOf, COST_WINDOW_DAYS, dayKeyOf, daysCut, foldRepoDays, hoursCover, isLiveSpan, spanDayCount, spanDays, spanHours, spanRange, spanUndatedText, trendWithoutUndated, allTimeUndatedText,
-  SPANS, type SpanSel,
-} from "./span.ts";
+import { isCut, LIVE_WINDOWS, type LiveWindowId, seriesCut } from "./usageCut.ts";
+import { ledgers, type LedgerViewParts, periodCap } from "@waterplane/sdk";
+import { Empty, SheetHead, useBoxWidth, useOfflineGate, useRemoteResource, Button } from "@waterplane/kit";
+import { type SourceId } from "./constants.ts";
+import { dayKeyOf, daysCut, isLiveSpan, allTimeUndatedText, SPANS, type SpanSel } from "./span.ts";
 import { WeekCard } from "./WeekCard.tsx";
 import { PeriodCard } from "./PeriodCard.tsx";
-import { convoInWeek, docFor, foldStateText, scopeSpan, weekSpan } from "./weekBands.ts";
+import { convoInWeek } from "./weekBands.ts";
 import { type WindowScope } from "./WindowHeats.tsx";
 import { LimitWindows } from "./LimitWindows.tsx";
 import { useRescan } from "./useRescan.ts";
 import { BackendLedgerView } from "./BackendLedgerView.tsx";
 import { DayChart } from "./charts/DayChart.tsx";
-import { claudeOnlyText, type GuestLedger, shownGuests } from "./guests.ts";
+import { claudeOnlyText, shownGuests } from "./guests.ts";
 import { TotalsCard } from "./TotalsCard.tsx";
 import { AllBackendsView } from "./AllBackendsView.tsx";
 import { LocalRunnerView } from "./LocalRunnerView.tsx";
 import { showRunnerTab } from "./localRunner.ts";
-import { readingAfterResets, type LocalUsageDoc, type MeterSummary, type UsageReading } from "@waterplane/shared";
 import { SourceWindows } from "./SourceWindows.tsx";
 import { openedOnFor, openedTarget, READING_TAB, readingChips, readingForLedger } from "./sourceWords.ts";
 import { allNoteText, splitLocal, splitNoteText } from "./localSplit.ts";
-
-/** The overview's key on the ledger-tab state — not a backend id (those match `^[a-z]`). */
-const ALL_TAB = "*all";
-/** The local runner's tab on the same state — what ollama itself did, not a backend's ledger. */
-const RUNNER_TAB = "*runner";
+import { ALL_TAB, RUNNER_TAB } from "./constants.ts";
+import { SourcePicker } from "./SourcePicker.tsx";
+import { useAccountReads } from "./useAccountReads.ts";
+import { useSpanSeries } from "./useSpanSeries.ts";
+import { useSpanCost } from "./useSpanCost.ts";
+import { useSpanWords } from "./useSpanWords.ts";
+import { type SpendView, type TokenStatsBodyProps } from "./TokenStatsBodyProps.ts";
 import { OverTimeCard } from "./OverTimeCard.tsx";
 
-/**
- * Scrolls the source row so a lit chip is in sight. The row scrolls rather than wraps, so a tap that
- * opened the sheet on a source far down it (Copilot, past three Claude chips) lit a chip off the
- * right edge. A stable callback ref — no hook (the order is pinned) — runs when a chip BECOMES lit;
- * only the row moves, never the page.
- */
-const revealChip = (el: HTMLButtonElement | null) => {
-  const row = el?.parentElement;
-  if (!el || !row) return;
-  const l = el.offsetLeft - row.offsetLeft;
-  if (l < row.scrollLeft || l + el.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = Math.max(0, l - 16);
-};
+/** Re-exported so the sheet keeps importing it from here (`TokenStatsBodyProps.ts` defines it). */
+export type { SpendView };
 
 /** This sheet's own widgets, lent to every contributed tab (`LedgerViewParts`). */
 const PARTS: LedgerViewParts = { DayChart, ScopeCard, ScopeTag };
-
-/** What the core knows about the account's billing: the profile, and the budget with its dollar periods. */
-export interface SpendView {
-  profile: BillingProfile | null;
-  budget: UsageBudget | null;
-  periods: PeriodState[] | null;
-}
 
 /**
  * Everything the screen DRAWS, given a document.
@@ -87,80 +57,7 @@ export interface SpendView {
  * that can be skipped on a chart — three real bugs in this app's other chart
  * were found by exactly that and by nothing else.
  */
-export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, hostSpend, usageHistory, online = true, onRefreshUsage, onClose, onRescan, initialSpan = { id: "week", back: 0 }, initialSource = "claude", ledgerTabs = [], localLedgers = [], fresh = 0, nameOf, onExplain, isLive, canOpen, onOpenConvo, readings, openedOn = null, onClearOn, lead, ledgerLead, liveWindows = true, doors, afterOverTime, findingsLine, focus = null }: {
-  /** A Setup check door's aim: the span, the box to scroll to, the conversations to cut the costliest list to. */
-  focus?: TokenFocus | null;
-  /** Doors to what every turn carries (always-on context); drawn first in the scroll region. */
-  doors?: ReactNode;
-  /** The one line into the Setup check (phone only; VS Code has its own Findings view). */
-  findingsLine?: ReactNode;
-  afterOverTime?: ReactNode; // drawn after the Over time box: the phone's agent readings, none in VS Code
-  /** Drawn first in the NOW block, above the limit windows — the VS Code panel's headline. */
-  lead?: ReactNode;
-  /** Drawn above one ledger tab's own view, by its id (VS Code: Copilot's plan and GitHub quota on Copilot Chat). */
-  ledgerLead?: (id: string) => ReactNode;
-  /**
-   * Whether this render has the desktop's live account readings at all. False draws no limit
-   * windows, no week-since-reset card and no dollar period — the VS Code panel with no waterplane
-   * host to ask: a bar with no reading would be a box claiming nobody scraped yet, which is a
-   * different fact from "this side cannot scrape". The live spans need no flag: with no reading
-   * there is no cut, so no chip.
-   */
-  liveWindows?: boolean;
-  /** The usage readings per source (`world.usageReadings`): a source with one and no ledger gets a chip (`SourceWindows`). */
-  readings?: readonly UsageReading[];
-  /** The source the launcher chip's tap filtered this sheet to; null for a lone-claude tap or a plain open. */
-  openedOn?: string | null;
-  /** The `all` button: forget `openedOn` (the core's `clearTokensOn`). */
-  onClearOn?: () => void;
-  doc: TokenStatsDoc | null;
-  /** Just enough of the read for `Empty` to word itself; a preview passes a
-   *  settled one — which is why `inflight` is optional here and absent means
-   *  "nothing is out", the only honest reading for a render with no host. */
-  res: { state: ResourceState; age?: number | null; error?: string | null; inflight?: boolean; };
-  /** The ledgers other extensions draw (`LedgerViewDef`), each with the document the host
-   *  answered (null while it is being read). Optional so a static render needs only claude's. */
-  guests?: readonly GuestLedger[];
-  /** One tab per other backend that keeps a ledger of its own, and the sheet's rescan counter. */
-  ledgerTabs?: { id: string; label: string }[];
-  /** Ledger tab ids answered on this machine, not by the desktop (the VS Code panel's Copilot Chat):
-   *  read even while `online` is false. */
-  localLedgers?: readonly string[];
-  fresh?: number;
-  /** Both live windows, or null when nothing has been scraped yet. Optional so
-   *  a static render of the charts needs no host snapshot. */
-  usage?: UsageInfo | null;
-  /** The billing profile and dollar periods. Absent (a static render, an older core) = a subscription's screen as ever. */
-  spend?: SpendView;
-  /** The host's own metered calls; drawn as one line under the totals when it has any. */
-  hostSpend?: MeterSummary | null;
-  /** A kept-readings history to draw instead of reading one — static renders
-   *  only, same reason as `initialRange`. */
-  usageHistory?: UsageHistoryDoc | null;
-  /** The socket's verdict. Passed down so the history read is skipped rather
-   *  than left to time out with the tunnel down. */
-  online?: boolean;
-  onRefreshUsage?: (quiet?: boolean) => void;
-  /** Absent = no sheet head at all: the page around the body (the VS Code panel) owns the title and the re-read. */
-  onClose?: () => void;
-  onRescan: () => void;
-  /** Which window the charts open on. Only a static render passes it — the
-   *  "render it and look at it" step cannot click a filter chip, and a chart
-   *  nobody can see rendered is a chart nobody checked. */
-  initialSpan?: SpanSel;
-  /** Which source the screen opens on. Same reason as `initialRange`, and the
-   *  same rule: nothing in the app passes it, so every real open starts on
-   *  Claude. */
-  initialSource?: SourceId;
-  /** The costliest-conversations list's doors — `TopConvos`. All optional: a
-   *  static render has no session to start and no sheet to open. */
-  nameOf?: (id: string) => string | undefined;
-  onExplain?: (c: TokenConvo, title: string) => void;
-  isLive?: (id: string) => boolean;
-  /** Door to the context & cost sheet on a top-conversation row; falls back to `isLive`. */
-  canOpen?: (id: string) => boolean;
-  onOpenConvo?: (id: string) => void;
-}) {
+export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, hostSpend, usageHistory, online = true, onRefreshUsage, onClose, onRescan, initialSpan = { id: "week", back: 0 }, initialSource = "claude", ledgerTabs = [], localLedgers = [], fresh = 0, nameOf, onExplain, isLive, canOpen, onOpenConvo, readings, openedOn = null, onClearOn, lead, ledgerLead, liveWindows = true, doors, afterOverTime, findingsLine, focus = null }: TokenStatsBodyProps) {
   /**
    * A document this screen cannot read is ABSENT, not half-drawn.
    *
@@ -334,89 +231,9 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
 
   const [width, boxRef] = useBoxWidth();
 
-  /**
-   * Both live windows, cut out of the hour buckets — or the reason each cannot
-   * be. Computed once here and handed BOTH to the limit rows (which print the
-   * figure) and to the scope chips (which take the cut), so the number on the
-   * control and the view it opens are one call to `windowCut`.
-   *
-   * `Date.now()` is read INSIDE, once, so the rollover test compares both
-   * windows against one instant. The deps are the two things that can move it:
-   * a rescan and a fresh `/usage` scrape.
-   */
-  const cuts = useMemo(() => new Map<LiveWindowId, WindowCut | CutRefusal>(
-    LIVE_WINDOWS.map((w) => [w.id, windowCut(w, doc, usage ?? null, Date.now())]),
-  ), [doc, usage]);
-  /**
-   * The cut on screen, or null. A chip whose window stopped being answerable
-   * under it — a rescrape that rolled over, a rescan against a host with no
-   * hours — falls back to all-time rather than painting an empty readout that
-   * cannot be left, exactly as `view` does for a source that went away.
-   */
-  /**
-   * The grids of PAST windows, folded by the host.
-   *
-   * A second read, and the reason is in `usageCut.ts`: the document carries a
-   * bounded fortnight of hour buckets, so this side can cut the window running
-   * now and nothing older, while the host keeps every hour it ever saw. The
-   * grid goes UP (the anchors are the scraped reset instants, the lengths are
-   * `LIVE_WINDOWS`') so the two windows' semantics stay in one place.
-   *
-   * Re-read when a scrape moves an anchor — a rolled-over window is a different
-   * grid, not the same one shifted — and skipped entirely with no anchors or a
-   * dead socket, where it could only time out.
-   */
-  const specs = useMemo(() => windowSpecs(usage ?? null), [usage]);
-  const hist = useRemoteResource<TokenWindowsDoc>(
-    `tokenwindows:${specs.map((sp) => `${sp.id}@${sp.anchor}`).join(",")}`,
-    () => ledgers.tokenWindows(specs),
-    { enabled: specs.length > 0, offline: !online, cache: { shape: 1 } },
-  );
-  useRescan(doc?.scannedAt ?? 0, hist.reload); // a new scan re-reads; it no longer moves the cache key
-  // The kept `/usage` readings: one read for the limit charts AND the week card's calibration
-  // (two reads of one log are two instants drawn as one). Re-read when a new scrape lands.
-  const usageRead = useRemoteResource<UsageHistoryDoc>(
-    "usagelog:history",
-    () => ledgers.usageLog(FETCH_HOURS),
-    { enabled: !usageHistory, offline: !online, cache: { shape: 1 } },
-  );
-  useRescan(usage?.checkedAt ?? 0, usageRead.reload); // a new scrape re-reads; the key stays one row
-  const history = usageHistory ?? usageRead.data;
-  // The week since its reset, folded by the host (`/api/costwindow`) — the week card, the
-  // calibration and, under the live week, the Totals box's repo split all read this one document.
-  const wk = weekSpan(usage, Date.now());
-  const weekRead = useRemoteResource<CostWindowDoc>(
-    `weekcost:${wk?.key ?? "none"}`,
-    () => ledgers.costWindow(wk!.from, Date.now(), fresh > 0),
-    { enabled: !!wk, offline: !online, cache: { shape: 1 } },
-  );
-  useRescan(fresh, weekRead.reload);
-  const weekDoc = docFor(weekRead.data, wk?.from ?? null);
-  // An account with no weekly window (API key, Bedrock, Vertex) has no week to explain and no limit
-  // bars to draw; its screen leads with the dollar period instead. Any host with a dollar period
-  // configured gets that card too, beside the week's.
-  const scraped = liveWindows && hasScrapedWindows(spend?.profile);
-  const periodNow = Date.now();
-  const periodState: PeriodState | null = useMemo(() => {
-    if (!liveWindows) return null;
-    const configured = primaryUsdPeriod(spend?.periods, spend?.budget);
-    if (configured || scraped) return configured;
-    // Nothing configured on such an account: the calendar month, so the card has an answer before
-    // the person has set anything up (no cap, and no chip — the chip needs a measured period).
-    return periodStates([{ id: "month", kind: "calendar", unit: "usd", cycle: "month", anchorDay: 1, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }], periodNow)[0] ?? null;
-  }, [liveWindows, spend?.periods, spend?.budget, scraped, Math.floor(periodNow / 60_000)]); // eslint-disable-line react-hooks/exhaustive-deps -- the minute is the fact; `periodNow` is rebuilt each render
-  const periodSpan = periodState ? periodReadSpan(periodState, periodNow) : null;
-  const periodFrom = periodSpan && "from" in periodSpan ? windowStartHour(periodSpan.from) : null;
-  const periodRead = useRemoteResource<CostWindowDoc>(
-    `periodcost:${periodState?.period.id ?? "none"}:${periodFrom ?? "none"}`,
-    () => ledgers.costWindow(periodFrom!, Date.now(), fresh > 0),
-    { enabled: periodFrom != null, offline: !online, cache: { shape: 1 } },
-  );
-  useRescan(fresh, periodRead.reload);
-  const periodDoc = docFor(periodRead.data, periodFrom);
-  /** One grid per window kind, by id — absent for a host too old to know the
-   *  route, which leaves the screen exactly as it was before this existed. */
-  const grids = useMemo(() => windowGrids(hist.data), [hist.data]);
+  const { cuts, hist, history, wk, weekRead, weekDoc, scraped, periodNow, periodState, periodSpan, periodRead, periodDoc, grids } = useAccountReads({
+    doc, usage, usageHistory, spend, liveWindows, online, fresh,
+  });
 
   /**
    * The cut on screen, or null.
@@ -442,122 +259,11 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
     return span.back === 0 ? cuts.get(span.id) : (fromGrid ?? undefined);
   }, [span, grids, cuts, doc]);
   const active = picked && isCut(picked) ? picked : null;
-  /**
-   * What the span covers. A live span that cannot be cut (no reset instant, a rolled-over scrape,
-   * an hour record too short) has no instants and falls to ALL TIME — the limit block above says
-   * why in a sentence, and the bar lights the chip that is actually in force.
-   */
-  /** A calendar span whose sum of days could be missing undated records (`spanUndatedText`)
-   *  falls to ALL TIME the same way, and this sentence says why. */
-  const daysRefused = !isLiveSpan(span.id) && spanDayCount(span.id) != null && doc
-    ? spanUndatedText(doc, calendarFrom(spanDayCount(span.id)!, Date.now()))
-    : null;
-  const effId = (isLiveSpan(span.id) && !active) || daysRefused ? "all" : span.id;
-  const range = useMemo(() => spanRange({ id: effId, back: span.back }, active, Date.now()), [effId, span.back, active]);
-  /** The day rows the span touches — calendar days, its first and last counted whole. */
-  const days = useMemo(() => spanDays(doc?.days ?? [], range), [doc, range]);
-  const calDays = spanDayCount(effId);
+  const {
+    daysRefused, effId, range, days, calDays, daily, running, trend, mixRows, bands, canModel, agentDays,
+    hourRows, hoursWhole, hoursFromWords, hourly, dailyFilled, mixFilled, hourlyFilled,
+  } = useSpanSeries({ doc, span, active, valueOf });
 
-  const daily: DayPoint[] = useMemo(
-    () => days.map((d) => ({ day: d.day, t: dayToMs(d.day), v: valueOf(d) })),
-    [days, valueOf],
-  );
-  // The running total starts at the span's own zero — a total that began before the left edge
-  // would draw a cliff at the first point and mean nothing.
-  const running: DayPoint[] = useMemo(
-    () => cumulative(daily.map((d) => ({ day: d.day, total: d.v })))
-      .map((d) => ({ day: d.day, t: dayToMs(d.day), v: d.sum })),
-    [daily],
-  );
-
-  /**
-   * The 7-day mean, computed over the WHOLE day series and clipped to the
-   * window afterwards.
-   *
-   * Over the whole series because a mean of the seven days on screen is one
-   * point in the middle of them, which restates the total rather than showing a
-   * trend; clipped afterwards so the line entering from the left edge carries
-   * the real average of the week before it.
-   */
-  const trend = useMemo(() => {
-    const all = (doc?.days ?? []).map((d) => ({ day: d.day, t: dayToMs(d.day), v: valueOf(d) }));
-    // A mean whose seven days an undated record could fall in is CUT, never drawn short.
-    const mean = trendWithoutUndated(rollingMean(all, TREND_DAYS), doc);
-    if (!daily.length) return [];
-    const lo = daily[0]?.t ?? 0;
-    const hi = daily[daily.length - 1]?.t ?? 0;
-    return mean.filter((m) => m.t >= lo && m.t <= hi);
-  }, [doc, valueOf, daily]);
-
-  /**
-   * The days of the visible window, as the mix chart wants them.
-   *
-   * The whole `TokenDay` rides along as `src` rather than only its flat totals:
-   * the per-model split and the subagent launches are on it, and a row reduced
-   * to `TokenTotals` is a row the by-model stack cannot be drawn from.
-   */
-  const mixRows = useMemo(
-    () => days.map((d) => ({ t: dayToMs(d.day), day: d.day, totals: d as TokenTotals, src: d })),
-    [days],
-  );
-  /**
-   * Which model wears which colour, over the WHOLE document and not the visible
-   * window — see `modelBands`. Folded by alias, so a dated snapshot and its
-   * alias are one band rather than two that look like a migration.
-   */
-  const bands = useMemo(() => modelBands(doc?.models ?? []), [doc]);
-  /** Whether there is more than one model to stack at all. A stack of one band
-   *  is the flat fill wearing a legend, so the chip is absent rather than
-   *  dead. */
-  const canModel = bands.bands.length + (bands.restSlot != null ? 1 : 0) > 1
-    && days.some((d) => (d.byModel?.length ?? 0) > 0);
-  /** Subagents started inside the visible window. Zero means the section is not
-   *  rendered at all: a chart of no launches teaches a reader to scroll past
-   *  this part of the screen, and the sentence it would carry is already in the
-   *  subagent KPI tile above. */
-  const agentDays = useMemo(
-    () => days.reduce((n, d) => n + (d.agents ?? []).reduce((m, a) => m + a.count, 0), 0),
-    [days],
-  );
-
-  /**
-   * The hours inside the span, cut exactly. The host keeps a bounded window of hours
-   * (`hoursFrom`), so a span reaching further back is drawn from where the record starts AND says
-   * so (`hourNote`) — never a chart quietly narrower than its tag.
-   */
-  const hourRows = useMemo(() => spanHours(doc?.hours ?? [], range, hourKeyMs), [doc, range]);
-  const hoursWhole = hoursCover(doc?.hoursFrom, range);
-  const hoursFromWords = doc?.hoursFrom != null
-    ? dayText(doc.hoursFrom)
-    : null;
-
-  const hourly: DayPoint[] = useMemo(
-    () => hourPoints(hourRows, (h) => valueOf(h), hourKeyMs),
-    [hourRows, valueOf],
-  );
-
-  /**
-   * The same three series with their quiet buckets drawn in as zeros — what an
-   * area may be drawn over, and only that.
-   *
-   * `fillSeries`/`fillMix` return null when the window is too wide to fill, and
-   * that null travels all the way to the chips: the *area* control is NOT
-   * RENDERED rather than dimmed, and the sentence under the chart says why.
-   * See `fillSeries` for why filling this particular series is honest and
-   * filling the usage readings is not.
-   */
-  const dailyFilled = useMemo(() => fillSeries(daily), [daily]);
-  const mixFilled = useMemo(
-    () => fillMix(mixRows, (t, day) => ({
-      t, day, totals: zeroTotals(),
-      // A day nothing happened on: no model ran and no agent started. Both
-      // stated as empty rather than left off, which is what makes a filled day
-      // a measured zero instead of a hole the stack has to guess at.
-      src: { day, ...zeroTotals(), cost: zeroCost(), byModel: [], agents: [] },
-    })),
-    [mixRows],
-  );
-  const hourlyFilled = useMemo(() => fillSeries(hourly, HOUR_MS), [hourly]);
   /** Whether the per-day chart CAN be an area right now — the fill exists for
    *  whichever of the three questions is on screen. */
   const dayAreaOk = dayView === "total" ? !!dailyFilled : !!mixFilled;
@@ -565,34 +271,9 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
   const hourArea = hourShape === "area" && !!hourlyFilled;
 
   const scopeOn: "all" | LiveWindowId = active && active.back === 0 ? active.id : "all";
-  // The span's repos and conversations: an hour bucket and a day row have none, so the host folds
-  // the span (`/api/costwindow`). The live week IS the week card's document ("week"); any other
-  // live cut or a calendar span up to the host's 35 days is its own read, keyed to stay put. A
-  // longer calendar span sums the day rows' repo split (`foldRepoDays`); an older host's days
-  // carry none, and the card says so (`reposRefusal`).
-  const liveSS = scopeSpan(active, wk);
-  const calSS = !active && calDays != null && calDays <= COST_WINDOW_DAYS && range
-    ? { from: range.from, toHour: Infinity, key: `${range.from}:d${calDays}` }
-    : null;
-  const ss = liveSS ?? calSS;
-  const ssOwn = ss && ss !== "week" ? ss : null;
-  const scopeRead = useRemoteResource<CostWindowDoc>(
-    `costwindow:${ssOwn?.key ?? "none"}`,
-    () => ledgers.costWindow(ssOwn!.from, Math.min(ssOwn!.toHour, Date.now()), fresh > 0),
-    { enabled: !!ssOwn, offline: !online, cache: { shape: 1 } },
-  );
-  useRescan(fresh, scopeRead.reload);
-  const scopeDoc = ss === "week" ? weekDoc : docFor(scopeRead.data, ssOwn?.from ?? null);
-  const scopeRes = ss === "week" ? weekRead : scopeRead;
-  const longCal = !active && calDays != null && calDays > COST_WINDOW_DAYS;
-  const dayRepos = useMemo(() => (longCal ? foldRepoDays(days, doc?.repos ?? []) : null), [longCal, days, doc]);
-  const scopeRepos = useMemo(
-    () => (longCal ? dayRepos : scopeDoc ? rankRepos(scopeDoc.convos, scopeDoc.rest).map(repoRowAsGroup) : null),
-    [longCal, dayRepos, scopeDoc],
-  );
-  const reposRefusal = longCal && !dayRepos
-    ? `This desktop’s scan has no per-day repo split yet, so ${calDays} days has none — the next re-scan on an updated desktop adds it. 30 days and all time have one now.`
-    : null;
+  const { ss, scopeDoc, scopeRes, scopeRepos, reposRefusal } = useSpanCost({
+    doc, active, wk, calDays, range, days, weekDoc, weekRead, online, fresh,
+  });
   /** Dollars per weekly point — ONE calibration for the whole screen (the week card and the
    *  costliest list), off the week's readings against its ledger. Readings are INSTANTS, so they
    *  are cut at the reset itself (`openedAt`), not at the hour the ledger's cut starts on: a
@@ -619,53 +300,9 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
   const shownCost = active ? active.cost : dcut ? dcut.cost : doc?.cost;
   const shownTok = shownTotals ? tokenTotal(shownTotals) : 0;
 
-  /**
-   * The words every section repeats in its own head, so a chart scrolled to in
-   * the middle of a box still says what span it is drawing. One derivation per
-   * box, shared by its caption and its sections.
-   */
-  const fmtDay = (d?: string) => d ? dayText(dayToMs(d)) : "";
-  const scopeWords = active ? active.long : calDays != null ? `the last ${calDays} days` : "all time";
-  const rangeWords = scopeWords;
-  const dayEdges = days.length ? `${fmtDay(days[0]?.day)} – ${fmtDay(days[days.length - 1]?.day)}` : "";
-  const rangeCaption = !days.length
-    ? "No days in this span."
-    : active
-      ? `Days touching ${active.long}, ${dayEdges}: the day charts count its first and last day whole, the hour chart is cut to the hour.`
-      : calDays != null
-        ? `The last ${calDays} calendar days, ${range ? dayText(range.from) : ""} – today.`
-        : `Every day on record, ${dayEdges}.`;
-  const hourNote = range && !hoursWhole && hoursFromWords
-    ? `Hourly detail is kept from ${hoursFromWords} on, so the hours here start there rather than at the start of the span.`
-    : !range && hoursFromWords
-      ? `Hourly detail is kept from ${hoursFromWords} on; everything before that is in the day charts only.`
-      : null;
-  const hourWords = hourNote && hoursFromWords ? `${rangeWords}, from ${hoursFromWords}` : rangeWords;
-  /** The clock face: the span's hours where the record reaches its start; else every hour on record, said so. */
-  const clockSlots = useMemo(() => (range && hoursWhole ? clockOf(hourRows) : null), [range, hoursWhole, hourRows]);
-  const clock = clockSlots
-    ? { slots: clockSlots, tag: scopeWords }
-    : {
-      slots: doc?.hourOfDay ?? [], tag: "all time",
-      note: range ? `The hour record starts ${hoursFromWords ?? "later than this span"}, so this clock counts every hour on record rather than ${scopeWords}.` : undefined,
-    };
-  /** The costliest conversations for the span: the host's fold of it (cost INSIDE the span) where
-   *  there is one, the all-time list at all time, and for a span with no fold the all-time list's
-   *  rows that ran in it — whole-conversation cost, and said so. */
-  const top: { rows: TokenConvo[]; total: number; tag: string; note?: string } = (() => {
-    if (!doc) return { rows: [], total: 0, tag: "" };
-    if (!range) return { rows: doc.top ?? [], total: doc.cost.total, tag: "all time · in money" };
-    if (ss) {
-      if (!scopeDoc) return { rows: [], total: 0, tag: `${scopeWords} · in money`, note: foldStateText(scopeRes, "window") };
-      const rows = [...scopeDoc.convos].sort((x, y) => y.cost.total - x.cost.total);
-      return { rows, total: scopeDoc.cost.total, tag: `${scopeWords} · in money · cost inside the span` };
-    }
-    const rows = (doc.top ?? []).filter((c) => c.lastAt != null && c.lastAt >= range.from);
-    return {
-      rows, total: doc.cost.total, tag: `${scopeWords} · in money · whole-conversation cost`,
-      note: `Of the ${doc.top?.length ?? 0} dearest conversations on record, the ones that ran in ${scopeWords} — each at its whole cost, and its share is of all time.`,
-    };
-  })();
+  const { scopeWords, rangeWords, rangeCaption, hourNote, hourWords, clock, top } = useSpanWords({
+    doc, active, calDays, days, range, hoursWhole, hoursFromWords, hourRows, ss, scopeDoc, scopeRes,
+  });
   const topCut = cutTop(top, topIds);
   // The door's box, brought into view once the sheet has something to show.
   useEffect(() => {
@@ -740,26 +377,8 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
             filter — no count rides on it: these chips swap the whole document rather than
             cutting one. One line that SCROLLS rather than wraps (it took three rows of a phone). */}
         {showPicker && (
-          <div className="ts-filter ts-src" role="group" aria-label="ledger">
-            <Button className={!extra && !overview && !readingChip && view === "claude" ? "active" : undefined}
-              onClick={() => { setExtraId(null); setSource("claude"); }}>Claude Code</Button>
-            {shown.map((g) => (
-              <Button key={g.def.id} ref={!extra && !overview && !readingChip && view === g.def.id ? revealChip : undefined} className={!extra && !overview && !readingChip && view === g.def.id ? "active" : undefined}
-                onClick={() => { setExtraId(null); setSource(g.def.id); }}>{g.def.label}</Button>
-            ))}
-            {chips.map((c) => (
-              <Button key={c.source} ref={readingChip?.source === c.source ? revealChip : undefined} className={readingChip?.source === c.source ? "active" : undefined}
-                onClick={() => setExtraId(READING_TAB + c.source)}>{c.label}</Button>
-            ))}
-            {ledgerTabs.map((t) => (
-              <Button key={t.id} ref={extra?.id === t.id ? revealChip : undefined} className={extra?.id === t.id ? "active" : undefined}
-                onClick={() => setExtraId(t.id)}>{t.label}</Button>
-            ))}
-            {showRunner && (
-              <Button className={runner ? "active" : undefined} onClick={() => setExtraId(RUNNER_TAB)}>Local runner</Button>
-            )}
-            <Button className={overview ? "active" : undefined} onClick={() => setExtraId(ALL_TAB)}>All backends</Button>
-          </div>
+          <SourcePicker shown={shown} chips={chips} ledgerTabs={ledgerTabs} showRunner={showRunner} runner={runner}
+            overview={overview} extra={extra} readingChip={readingChip} view={view} setExtraId={setExtraId} setSource={setSource} />
         )}
 
         {/* The filtered view says what it hides, with a clear: a tap on one source of several opened

@@ -94,7 +94,7 @@ allowed), and on a subfolder.
 
 ### `CoreApi` — what a feature may ask of App
 
-Defined in `sdk/types.ts`. Ten groups:
+Defined in `sdk/coreapi.ts` (`sdk/types.ts` is the facade re-exporting it and the contribution types in `sdk/contribtypes.ts`). Ten groups:
 
 - `conn` — `status` (a getter onto the live connection), `send`, `liveSend`, `liveSendAll`,
   `liveAsk`, and `info: ConnInfo` (tailscale IP/binary, the https front door, LAN IPs, port, root,
@@ -172,7 +172,7 @@ written inside a `messages` handler or `boot`; anything else takes an inline
 because a close that lands after the sheet's own action opened the next sheet would otherwise
 unmount the new one. `conn.status` is a getter onto the live connection, never a render-time copy.
 
-`DurableOp` moved from `App.tsx` into `sdk/types.ts` with its whole comment — which ClientMessages
+`DurableOp` moved from `App.tsx` into `sdk/coreapi.ts` with its whole comment — which ClientMessages
 are durable, and why each one joined — because a feature that queues a build needs the type, and the
 reasoning goes where the type is.
 
@@ -435,7 +435,7 @@ renders `"key"`, not `"key "`), sites that wrote `type`/`data-hint` before the c
 (`hintClass`, `tagClass`, `rowPartClass`, `noteClass`). A site the kit cannot express stays raw, with a
 reason in a comment. `Row` takes no `className` at all: `kind` is the only way to its class, so nothing can replace `row`.
 
-Each pattern has a ratchet in `tools/webshape.test.mjs` (`MAX_RAW_KEY_BUTTONS`, `_EXT`, `_VSCODE`,
+Each pattern has a ratchet in `tools/webshapemarkup.test.mjs` (`MAX_RAW_KEY_BUTTONS`, `_EXT`, `_VSCODE`,
 `MAX_RAW_ROW_PARTS`, `_EXT`, `MAX_RAW_SET_PARTS`, `MAX_RAW_FORM_HINT`, `MAX_RAW_TAG`): the count of raw
 copies may only go down, and the test prints the new value to lock in when it does.
 

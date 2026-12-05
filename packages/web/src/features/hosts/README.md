@@ -48,6 +48,9 @@ Several desktops on one phone (Android shell only). Storage, parking and the boo
   copy rows then hold `lanDeepLink` (a landing URL is unreachable from that phone, and never exists for the LAN).
   A desktop with no tailnet draws the deep link instead of the landing URL (`pairLinkOf`): its
   landing URL is a plain address, and the host burns a code that arrives that way.
+  A third QR (`lanWeb`, `pairWebUrl`) is the plain Wi-Fi address alone, for a phone with neither the
+  app nor Tailscale (an iPhone before TestFlight): no code in it, the browser signs in with the LAN
+  password, and the card says in one calm sentence what plain http risks.
 - **Adding a desktop** (`../../HostSetup.tsx` in `add` mode, `../../FoundDesktops.tsx`,
   `../../hostDiscover.ts`): "found on your tailnet" rows from `GET /api/tailnet/peers` on the host
   in use (`host/tailnetpeers.ts`: `tailscale status --json`, online peers probed on `/api/health`,

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { endpoints, hostStatText, loginCodeProblem, serveCmd } from "./logic.ts";
+import { endpoints, hostStatText, loginCodeProblem, serveCmd, updatePinLine } from "./logic.ts";
 
 test("the host load reads as one line", () => {
   assert.equal(
@@ -29,4 +29,19 @@ test("a sign-in code is refused empty or with whitespace, and said why", () => {
   assert.match(loginCodeProblem(""), /empty/);
   assert.match(loginCodeProblem("ab cd"), /does not look like a code/);
   assert.equal(loginCodeProblem("abc123"), null);
+});
+
+test("app version on a shell that needs a desktop's key: the sentence for the real state", () => {
+  const paired = { id: "r1", name: "studio", base: "http://100.1.1.1:8770", hostId: "h0st01", updateKey: { key: "k", gen: 0 } };
+  const added = { id: "r2", name: "laptop", base: "http://100.1.1.2:8770" };
+  const pins = [{ hostId: "h0st01" }];
+  assert.equal(updatePinLine(false, [], [added], added), null, "a shell that needs no key says nothing");
+  assert.equal(updatePinLine(true, null, [added], added), null, "a shell that cannot say says nothing");
+  assert.equal(updatePinLine(true, pins, [paired], paired), null, "the desktop in use is paired the secure way");
+  assert.match(updatePinLine(true, [], [], null), /^This app takes updates only from a desktop paired with a pairing code/);
+  const noCode = updatePinLine(true, pins, [paired, added], added);
+  assert.match(noCode, /^laptop was added without a pairing code/);
+  assert.match(noCode, /Updates come only from studio now\./);
+  assert.match(updatePinLine(true, [], [paired], paired), /^studio offered the key that signs its updates, but this phone has not taken it yet/);
+  assert.ok(!/Android|iPhone|iOS/.test(updatePinLine(true, [], [added], added)), "never a platform name");
 });

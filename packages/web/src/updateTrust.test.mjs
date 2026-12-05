@@ -105,6 +105,15 @@ test("no pin, unsigned: today's behaviour, on either APK", async () => {
   assert.deepEqual(await decide(facts({ shell: [] })), { v: "open" });
 });
 
+test("no pin on a shell that requires one (iOS): unsigned is refused before any download", async () => {
+  assert.deepEqual(await decide(facts({ shell: [], requirePin: true })), { v: "refuse", why: "no-key" });
+  const d = await desktop();
+  const m = await d.sign(body());
+  assert.deepEqual(await decide(facts({ ...m, canLearn: false, shell: [], requirePin: true })), { v: "refuse", why: "no-key" });
+  // The key the desktop offers can still be pinned by a person.
+  assert.equal((await decide(facts({ ...m, shell: [], requirePin: true, offered: { hostId: "abcd1234", key: d.key } }))).v, "pin");
+});
+
 test("no pin, signed: the offered key is asked about, and it has to be the one that signed", async () => {
   const d = await desktop();
   const other = await desktop();

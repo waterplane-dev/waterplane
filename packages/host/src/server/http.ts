@@ -23,7 +23,7 @@ import { discoverTargets } from "../repos.js";
 import { realResolve } from "../scaffold.js";
 import { SlowJobs } from "../slowjobs.js";
 import { passiveAllows, passiveItems, passiveNeverAllows, queuedApkIn } from "../passive.js";
-import { learnFrontDoors, requestPeerKind, isProxied, localProcessRefusal, tlsServerName, unprovenName, unverifiedNameLine } from "../net.js";
+import { learnFrontDoors, requestPeerKind, isProxied, localProcessRefusal, tlsServerName, viaHttpsDoor, unprovenName, unverifiedNameLine } from "../net.js";
 import { RateLimiter, rateKey } from "../ratelimit.js";
 import { LoginGuard, guarded } from "../loginguard.js";
 import { canonicalRequestPath, checkRequestOrigin, corsHeaders, isBrowserName, originHint } from "../origin.js";
@@ -107,7 +107,7 @@ export function createHttp(ctx: ServerCtx) {
     const method = req.method ?? "GET";
     const jsonHead = { "content-type": "application/json", ...corsHeaders(req.headers) } as Record<string, string>;
     // Read now: a connection reset while the body is awaited has no address any more.
-    const under = unprovenName(req.socket.remoteAddress, req.headers) ?? undefined;
+    const under = unprovenName(req.socket.remoteAddress, req.headers, req.socket.localAddress) ?? undefined;
     const named = under !== undefined;
 
     if (url.pathname === "/api/auth/status" && method === "GET") {
@@ -203,7 +203,8 @@ export function createHttp(ctx: ServerCtx) {
       ctx.auth.revoke(cookieToken(req.headers.cookie));
       // Under a name only the local network vouches for, the sign-in is short and counts there alone.
       const { token } = ctx.auth.issueToken(normalizeDeviceName(body.deviceName) ?? browserName(req.headers["user-agent"]), kind, undefined, under);
-      res.writeHead(200, { ...jsonHead, "set-cookie": authCookie(token, isBrowserName(tlsServerName(req.socket)), under !== undefined) });
+      const httpsDoor = viaHttpsDoor(req.socket.remoteAddress, req.headers);
+      res.writeHead(200, { ...jsonHead, "set-cookie": authCookie(token, isBrowserName(tlsServerName(req.socket)) || httpsDoor, under !== undefined) }); // never HSTS: it is keyed on the host, so it would rewrite plain :8770 on this name to https (SECURITY.md)
       res.end(JSON.stringify({ ok: true }));
       return;
     }
@@ -339,8 +340,8 @@ export function createHttp(ctx: ServerCtx) {
   }
 
   function judge(req: IncomingMessage, res: ServerResponse): void {
-    const kind = requestPeerKind(req.socket.remoteAddress, req.headers);
-    const named = unprovenName(req.socket.remoteAddress, req.headers) !== null;
+    const kind = requestPeerKind(req.socket.remoteAddress, req.headers, req.socket.localAddress);
+    const named = unprovenName(req.socket.remoteAddress, req.headers, req.socket.localAddress) !== null;
     const canon = canonicalRequestPath(req.url);
     if (canon === null) {
       res.writeHead(400, { "content-type": "application/json" });
@@ -403,7 +404,7 @@ export function createHttp(ctx: ServerCtx) {
       // device token, a LAN caller and a missing token there).
       const peerApi = p === "/api/peer" || p.startsWith("/api/peer/");
       if (p.startsWith("/api/") && !peerApi && !ticketRow && ctx.auth.needsToken(kind) && !ctx.auth.checkToken(tok, kind, named)) {
-        const said = unverifiedNameLine(req.socket.remoteAddress, req.headers);
+        const said = unverifiedNameLine(req.socket.remoteAddress, req.headers, req.socket.localAddress);
         if (said) console.warn(`${logTag} ${said}`);
         res.writeHead(401, { "content-type": "application/json", ...corsHeaders(req.headers) });
         res.end(JSON.stringify({ error: "auth required", authRequired: true, enabled: ctx.auth.isEnabled() }));
@@ -453,7 +454,7 @@ export function createHttp(ctx: ServerCtx) {
       // `launches` is the intent store: `api.ts` needs exactly one method of it —
       // "an upload landed in this worktree, re-ask the gate now".
       const handled = await handleApi(req, res, {
-        root: ctx.ROOT, push: ctx.push, sessions: ctx.sessions, uiStats: ctx.uiStats, netstats: ctx.netstats, setup: ctx.setupWatch, health: ctx.healthWatch, attention: ctx.attention, resolveAttention: ctx.resolveAttention, handleNotification: (id) => ctx.handleNotification(id), notify: (k, p) => ctx.notify(k, p), builds: ctx.builds, launches: ctx.intents,
+        root: ctx.ROOT, push: ctx.push, deviceOf: () => ctx.auth.deviceFor(tok, kind, named)?.id ?? null, sessions: ctx.sessions, uiStats: ctx.uiStats, netstats: ctx.netstats, setup: ctx.setupWatch, health: ctx.healthWatch, attention: ctx.attention, resolveAttention: ctx.resolveAttention, handleNotification: (id) => ctx.handleNotification(id), notify: (k, p) => ctx.notify(k, p), builds: ctx.builds, launches: ctx.intents,
         pullRule: (d) => ctx.autopull.config(d), installAllow: () => installAllowSetting(ctx.settings.get(INSTALL_ALLOW_KEY)?.value),
         periods: () => ctx.budget.get().periods ?? [], tokenStats: ctx.tokenStats, usageLog: ctx.usageLog, usageSources: ctx.usageSources, usageReadings: () => ctx.usageSources.readings(), budgetStanding: (now) => ({ states: ctx.budget.periods(now), ceilings: ctx.budget.get().ceilings }), usagePollMs: USAGE_POLL_MS, bootId: ctx.BOOT_ID, weekBurn: ctx.weekBurn,
         usageNow: () => ({
@@ -476,7 +477,7 @@ export function createHttp(ctx: ServerCtx) {
         pluginFile: (id, token) => ctx.plugins.offeredFile(id, token),
         peers: ctx.peers, canManage: (k) => ctx.auth.canManage(k),
         // Bound to THIS request's identity — what the token gate above admitted.
-        relay: (body) => bgRelay.relay(body, { kind, tok, deviceId: ctx.auth.deviceFor(tok, kind, named)?.id }),
+        relay: (body) => bgRelay.relay(body, { kind, tok, deviceId: ctx.auth.deviceFor(tok, kind, named)?.id, peer: req.socket.remoteAddress }),
       });
       if (handled) return;
       // A self-signed TLS port answers a plain page in place of the app (`lantls.ts`).

@@ -4,11 +4,11 @@ import { createHmac } from "node:crypto";
 
 import {
   NO_IDENTITY_SENTENCE, NO_PASSWORD_SENTENCE, NO_PROTECTED_LAN_SENTENCE, asksLanPassword, createLanRouter, fallbackGone, lanDialOf, lanMacHex, lanOnlyBase, lanOnlySentence, lanProbeAnswered, newNonce,
-  parseLanIdentity, pinSyncPlan, refusalFits, tailscaleOffSentence, troubleSentence, verifyLanAnswer, welcomePinPlan,
+  parseLanIdentity, pinOriginsOf, pinSyncPlan, refusalFits, tailscaleOffSentence, troubleSentence, verifyLanAnswer, welcomePinPlan,
 } from "./lanRoute.ts";
 import { LOCATION_DISCLOSURE, LOCATION_SKIPPED_TEXT, parseNetState } from "./shellNet.ts";
 
-test("the location disclosure states all four facts before Android asks (Play's prominent disclosure)", () => {
+test("the location disclosure states all four facts before the system asks (Play's prominent disclosure)", () => {
   const all = LOCATION_DISCLOSURE.lines.join("\n");
   assert.match(all, /Wi-Fi network it is on/, "WHAT is read: the Wi-Fi name");
   assert.match(all, /switch to the desktop's home address automatically/, "WHY");
@@ -327,11 +327,19 @@ test("a re-keyed desktop's welcome replaces the pin; a bad value, tlsOff and a v
 });
 
 test("the shell's pins follow the rows; a pin already right is left alone, keeping the refusal", () => {
-  const rows = [{ id: "aaaa1111", tls: TLS }, { id: "bbbb2222" }, { id: "cccc3333", tlsOff: true }];
-  assert.deepEqual(pinSyncPlan(rows, []), { set: [{ hostId: "aaaa1111", spki: SPKI }], remove: [] });
-  assert.deepEqual(pinSyncPlan(rows, [{ hostId: "aaaa1111", spki: SPKI }]), { set: [], remove: [] });
-  assert.deepEqual(pinSyncPlan(rows, [{ hostId: "aaaa1111", spki: "cd".repeat(32) }]).set, [{ hostId: "aaaa1111", spki: SPKI }]);
+  const rows = [{ id: "aaaa1111", base: "http://100.64.0.5:8770", lan: { base: "http://192.168.1.5:8770", ssids: [], auto: true }, tls: TLS }, { id: "bbbb2222" }, { id: "cccc3333", tlsOff: true }];
+  const origins = ["https://192.168.1.5:8771"];
+  assert.deepEqual(pinSyncPlan(rows, []), { set: [{ hostId: "aaaa1111", spki: SPKI, origins }], remove: [] });
+  assert.deepEqual(pinSyncPlan(rows, [{ hostId: "aaaa1111", spki: SPKI, origins }]), { set: [], remove: [] });
+  assert.equal(pinSyncPlan(rows, [{ hostId: "aaaa1111", spki: SPKI }]).set.length, 1, "a pin held with no origins is sent again: the shell refuses it at every address");
+  assert.deepEqual(pinSyncPlan(rows, [{ hostId: "aaaa1111", spki: "cd".repeat(32), origins }]).set, [{ hostId: "aaaa1111", spki: SPKI, origins }]);
   assert.deepEqual(pinSyncPlan(rows, [{ hostId: "cccc3333", spki: SPKI }, { hostId: "gone1111", spki: SPKI }]).remove, ["cccc3333", "gone1111"]);
+});
+
+test("a pin names the https addresses of its own row, never a plain one", () => {
+  assert.deepEqual(pinOriginsOf({ base: "https://me.example" }, TLS), []);
+  assert.deepEqual(pinOriginsOf({ base: "http://100.64.0.5:8770" }, TLS), [], "a tailnet base is never rewritten to the listener");
+  assert.deepEqual(pinOriginsOf({ base: "http://192.168.1.5:8770" }, TLS), ["https://192.168.1.5:8771"]);
 });
 
 // ── Tailscale off, and nothing to fall to ───────────────────────────────

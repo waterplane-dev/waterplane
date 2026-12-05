@@ -6,10 +6,10 @@
 import { useEffect } from "react";
 import { openSettingsAt } from "../../settingsFocus";
 import { api } from "../../api";
-import { disablePush, enablePush, pushStatus } from "../../push";
+import { disablePush, enablePush, pushStatus, resyncShellPush } from "../../push";
 import { disableShellLink, enableShellLink, shellLinkStatus, shellLinkSupported } from "../../shellLink";
 import { core } from "../../sdk";
-import { push, shellLink } from "./store";
+import { push, pushSilent, shellLink } from "./store";
 import { NO_BACKGROUND_ALERTS, hostStatText, loginCodeProblem } from "./logic";
 
 /** Peek at the desktop host's CPU/memory load — surfaced as a toast. */
@@ -65,8 +65,13 @@ export async function togglePush(): Promise<void> {
   }
   if (p === "insecure") { openSettingsAt("notif-push"); c.say.toast("OS notifications need HTTPS"); return; }
   if (p === "unsupported") { c.say.toast("This browser has no Web Push support"); return; }
-  if (p === "on") { await disablePush(); push.set("off"); c.say.toast("Notifications off"); }
-  else { const ok = await enablePush(); push.set(ok ? "on" : "denied"); c.say.toast(ok ? "Notifications on" : "Permission denied"); }
+  if (p === "on") { await disablePush(); push.set("off"); pushSilent.set(null); c.say.toast("Notifications off"); }
+  else {
+    const r = await enablePush();
+    push.set(r.ok ? "on" : r.denied ? "denied" : "off");
+    pushSilent.set(r.ok && r.why ? r.why : null);
+    c.say.toast(r.why ?? (r.ok ? "Notifications on" : r.denied ? "Permission denied" : "Notifications could not be turned on"));
+  }
 }
 
 /** Re-read the background link's status (after the battery-exemption ask, say). */
@@ -129,5 +134,7 @@ export function useShellLinkPoll(on: boolean): void {
 export function bootHostTools(): () => void {
   let alive = true;
   void pushStatus().then((p) => { if (alive) push.set(p); });
+  // A shell with its own push re-hands its token to the desktop in use (a no-op elsewhere).
+  void resyncShellPush().then((why) => { if (alive) pushSilent.set(why); });
   return () => { alive = false; };
 }

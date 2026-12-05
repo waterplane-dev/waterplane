@@ -7,9 +7,11 @@ import { ago } from "../../format";
 import { track } from "../../usage";
 import { Button } from "../../kit";
 import { SetNote, SetLine } from "../../SettingsKit";
+import { activeHost, listHosts } from "../../hosts";
+import { updatePinLine } from "./logic";
 
 /**
- * Settings → App version. Android shell only.
+ * Settings → App version. Only where the shell has the update plugin (Android, iOS).
  *
  * A self-contained section rather than more state in `App.tsx`: nothing else in
  * the app cares about the bundle version, and the alternative was threading a
@@ -49,6 +51,8 @@ export function AppUpdateSection({ onToast, bare }: {
   useEffect(() => { void runningBuildStamp().then(setWeb); }, [running]);
 
   const fresh = !!s.current && !!s.available && s.current === s.available;
+  // Why no update comes, on a shell that takes one only from a desktop whose key it holds.
+  const pinLine = native ? updatePinLine(native.requiresPin, native.updateKeys, listHosts(), activeHost()) : null;
 
   const Frame = bare
     ? ({ children }: { children: ReactNode }) => <>{children}</>
@@ -62,9 +66,9 @@ export function AppUpdateSection({ onToast, bare }: {
   return (
     <Frame>
       <SetNote>
-        The interface lives inside the APK so it survives a dead tunnel. It still
-        updates itself from the desktop — you only need a new APK when the native
-        shell itself changes. Checking, downloading and restarting all happen by
+        The interface lives inside the app so it survives a dead tunnel. It still
+        updates itself from the desktop — you only need to install a new app build
+        when the native shell itself changes. Checking, downloading and restarting all happen by
         themselves; the buttons here are for when you don't want to wait.
       </SetNote>
 
@@ -79,20 +83,21 @@ export function AppUpdateSection({ onToast, bare }: {
       {native && (
         <SetLine>
           <SetNote as="span" style={{ flexBasis: "auto" }}>
-            {native.builtIn ? "serving the APK's own built-in bundle" : "serving a downloaded bundle"}
+            {native.builtIn ? "serving the build inside the app" : "serving a downloaded bundle"}
             {!native.shell && native.versionName && <> · shell version <code>{native.versionName}{native.versionCode ? ` (${native.versionCode})` : ""}</code></>}
           </SetNote>
         </SetLine>
       )}
+      {pinLine && <SetNote>{pinLine}</SetNote>}
       {/* Which build each half is, in the words its build record says (`buildstamp.ts`): the
           shell from the APK, the web bundle from its own buildstamp.json. */}
       {native?.shell && <SetLine><SetNote as="span" style={{ flexBasis: "auto" }}>shell <code>{buildStampText(native.shell)}</code></SetNote></SetLine>}
       {web && <SetLine><SetNote as="span" style={{ flexBasis: "auto" }}>web bundle <code>{buildStampText(web)}</code></SetNote></SetLine>}
       {s.phase === "unsupported" && (
         <SetNote>
-          no update mechanism on this build — either this is not the Android
-          shell, or the installed APK predates the plugin OTA relies on.
-          "check now" below does nothing until a newer APK is sideloaded.
+          no update mechanism on this build — either this is not the phone
+          app, or the installed app predates the plugin these updates rely on.
+          "check now" below does nothing until a newer app build is installed.
         </SetNote>
       )}
 
@@ -181,7 +186,7 @@ export function AppUpdateSection({ onToast, bare }: {
         <Button
           variant="danger"
           onClick={() => { track("action:appUpdate.revert"); onToast?.("back to the built-in build"); void updates.revertToBuiltIn(); }}
-        ><RotateCcw size={12} /> use the build inside the APK</Button>
+        ><RotateCcw size={12} /> use the build inside the app</Button>
         <SetNote as="span">
           The escape hatch if a downloaded build misbehaves. The app does this by
           itself too, when a downloaded build has not started after 15 seconds on

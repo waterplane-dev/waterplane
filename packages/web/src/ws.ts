@@ -297,7 +297,7 @@ export class HostConnection {
     // next — so demand a second answer before betting the session on it.
     if (!this.hasShellCache() && !(await this.hostReachable())) return;
     // The probe took a moment — the socket may have come back meanwhile.
-    if (this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.socketOpen()) return;
     // Second probe, and only where a bad reload is UNRECOVERABLE: with no
     // service worker controlling the page (plain http over Tailscale is not a
     // secure context, so there is none) the navigation has no cached shell to
@@ -309,7 +309,7 @@ export class HostConnection {
     const controlled = typeof navigator !== "undefined" && !!navigator.serviceWorker?.controller;
     if (!controlled) {
       if (!(await this.hostReachable())) return;
-      if (this.ws?.readyState === WebSocket.OPEN) return;
+      if (this.socketOpen()) return;
     }
     // Storage unavailable reads as 0 and the write is dropped — still reload, just without the loop guard.
     const last = Number(ssGet(LS.lastForcedReload) || 0);
@@ -324,6 +324,11 @@ export class HostConnection {
 
   /** Does a service worker control this page? Then a reload paints from cache
    *  even with the host unreachable, and getting the probe wrong is cheap. */
+  /** Re-reads the socket after an await (a direct `readyState` test there is narrowed away by tsc). */
+  private socketOpen(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+
   private hasShellCache(): boolean {
     try { return !!navigator.serviceWorker?.controller; } catch { return false; }
   }

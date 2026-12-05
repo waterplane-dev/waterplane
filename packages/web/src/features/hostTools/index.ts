@@ -12,7 +12,7 @@ import { DesktopSetupChecklist } from "./DesktopSetupSettings";
 export {
   pasteLoginCode, refreshShellLink, showHostStat, togglePush, toggleShellLink, useShellLinkPoll,
 } from "./actions";
-export { useHostPush, useShellLink } from "./store";
+export { useHostPush, useHostPushSilent, useShellLink } from "./store";
 export { endpoints, serveCmd, type Endpoint } from "./logic";
 
 export const manifest: FeatureManifest = {

@@ -11,12 +11,12 @@ import { api } from "../../api";
 import { ensureMtime, knownMtime } from "../../fileMtime";
 import { sized, viewerWidth } from "../../media";
 import type { SwipeItem } from "./ImageSwiper";
-import { core, prefRef, setPref } from "../../sdk";
-import { stripHidden, stripHideToast, stripRepoKey, withRepoHidden, withSessOff, type StripHideScope } from "@waterplane/shared";
+import { core, prefRef } from "../../sdk";
+import { stripHidden, stripRepoKey } from "@waterplane/shared";
 import { noteToast, sessionOnScreen } from "../../toast";
-import { ann, galleryCtx, minimizedNewImg, newImages, swipe } from "../../features/images/store";
+import { ann, galleryCtx, newImages, swipe } from "../../features/images/store";
 import {
-  dropStrip, findInStrips, newFilesToast, viewableStrip, galleryCtxForFile, isVideoPath, isViewable, mergeNewImages,
+  findInStrips, newFilesToast, viewableStrip, galleryCtxForFile, isVideoPath, isViewable, mergeNewImages,
   type NewImg, type SwipeState,
 } from "../../features/images/logic";
 import { goTo, insertPath } from "./navActions";
@@ -150,14 +150,15 @@ export function closeSwipe(): void {
 // ── The "new N" strip ────────────────────────────────────────────────
 
 /** `session.images`: the files this turn produced join the session's strip,
- *  which unfolds if it was minimized — they are news. */
+ *  which unfolds by itself if it was hidden — they are news (`Stowable`: its key
+ *  has a fact per file and version). */
 export function onSessionImages(sessionId: string, repoId: string, images: readonly NewImage[]): void {
-  // Switched off by the strip's X (`hideNewStrip`): nothing collects, so turning
-  // it back on starts empty rather than with a pile. The row below still lands.
+  // Switched off by a hide set while the X still asked how long (R-images-021):
+  // nothing collects, so Settings turning it back on starts empty rather than
+  // with a pile. The row below still lands.
   const hidden = stripHiddenFor(sessionId, repoId);
   if (!hidden) {
     newImages.set((prev) => mergeNewImages(prev, sessionId, repoId, images));
-    restoreNewImages(sessionId);
   }
   // The row in the feed opens what the words count: the first picture, swipeable
   // through the session's strip, else (markdown only) the session itself.
@@ -174,10 +175,6 @@ export function referenceNewImage(im: NewImg): void {
   core().say.track("action:newimg.ref");
   insertPath(im.relPath);
 }
-export function dismissNewImages(sessionId: string): void {
-  newImages.set((prev) => dropStrip(prev, sessionId));
-  restoreNewImages(sessionId);
-}
 /** The repo's name as the hide list keeps it, or undefined for a repo this phone has not heard of. */
 export function stripRepoKeyOf(repoId: string | undefined): string | undefined {
   const r = repoId ? core().world.repos.find((x) => x.id === repoId) : undefined;
@@ -186,28 +183,4 @@ export function stripRepoKeyOf(repoId: string | undefined): string | undefined {
 /** THE check, for the strip and the arrival handler alike. */
 export function stripHiddenFor(sessionId: string, repoId: string | undefined): boolean {
   return stripHidden(prefRef("newStripHide").current, prefRef("newStripSessOff").current, sessionId, stripRepoKeyOf(repoId));
-}
-/** The X's four answers. `clear` is the old dismissal and remembers nothing; the
- *  other three switch the strip off (and drop what it held in that scope), each
- *  with a receipt naming Settings' way back. */
-export function hideNewStrip(sessionId: string, repoId: string | undefined, scope: StripHideScope): void {
-  core().say.track(`action:newimg.hide.${scope}`);
-  const key = stripRepoKeyOf(repoId);
-  if (scope === "session") setPref("newStripSessOff", withSessOff(prefRef("newStripSessOff").current, sessionId));
-  else if (scope === "repo" && key) setPref("newStripHide", withRepoHidden(prefRef("newStripHide").current, key));
-  else if (scope === "all") setPref("newStripHide", { ...prefRef("newStripHide").current, all: true });
-  if (scope === "clear" || scope === "session") dismissNewImages(sessionId);
-  else newImages.set((prev) => {
-    const n = new Map([...prev].filter(([id, list]) => !stripHiddenFor(id, list[0]?.repoId)));
-    return n.size === prev.size ? prev : n;
-  });
-  core().say.toast(stripHideToast(scope, key ?? "this repo's"));
-}
-/** Fold the strip down to its "new N" pill without losing the images —
- *  unlike `dismissNewImages`, which deletes them. */
-export function minimizeNewImages(sessionId: string): void {
-  minimizedNewImg.set((prev) => (prev.has(sessionId) ? prev : new Set(prev).add(sessionId)));
-}
-export function restoreNewImages(sessionId: string): void {
-  minimizedNewImg.set((prev) => { if (!prev.has(sessionId)) return prev; const n = new Set(prev); n.delete(sessionId); return n; });
 }

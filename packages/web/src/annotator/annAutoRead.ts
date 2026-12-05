@@ -21,7 +21,7 @@ import type { Shape } from "./annTypes";
 export interface ReadSlot { key: string; ctl?: AbortController }
 
 interface AutoReadDeps {
-  canvasRef: RefObject<HTMLCanvasElement>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
   imgRef: MutableRefObject<ImageBitmap | HTMLImageElement | HTMLCanvasElement | null>;
   setShapes: (fn: (prev: Shape[]) => Shape[]) => void;
   genRef: MutableRefObject<number>;

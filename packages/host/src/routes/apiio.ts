@@ -152,6 +152,8 @@ export function serveFileStream(
   size: number,
   contentType: string,
   extra?: Record<string, string>,
+  /** Called once per response with the bytes `[start, end]` it got out: the whole range when it finished, the part that left before the link dropped when it did not. */
+  sent?: (start: number, end: number) => void,
 ): void {
   const m = /^bytes=(\d*)-(\d*)/.exec(req.headers.range || "");
   let start = 0, end = size - 1, status = 200;
@@ -186,6 +188,15 @@ export function serveFileStream(
   // A phone that walks away mid-download leaves the socket half-open; destroy the
   // read stream with it so a dropped tunnel can't leak file handles.
   stream.on("error", () => res.destroy());
+  let read = 0;
+  if (sent) {
+    stream.on("data", (c) => { read += c.length; });
+    res.on("close", () => {
+      // Finished: every byte went out. Dropped: what was read, less what still sat in the response and socket buffers.
+      const out = res.writableFinished ? end - start + 1 : Math.max(0, Math.min(read, end - start + 1) - res.writableLength - (res.socket?.writableLength ?? 0));
+      if (out > 0) sent(start, start + out - 1);
+    });
+  }
   res.on("close", () => stream.destroy());
   stream.pipe(res);
 }

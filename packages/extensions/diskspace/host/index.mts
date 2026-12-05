@@ -54,11 +54,28 @@ export function parseUserProfile(out: string): string | null {
   return /^[A-Za-z]:\\[^%\r\n]*$/.test(line) ? line : null;
 }
 
-let winHomeCache: Promise<{ winHome: string | null; why?: string }> | null = null;
+type WinHome = { winHome: string | null; why?: string };
+let winHomeCache: { p: Promise<WinHome>; at: number } | null = null;
+/** A failed lookup (cmd.exe slow, interop briefly off) is asked again after this long; a success is kept for good. */
+export const WIN_HOME_RETRY_MS = 5 * 60_000;
+/** Test seam: forget the cached lookup. */
+export function resetWinHomeCache(): void { winHomeCache = null; }
 
-/** wsl: the Windows user folder as a /mnt path, asked of Windows once (time-bounded) and cached. */
-function resolveWinHome(): Promise<{ winHome: string | null; why?: string }> {
-  winHomeCache ??= (async () => {
+/** wsl: the Windows user folder as a /mnt path, asked of Windows (time-bounded); a success is cached, a failure for a few minutes. */
+export async function resolveWinHome(lookup: () => Promise<WinHome> = lookupWinHome, now: () => number = Date.now): Promise<WinHome> {
+  const c = winHomeCache;
+  if (c) {
+    const v = await c.p;
+    if (v.winHome || now() - c.at < WIN_HOME_RETRY_MS) return v;
+    if (winHomeCache === c) winHomeCache = null;
+  }
+  const mine = { p: lookup(), at: now() };
+  winHomeCache ??= mine;
+  return (winHomeCache).p;
+}
+
+async function lookupWinHome(): Promise<{ winHome: string | null; why?: string }> {
+  return (async () => {
     // cwd on the Windows drive: cmd.exe started from a Linux folder prints a UNC warning first.
     let cwd: string | undefined = "/mnt/c";
     try { await access(cwd); } catch { cwd = undefined; }
@@ -71,19 +88,27 @@ function resolveWinHome(): Promise<{ winHome: string | null; why?: string }> {
     try { if (!(await stat(path)).isDirectory()) throw new Error("not a folder"); } catch { return { winHome: null, why: `${path} is not reachable from WSL` }; }
     return { winHome: path };
   })();
-  return winHomeCache;
+}
+
+/** wsl: the roots fields that follow the Windows-home lookup (a failed lookup is asked again after `WIN_HOME_RETRY_MS`). */
+export async function winRoots(): Promise<Pick<Roots, "winHome" | "profileNote">> {
+  const wsl = await resolveWinHome();
+  return {
+    winHome: wsl.winHome ?? null,
+    profileNote: !wsl.winHome ? `Only the Linux side of WSL is listed: the Windows home folder could not be found (${wsl.why}).` : null,
+  };
 }
 
 /** This desktop's roots. `WATERPLANE_ROOT` as the daemon reads it, else ~/dev. */
 export async function defaultRoots(): Promise<Roots> {
   const home = homedir();
   const profile = await detectProfile();
-  const wsl = profile === "wsl" ? await resolveWinHome() : null;
+  const wsl = profile === "wsl" ? await winRoots() : null;
   return {
     profile,
     winHome: wsl?.winHome ?? null,
     wslDistro: profile === "wsl" ? (process.env.WSL_DISTRO_NAME || null) : null,
-    profileNote: wsl && !wsl.winHome ? `Only the Linux side of WSL is listed: the Windows home folder could not be found (${wsl.why}).` : null,
+    profileNote: wsl?.profileNote ?? null,
     psBin: profile === "wsl" ? "powershell.exe" : null,
     // One call sizes every Windows-side folder of a scan phase; what it has not reached by then is "size unknown".
     psTimeoutMs: 180_000,
@@ -125,7 +150,7 @@ let off: (() => void) | null = null;
 
 export async function activate(api: HostPluginApi): Promise<void> {
   const roots = await defaultRoots();
-  const engine = createEngine(roots, () => { api.push(PUSH_CHANGED, { at: Date.now() }); });
+  const engine = createEngine(roots, () => { api.push(PUSH_CHANGED, { at: Date.now() }); }, roots.profile === "wsl" ? winRoots : undefined);
   off = serve(api, engine);
 }
 

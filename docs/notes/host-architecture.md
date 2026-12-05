@@ -73,6 +73,8 @@ rather than chasing the sketch's guess.
 | `boxkit.ts` (flat leaf, not a slice) | the tail/pause/safe helpers both box slices use, because a slice reaches a slice only through `core` | 40 |
 | `drive.ts` | the public verbs: `input`/`write`, `waitReady`/`autoFireBlocker`, `resize`, `kill`/`detach`/`remove`, the screen readers | 480 |
 | `record.ts` | prompt history, transcript, search, `nameTab`/`nameNow` (`host-spenders`), the history/tab-name files, `lastTurnOf` | 528 |
+| `ptydata.ts` | `handlePtyData(core, id, session, chunk, noteOutput)`: one chunk of PTY output (ring, screen log, private modes, remote URL, stale suggestion, update banner, then `data`); the facade hands in `idlewatch.ts`'s `noteOutput` | 90 |
+| `rediscover.ts` | boot re-attach: `armOrphanSweep` first, `tmux -L … ls`, adopt each pane with a `live/` record, reclaim last; the facade hands in `tmux.ts`'s `adoptOrPark` / `reclaimStaleLive` | 45 |
 
 ### `intents/` — `host-work`
 
@@ -321,6 +323,11 @@ server/
   http.ts           MIME, readSmallJson, handleAuthHttp, serveStatic, the createServer request
                     handler, listenWithRetry
   shutdown.ts       the SIGTERM/SIGINT flush, unhandledRejection, uncaughtException
+  bind.ts           resolveBinds (allowPublic, planBinds, refusal warnings, LAN TLS prep) and
+                    armOrigins (the origin guard's `ours`, welcomeNet, learnNames, MagicDNS re-arm)
+  listen.ts         listenAll: attachWs (the WebSocketServer options), one server per bind, LAN TLS,
+                    the late-tailnet-IP watch. `main()` calls assertCtxComplete BEFORE it
+  preflight.ts      the doctor deadline, reportAndExit, bootPreflight
 ```
 
 `main.ts` after the split reads as the boot order it already is: constants; `const ctx = {} as
@@ -422,8 +429,8 @@ without cycles, and cannot make them public without widening the class's API. So
 
 A slice's file has one shape: imports, the slice's own constants (or none — the knobs live in
 `knobs.ts`), the class or the functions, nothing at module level that runs. `PRIVATE_MODE_RE`
-(line 758) is a `/g` regex whose `lastIndex` the `onData` handler resets (1213): it stays in the
-facade beside its one user.
+is a `/g` regex whose `lastIndex` the PTY-data handler resets: it lives in `ptydata.ts` beside its
+one user.
 
 ### `IntentCore` — the same, in `intents/contract.ts`
 
@@ -1597,3 +1604,8 @@ head names it, or the router's frame or security paragraph does (`claudemd.test.
 host module has an owner the router names"). That cost about 1.6k characters on the router. The
 one naming trap was fixed with a rename: `push.ts` (Web Push) is now `webpush.ts`, so `push*.ts`
 means git push. Revisit if conflicts in the flat directory start showing up in the log.
+
+
+## W2 as landed (2026-12-03): `sessions.ts` 657 → 557
+
+`register`'s `onData` body moved whole to `ptydata.ts` and `rediscover` to `rediscover.ts`; behaviour-neutral. Statement order is behaviour: `updated` (remote URL, stale suggestion) before the banner and `data`, then `scheduleChecks`. `hostpins` "sessions emits" moved 4 emits `sessions.ts` → `ptydata.ts`. `rediscover.ts` is a slice, so it imports no other slice: the facade passes `adoptOrPark` and `reclaimStaleLive` in. The `tmux -L TMUX_SERVER ls` call is byte-identical. The facade's private `loadLive`, `armOrphanSweep` and `scheduleChecks` delegations went (unused once the bodies left; `core` carries them). `hostshape` cap `sessions.ts` 704 → 560.

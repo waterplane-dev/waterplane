@@ -54,7 +54,7 @@ const MAX_LETS = {
   "demo/mode.ts": 2,
   "demo/transport.ts": 1,
   "deviceToken.ts": 2,
-  "dictateQueue.ts": 5,
+  "dictateQueue.ts": 6, // +1 2026-12-04: the armed-send seam the compose bar binds (`bindArmedSend`), a latch
   "download.ts": 1,
   "features/appLock/actions.ts": 1,
   "features/appLock/lockActions.ts": 2,
@@ -92,6 +92,7 @@ const MAX_LETS = {
   "link/linkSync.ts": 1,
   "localRt.ts": 12,
   "nativeInstall.ts": 2,
+  "nativeKeystore.ts": 1, // latch: the one no-sheet reading of the lock words was asked for (the words themselves are a store)
   "newSheetTab.ts": 1,
   "offlineCache.ts": 2,
   "outbox.ts": 3,

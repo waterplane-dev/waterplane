@@ -30,11 +30,12 @@ import { restartOfferClosed } from "../Banners";
 import {
   PAD_EMPTY_TOAST, PAD_KEPT_TOAST, sendModeToast, type SendMode, type SendWhere,
   busyPastBudgetToast, busySendAsk, busySendRememberedToast, busySendRoute,
-  dictationSendAsk, DICTATION_ARMED_ASK, DICTATION_SEND_TOAST,
+  DICTATION_ARMED_ASK, DICTATION_SEND_TOAST,
 } from "../../composeSend";
 import { hardSendAsk } from "../../budgetInput";
 import { recallWhen } from "../../sendMemory";
 import { addPadNote, loadAdoptions, loadDraft, padNoteId, saveDraft } from "../../outbox";
+import { useArmedSeam, useUnreadSend } from "./useUnreadSend";
 import { adoptedSession } from "../queue/adoptions.ts";
 import { PIPE_PAD, decodePipe, keyToBytes } from "../../cliKeys";
 import { useChord } from "./useChord";
@@ -43,7 +44,8 @@ import { useStore } from "../../sdk/store.ts";
 import { NAMED_KEY, type ChordMod } from "./chordState.ts";
 import { historyStep, historyWith } from "./composeHistory.ts";
 import { aimedSessionOf, composeAimOf, composeSendSeed, screenAim, type ComposeAim } from "./composeAim.ts";
-import { hardBudgetAsks, idleBacklogRow, inputKind, restartDueFor, sendHolder, unreadLanding } from "./composeGates.ts";
+import { hardBudgetAsks, idleBacklogRow, inputKind, restartDueFor, sendHolder } from "./composeGates.ts";
+import { sendGate } from "./composeUnread.ts";
 import { seedPlan } from "./composeSeed.ts";
 import { composeKeyAction } from "./composeShortcut.ts";
 import { CMD_HISTORY_MAX, loadCmdHistory } from "../../localState";
@@ -325,7 +327,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     composeSessionRef.current = activeId;
     setCompose(loadDraft(activeId));
     setSendMenu(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setCompose is the draft store's set (stable)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per session switch; setCompose is the draft store's set (stable) and must run AFTER the save effect above (compose.test.mjs)
   }, [activeId]);
   /**
    * The armed mode follows the REPO (`sendMemory.ts`), not the message.
@@ -359,6 +361,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     write: (txt) => { setCompose(txt); },
     key: () => activeIdRef.current ?? "",
   });
+  useArmedSeam({ activeIdRef, setCompose, queueBacklog, repoForCwd });
 
   /**
    * **Add words to session `sid`'s draft** — the box when that session is the
@@ -604,65 +607,17 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
    * (`/usage`) opens a view and starts no turn, so a pinned item watching for
    * one would never settle.
    */
-  /**
-   * **An unread send: Send was tapped while the dictation was still out**, and
-   * the person said to send the transcript the moment it is back
-   * (`dictationSendAsk`). `landed` is null while waiting; the effect below sends
-   * from a render that HAS the words — `sendCompose` reads the box by closure.
-   * Phone-held and in memory only: a reload drops it, and then the words land
-   * where they always did and wait for a person — never a send nobody chose.
-   */
-  const [unread, setUnread] = useState<{
-    token: object; sid: string; base: string; landed: boolean | null;
-    /** Answered *without the words*: goes only if they are still out. */
-    typedOnly?: boolean;
-    /** The send it resumes: the bar's own, or a picture's submit. */
-    resume: SendArgs | (() => void);
-  } | null>(null);
-  useEffect(() => {
-    if (!unread || unread.landed === null) return;
-    setUnread(null);
-    // Left the session, lost, landed while asked, or nothing came: a toast, nothing sent (`unreadLanding`).
-    const land = unreadLanding(unread, active?.id ?? null, compose);
-    if (!land) return;
-    if ("toast" in land) { showToast(DICTATION_SEND_TOAST[land.toast]); return; }
-    if (land.counted) track("action:compose.dictation.sent");
-    if (typeof unread.resume === "function") unread.resume(); else sendCompose(...unread.resume);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires once per landing; `active`/`compose` are read as of that render on purpose
-  }, [unread]);
-
-  /** The question, for both sends that can outrun a dictation. `base` is the box
-   *  as ASKED about — the words can land while the question is up. */
-  function askUnread(sid: string, base: string, resume: SendArgs | (() => void)) {
-    const picture = typeof resume === "function";
-    const phone = voice.listening && voice.engine === "browser";
-    const token = {};
-    void askChoice(dictationSendAsk({ typed: !!base.trim(), phone, why: voice.fallback, picture })).then((r) => {
-      if (!r) return;
-      if (r.alt) {
-        track("action:compose.dictation.typedonly");
-        setUnread({ token, sid, base, resume, landed: true, typedOnly: true });
-        return;
-      }
-      if (!r.ok) { track("action:compose.dictation.readfirst"); return; }
-      track(phone ? "action:compose.dictation.unread.phone" : "action:compose.dictation.unread");
-      setUnread({ token, sid, base, resume, landed: null });
-      showToast(DICTATION_SEND_TOAST.armed);
-      void voice.finish().then((ok) => setUnread((u) => (u?.token === token ? { ...u, landed: ok } : u)));
-    });
-  }
+  // Send while the dictation is still out: asked, waited for, and kept with the recordings (`useUnreadSend.ts`).
+  const sendComposeNow = useLatest(sendCompose);
+  const { unread, askUnread, callOff, pictureGate } = useUnreadSend<SendArgs>({ voice, active, activeIdRef, aim: () => (sendWhere === "this" ? undefined : composeAim()), sendComposeNow });
   // A picture's submit (the annotator's Send & run, its when-free twin): the
   // paths go into the box now, where they survive a reload, and the rest of
   // the send waits for the answer. Already armed by a Send: that one takes them.
-  draft.dictationGate.current = ({ sid, box, go }) => {
-    if (!active || active.id !== sid || !(unread || voice.pending)) return false;
-    setCompose(box);
-    if (unread) { setUnread({ ...unread, base: box }); showToast(DICTATION_SEND_TOAST.joined); }
-    else askUnread(sid, box, go);
-    return true;
-  };
+  draft.dictationGate.current = ({ sid, box, go }) => !!active && active.id === sid && pictureGate(sid, box, go, setCompose);
 
   function sendCompose(mode?: SendMode, pictureAsked = false, busyPick?: SendMode, pastBudget = false, budgetAsked = false, restartAsked = false, dictationAsked = false) {
+    const compose = composeNow.current; // the live box, as the landing judged it — never the render's `compose`
+    const gone = () => activeIdRef.current !== active?.id && (showToast("You moved to another session, so that send was not made. Your words are still in its draft."), true); // an ask outlives its screen: answered after a switch, nothing is sent and both drafts stay (`unreadLanding`'s `left`)
     // A picture open on the annotator beside this box: ask whether it goes
     // too, every time — sending the words alone and leaving the marked picture
     // behind is the mistake this exists for. Yes is the annotator's own Send &
@@ -678,29 +633,30 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
         ],
         confirmLabel: "With the picture", cancelLabel: "Text only", tone: "info",
       }).then((yes) => {
-        if (yes) { track("action:compose.send.picture"); picture(how === "idle" ? "queue" : "run"); }
-        else sendCompose(mode, true);
+        if (gone()) return; if (yes) { track("action:compose.send.picture"); picture(how === "idle" ? "queue" : "run"); } else sendCompose(mode, true);
       });
       return;
     }
     // The words being dictated are not in the box yet: the microphone is open
     // or a recording waits to be read. Ask whether they go unread the moment
     // they are back; a tap outside or *read it first* sends nothing.
-    if (!dictationAsked && active && unread) {
+    const gate = sendGate({ asked: dictationAsked, hasActive: !!active, armed: unread?.sid === active?.id, elsewhere: !!unread && unread.sid !== active?.id, pending: !!voice.pending, words: compose });
+    if (gate === "elsewhere") { showToast(DICTATION_SEND_TOAST.elsewhere); return; }
+    if (gate === "armed") {
       void askChoice(DICTATION_ARMED_ASK).then((r) => {
         if (!r || r.ok) return;
         track("action:compose.dictation.calloff");
-        setUnread(null);
+        callOff();
         showToast(DICTATION_SEND_TOAST.off);
       });
       return;
     }
-    if (!dictationAsked && active && voice.pending) {
+    if (gate === "ask" && active) {
       const args: SendArgs = [mode, pictureAsked, busyPick, pastBudget, budgetAsked, restartAsked, true];
       askUnread(active.id, compose, args);
       return;
     }
-    if (!active || !compose) return;
+    if (gate === "stop" || !active) return;
     // Only while a picture is still being READ. Past that the path is in the
     // text and the lane orders the prompt behind the bytes on its own.
     if (parkingRef.current > 0) { showToast("still reading that picture — Send goes the moment it is readable"); return; }
@@ -716,7 +672,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
       // the third answer is offered exactly then (`busySendAsk`).
       const budget = deps.queue.budget;
       void askChoice(busySendAsk(budget?.verdict.blocked ? budgetReasonText(budget.verdict) : null)).then((r) => {
-        if (!r) return;
+        if (!r || gone()) return;
         const pick: SendMode = r.ok ? "now" : "idle";
         track(r.alt ? "action:compose.busy.pastbudget" : `action:compose.busy.${pick}`);
         // Remembers the MODE only: a waiver is about this one prompt.
@@ -735,7 +691,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     if (budget && hardBudgetAsks({ asked: budgetAsked, how, where: sendWhere, active, text: compose })) {
       void askConfirm(hardSendAsk(sessionBudgetText(budget.verdict))).then((yes) => {
         track(yes ? "action:compose.hardbudget.send" : "action:compose.hardbudget.keep");
-        if (yes) sendCompose(mode, true, how, pastBudget, true);
+        if (!gone() && yes) sendCompose(mode, true, how, pastBudget, true);
       });
       return;
     }
@@ -756,7 +712,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
       if (!v.cant && !v.loses) {
         const cur = active;
         void askChoice({ ...cliRestartSendAsk(due), tone: "info" }).then((r) => {
-          if (!r) return;
+          if (!r || gone()) return;
           if (!r.ok) {
             track("action:compose.restart.sendOld");
             restartPassed.add(restartKey);
@@ -764,7 +720,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
             return;
           }
           track("action:compose.restart.thenSend");
-          const text = compose;
+          const text = compose; if (!text.trim()) return; if (composeNow.current !== text) { showToast(DICTATION_SEND_TOAST.landed); return; } // the box changed during the ask (a held-back transcript landed): nothing goes unread, the words wait in the box (`unreadLanding`'s typedOnly)
           deps.relaunch(cur, {}, { prompt: text });
           pushHistory(text);
           setCompose("");

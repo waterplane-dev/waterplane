@@ -3,12 +3,14 @@
  * host load, the `tailscale serve` command, and the list of ways to reach this
  * host. Each takes the welcome frame's facts (`ConnInfo`) and nothing else.
  */
-import type { HostStat } from "@waterplane/shared";
+import { BRAND, type HostStat, type SavedHost } from "@waterplane/shared";
 import type { ConnInfo } from "../../sdk";
 
 /** The desktop's CPU/memory load, as the toast says it. */
 /** What the notifications screen says on a native shell with no background
- *  link and no push of its own (the iOS shell): the truth, not a switch. */
+ *  link and no push of its own (an iOS shell older than its `ShellPush` plugin):
+ *  the truth, not a switch. A shell with `ShellPush` gets the switch instead
+ *  (`push.ts`), so this is never shown there. */
 export const NO_BACKGROUND_ALERTS =
   "This app has no OS push and no background link — alerts show in the in-app feed while it is open.";
 
@@ -54,4 +56,25 @@ export function loginCodeProblem(code: string): string | null {
   if (!code) return "phone clipboard is empty — copy the code from the sign-in page first";
   if (/\s/.test(code)) return "that does not look like a code — copy just the code and try again";
   return null;
+}
+
+/**
+ * Settings › app version, on a shell that takes an update only from a desktop whose key it holds
+ * (`ShellUpdate.info().requiresPin`, the iPhone): why no update is coming, for the real state.
+ * Null when updates do come from the desktop in use (its key is held) or the shell needs no key.
+ * `pins` are the desktop ids whose key the shell holds; `active` is the desktop in use.
+ */
+export function updatePinLine(requiresPin: boolean, pins: readonly { hostId: string }[] | null, hosts: readonly SavedHost[], active: SavedHost | null): string | null {
+  if (!requiresPin || pins === null) return null;
+  const held = new Set(pins.map((p) => p.hostId));
+  if (active?.hostId && held.has(active.hostId)) return null;
+  const how = `a pairing code hands over the key that signs updates (on the desktop run "${BRAND.slug} pair", or on a phone already paired to it open Desktops and tap its QR icon)`;
+  const keeps = "Until then the app keeps the build it has.";
+  const pinned = hosts.filter((h) => h.hostId && held.has(h.hostId)).map((h) => h.name);
+  if (!active) return `This app takes updates only from a desktop paired with a pairing code: ${how}. ${keeps}`;
+  if (active.updateKey) {
+    return `${active.name} offered the key that signs its updates, but this phone has not taken it yet, so no update comes from it. The app asks again the next time it connects. ${keeps}`;
+  }
+  const others = pinned.length ? ` Updates come only from ${pinned.join(", ")} now.` : "";
+  return `${active.name} was added without a pairing code, so this app takes no update from it: ${how}.${others} ${keeps}`;
 }

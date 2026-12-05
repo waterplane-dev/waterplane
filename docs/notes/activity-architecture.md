@@ -56,7 +56,7 @@ the one exception because they ALWAYS had per-row state; they moved unchanged.
   through every exported pure function, and a digest of each observation is compared with
   `tools/activitypins.golden.json`. It was recorded BEFORE the move and passed unchanged after. A
   deliberate behaviour change regenerates it with `WATERPLANE_REGOLDEN=1` and says so in its commit.
-- `tools/webshape.test.mjs` ratchets both facades and lists every file in `activity/` with its cap.
+- `tools/webshapesplits.test.mjs` ratchets both facades and lists every file in `activity/` with its cap.
 - The sheet was server-rendered (`renderToStaticMarkup`, five prop variants over ~190 rows) from the
   pre-split and post-split trees: 950,596 bytes each, identical. Selection mode (the bulk bar) is
   client state and is not in that render; it moved verbatim and is type-checked.

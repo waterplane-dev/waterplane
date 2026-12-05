@@ -10,7 +10,6 @@
     "declaration": false,
     "sourceMap": false,
     "types": [],
-    "baseUrl": ".",
     // react / lucide imported from ../web/src must resolve to THIS package's copy (esbuild does the same via nodePaths).
     "paths": {
       "@waterplane/shared": ["../shared/src/index.ts"],

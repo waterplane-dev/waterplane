@@ -59,8 +59,9 @@ test("P2: each ledger read is made once, and the caches are touched only by sdk/
     // A contributed ledger view's document (`LedgerViewDef`), one `GuestRead` per view.
     "ledgers.viewDoc(": "TokenStatsSheet.tsx",
     // 2026-10-09: lifted into the body — the week card's points calibrate off the same readings.
-    "ledgers.usageLog(": "TokenStatsBody.tsx",
-    "ledgers.tokenWindows(": "TokenStatsBody.tsx",
+    // 2026-12-03: and from the body into `useAccountReads.ts` (the live-account reads, called in the same place).
+    "ledgers.usageLog(": "useAccountReads.ts",
+    "ledgers.tokenWindows(": "useAccountReads.ts",
   };
   // Outside the screen: the week-share calibration (features/tokens) folds ONE
   // cell per `/usage` reading so a turn's cost can read as a share of the week.
@@ -73,7 +74,9 @@ test("P2: each ledger read is made once, and the caches are touched only by sdk/
   // 2026-10-15: the body's third read is the dollar period's (`periodcost:`, the month card).
   // 2026-11-16 (setup check X1): the insights' span-before read (`costwindow-prev:`) is gone.
   assert.deepEqual(counts("ledgers.costWindow("), {
-    "extensions/token-stats/web/TokenStatsBody.tsx": 3,
+    // 2026-12-03: the week's and the period's in `useAccountReads.ts`, the span's own in `useSpanCost.ts`.
+    "extensions/token-stats/web/useAccountReads.ts": 2,
+    "extensions/token-stats/web/useSpanCost.ts": 1,
     "web/src/features/fanout/FanoutCostHint.tsx": 1,
   });
   const cache = {};
@@ -114,6 +117,8 @@ const HOOKS = {
     // 2026-10-30: `weekBack`, which week the weekly chart shows.
     "useEffect", "useState",
   ],
+  // 2026-12-03 (B5): the body's reads and series moved into four hooks, called in the SAME places; each
+  // hook keeps its own inner order below, so the flattened sequence is the one measured on HEAD 88b155a.
   TokenStatsBody: [
     // Local-model split: the first useState + useMemo are `allModels` and the
     // Anthropic-only cut (`localSplit.ts`), ahead of everything that reads `doc`.
@@ -125,24 +130,40 @@ const HOOKS = {
     // is followed by its `useRescan` (the rescan counter left the cache keys).
     "useState", "useOfflineGate", "useState", "useState", "useState", "useRemoteResource", "useRescan", "useState", "useCallback", "useState", "useState", "useState", "useState",
     // 2026-10-15: ONE `span` state replaced `range`, `scope` and the calendar week's `weekAt` (and
-    // its seeding effect); the day and hour derivations moved below `active`, which they now read.
-    // 2026-11-16 (setup check P2): `topIds` (the costliest list's door cut) and the landed-once ref.
+    // its seeding effect). 2026-11-16 (setup check P2): `topIds` (the costliest list's door cut) and the landed-once ref.
     "useState", "useState", "useRef", "useBoxWidth",
-    // the two live cuts, the specs, then the tokenwindows, usagelog and week cost-window reads, the
-    // dollar period's memo and its read, the grids and `picked`
-    "useMemo", "useMemo", "useRemoteResource", "useRescan", "useRemoteResource", "useRescan", "useRemoteResource", "useRescan", "useMemo", "useRemoteResource", "useRescan", "useMemo", "useMemo",
-    // range, days, daily, running, trend, mixRows, bands, agentDays, hourRows, hourly, the three fills
-    "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo",
-    // the span's own cost window; past 35 days the repos summed from the days (2026-11-22), then its
-    // repos; the calibration, the calendar cut, the clock, the span's money words
-    "useRemoteResource", "useRescan", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo",
+    // the live-account reads (`useAccountReads`), then `picked`
+    "useAccountReads", "useMemo",
+    // range, days, daily ... the three fills (`useSpanSeries`)
+    "useSpanSeries",
+    // the span's own cost window and its repos (`useSpanCost`); the calibration, the calendar cut
+    "useSpanCost", "useMemo", "useMemo",
+    // the span's money words and the clock (`useSpanWords`)
+    "useSpanWords",
     // the Setup check door's scroll-to-box effect. (2026-11-16, setup check X1: the insights panel and
     // its span-before read are gone; `FindingsLine` is one line into the Setup check, its own hooks.)
     "useEffect",
   ],
+  useAccountReads: [
+    "useAccountReads", // the signature itself matches the pattern
+    // the two live cuts, the specs, then the tokenwindows, usagelog and week cost-window reads, the
+    // dollar period's memo and its read, the grids
+    "useMemo", "useMemo", "useRemoteResource", "useRescan", "useRemoteResource", "useRescan", "useRemoteResource", "useRescan", "useMemo", "useRemoteResource", "useRescan", "useMemo",
+  ],
+  useSpanSeries: [
+    "useSpanSeries", // the signature itself matches the pattern
+    // range, days, daily, running, trend, mixRows, bands, agentDays, hourRows, hourly, the three fills
+    "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo",
+  ],
+  useSpanCost: [
+    "useSpanCost", // the signature itself matches the pattern
+    // the span's own cost window; past 35 days the repos summed from the days (2026-11-22), then its repos
+    "useRemoteResource", "useRescan", "useMemo", "useMemo",
+  ],
+  useSpanWords: ["useSpanWords", "useMemo"], // the signature itself, then the clock slots
 };
 
-test("P3: TokenStatsSheet, LimitWindows and TokenStatsBody call their hooks in the HEAD order", () => {
+test("P3: TokenStatsSheet, LimitWindows, TokenStatsBody and its four extracted hooks call their hooks in the HEAD order", () => {
   for (const [name, want] of Object.entries(HOOKS)) assert.deepEqual(hooksOf(name).hooks, want, name);
 });
 

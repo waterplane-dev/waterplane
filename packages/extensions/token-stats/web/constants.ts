@@ -43,3 +43,8 @@ export const HISTORY_HOURS = 24;
  *  (`usageSpan`'s `back`). The five-hour chart clips to its day; every other
  *  reader of these samples clips to its own window. */
 export const FETCH_HOURS = 30 * 24 + 1;
+
+/** The overview's key on the ledger-tab state — not a backend id (those match `^[a-z]`). */
+export const ALL_TAB = "*all";
+/** The local runner's tab on the same state — what ollama itself did, not a backend's ledger. */
+export const RUNNER_TAB = "*runner";

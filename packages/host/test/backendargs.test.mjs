@@ -203,3 +203,12 @@ test("every launch carries the repo-facing skill as a plugin dir, written where 
   assert.doesNotMatch(text, /127\.0\.0\.1:\d/, "no port is written into the shared file");
   assert.deepEqual(withHostApi(PORT, { X: "1" }), { [envName("API")]: `http://127.0.0.1:${PORT}`, X: "1" }, "each pane gets its own host");
 });
+
+test("a --model with cmd.exe metacharacters is refused before any spawn; real ids pass", () => {
+  for (const bad of ['x" & calc', "a%PATH%", "a^b", "a b", "a|b", "a;b", "$(x)", "`x`", "-x", "a\nb"]) {
+    assert.throws(() => plan({ launch: { model: bad } }), /model name/, bad);
+  }
+  for (const ok of ["opus", "sonnet", "claude-sonnet-4-5", "claude-opus-4-5[1m]", "ollama/qwen3:8b", "default"]) {
+    assert.equal(plan({ launch: { model: ok } }).args[plan({ launch: { model: ok } }).args.indexOf("--model") + 1], ok);
+  }
+});

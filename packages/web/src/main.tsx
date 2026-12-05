@@ -29,6 +29,7 @@ import { startLanRoute } from "./lanLink";
 import { installShellNet } from "./shellNet";
 import { startScrollKeep } from "./scrollKeep";
 import { installShellShare } from "./shellShare";
+import { primeLockNouns } from "./nativeKeystore";
 import { installVscodeShell } from "./vscodeShell";
 import { BootGuard, armBootTrap } from "./BootGuard";
 import { HostSetup } from "./HostSetup";
@@ -147,6 +148,9 @@ startScrollKeep();
 // `window.shellShare` — another app's share sheet (`shellShare.ts`). Same
 // reason again: a cold start from a share asks before React has mounted.
 installShellShare();
+// The lock words (Face ID / passcode on an iPhone) asked of the shell once, no sheet, before a
+// lock or seal row paints them (`nativeKeystore.ts`; nothing in a browser).
+primeLockNouns();
 // Links that are not `openExternal` calls (`<a target="_blank">`) in an editor frame.
 installVscodeShell();
 

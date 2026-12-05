@@ -26,12 +26,21 @@ export interface StillDeps {
   timeoutMs?: number;
 }
 
+/** The last non-empty stderr line, as ": <line>" (≤200 chars), or "" when the helper said nothing. */
+export function stderrLine(tail: string): string {
+  const line = tail.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
+  return line ? `: ${line.slice(0, 200)}` : "";
+}
+
 export async function takeStill(d: StillDeps): Promise<PluginScreenStill> {
   const st = await d.bin.check();
   if (st.kind !== "current" && st.kind !== "prebuilt") return { note: STILL_NOT_BUILT };
   return new Promise((resolve) => {
-    const child = spawn(st.path, ["serve", ...d.args], { stdio: ["pipe", "pipe", "ignore"] });
+    const child = spawn(st.path, ["serve", ...d.args], { stdio: ["pipe", "pipe", "pipe"] });
     const reader = new RecordReader();
+    let errTail = "";
+    child.stderr.on("data", (b: Buffer) => { errTail = (errTail + b.toString("utf8")).slice(-2000); });
+    child.stderr.on("error", () => { /* the exit handler says what happened */ });
     let done = false;
     const finish = (r: PluginScreenStill): void => {
       if (done) return;
@@ -46,7 +55,7 @@ export async function takeStill(d: StillDeps): Promise<PluginScreenStill> {
     const timer = setTimeout(() => finish({ note: "The desktop helper (wp-desktop) sent no picture in time." }), d.timeoutMs ?? STILL_TIMEOUT_MS);
     child.stdin.on("error", () => { /* EPIPE: the exit handler says what happened */ });
     child.on("error", (err) => finish({ note: `The desktop helper (wp-desktop) could not be started: ${err.message}.` }));
-    child.on("exit", (code, signal) => finish({ note: `The desktop helper (wp-desktop) ended without a picture (${signal ?? `exit ${code}`}).` }));
+    child.on("close", (code, signal) => finish({ note: `The desktop helper (wp-desktop) ended without a picture (${signal ?? `exit ${code}`})${stderrLine(errTail)}.` }));
     child.stdout.on("data", (b: Buffer) => {
       if (done) return;
       for (const r of reader.push(b)) {

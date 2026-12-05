@@ -378,7 +378,7 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
         )}
       </header>
       {/* A queued open has NO status line: where it is is said once, on the line at the top of the
-          session area (`TermArea.tsx` `.term-pending`), and the repo is the title above. Two more
+          session area (`PendingCard.tsx` `.term-pending`), and the repo is the title above. Two more
           rows of chrome cost the line its room with the keyboard up (owner's 11-18 screenshot).
           `+ later` has no such line, so it keeps this one. */}
       {pending && isLaterId(active.id) && (

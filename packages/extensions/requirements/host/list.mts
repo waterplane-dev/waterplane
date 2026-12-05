@@ -32,6 +32,8 @@ export function readItems(scope: PluginRepoScope): { items: ReqItem[]; areas: st
 }
 
 const SHA = /^[0-9a-f]{7,40}$/;
+/** The most one-sha `git log` runs the fallback keeps in flight. */
+export const FALLBACK_PARALLEL = 8;
 
 /**
  * The subject and date of each sha an item names, in ONE `git log --no-walk` (async, 5 s fuse). A sha
@@ -40,16 +42,28 @@ const SHA = /^[0-9a-f]{7,40}$/;
 export async function commitFacts(worktree: string, shas: readonly string[]): Promise<Record<string, ReqCommit>> {
   const uniq = [...new Set(shas.filter((s) => SHA.test(s)))].slice(0, 400);
   if (!uniq.length) return {};
-  let out: string;
-  try {
-    out = (await execFileP("git", ["-C", worktree, "log", "--no-walk", "--ignore-missing", "--format=%H%x09%cs%x09%s", ...uniq],
-      { encoding: "utf8", timeout: 5000, maxBuffer: 4_000_000 })).stdout;
-  } catch { return {}; }
-  const lines = out.split("\n").filter(Boolean).map((l) => l.split("\t"));
+  const log = async (shas: string[]) => (await execFileP("git", ["-C", worktree, "log", "--no-walk", "--ignore-missing", "--format=%H%x09%cs%x09%s", ...shas],
+    { encoding: "utf8", timeout: 5000, maxBuffer: 4_000_000 })).stdout.split("\n").filter(Boolean).map((l) => l.split("\t"));
   const res: Record<string, ReqCommit> = {};
-  for (const sha of uniq) {
+  const put = (sha: string, lines: string[][]) => {
     const hit = lines.find((l) => l[0]!.startsWith(sha));
     if (hit) res[sha] = { sha: hit[0]!, date: hit[1] ?? "", subject: hit.slice(2).join("\t") };
+  };
+  try {
+    const lines = await log(uniq);
+    for (const sha of uniq) put(sha, lines);
+  } catch {
+    // One ambiguous or unreadable sha fails the whole `git log`: ask again one sha at a time, so the
+    // others keep their facts and only the bad one is absent. A sha naming several commits is absent too.
+    // At most FALLBACK_PARALLEL `git log` at once (up to 400 shas used to start 400 processes together).
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < uniq.length; i = next++) {
+        const sha = uniq[i]!;
+        try { const lines = await log([sha]); if (lines.length === 1) put(sha, lines); } catch { /* absent */ }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(FALLBACK_PARALLEL, uniq.length) }, worker));
   }
   return res;
 }
@@ -81,6 +95,8 @@ async function signature(scope: PluginRepoScope): Promise<string> {
 }
 
 const cache = new Map<string, { sig: string; list: Promise<ReqList> }>();
+/** Worktrees kept in `cache`; the least recently asked go first (a removed repo's entry ages out). */
+export const MAX_CACHED_LISTS = 32;
 
 /** The sheet's list, off the event loop and memoised on what it reads (`signature`): a repeat with nothing
  *  changed costs a few stats and one `rev-parse`. `setUp`/`scriptFound` are cheap and always fresh. */
@@ -90,10 +106,12 @@ export async function listOf(scope: PluginRepoScope): Promise<ReqList> {
   let hit = cache.get(wt);
   if (!hit || hit.sig !== sig) {
     const list = compute(scope);
-    hit = { sig, list };
-    cache.set(wt, hit);
-    list.catch(() => { if (cache.get(wt) === hit) cache.delete(wt); });
+    const fresh = { sig, list };
+    hit = fresh;
+    list.catch(() => { if (cache.get(wt) === fresh) cache.delete(wt); });
   }
+  cache.delete(wt); cache.set(wt, hit); // most recent last
+  while (cache.size > MAX_CACHED_LISTS) cache.delete(cache.keys().next().value as string);
   const list = await hit.list;
   return { ...list, setUp: isSetUp(wt), scriptFound: existsSync(UPDATE_SCRIPT) };
 }

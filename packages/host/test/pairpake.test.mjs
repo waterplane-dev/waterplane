@@ -14,12 +14,15 @@ import {
 import {
   PairStore, codeMayCross, handlePairAuthed, handlePairPage, handlePairPreAuth, invalidPage, pairNetFrom, pakeFinishLimit, pakeRoute, pakeStartLimit, plainSocketPage, redeemPair,
 } from "../dist/pair.js";
+import { configureOrigins } from "../dist/origin.js";
+import { noteTlsServerName } from "../dist/net.js";
 import { PAKE_MAX_SESSIONS, PAKE_MISS_CAP, PAKE_SESSION_TTL_MS } from "../dist/pairpake.js";
 import { AuthManager } from "../dist/auth.js";
 import { pairLines } from "../dist/cli/pair.js";
 
 const root = () => mkdtempSync(join(tmpdir(), "waterplane-pake-"));
 const clock = (t = 1_000_000) => { const c = { t, now: () => c.t }; return c; };
+await (await import("../dist/net.js")).setBoundTailnetIp("100.64.0.1"); // a tailnet peer arrives on our Tailscale IP
 const NET = { name: "SECRETHOST", base: "http://100.64.1.2:8770", httpsUrl: null, lanBase: "http://192.168.1.20:8770" };
 const TLS = { port: 8771, spki: "cd".repeat(32) };
 
@@ -412,7 +415,9 @@ test("five boxes fit under the body cap", async () => {
 /** A fake req/res pair, the body an async iterable as a real request's is. */
 function fakeReq(url, addr = "10.9.0.1", method = "GET", body = "", headers = {}, socket = {}) {
   const req = Readable.from(body ? [Buffer.from(body)] : []);
-  return Object.assign(req, { url, method, headers, socket: { remoteAddress: addr, ...socket } });
+  const out = Object.assign(req, { url, method, headers, socket: { remoteAddress: addr, localAddress: addr.startsWith("100.") ? "100.64.0.1" : "127.0.0.1", ...socket } });
+  if (socket.servername) noteTlsServerName(out.socket); // the request's own socket, a copy of the one passed
+  return out;
 }
 function fakeRes() {
   const r = { status: 0, headers: {}, body: "" };
@@ -428,6 +433,15 @@ const APK = () => {
   return { path, size: 3, mtimeMs: Date.now() };
 };
 
+const BROWSER_NAME = "box.example.test";
+configureOrigins({ port: 8770, tlsPort: 8771, tlsName: BROWSER_NAME });
+/** A TLS socket whose handshake asked for `name`, as `net.ts` notes it. */
+function tlsSocket(name) {
+  const s = { encrypted: true, servername: name, getProtocol: () => "TLSv1.3", isSessionReused: () => false };
+  noteTlsServerName(s);
+  return s;
+}
+
 let addrSeq = 0;
 const next = () => ++addrSeq;
 
@@ -437,9 +451,11 @@ const PROTECTED = [
   ["loopback", () => ["127.0.0.1", { host: "127.0.0.1:8770" }, {}]],
   ["tailnet", () => [`100.64.7.${next()}`, {}, {}]],
   ["through tailscale serve", () => ["127.0.0.1", { host: "box.tail1234.ts.net", "x-forwarded-for": `100.64.8.${next()}`, "tailscale-user-login": "a@b" }, {}]],
-  ["TLS from the Wi-Fi", () => [`192.168.7.${next()}`, {}, { encrypted: true }]],
+  ["TLS from the Wi-Fi at the browser certificate's name", () => [`192.168.7.${next()}`, {}, tlsSocket(BROWSER_NAME)]],
 ];
 const PLAIN = [
+  ["TLS from the Wi-Fi at a name the browser cannot check", () => [`192.168.6.${next()}`, {}, tlsSocket("192.168.1.20")]],
+  ["TLS from the Wi-Fi with no name asked", () => [`192.168.5.${next()}`, {}, { encrypted: true }]],
   ["plain from the Wi-Fi", () => [`192.168.8.${next()}`, {}, {}]],
   ["plain from a public address", () => [`203.0.113.${next()}`, {}, {}]],
   ["no address at all", () => [undefined, {}, {}]],
@@ -541,8 +557,45 @@ test("codeMayCross reads requestPeerKind's answer and the socket, nothing else",
   assert.equal(codeMayCross("tailscale", {}), true);
   for (const kind of ["lan", "public", "unknown"]) {
     assert.equal(codeMayCross(kind, {}), false, kind);
-    assert.equal(codeMayCross(kind, { encrypted: true }), true, kind);
+    assert.equal(codeMayCross(kind, { encrypted: true }), false, `${kind}: TLS with no name is not a browser's`);
+    assert.equal(codeMayCross(kind, tlsSocket("192.168.1.20")), false, `${kind}: the self-signed leaf only the app can check`);
+    assert.equal(codeMayCross(kind, tlsSocket(BROWSER_NAME)), true, kind);
   }
+});
+
+async function redeemOver(w, code, kind, socket, addr) {
+  const res = fakeRes();
+  await handlePairPreAuth(fakeReq("/api/pair/redeem", addr, "POST", JSON.stringify({ code, deviceName: "x" }), {}, socket), res, kind, w.deps);
+  return res;
+}
+
+test("redeem on a plain or unverifiable socket burns the code and mints nothing", async () => {
+  for (const [what, socket] of [["plain", {}], ["self-signed TLS", tlsSocket("192.168.1.20")]]) {
+    const w = world();
+    const { code } = w.store.mint(null);
+    const res = await redeemOver(w, code, "lan", socket, `192.168.4.${next()}`);
+    assert.equal(res.status, 403, what);
+    assert.equal(JSON.parse(res.body).token, undefined, what);
+    assert.equal(w.store.peek(code), "used", `${what}: the code is spent`);
+  }
+});
+
+test("redeem on a plain socket with no password set is refused no-password and the code stays unspent", async () => {
+  const w = world({ password: false });
+  const { code } = w.store.mint(null);
+  const res = await redeemOver(w, code, "lan", {}, `192.168.4.${next()}`);
+  assert.equal(JSON.parse(res.body).error, "no-password");
+  assert.equal(w.store.peek(code), "ok");
+});
+
+test("redeem at the browser certificate's name still pairs, and a loopback redeem too", async () => {
+  const w = world();
+  const a = w.store.mint(null).code;
+  const ok = await redeemOver(w, a, "lan", tlsSocket(BROWSER_NAME), `192.168.4.${next()}`);
+  assert.equal(ok.status, 200);
+  assert.ok(JSON.parse(ok.body).token);
+  const b = w.store.mint(null).code;
+  assert.equal((await redeemOver(w, b, "loopback", {}, "127.0.0.1")).status, 200);
 });
 
 const netOf = (over) => pairNetFrom({ port: 8770, name: "h", httpsUrl: null, tailscale: null, hostEnv: undefined, allowPublic: false, lanIps: [], ...over });

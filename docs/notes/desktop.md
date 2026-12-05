@@ -27,13 +27,27 @@ SDK owns it, `local/extension-boundary`).
 
 (The vault extension's boot helper `wp-vault-boot` follows the same rules: rebuild only when `build.sh --hash` changes, identity handed in from `BRAND`, never read with a mismatched hash — `packages/extensions/vault/helper/PROTOCOL.md`.)
 
-- **Built on first use** by `swiftc` into `<state dir>/bin/wp-desktop`, ad-hoc signed; no Xcode
+- **Built on first use** by `swiftc` into `<state dir>/bin/wp-desktop`, signed by `build.sh`; no Xcode
   command line tools means the sentence `xcode-select --install`, not a stack trace. Nothing builds at
   import or activate; one build at a time; a failed build is not retried for a minute.
-- **macOS keys Screen Recording and Accessibility on the binary's code signature.** An ad-hoc
-  signature IS the cdhash, so every rebuild is a new binary and both grants are gone. So it rebuilds
-  **only when `build.sh --hash` differs** from the `.srchash` the last build left, and says so (log
-  and setup row) whenever a rebuild replaced an existing binary.
+- **macOS keys Screen Recording and Accessibility on the binary's designated requirement.** `build.sh`
+  signs with a local self-signed certificate it makes once on that Mac (its own keychain beside the
+  binary); the requirement then names the certificate, is the same for every rebuild, and the grants
+  stay. `.signing` beside the binary records `cert <sha1>` or `adhoc`. When no certificate can be made
+  it falls back to an ad-hoc signature, whose requirement IS the cdhash: every such rebuild is a new
+  binary and both grants are gone. So it rebuilds **only when `build.sh --hash` differs** from the
+  `.srchash` the last build left, and says (log and setup row) whenever a rebuild replaced a binary
+  and the signing did not carry the grants over (`helperbin.mts`: same `cert` line before and after
+  keeps them; ad-hoc, or a different certificate, loses them).
+- **The first certificate-signed build still costs one re-grant.** It replaces an ad-hoc binary, so the
+  stored requirement (the cdhash) no longer matches: grant Screen Recording and Accessibility to
+  `wp-desktop` again (Settings › Privacy & Security), or Remote desktop and the screenshot fallback end
+  in "Screen Recording is not granted" until someone sits at the Mac. The Intel fix of 2026-12-03
+  (target architecture, from `sysctl -n hw.optional.arm64` so an x64 node on Apple silicon still builds arm64, or `WP_DESKTOP_ARCH`, is in the hash; editing `build.sh` for it changed the hash again the same day, folded into that one re-grant) and the signing change each
+  rebuild an install once, so that one grant is the last for a Mac whose build signs with the
+  certificate. A helper edit is free after that on such a Mac; on one that fell back to ad-hoc (setup
+  row says so) every edit under `helper/` still costs both grants, `build.sh` and `Info.plist` being in
+  the hash too. Say in the commit message when a helper change re-grants, so the release notes can tell Mac users.
 - **The identity is the brand's, handed in, not spelled.** `helperbin.mts` reads `BRAND` and passes
   `WP_DESKTOP_ID` (the app id's prefix plus `.wp-desktop`) and `WP_DESKTOP_NAME` to `build.sh` for both
   `--hash` and the build; `Info.plist` is a template filled into a scratch file. The identifier stays

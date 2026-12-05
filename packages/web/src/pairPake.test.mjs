@@ -10,8 +10,8 @@ import {
 } from "@waterplane/shared";
 
 import {
-  PAIR_ASK_OLD, PAIR_ASK_PHONE, PAIR_COMMIT_WRONG, PAIR_NO_PASSWORD_PLAIN, PAIR_SEAL_WRONG, PAIR_SECURE_ONLY, PAIR_SECURE_ONLY_PHONE,
-  codeMark, codeWentPlain, markCodePlain, pairStep, pairUnreachable, readSealedReply,
+  PAIR_ASK_OLD, PAIR_COMMIT_WRONG, PAIR_NO_PAKE_PHONE, PAIR_NO_PASSWORD_PLAIN, PAIR_REDEEM_CANCELLED, PAIR_SEAL_WRONG, PAIR_SECURE_ONLY, PAIR_SECURE_ONLY_PHONE,
+  codeMark, codeWentPlain, markCodePlain, pairStep, pairUnreachable, readSealedReply, redeemProblem,
 } from "./pairPake.ts";
 import { pinSealed } from "./pairNative.ts";
 import { LS } from "./storage.ts";
@@ -213,12 +213,12 @@ test("no answer at all says what to check, in words for that kind of address", a
   assert.deepEqual(await pairStep(target(), true, BOX, late), { kind: "stop", why: pairUnreachable(LAN, true) });
 });
 
-test("a phone with no WebCrypto: asked on a plain address, refused under s=1, straight on where protected", async (t) => {
+test("a phone with no WebCrypto: stopped with the reason on a plain address, never asked; refused under s=1, straight on where protected", async (t) => {
   const was = Object.getOwnPropertyDescriptor(globalThis, "crypto");
   Object.defineProperty(globalThis, "crypto", { value: { getRandomValues: (b) => b }, configurable: true });
   t.after(() => Object.defineProperty(globalThis, "crypto", was));
   const none = { start: async () => assert.fail("nothing is sent"), finish: async () => assert.fail("nothing is sent") };
-  assert.deepEqual(await pairStep(target(), true, BOX, none), { kind: "ask", ask: PAIR_ASK_PHONE });
+  assert.deepEqual(await pairStep(target(), true, BOX, none), { kind: "stop", why: PAIR_NO_PAKE_PHONE });
   assert.deepEqual(await pairStep(target({ secure: true }), true, BOX, none), { kind: "stop", why: PAIR_SECURE_ONLY_PHONE });
   assert.deepEqual(await pairStep(target({ base: TAIL }), false, BOX, none), { kind: "redeem" });
   assert.equal(await codeMark(CODE), null);
@@ -281,7 +281,7 @@ test("a sealed pairing pins TLS under the ROW id and asks about the update key u
   });
   await pinSealed(HOST, SEALED);
   assert.deepEqual(calls, [
-    ["setPin", { hostId: "row1", spki: SPKI }],
+    ["setPin", { hostId: "row1", spki: SPKI, origins: ["https://192.168.1.20:8771"] }],
     ["pinUpdateKey", { hostId: "abcd1234", name: "studio", key: UPDATE_KEY }],
   ]);
   calls.length = 0;
@@ -302,4 +302,11 @@ test("a shipped APK has neither plugin, and a shell that refuses cannot fail the
     ShellUpdate: { pinUpdateKey: async () => { throw new Error("bad"); } },
   });
   await pinSealed(HOST, SEALED);
+});
+
+test("redeemProblem: `used` after a send the person agreed to is the desktop's cancel, anywhere else a spent code", () => {
+  const used = { ok: false, error: "used" };
+  assert.equal(redeemProblem("ask", used), PAIR_REDEEM_CANCELLED);
+  assert.notEqual(redeemProblem("redeem", used), PAIR_REDEEM_CANCELLED);
+  assert.notEqual(redeemProblem("ask", { ok: false, error: "invalid" }), PAIR_REDEEM_CANCELLED);
 });

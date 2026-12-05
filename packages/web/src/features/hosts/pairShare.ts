@@ -19,6 +19,25 @@ export function pairLinkOf(m: Pick<PairMintResponse, "base" | "lanBase" | "landi
   return pairLanOnly(m) ? m.deepLink : m.landingUrl;
 }
 
+/** Which QR the sheet shows. `lanWeb` is the Wi-Fi address itself, for a phone with neither the app
+ *  nor Tailscale: no code in it (a plain socket burns one), the browser signs in with the LAN password. */
+export type PairQrMode = "tailnet" | "lanApp" | "lanWeb";
+
+/** The QRs this mint can show, the first one being what the sheet opens on. */
+export function pairModes(m: Pick<PairMintResponse, "base" | "lanBase" | "lanDeepLink">): PairQrMode[] {
+  const lanOnly = pairLanOnly(m);
+  const out: PairQrMode[] = [];
+  if (!lanOnly) out.push("tailnet");
+  if (lanOnly || m.lanDeepLink) out.push("lanApp");
+  if (m.lanBase) out.push("lanWeb");
+  return out;
+}
+
+/** What the browser QR holds: the plain LAN address, never a code. */
+export function pairWebUrl(m: Pick<PairMintResponse, "lanBase">): string | null {
+  return m.lanBase ? `${m.lanBase}/` : null; // the host builds it as http://<ip>:<port>, no slash
+}
+
 /** The share sheet's text: the link first (it carries the code), then the code. */
 export function pairShareText(m: Pick<PairMintResponse, "base" | "lanBase" | "landingUrl" | "deepLink" | "lanDeepLink" | "code">, hostName: string | null, overLan = false): string {
   const who = hostName ? ` with ${hostName}` : "";

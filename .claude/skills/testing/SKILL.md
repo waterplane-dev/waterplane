@@ -17,7 +17,7 @@ really fails on that behaviour (skill `requirements`).
    ackId may be minted — counted per file — and `writeOutbox` as the store's one writer),
    `core/compose/compose.test.mjs`, `core/prefs.test.mjs`, `core/launcher/model.test.mjs`, and each
    feature's `features/<x>/logic.test.mjs`. `tools/*.test.mjs` is the REPO rather than the code:
-   `claudemd` (CLAUDE.md's budget, the skill and router rules, reasoning-in-docs), `webshape`/`hostshape` (ratchets and
+   `claudemd` (CLAUDE.md's budget, the skill and router rules, reasoning-in-docs), `webshape`(+`webshapesplits`, `webshapemarkup`)/`hostshape` (ratchets and
    layout), `featureboundary`/`nosilentsend` (the two lint rules, both ways), `guards`.
 2. **`npm run test:host`** — `packages/host/test/*.test.mjs` (+ `packages/extensions/*/test/*.test.mjs`)
    over `host/dist`, through `scripts/run-node-tests.mjs` (re-runs up to 5 failing files alone; a

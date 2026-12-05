@@ -2,10 +2,12 @@
  * Building `wp-desktop` and keeping it (helper/PROTOCOL.md, "Build and placement").
  *
  * The binary lives at `<state dir>/bin/wp-desktop`, a stable path, because TCC lists a bare binary
- * by its path and judges it by its code signature. An ad-hoc signature IS the cdhash, so every
- * rebuild makes macOS forget the Screen Recording and Accessibility grants: rebuild only when
- * `build.sh --hash` differs from the `.srchash` the last build left beside the binary, and say so
- * — in the log and in the setup row — whenever a rebuild replaced a binary that had existed.
+ * by its path and judges it by its designated requirement. build.sh signs with this Mac's own
+ * local certificate (`.signing` beside the binary says "cert <sha1>"), whose requirement survives a
+ * rebuild; when that failed it signs ad-hoc ("adhoc"), whose requirement IS the cdhash, so that
+ * rebuild makes macOS forget Screen Recording and Accessibility. Rebuild only when `build.sh --hash`
+ * differs from the `.srchash` the last build left beside the binary, and say so — in the log and in
+ * the setup row — whenever a rebuild replaced a binary and the signing did not carry the grants over.
  *
  * Nothing builds at import or at activate. The first `ensure()` (a probe or an open) builds; one
  * build at a time, every caller awaits the same one. A failed build is not retried for a minute,
@@ -24,8 +26,10 @@ export interface HelperState {
   path: string;
   /** The source's hash now, when known. */
   hash?: string;
-  /** When a rebuild replaced an existing binary in this process (its grants are gone). */
+  /** When a rebuild replaced an existing binary in this process and its grants are gone. */
   rebuiltAt?: number;
+  /** The installed binary is signed with this Mac's certificate, so a rebuild keeps its grants. */
+  keepsGrants?: boolean;
   /** The sentence for `failed` / `no-toolchain` / `no-source`. */
   reason?: string;
 }
@@ -115,7 +119,7 @@ export class HelperBin {
     this.hashAt = this.now();
     const built = readText(this.path + ".srchash");
     const kind: HelperKind = !existsSync(this.path) ? "missing" : built === hash ? "current" : "stale";
-    this.st = { kind, path: this.path, hash, ...(this.st.rebuiltAt ? { rebuiltAt: this.st.rebuiltAt } : {}) };
+    this.st = { kind, path: this.path, hash, ...(this.st.rebuiltAt ? { rebuiltAt: this.st.rebuiltAt } : {}), ...(this.certSigned() ? { keepsGrants: true } : {}) };
     return this.state();
   }
 
@@ -138,8 +142,9 @@ export class HelperBin {
     if (this.building) return this.building;
     if (!this.o.sourceDir) return Promise.resolve({ ok: false, reason: NO_SOURCE });
     const replacing = existsSync(this.path);
+    const signedBefore = readText(this.path + ".signing");
     this.o.log(replacing
-      ? this.grants ? "rebuilding wp-desktop: its source changed. macOS ties Screen Recording and Accessibility to the exact binary, so both must be granted again afterwards" : "rebuilding wp-desktop: its source changed"
+      ? this.grants && !this.certSigned() ? "rebuilding wp-desktop: its source changed. It was signed ad-hoc, which ties Screen Recording and Accessibility to the exact binary, so both must be granted again afterwards" : "rebuilding wp-desktop: its source changed"
       : `building wp-desktop into ${this.path} (about a minute)`);
     const prev = this.st;
     this.st = { kind: "building", path: this.path, ...(prev.hash ? { hash: prev.hash } : {}), ...(prev.rebuiltAt ? { rebuiltAt: prev.rebuiltAt } : {}) };
@@ -153,8 +158,11 @@ export class HelperBin {
       }
       const hash = readText(this.path + ".srchash") || prev.hash;
       this.hashAt = this.now();
-      const lostGrants = replacing && this.grants;
-      this.st = { kind: "current", path: this.path, ...(hash ? { hash } : {}), ...(lostGrants ? { rebuiltAt: this.now() } : prev.rebuiltAt ? { rebuiltAt: prev.rebuiltAt } : {}) };
+      // Same certificate before and after: the requirement macOS stored with the grant still holds.
+      const signedNow = readText(this.path + ".signing");
+      const kept = signedNow?.startsWith("cert ") === true && signedNow === signedBefore;
+      const lostGrants = replacing && this.grants && !kept;
+      this.st = { kind: "current", path: this.path, ...(hash ? { hash } : {}), ...(lostGrants ? { rebuiltAt: this.now() } : prev.rebuiltAt ? { rebuiltAt: prev.rebuiltAt } : {}), ...(this.certSigned() ? { keepsGrants: true } : {}) };
       this.o.log(`built wp-desktop ${hash ?? ""} in ${((this.now() - t0) / 1000).toFixed(1)} s${lostGrants ? "; grant Screen Recording and Accessibility to it again" : ""}`);
       return { ok: true, path: this.path };
     }).finally(() => { this.building = null; });
@@ -162,6 +170,9 @@ export class HelperBin {
   }
 
   get isBuilding(): boolean { return this.building !== null; }
+
+  /** The installed binary carries this Mac's certificate signature (build.sh's `.signing`). */
+  private certSigned(): boolean { return this.grants && readText(this.path + ".signing")?.startsWith("cert ") === true; }
 
   private fail(kind: "failed" | "no-toolchain", reason: string): void {
     this.failedAt = this.now();

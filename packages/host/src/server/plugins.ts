@@ -72,6 +72,7 @@ export function createPlugins(ctx: ServerCtx, ptyHeld: (ws: WebSocket) => boolea
     repoApps: async () => (await hostAppReadiness(ctx)).apps, // `api.repoApps()`
     // `api.revokeDevice` (in-repo extensions only): the same two steps as `POST /api/devices/revoke` (`authroutes.ts`).
     revokeDevice: (id) => { const revoked = ctx.auth.devices.revoke(id); return { revoked, closedSockets: revoked ? ctx.closeDevice(id) : 0 }; },
+    devicePaired: (id) => ctx.auth.devices.get(id) !== null, // `api.devicePaired` (2.17): the ledger's live rows (ended sign-ins excluded)
     decision: (row) => ctx.decisionLog.add(row),
     meter: (e) => ctx.meter.record(e),
     notify: (kind, p) => ctx.notify(kind, p),

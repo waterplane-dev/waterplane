@@ -33,6 +33,7 @@ import {
 } from "@waterplane/shared";
 import type { KV } from "./hosts.ts";
 import { parseLanIdentity } from "./lanRoute.ts";
+import { redeemErrorText, type RedeemReply } from "./pairRedeem.ts";
 import { LS } from "./storage.ts";
 
 /** What `askConfirm` is handed. */
@@ -66,18 +67,22 @@ export const PAIR_ASK_OLD: PairAsk = {
   cancelLabel: "stop",
 };
 
-export const PAIR_ASK_PHONE: PairAsk = {
-  title: "This phone cannot run encrypted pairing",
-  lines: ["Its web view lacks what encrypted pairing needs.", UNPROTECTED],
-  confirmLabel: "pair unprotected",
-  cancelLabel: "stop",
-};
-
 export const PAIR_NOT_SENT = "Stopped. The code was not sent, and it still works.";
 export const PAIR_SECURE_ONLY =
   "That address did not answer encrypted pairing, and this code is for encrypted pairing only. Nothing was sent. Check the address on the desktop's screen: someone may be blocking it.";
 export const PAIR_SECURE_ONLY_PHONE =
   "This phone cannot run encrypted pairing, and this code is for encrypted pairing only. Nothing was sent. Pair over the desktop's Tailscale address instead.";
+export const PAIR_NO_PAKE_PHONE =
+  "This phone cannot run encrypted pairing, and a desktop that can does not pair over an unprotected connection. Nothing was sent. Pair over the desktop's Tailscale address, or open the desktop in a browser and sign in with its password.";
+/** After a redeem the person agreed to send unprotected came back `used`: an older desktop would say
+ *  that of a spent code, a newer one of any code that crossed a plain socket. */
+export const PAIR_REDEEM_CANCELLED =
+  "The desktop did not take this code, and it cannot be used again. A newer desktop does not pair over an unprotected connection: pair over Tailscale or from an updated app, or sign in with the password in a browser, then show a new code.";
+/** What the form says for a refused redeem: after a send the person agreed to (`ask`), `used` means the
+ *  desktop cancelled the code, not that someone spent it. */
+export function redeemProblem(nextKind: PairNext["kind"], reply: Extract<RedeemReply, { ok: false }>): string {
+  return nextKind === "ask" && reply.error === "used" ? PAIR_REDEEM_CANCELLED : redeemErrorText(reply);
+}
 export const PAIR_CODE_SENT_PLAIN =
   "This code already crossed the network unprotected, so this phone will not use it again. Show a new code on the desktop.";
 export const PAIR_NO_PASSWORD_PLAIN =
@@ -122,7 +127,9 @@ function notOk(a: Answer, plain: boolean): PairNext {
 function noPake(t: PairTarget, plain: boolean, side: "desktop" | "phone"): PairNext {
   if (!plain) return { kind: "redeem" };
   if (t.secure) return { kind: "stop", why: side === "phone" ? PAIR_SECURE_ONLY_PHONE : PAIR_SECURE_ONLY };
-  return { kind: "ask", ask: side === "phone" ? PAIR_ASK_PHONE : PAIR_ASK_OLD };
+  // A phone that cannot run PAKE cannot tell an older desktop from a newer one, which refuses every
+  // plain redeem: asking would end in a burned code, so it stops and says why.
+  return side === "phone" ? { kind: "stop", why: PAIR_NO_PAKE_PHONE } : { kind: "ask", ask: PAIR_ASK_OLD };
 }
 
 /** A seal's contents, read as strictly as the wire is: one bad field and none of it is believed. */

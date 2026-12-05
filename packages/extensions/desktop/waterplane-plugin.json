@@ -19,7 +19,7 @@
       "kind": "switch",
       "key": "control",
       "label": "Let the phone control this desktop",
-      "note": "Clicks and keys from the phone reach every app on this desktop, with the same trust as typing into a session. Off: the phone can only watch.",
+      "note": "Clicks and keys from the phone reach every app on this desktop, with the same trust as typing into a session. Off: the phone can only watch (it still lists the open apps and window titles).",
       "default": false
     }
   ],

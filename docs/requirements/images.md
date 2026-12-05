@@ -100,10 +100,11 @@ Combining images finishes quickly: the full-size render starts while the preview
 - shipped: a53b73cd6
 
 
-### R-images-021 · shipped
+### R-images-021 · superseded
 The X on a session's new-files strip asks how long to hide it: clear these files only, this session, every session of this repo, or everywhere; Back answers cancel. Settings › Look and feel › new files strip: show again says what is hidden and brings it back.
 - asked: 2026-12-01 (session a7dd78cc: "if the user does x this ask if he wants to permanently for all sessions in any repo close it and not see it again, or for this one session in this repo... some meaningful options and option in the settings menu to reset this")
 - shipped: the commit naming R-images-021
+- superseded-by: R-images-025
 ### R-images-022 · requested
 All images in the inbox are displayed with proper, consistent spacing.
 - asked: 2026-11-27
@@ -116,3 +117,7 @@ Tapping the picture button opens the image picker and does not also trigger the 
 The camera button takes a photo and adds it to the message.
 - asked: 2026-11-28
 
+### R-images-025 · shipped
+The new-files strip has no question on hide: its hide button folds it into the counted hidden-strips button in the terminal's corner group like every other strip, a ghost of the strip visibly flies there and the button pulses, the first hide on a phone explains once in a dialog where hidden strips go and how they come back, and a new file brings the strip back by itself. Hides set under R-images-021 stay honoured and Settings still undoes them.
+- asked: 2026-12-03 (session 380a2665: "replace this options dialogue with a new default that always happens and should have a visualization to see where it goes and a one time information dialogue for this")
+- shipped: the commit naming R-images-025

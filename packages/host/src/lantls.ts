@@ -254,6 +254,16 @@ export function lanTlsSelfSigned(): boolean {
 }
 
 /**
+ * Whether this socket is on our TLS listener while the live leaf is one a CA signed (a person's own
+ * `TLS_CERT`): the one leaf a browser verifies by itself, whatever name it dialled. False on a plain
+ * socket, with no listener bound, and for any self-signed leaf, a hand-made one included, which only
+ * the app can check by its pin. `pair.ts`'s `codeMayCross` reads it beside the browser name.
+ */
+export function lanTlsCaLeaf(socket: object): boolean {
+  return live !== null && !live.selfSigned && isEncryptedSocket(socket);
+}
+
+/**
  * A self-signed port does not serve the web app: a browser click-through would read as protected and
  * is not (the phone pins the key instead). True for a request on a TLS socket while the live leaf is
  * self-signed; false on the plain port, with a person's own leaf, and where the handshake asked for the

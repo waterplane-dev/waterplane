@@ -3,6 +3,7 @@
  * that the button is the way back to it. At a cold start with the sign-ins sealed the same card is
  * the gate (`tokenSealActions.ts`): one sheet opens both, and it may offer a second way on.
  */
+import { useLockNouns } from "../../nativeKeystore";
 import { useEffect, useRef, useState } from "react";
 import { Fingerprint } from "lucide-react";
 import { lockBody, lockOnStart } from "../../appLock";
@@ -14,6 +15,8 @@ import { sealCardBody } from "./tokenSealActions";
 import { useSealGate } from "./store";
 
 export function LockScreen() {
+  // Re-render when the shell's lock words (Face ID, passcode) arrive: every sentence here reads them.
+  useLockNouns();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const running = useRef(false);

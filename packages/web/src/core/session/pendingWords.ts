@@ -53,7 +53,7 @@ export function pendingOpenState(f: PendingOpenFacts): PendingOpenState {
 
 /**
  * The pending screen says this ONCE, on its own line at the top of the session
- * area (`TermArea.tsx`'s `.term-pending`). The owner's 11-18 screenshot had one
+ * area (`PendingCard.tsx`'s `.term-pending`). The owner's 11-18 screenshot had one
  * fact five times — the link strip, the header line, the connection banner, a
  * floating card and the queue bar — so on this screen the header carries no
  * status, the banner is not drawn and the queue bar keeps only its buttons.

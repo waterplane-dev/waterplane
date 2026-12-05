@@ -32,7 +32,7 @@
  * for `addPadNote`'s reason: an old clip is old exactly because nobody has had
  * their words back yet.
  */
-import { retryDelay } from "@waterplane/shared";
+import { appendDictation, retryDelay } from "@waterplane/shared";
 
 /**
  * One recording waiting to be read, as it is persisted.
@@ -61,6 +61,106 @@ export interface HeldClip {
   /** The "it is being held" sentence has been said for this clip. Said ONCE:
    *  a toast per retry is noise about a condition that has not changed. */
   told?: boolean;
+  /** The person answered *Send unread* for these words (`ArmedSend`). */
+  armed?: ArmedSend;
+}
+
+/**
+ * **A send the person already decided on, kept WITH the recording it waits for.**
+ *
+ * *Send unread* used to be a promise held in the compose bar's memory: the
+ * moment the page reloaded (the app killed in the background, the socket's
+ * last-resort reload), or the person left the session, the transcript landed
+ * nowhere it would be sent — a held backlog row, the box of a screen nobody was
+ * looking at — and the prompt the person had sent was, to them, lost. Reported
+ * 2026-12-04: send while offline, or while the words are still being read, put
+ * the phone away, and the prompt never ran.
+ *
+ * So the decision is persisted on the clip. While the box that asked is still on
+ * screen the words land there and its own Send goes, as before; when it is not,
+ * the queue hands the words to the DESKTOP as a work item pinned to that session
+ * (`armedRow`), which runs it the moment the session is free — the phone may
+ * sleep from then on.
+ */
+export interface ArmedSend {
+  /** One Send: every clip it waited for carries the same token. */
+  token: string;
+  /** The session the words were sent to, and its repo. */
+  sid: string;
+  cwd: string;
+  /** What was typed before the words, sent first. Carried by the FIRST clip of
+   *  the token to be filed; the others then carry "" (`afterArmedFiled`). */
+  base: string;
+  /** When Send was tapped. */
+  at: number;
+  /** Where the bar was AIMED, when not at the box's own session (`sid`/`cwd`
+   *  above are where the typed part lives): another session, or — no `sid` — a
+   *  new session in that repo. A picture's submit is always the box's own. */
+  aim?: ArmedAim;
+}
+
+/** The bar's aim elsewhere, as a Send unread keeps it (`armAimOf`). */
+export interface ArmedAim { sid?: string; cwd: string }
+
+/**
+ * The work item an armed clip becomes: pinned to that session and run by the
+ * desktop when it is free — `idleBacklogRow`'s shape, the compose bar's own
+ * `when it's free`. Not a rescue: no `hold`, no mark; the person tapped Send.
+ */
+export interface ArmedFiling { text: string; repoDir: string; label: string; targetSessionId?: string; autoFire: true }
+
+/** The row a decision files: pinned to the session it aimed at, or — a new
+ *  session aimed at — the repo's, opening a session of its own when it runs. */
+export function armedFiling(armed: ArmedSend, text: string): ArmedFiling {
+  const to = armed.aim ?? { sid: armed.sid, cwd: armed.cwd };
+  return { text, repoDir: to.cwd, label: text.slice(0, 40), ...(to.sid ? { targetSessionId: to.sid } : {}), autoFire: true };
+}
+
+/** The repo a decision's words go to (its aim's, else the box's). */
+export function armedCwd(armed: ArmedSend): string { return armed.aim?.cwd ?? armed.cwd; }
+
+/**
+ * How long a *Send unread* stays a decision. A recording read a day later is
+ * read into a different day's work: past this the words are filed the way an
+ * unclaimed recording is (a held row that waits for a tap) and the toast says why.
+ */
+export const ARMED_MAX_AGE_MS = 12 * 60 * 60_000;
+
+/**
+ * What an armed clip whose box has gone turns into: the words to send (typed
+ * part first), or `stale` when the decision is too old to act on.
+ */
+export function armedRow(armed: ArmedSend, said: string, now: number): { text: string; stale: boolean } {
+  const text = appendDictation(armed.base.trim(), said);
+  return { text, stale: now - armed.at > ARMED_MAX_AGE_MS };
+}
+
+/** The other clips of one Send once one of them carried the typed part away. */
+export function afterArmedFiled(held: readonly HeldClip[], token: string): HeldClip[] {
+  return held.map((c) => (c.armed?.token === token ? { ...c, armed: { ...c.armed, base: "" } } : c));
+}
+
+/** Said when an armed clip was handed to the desktop. `draftKept`: the typed
+ *  part is also still in that session's box (it changed since Send). */
+export function armedFiledWords(o: { seconds: number; repo: string; offline: boolean; draftKept: boolean; fresh?: boolean }): string {
+  return `${saidFor(o.seconds)} of dictation you sent unread came back after its screen had gone — ${armedWhere(o)}`;
+}
+
+/** Said when the phone's recogniser was still finishing a Send unread and the
+ *  app went to the background: what the box held went, rather than nothing. */
+export function armedHiddenWords(o: { repo: string; offline: boolean; draftKept: boolean; fresh?: boolean }): string {
+  return `the app went to the background before the phone finished your dictation — what it had heard was ${armedWhere(o)}`;
+}
+
+function armedWhere(o: { repo: string; offline: boolean; draftKept: boolean; fresh?: boolean }): string {
+  const where = o.offline ? `queued for ${o.repo}, sent when the link is back` : `sent to ${o.repo}`;
+  const runs = o.fresh ? "it opens a session of its own when the repo is free" : "it runs in that session as soon as it is free";
+  return `${where}; ${runs}.` + (o.draftKept ? " The box there changed since, so what it holds was left." : "");
+}
+
+/** Said when the decision was too old to act on. */
+export function armedStaleWords(seconds: number): string {
+  return `${saidFor(seconds)} of dictation you sent unread came back more than 12 hours after you sent it — it was put on that repo's backlog to wait for your tap instead of running.`;
 }
 
 /**

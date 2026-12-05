@@ -1,5 +1,5 @@
 /**
- * The terminal corner group's drag handle (`ScreenCorner` in `TermArea.tsx`).
+ * The terminal corner group's drag handle (`ScreenCorner.tsx`).
  *
  * The group floats over the top-right of the output, and the line it sits on
  * is sometimes the line you need to read. A grip at its left end moves the

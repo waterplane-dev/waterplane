@@ -22,6 +22,18 @@ export function apkFetchRefusal(item: { name?: string; relPath?: string; mime?: 
   return plain && isApkRow({ name: item.name || item.relPath, mime: item.mime }) ? PLAIN_ROUTE_NO_APK : null;
 }
 
+/** An automatic row the shell cannot install, held back; the pull list says so in `APK_HELD_WHY`. */
+export function apkHeld(item: { name?: string; relPath?: string; mime?: string }): boolean {
+  return isApkRow({ name: item.name || item.relPath, mime: item.mime });
+}
+export const APK_HELD_WHY = "app files from the desktop are not fetched by themselves here, since this phone cannot install them — tap one to fetch it";
+
+/** The folder word for where the shell said a save landed (its `where`): Android's
+ *  "Downloads/…", else the Files app ("On My iPhone/waterplane/…"). Never a platform name. */
+export function saveFolder(where?: string): string {
+  return !where || /^downloads\b/i.test(where) ? "Downloads" : "Files";
+}
+
 /** Where a file is, from the button's point of view. */
 export type DownloadPhase =
   /** Not on this phone (or its bytes were evicted): a tap starts the transfer. */
@@ -105,7 +117,7 @@ export function downloadStatus(rec: PullRecord | undefined): DownloadStatus {
     // only one, so there is nothing here to save again.
     if (rec.droppedAt && rec.savedPresent !== false) {
       return {
-        phase: "saved", pct: 100, label: "in Downloads",
+        phase: "saved", pct: 100, label: `in ${saveFolder(rec.savedTo)}`,
         detail: `in ${rec.savedTo} · the only copy — this app kept none of its own`,
       };
     }
@@ -118,14 +130,14 @@ export function downloadStatus(rec: PullRecord | undefined): DownloadStatus {
     // The folder was ASKED (`pull.ts`'s `verifySaved`), and answered.
     if (rec.savedPresent === true) {
       return {
-        phase: "saved", pct: 100, label: "in Downloads",
+        phase: "saved", pct: 100, label: `in ${saveFolder(rec.savedTo)}`,
         detail: `in ${rec.savedTo} · nothing to do — a second save would only make another copy beside it`,
       };
     }
     if (rec.savedPresent === false) {
       return {
         phase: "saved", pct: 100, label: "save again",
-        detail: `it was saved to ${rec.savedTo}, and is not in Downloads any more · still on this device — tap to put it back`,
+        detail: `it was saved to ${rec.savedTo}, and is not in ${saveFolder(rec.savedTo)} any more · still on this device — tap to put it back`,
       };
     }
     // Nobody could ask: a browser, or an APK whose plugin predates `find`.
@@ -302,9 +314,12 @@ export function strandedDownload(
 
 export function pumpEligible(
   rec: PullRecord | undefined,
-  opts: { auto: boolean; force: boolean; maxAttempts: number; now: number },
+  opts: { auto: boolean; force: boolean; maxAttempts: number; now: number; noApk?: boolean },
 ): boolean {
   if (!rec || rec.state !== "queued") return false;
+  // A shell that cannot install an APK has no use for one the host queued by
+  // itself (an iPhone fetched ~460 MB of them). A tap (`local`) still fetches.
+  if (opts.noApk && !rec.local && apkHeld(rec.item)) return false;
   // A row the native download service already holds is not this page's to
   // start, and this one is NOT waived by `force`: the service's enqueue is
   // idempotent but clears the give-up count, so a tap that re-hands a row
@@ -367,7 +382,7 @@ export function pullGone(r: Pick<PullRecord, "state" | "error">): boolean {
 /**
  * What "delete all" says before it deletes exactly these rows. Waiting rows
  * lose what was fetched so far; a finished row whose file is not known to be in
- * the phone's Downloads folder is the only copy here, and that is said as a
+ * the save folder (Downloads, or Files on an iPhone) is the only copy here, and that is said as a
  * count. Copies in that folder are never touched (`pulls.remove`).
  */
 export function deleteAllLines(rows: readonly PullRecord[]): string[] {
@@ -375,16 +390,24 @@ export function deleteAllLines(rows: readonly PullRecord[]): string[] {
   const inFolder = held.filter((r) => r.savedPresent === true || (r.droppedAt && r.savedPresent !== false)).length;
   const only = held.length - inFolder;
   const partial = rows.filter((r) => r.state !== "done").length;
+  // The folder word comes from where the shell said a save landed (`saveFolder`); with no save
+  // on record there is no folder to name, so the line says "saved outside this app" instead.
+  const savedTo = rows.find((r) => r.savedTo)?.savedTo;
+  const folder = savedTo ? `the ${saveFolder(savedTo)} folder` : null;
   return [
-    ...(only ? [`${only === 1 ? "1 is" : `${only} are`} not known to be in this phone's Downloads folder: deleting drops this app's copy.`] : []),
-    ...(inFolder ? [`${inFolder === 1 ? "1 stays" : `${inFolder} stay`} in the Downloads folder.`] : []),
+    ...(only ? [`${only === 1 ? "1 is" : `${only} are`} not known to be ${folder ? `in ${folder}` : "saved outside this app"}: deleting drops this app's copy.`] : []),
+    ...(inFolder ? [`${inFolder === 1 ? "1 stays" : `${inFolder} stay`} in ${folder ?? "the folder it was saved to"}.`] : []),
     ...(partial ? [`${partial === 1 ? "1 is" : `${partial} are`} not finished: ${partial === 1 ? "it stops" : "they stop"}, and what was fetched so far is dropped.`] : []),
     "Installed apps stay installed. Files on the desktop are not touched.",
   ];
 }
 
-export function stripRows<R extends Pick<PullRecord, "state" | "local">>(records: readonly R[], auto: boolean): R[] {
-  return records.filter((r) => r.state !== "done" && (auto || !!r.local || r.state === "downloading"));
+export function stripRows<R extends Pick<PullRecord, "state" | "local"> & { item?: PullRecord["item"] }>(
+  records: readonly R[], auto: boolean, opts: { noApk?: boolean } = {},
+): R[] {
+  // `noApk`: an APK the pump will not start (`pumpEligible`) is no work in progress either.
+  const held = (r: R) => !!opts.noApk && !r.local && r.state !== "downloading" && !!r.item && apkHeld(r.item);
+  return records.filter((r) => r.state !== "done" && !held(r) && (auto || !!r.local || r.state === "downloading"));
 }
 
 /**

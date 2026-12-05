@@ -13,8 +13,8 @@ holds their rules.
 
 - `store.ts` — `ann` (the picture on the annotator + its batch), `collage`, `swipe` (the viewer's
   place; a session strip is read live), `galleryCtx`, `sweepFor`, `browseRepoId` + `browseAim`,
-  `newImages` (per session, persisted under `LS.newImages`, written through in `boot`) and
-  `minimizedNewImg`; plus `flow`, the annotator's routing refs (where its result goes, which repo
+  `newImages` (per session, persisted under `LS.newImages`, written through in `boot`; its strip
+  hides through `Stowable`, slot `new-files`); plus `flow`, the annotator's routing refs (where its result goes, which repo
   the sheet that opened it attached into, which backlog item is being re-marked).
 - Sheets: `collage`, `image`, `swipe`, `sweep` (guarded — a restored route with nothing behind it
   falls through), `gallery` and `browse` (`persisted: true`).

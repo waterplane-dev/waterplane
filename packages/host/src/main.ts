@@ -1,17 +1,12 @@
 // FIRST, before every other import: it computes ROOT and loads the .env files,
 // so a WATERPLANE_* knob a module reads at import sees them (env.ts says why).
 import { ROOT, ROOT_DEFAULTED, ROOT_PICKED, env } from "./env.js";
-import { planBinds } from "./bindguard.js";
-import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { WebSocketServer, type WebSocket } from "ws";
+import type { WebSocket } from "ws";
 import { 
   type ClientMessage, logTag, envName, notifyEnabled } from "@waterplane/shared";
-import { tailscaleIp, tailscaleBin, tailscaleDnsName, serveHttpsUrl, readDoorPorts, learnFrontDoors, lanIps } from "./net.js";
-import { prepareLanTls, startLanTls, type LanTlsServer } from "./lantls.js";
-import { configureOrigins, knownFrontDoors } from "./origin.js";
-import { printBootSummary, printReport, reportJson, runChecks } from "./doctor.js";
-import { AuthManager, authLostNotice, selectWsProtocol } from "./auth.js";
+import { tailscaleIp, tailscaleBin, tailscaleDnsName, serveHttpsUrl, setBoundTailnetIp } from "./net.js";
+import { AuthManager, authLostNotice } from "./auth.js";
 import { SessionManager } from "./sessions.js";
 import { AckLedger, ackWriteNotice, lostLedgerNotice } from "./acks.js";
 import { BacklogManager, BACKLOG_LINGER_MS } from "./backlog.js";
@@ -39,7 +34,7 @@ import { NetStats } from "./netstats.js";
 import { createLinkLog } from "./linklog.js";
 import { DecisionLog } from "./decisionlog.js";
 import { createPlugins } from "./server/plugins.js";
-import { hostSecretDir } from "./secrets.js"; import { createPeerStore } from "./peers/store.js"; import { startPeerJobs } from "./peers/agentpeer.js"; import { setPeerServe, setPeerSelfAddr } from "./peers/routes.js"; import { createPeerServe } from "./peers/serve.js";
+import { hostSecretDir } from "./secrets.js"; import { createPeerStore } from "./peers/store.js"; import { startPeerJobs } from "./peers/agentpeer.js"; import { setPeerServe } from "./peers/routes.js"; import { createPeerServe } from "./peers/serve.js";
 import { Meter } from "./meter.js";
 import { UiStats } from "./uistats.js";
 import { UsageChecker } from "./usage.js"; import { createUsageSources } from "./usagesources.js";
@@ -65,7 +60,10 @@ import { wireSessionEvents } from "./server/sessionEvents.js";
 import { createHttp } from "./server/http.js";
 import { installShutdown } from "./server/shutdown.js";
 import { slotBootBegin, slotBootReport } from "./slot.js";
-import { createWsOps, WS_MAX_PAYLOAD } from "./server/wsops.js";
+import { createWsOps } from "./server/wsops.js";
+import { resolveBinds, armOrigins } from "./server/bind.js";
+import { listenAll } from "./server/listen.js";
+import { armDoctorDeadline, reportAndExit, bootPreflight } from "./server/preflight.js";
 
 const PORT = Number(env("PORT") || 8770);
 /**
@@ -77,7 +75,6 @@ const PORT = Number(env("PORT") || 8770);
  * explicitly after the report (bounded by `DOCTOR_DEADLINE_MS`).
  */
 const DOCTOR = process.argv.includes("--doctor");
-const DOCTOR_DEADLINE_MS = 90_000;
 if (!DOCTOR) slotBootBegin(); // from here an early read of a `boot` slot warns once (slot.ts); the report is at the end of main()
 // Defined in webbundle.ts, which also publishes this directory as a downloadable
 // manifest for the Android shell's over-the-air updates — one definition, so the
@@ -118,7 +115,7 @@ ctx.push = push;
 /** Which notification kinds are wanted at all — checked before the feed entry
  *  AND before the push, since muting only the display still buzzes the phone. */
 const notifyPrefs = new NotifyPrefsStore(ROOT);
-const auth = new AuthManager(ROOT);
+const auth = new AuthManager(ROOT); push.bindDevices(auth.devices);
 ctx.notifyPrefs = notifyPrefs; ctx.auth = auth; ctx.peers = createPeerStore(hostSecretDir()); setPeerServe(createPeerServe(ctx));
 /** Runs the repo setup checklist on its own, so a repo that was cloned on the
  *  desktop and driven from the phone gets inspected before its first inbox photo
@@ -511,14 +508,7 @@ function handleClientMessage(ws: WebSocket, msg: ClientMessage): void {
 ctx.handleClientMessage = handleClientMessage;
 
 async function main(): Promise<void> {
-  if (DOCTOR) {
-    // A hard ceiling on the whole report: every check has its own timeout, and
-    // this is the one that holds when one of them does not.
-    setTimeout(() => {
-      console.error(`${logTag} doctor did not finish within ${DOCTOR_DEADLINE_MS / 1000}s — exiting.`);
-      process.exit(2);
-    }, DOCTOR_DEADLINE_MS).unref();
-  }
+  if (DOCTOR) armDoctorDeadline();
   // Ask every backend for its model catalogue ONCE — and NEVER block boot on it.
   //
   // A catalogue is a subprocess (`opencode models`), and a subprocess on the
@@ -530,7 +520,8 @@ async function main(): Promise<void> {
   // re-broadcast below closes even that: when the answers arrive, everyone
   // attached is told again.
   void primeBackendModels().then(() => broadcast({ t: "backends", list: backendInfos() }));
-  const ip = await tailscaleIp();
+  const ip = await tailscaleIp(); // null at boot is not final: listenAll's late-bind watch asks again
+  setBoundTailnetIp(ip);
   const tsBin = await tailscaleBin();
   const tsDns = await tailscaleDnsName();
   // Re-read per connection would be a subprocess per socket; serve config only
@@ -550,68 +541,10 @@ async function main(): Promise<void> {
     tailscaleDns: tsDns,
     allowPublic: env("ALLOW_PUBLIC") === "1",
   };
-  // `npm run doctor`: report, never bind, and EXIT (1 on a failed check) — this
-  // module's timers and sockets would keep every PTY they own alive for ever.
-  if (DOCTOR) {
-    const checks = await runChecks(doctorInput);
-    if (process.argv.includes("--json")) process.stdout.write(reportJson(checks) + "\n");
-    else printReport(checks);
-    process.exit(checks.some((c) => c.status === "fail") ? 1 : 0);
-  }
-  // SAFETY: this daemon spawns `claude`, which can run arbitrary code, and has
-  // NO app-level auth. So by default we only bind loopback and the Tailscale IP
-  // (network identity = the boundary). Binding LAN/0.0.0.0/public is refused
-  // unless you knowingly opt in with WATERPLANE_ALLOW_PUBLIC=1.
-  const allowPublic = env("ALLOW_PUBLIC") === "1";
-  // The LAN IPs we actually bound (only under the opt-in) — the "hop off the
-  // tunnel on the same WiFi" endpoints the phone advertises. Empty otherwise, so
-  // the Connection shortcut never offers a LAN link nothing is listening on.
-  const boundLan = allowPublic ? lanIps() : [];
-  // Bind addresses: an explicit HOST knob wins; otherwise the Tailscale IP (for
-  // the phone) plus loopback (for this machine's browser — a secure context, so
-  // notifications/clipboard work) plus, under the opt-in, the LAN interfaces.
-  const hostEnv = env("HOST");
-  const plan = planBinds({ hostEnv, ip, allowPublic, lanIps: boundLan });
-  let binds = plan.binds;
-  const refused = plan.refused;
-  if (!ip) console.warn(`${logTag} No Tailscale IP found — binding 127.0.0.1 (local only).`);
-
-  if (refused.length) {
-    console.warn(
-      `${logTag} REFUSING to bind ${refused.join(", ")} — no app auth and the daemon runs code.\n` +
-      `${logTag} Use Tailscale, or set ${envName("ALLOW_PUBLIC")}=1 to override (DANGEROUS: exposes code execution to that network).`,
-    );
-  }
-  setPeerSelfAddr(ip && binds.includes(ip) ? `${ip}:${PORT}` : null); // a peer dials the tailnet IP, only when bound
-  if (allowPublic) console.warn(`${logTag} ${envName("ALLOW_PUBLIC")}=1 — binding without the safe-address guard. Make sure the network is trusted.`);
-  const lanTls = prepareLanTls({ root: ROOT, allowPublic, plainPort: PORT, boundLan, binds }); // null without the opt-in: only ever `boundLan` ∩ `binds`
-
-  // Now that we know which addresses/names we answer to, arm the same-origin
-  // guard for /api and /ws. Anything else a browser might send us is refused.
-  // `serveUrl` is our OWN discovered front door: `tailscale serve` may well be
-  // fronting us on a port that is neither 443 nor ours (443 is one slot per
-  // machine), and a guard that refuses it turns the advertised HTTPS address
-  // into a 403 — which is how someone ends up stuck on plain http://100.x with
-  // no service worker.
-  const ours = { port: PORT, tlsPort: lanTls?.port, tlsName: lanTls?.browser?.name, tailscaleIp: ip, lanIps: boundLan };
-  configureOrigins({ ...ours, tailscaleDns: tsDns, serveUrl: httpsUrl, doorPorts: await readDoorPorts(PORT) });
-  // On a tailnet whose MagicDNS name could not be read (tailscaled still
-  // starting, CLI hiccup) the guard has no exact name to trust; keep asking
-  // once a minute, up to 30 times, and re-arm it with the name when it comes.
-  if (!tsDns && ip) {
-    let tries = 0;
-    const timer = setInterval(() => {
-      void (async () => {
-        tries++;
-        const dns = await tailscaleDnsName();
-        if (dns) {
-          clearInterval(timer);
-          configureOrigins({ ...ours, tailscaleDns: dns, serveUrl: await serveHttpsUrl(PORT), doorPorts: (await readDoorPorts(PORT)) ?? knownFrontDoors() });
-        } else if (tries >= 30) clearInterval(timer);
-      })();
-    }, 60_000);
-    timer.unref();
-  }
+  if (DOCTOR) await reportAndExit(doctorInput);
+  const bind = await resolveBinds(ip, ROOT, PORT);
+  const arming = await armOrigins({ port: PORT, ip, tsBin, tsDns, httpsUrl, boundLan: bind.boundLan, lanTls: bind.lanTls });
+  if (!tsDns && ip) arming.watchMagicDns();
 
   initThumbs(ROOT);       // <STATE_DIR>/thumbs — image thumbnails for the gallery
   // Fold every repo's old `<repoDir>/.waterplane/backlog.json` into the intent store,
@@ -625,48 +558,14 @@ async function main(): Promise<void> {
   if (!DOCTOR) createLinkBack({ notify }).start(); // desktop Tailscale link back after >=2 min: one `link.back` push per outage (linkback.ts)
   if (!DOCTOR) startDiskWatch({ notify, recovered: () => { ctx.resolveAttention("disk", "disk space back"); } }); // low disk: one push per level (macOS ends Tailscale to free space)
 
-  const attachWs = (server: ReturnType<typeof createServer> | LanTlsServer) => {
-    // permessage-deflate: the socket carries base64'd PTY output, and a claude
-    // TUI repaint is tens of KB of highly repetitive ANSI — the single largest
-    // continuous byte stream in the app, previously sent raw AND inflated ~33%
-    // by the base64 framing. Context takeover (the default) is the point: the
-    // deflate window carries across frames, so the Nth repaint of the same
-    // screen costs almost nothing. Costs a few hundred KB of memory per socket,
-    // which is nothing for the handful of tabs this daemon serves.
-    // WATERPLANE_WS_COMPRESS=0 turns it off.
-    const wss = new WebSocketServer({
-      server, maxPayload: WS_MAX_PAYLOAD, // 16 MiB, not ws's 100 MiB default — why in wsops.ts
-      path: "/ws", verifyClient: ({ req }, ok) => void (learnFrontDoors(req.socket.remoteAddress, req.headers, PORT) ?? Promise.resolve()).then(() => ok(true)), // waits only for a front door newer than the last reading; the verdict is wsops'
-      handleProtocols: selectWsProtocol, // token rides as `waterplane-tok.<tok>`; only the base protocol is echoed
-      perMessageDeflate: env("WS_COMPRESS") === "0" ? false : {
-        threshold: 256,
-        zlibDeflateOptions: { level: 6, memLevel: 8 },
-        concurrencyLimit: 10,
-      },
-    });
-    wsops.wireWsConnections(wss, { ip, tsBin, tsDns, httpsUrl, boundLan });
-    return wss;
-  };
   assertCtxComplete(ctx); // every ctx member assigned, or the boot fails naming it
-  for (const host of binds) {
-    const httpServer = createServer(http.handler);
-    attachWs(httpServer);
-    http.listenWithRetry(httpServer, host, PORT);
-  }
-  if (lanTls) startLanTls(lanTls, http.handler, attachWs); // the same handler and socket wiring, encrypted; never fatal
+  listenAll({ port: PORT, doctor: DOCTOR, ip, bind, arming, handler: http.handler, listenWithRetry: http.listenWithRetry, wireWsConnections: wsops.wireWsConnections });
   console.log(`${logTag} open the Tailscale URL on your phone; localhost works on this machine.`);
   if (!DOCTOR) plugins.startAuto(); // `autoOn`: after listen, never awaited
   const slots = slotBootReport(); // one line: which installed stores were read before install, which never were installed
   if (!DOCTOR && (slots.early.length || slots.missing.length)) console.warn(`${logTag} slots: read before install [${slots.early.join(", ")}]; never installed [${slots.missing.join(", ")}]`);
 
-  // Preflight, after we're listening and never blocking it: most first-run
-  // breakage (logged-out claude, no tailnet, no node-pty) is otherwise silent.
-  // WATERPLANE_PREFLIGHT=0 turns it off — the e2e scripts set that, since they drive a
-  // stub binary and assert on host output.
-  if (env("PREFLIGHT") !== "0") {
-    // Port skipped (we just bound it), and so is the self-update request.
-    void runChecks(doctorInput, true, true).then(printBootSummary).catch(() => { /* preflight must never break boot */ });
-  }
+  bootPreflight(doctorInput);
 }
 
 installShutdown(ctx, [stopPushWatch]);

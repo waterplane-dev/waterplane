@@ -13,6 +13,7 @@ import { Button, Row, RowSub, RowTitle } from "../../kit";
 import { isDemo, plainHostRoute, useCore, usePref } from "../../sdk";
 import { SetAction, SetLine, SetNote, SetSwitch, SetWarn } from "../../SettingsKit";
 import { shellLinkMemoryTokens } from "../../shellLink";
+import { shellMakesAnyKeys, useLockNouns } from "../../nativeKeystore";
 import {
   forgetDoneWords, forgetLines, perDesktopTail, removedName, removedTail, SEAL_CONFIRM_TITLE, SEAL_FORGET_LABEL, SEAL_FORGET_NOTE, SEAL_FORGET_TITLE,
   SEAL_FORGET_TOAST, SEAL_NOT_OPENED, SEAL_OFF_TOAST, SEAL_OPEN_TOAST, SEAL_STRAY,
@@ -23,11 +24,11 @@ import { forgetSignIns, sealCannotOpen } from "./tokenSealActions";
 
 const LABEL = "lock the desktop sign-ins";
 
-function Desktops({ facts, on, memory }: { facts: SealFacts; on: boolean; memory: boolean | null }) {
+function Desktops({ facts, on, memory, hostAlerts }: { facts: SealFacts; on: boolean; memory: boolean | null; hostAlerts: boolean }) {
   return (
     <div className="seal-desktops">
       {facts.desktops.map((d) => (
-        <Row key={d.id}><RowTitle>{d.name}</RowTitle><RowSub>{perDesktopTail(d, on, memory)}</RowSub></Row>
+        <Row key={d.id}><RowTitle>{d.name}</RowTitle><RowSub>{perDesktopTail(d, on, memory, hostAlerts)}</RowSub></Row>
       ))}
       {facts.removed > 0 && <Row><RowTitle>{removedName(facts.removed)}</RowTitle><RowSub>{removedTail}</RowSub></Row>}
     </div>
@@ -35,11 +36,14 @@ function Desktops({ facts, on, memory }: { facts: SealFacts; on: boolean; memory
 }
 
 export function TokenSealSettings() {
+  // Re-render when the shell's lock words (Face ID, passcode) arrive: every sentence here reads them.
+  useLockNouns();
   const core = useCore();
   const on = usePref("tokenSeal");
   const lockOn = usePref("appLock");
   const [read, setRead] = useState<LockReread | null>(null);
   const [memory, setMemory] = useState<boolean | null>(null);
+  const [own, setOwn] = useState(false); // a shell that words its own lock (iOS): `any` keys, alerts sent by the desktop
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [, redraw] = useState(0);
@@ -51,6 +55,7 @@ export function TokenSealSettings() {
     if (!shell) return;
     let live = true;
     void shellLinkMemoryTokens().then((m) => { if (live) setMemory(m); });
+    void shellMakesAnyKeys().then((o) => { if (live) setOwn(o); });
     if (!on && path) void appLockAdapter.reread().then((r) => { if (live) setRead(r); });
     return () => { live = false; };
   }, [shell, on, path]);
@@ -60,7 +65,7 @@ export function TokenSealSettings() {
 
   const open = core.conn.status === "open";
   const facts = sealFacts(kv, realHosts(listHosts()), open ? core.conn.info.auth : null, (id) => heldToken(id) !== null);
-  const anyKey = memory === true; // no key yet: all a shell can say about the one it would make
+  const anyKey = memory === true || own; // no key yet: all a shell can say about the one it would make
   const kind = on ? sealKeyKind(kv) : anyKey ? "any" : "biometric";
   const cant = on ? null : sealRowCant(facts, { path, lockOn, routePlain: plainHostRoute(), read });
   const lost = sealLostNote();
@@ -79,8 +84,9 @@ export function TokenSealSettings() {
 
   const turnOn = async () => {
     const mem = await shellLinkMemoryTokens();
+    const mine = await shellMakesAnyKeys();
     const yes = await core.say.confirm({
-      title: SEAL_CONFIRM_TITLE, lines: tradeoffLines(facts, { anyKey: mem, memory: mem }),
+      title: SEAL_CONFIRM_TITLE, lines: tradeoffLines(facts, { anyKey: mem || mine, memory: mem, hostAlerts: mine }),
       confirmLabel: "lock them", cancelLabel: "not now", tone: "info",
     });
     if (!yes) return;
@@ -138,7 +144,7 @@ export function TokenSealSettings() {
           <Button onClick={() => { clearSealLostNote(); redraw((n) => n + 1); }}>dismiss</Button>
         </SetLine>
       )}
-      {!nothing && <Desktops facts={facts} on={on} memory={memory} />}
+      {!nothing && <Desktops facts={facts} on={on} memory={memory} hostAlerts={own} />}
       {facts.stray && !nothing && <SetWarn tone="plain">{SEAL_STRAY}</SetWarn>}
     </>
   );

@@ -86,9 +86,11 @@ So it is a FOLD, and it is written once:
   `Stowable` drops that mark so the old content returning cannot re-fold it.
 - **Marks persist per device** (`LS.stowed`, a week, 60 marks) because every OTA update is a
   reload, and a fold that came undone on each one would be a fold nobody trusts.
-- **The first fold says where the strip went** (`STOW_TOLD`, once per device, `LS.stowTold`) —
-  skill `ux` §1: a control that vanishes names the way back. After that the chip appearing is the
-  receipt.
+- **A fold is SEEN going somewhere** (`flyToCorner` in `Stowable.tsx`, 2026-12-03): a ghost of the strip flies
+  into the corner button, which pulses as it lands — a strip that just vanished read as gone. The
+  first fold on a device then explains once, in a one-answer dialog (`askNotice`,
+  `LS.stowExplained`), where hidden strips wait and how they come back — skill `ux` §1: a control
+  that vanishes names the way back. It replaced a first-fold toast that went by unread.
 
 The global bars (update banner, agent-count strip) keep their own ×: they show on every screen,
 the launcher and sheets included, where the corner does not exist.

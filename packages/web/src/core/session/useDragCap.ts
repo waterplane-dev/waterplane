@@ -43,7 +43,7 @@ export function useDragCap({ key, off = false, floorPx = 0, drawer, showAllEvent
   const capped = !off && cap != null;
   // Every render, on purpose: the content's height is the caller's, and a
   // boolean that did not change costs no second render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- no dependency list on purpose: the content height is the caller's, see above
   useLayoutEffect(() => {
     const el = frame.current;
     setCut(capped && el != null && el.scrollHeight > el.clientHeight + 1);

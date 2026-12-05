@@ -36,7 +36,9 @@ async function readRepo(r: OrgRepo, prev?: RawCatalogEntry): Promise<RawCatalogE
   let latest: CatalogLatest | null = null;
   const rel = await tryJson<{ tag_name?: string; body?: string | null }>(`/repos/${r.full_name}/releases/latest`);
   if (rel?.tag_name) {
-    latest = { kind: "tag", ref: rel.tag_name, ...(rel.body ? { notes: rel.body } : {}) };
+    // The commit the tag stands at today: what an install or update is held to, so a tag moved after this reading is refused.
+    const tagHead = await tryJson<{ sha?: string }>(`/repos/${r.full_name}/commits/tags/${encodeURIComponent(rel.tag_name)}`);
+    latest = { kind: "tag", ref: rel.tag_name, ...(tagHead?.sha ? { commit: tagHead.sha } : {}), ...(rel.body ? { notes: rel.body } : {}) };
   } else if (r.default_branch) {
     const head = await tryJson<{ sha?: string }>(`/repos/${r.full_name}/commits/${encodeURIComponent(r.default_branch)}`);
     if (head?.sha) latest = { kind: "branch", ref: r.default_branch, commit: head.sha };

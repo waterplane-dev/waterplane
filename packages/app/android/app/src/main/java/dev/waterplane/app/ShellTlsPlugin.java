@@ -14,7 +14,7 @@ import java.util.Map;
  * route, so a shipped APK that learned a pin simply ignores it.
  *
  * <pre>
- *   Capacitor.Plugins.ShellTls.setPin({hostId, spki})   // one pin per host, set replaces
+ *   Capacitor.Plugins.ShellTls.setPin({hostId, spki, origins})   // one pin per host, set replaces; origins = the https addresses it may speak for
  *   Capacitor.Plugins.ShellTls.removePin({hostId})
  *   Capacitor.Plugins.ShellTls.list() → {pins: [{hostId, spki}]}
  *   Capacitor.Plugins.ShellTls.lastRefusal() → {host?, spki?, at?}
@@ -29,7 +29,15 @@ public class ShellTlsPlugin extends Plugin {
     @PluginMethod
     public void setPin(PluginCall call) {
         String hostId = call.getString("hostId");
-        ShellTlsPins.Outcome o = ShellTlsPins.set(getContext(), hostId, call.getString("spki"));
+        java.util.List<String> origins = new java.util.ArrayList<>();
+        try {
+            JSArray arr = call.getArray("origins");
+            if (arr != null) for (int i = 0; i < arr.length(); i++) origins.add(arr.getString(i));
+        } catch (org.json.JSONException e) {
+            call.reject("bad arguments");
+            return;
+        }
+        ShellTlsPins.Outcome o = ShellTlsPins.set(getContext(), hostId, call.getString("spki"), origins);
         if (o == ShellTlsPins.Outcome.REFUSED) {
             call.reject("bad arguments");
             return;
@@ -54,10 +62,14 @@ public class ShellTlsPlugin extends Plugin {
     @PluginMethod
     public void list(PluginCall call) {
         JSArray pins = new JSArray();
-        for (Map.Entry<String, String> e : ShellTlsPins.read(getContext()).all().entrySet()) {
+        ShellTlsPins.Book pinBook = ShellTlsPins.read(getContext());
+        for (Map.Entry<String, String> e : pinBook.all().entrySet()) {
             JSObject row = new JSObject();
             row.put("hostId", e.getKey());
             row.put("spki", e.getValue());
+            JSArray os = new JSArray();
+            for (String o : pinBook.originsOf(e.getKey())) os.put(o);
+            row.put("origins", os);
             pins.put(row);
         }
         JSObject ret = new JSObject();

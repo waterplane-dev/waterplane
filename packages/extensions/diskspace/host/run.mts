@@ -9,9 +9,9 @@ import { statfs } from "node:fs/promises";
 export interface RunResult { code: number | null; stdout: string; stderr: string; timedOut: boolean; error?: string }
 
 /** Run `bin argv` with no shell, killed (SIGKILL) after `timeoutMs`. Resolves, never rejects. */
-export function run(bin: string, argv: string[], opts: { timeoutMs: number; cwd?: string; maxBuffer?: number; input?: string }): Promise<RunResult> {
+export function run(bin: string, argv: string[], opts: { timeoutMs: number; cwd?: string; env?: NodeJS.ProcessEnv; maxBuffer?: number; input?: string }): Promise<RunResult> {
   return new Promise((resolve) => {
-    const cp = execFile(bin, argv, { timeout: opts.timeoutMs, killSignal: "SIGKILL", cwd: opts.cwd, maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, encoding: "utf8" },
+    const cp = execFile(bin, argv, { timeout: opts.timeoutMs, killSignal: "SIGKILL", cwd: opts.cwd, env: opts.env, maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, encoding: "utf8" },
       (err, stdout, stderr) => {
         if (!err) { resolve({ code: 0, stdout, stderr, timedOut: false }); return; }
         const e = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string };

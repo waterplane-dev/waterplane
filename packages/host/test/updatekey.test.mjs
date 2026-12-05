@@ -9,6 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, verify, webcrypto } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { isHostId } from "@waterplane/shared";
@@ -236,4 +238,38 @@ test("the fixed vector: signed verifies, the tampered copy does not", async () =
   const ok = (s) => webcrypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, bytesOf(s.sig), bytesOf(s.signed));
   assert.equal(await ok(v), true);
   assert.equal(await ok(v.tampered), false);
+});
+
+test("a process-level read error at first load keeps the key file and serves unsigned (updates-2)", () => {
+  const root = scratch();
+  const good = signUpdate(root, body("b1"));
+  assert.ok(good);
+  restart(root);
+  const file = updateKeyFile(root);
+  const before = readFileSync(file, "utf8");
+  const real = fs.readFileSync;
+  fs.readFileSync = (p, ...a) => { if (p === file) { const e = new Error("too many open files"); e.code = "EMFILE"; throw e; } return real(p, ...a); };
+  syncBuiltinESMExports();
+  let r;
+  try { r = quietly(() => signUpdate(root, body("b1"))); } finally { fs.readFileSync = real; syncBuiltinESMExports(); }
+  assert.equal(r.value, undefined, "served unsigned this once");
+  assert.equal(readFileSync(file, "utf8"), before, "the good key was not renamed aside");
+  assert.deepEqual(readdirSync(dirname(file)).filter((n) => n.includes(".corrupt-")), []);
+  restart(root);
+  assert.equal(signUpdate(root, body("b1")).key, good.key, "the next poll finds the same key");
+});
+
+test("gen is re-read under the write: another daemon's number is never lowered or reused (updates-4)", () => {
+  const root = scratch();
+  const first = signUpdate(root, body("b1")); // this process now holds gen N for b1
+  const file = updateKeyFile(root);
+  const onDisk = JSON.parse(readFileSync(file, "utf8"));
+  // A second daemon on the same state dir moved on to gen N+4 with build "b9".
+  writeFileSync(file, JSON.stringify({ ...onDisk, gen: onDisk.gen + 4, lastBuildId: "b9" }), { mode: 0o600 });
+  const next = signUpdate(root, body("b2"));
+  assert.equal(readBody(next).gen, readBody(first).gen + 5, "continues from the file, not from memory");
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).gen, readBody(first).gen + 5);
+  // The same build the other daemon already numbered keeps its number.
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), gen: 40, lastBuildId: "b7" }), { mode: 0o600 });
+  assert.equal(readBody(signUpdate(root, body("b7"))).gen, 40);
 });

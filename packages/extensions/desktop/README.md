@@ -27,6 +27,8 @@ that is also off by default and is enforced on the host, not hidden on the phone
 - **Windows (host in WSL):** verified working by its author. A small C# helper (`helper-win/`, GDI
   capture and Media Foundation) is compiled on first use by the `csc.exe` Windows already carries,
   so there is nothing to install and no permission to grant.
+- **Native Windows (host not in WSL):** not supported yet; the helper is built through WSL interop, so
+  there is no Live desktop there. Run the host in WSL to use it.
 
 No codec is bundled: encoding uses the operating system's encoder, decoding the browser's WebCodecs.
 How it works and what is still unverified: [`docs/notes/desktop.md`](../../../docs/notes/desktop.md).

@@ -2,10 +2,10 @@ import type { PullItem } from "@waterplane/shared";
 import { idbDel } from "../idb";
 import { nativeCancel, nativeDiscard, nativePullSupported } from "../nativePull";
 import { lsSetJson } from "../storage";
-import { fileMatch, needsFetch, noNetwork, pullGone, strandedDownload, syncKeeps } from "../downloadState";
+import { APK_HELD_WHY, apkHeld, fileMatch, needsFetch, noNetwork, pullGone, strandedDownload, syncKeeps } from "../downloadState";
 import { linkOnline } from "../link";
 import type { PullRecord, LocalPull } from "./pullTypes";
-import { LS_STATE, MAX_ATTEMPTS, MAX_RECORDS, localPullId, autoPull } from "./pullConsts";
+import { LS_STATE, MAX_ATTEMPTS, MAX_RECORDS, localPullId, autoPull, noApkHere } from "./pullConsts";
 import type { PullManager } from "./pullManager";
 
 /**
@@ -238,7 +238,7 @@ export function pullRetry(this: PullManager, id: string): void {
     // A tap is the one thing that may re-hand a row to the native service:
     // its enqueue clears the backoff and the give-up count, which is exactly
     // what "retry" means and exactly what the pump must not do by itself.
-    nativeOwned: false,
+    nativeOwned: false, local: true, // the row's own button wants THIS file, held APK or not
   });
   this.pump(true, id);
 }
@@ -306,6 +306,7 @@ export function pullWhyIdle(this: PullManager): string | null {
   }
   const waiting = this.list().filter((r) => r.state === "queued" || r.state === "paused" || r.state === "failed");
   if (!waiting.length) return null;
+  if (noApkHere() && waiting.every((r) => !r.local && apkHeld(r.item))) return APK_HELD_WHY;
   if (!autoPull() && waiting.every((r) => !r.local)) return "auto-download is off — tap a file to fetch it now";
   if (noNetwork(navigator.onLine, linkOnline())) return "the phone reports no network — will start when it is back";
   if (waiting.every((r) => r.state === "paused")) return "paused — tap resume";

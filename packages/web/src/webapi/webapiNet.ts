@@ -72,11 +72,13 @@ export const netApi = {
       }).catch(() => undefined),
   },
 
-  /** Web push subscription lifecycle. */
+  /** Web push subscription lifecycle, and the iOS shell's APNs token (`push.ts`). */
   push: {
     key: () => jget<{ key: string }>("/api/push/key"),
     subscribe: (sub: unknown) => jpost<unknown>("/api/push/subscribe", sub),
     unsubscribe: (endpoint: string) => jpost<unknown>("/api/push/unsubscribe", { endpoint }),
+    apns: (body: { kind: "apns"; token: string; bundleId: string; env: string; hostId?: string }) => jpostOk<{ ok: boolean; sending?: boolean; why?: string }>("/api/push/apns", body),
+    apnsUnsubscribe: (token: string) => jpost<unknown>("/api/push/apns/unsubscribe", { token }),
   },
 
   /** Feature-usage counters. The flush is silent by design — telemetry must

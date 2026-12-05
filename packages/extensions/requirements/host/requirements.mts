@@ -20,11 +20,12 @@
  * falling `REQ_STALE_PROMPTS` behind is a warn: the person asked for this list.
  */
 import { execFile, execFileSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { open as openAsync, readFile as readFileAsync, readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import type { ComplianceCheck, RequirementsState, TranscriptPrompt } from "@waterplane/shared";
 import {
@@ -46,7 +47,17 @@ export const UPDATE_SCRIPT_CANDIDATES = [
 ].map((rel) => fileURLToPath(new URL(rel, import.meta.url)));
 export const UPDATE_SCRIPT = UPDATE_SCRIPT_CANDIDATES.find((p) => existsSync(p)) ?? UPDATE_SCRIPT_CANDIDATES[0]!;
 /** How the row and the preset spell the run. `.` because the agent runs it from the repo root. */
-export const UPDATE_CMD = `node ${UPDATE_SCRIPT} .`;
+export const UPDATE_CMD = `node ${shellQuote(UPDATE_SCRIPT)} .`;
+/**
+ * Double quotes keep a path with spaces one argument in sh, cmd and PowerShell alike; a plain path is left bare.
+ * Where `\` is an escape (sh), a path holding one is quoted and the backslash doubled, so `/a b/c\$d` reaches
+ * the script as written; on Windows `\` is the separator and stays as it is.
+ */
+export function shellQuote(p: string, platform: string = process.platform): string {
+  const win = platform === "win32";
+  if ((win ? /^[A-Za-z0-9_.\/:@%+=,\\-]+$/ : /^[A-Za-z0-9_.\/:@%+=,-]+$/).test(p)) return p;
+  return `"${p.replace(win ? /(["$`])/g : /(["$`\\])/g, "\\$1")}"`;
+}
 
 // ── counting prompts without re-reading gigabytes ──────────────────────────
 //
@@ -55,52 +66,104 @@ export const UPDATE_CMD = `node ${UPDATE_SCRIPT} .`;
 // once and afterwards only from the byte it had reached. A file that SHRANK was
 // rewritten and is read again from the start.
 
-interface FileScan { size: number; tail: string; prompts: TranscriptPrompt[] }
+interface FileScan { size: number; tail: string; dec: StringDecoder; prompts: TranscriptPrompt[]; pw: number; weight: number }
 const scans = new Map<string, FileScan>();
+/**
+ * The scan cache is bounded by what it HOLDS (parsed prompt text, the unfinished line, a fixed cost per
+ * file), not by how many files it has seen: a cap on files evicts a long walk's early files before the
+ * next sweep reaches them (a repo with more transcripts than the cap re-read every byte on every check),
+ * and a file with no prompts costs next to nothing. Least recently scanned go first.
+ * `scanLimits` is mutable only so a test can shrink it.
+ */
+export const scanLimits = {
+  /** Estimated bytes kept across every repo's scans. */
+  maxWeight: 64 * 1024 * 1024,
+  /** The most bytes one read allocates; a large unread tail is folded in pieces. */
+  readChunk: 4 * 1024 * 1024,
+};
+const FILE_COST = 400, PROMPT_COST = 200;
+let scanWeight = 0;
+const freshScan = (): FileScan => ({ size: 0, tail: "", dec: new StringDecoder("utf8"), prompts: [], pw: 0, weight: 0 });
+function remember(path: string, s: FileScan): void {
+  const old = scans.get(path);
+  if (old) { scanWeight -= old.weight; scans.delete(path); }
+  s.weight = FILE_COST + s.pw + s.tail.length * 2;
+  scanWeight += s.weight;
+  scans.set(path, s);
+  while (scanWeight > scanLimits.maxWeight && scans.size > 1) {
+    const k = scans.keys().next().value as string;
+    scanWeight -= scans.get(k)!.weight; scans.delete(k);
+  }
+}
+/** What the cache holds, for the test that pins its bound. */
+export function scanCacheStats(): { files: number; weight: number } { return { files: scans.size, weight: scanWeight }; }
+export function clearScanCache(): void { scans.clear(); scanWeight = 0; }
 
 function scanFile(path: string, session: string): TranscriptPrompt[] {
   let size: number;
   try { size = statSync(path).size; } catch { return []; }
   let s = scans.get(path);
-  if (!s || size < s.size) s = { size: 0, tail: "", prompts: [] };
+  if (!s || size < s.size) s = freshScan();
   if (size > s.size) {
-    const buf = Buffer.alloc(size - s.size);
     const fd = openSync(path, "r");
-    try { readSync(fd, buf, 0, buf.length, s.size); } finally { closeSync(fd); }
-    ingest(s, buf, size, session);
+    try {
+      while (s.size < size) {
+        const buf = Buffer.alloc(Math.min(scanLimits.readChunk, size - s.size));
+        const n = readSync(fd, buf, 0, buf.length, s.size);
+        if (n <= 0) break;
+        ingest(s, buf.subarray(0, n), s.size + n, session);
+      }
+    } finally { closeSync(fd); }
   }
-  scans.set(path, s);
+  remember(path, s);
   return s.prompts;
 }
 
 /** The appended bytes, folded into the file's scan (shared by the sync and async readers). */
 function ingest(s: FileScan, buf: Buffer, size: number, session: string): void {
-  const lines = (s.tail + buf.toString("utf8")).split("\n");
+  const lines = (s.tail + s.dec.write(buf)).split("\n");
   s.tail = lines.pop() ?? ""; // a line still being written
   for (const line of lines) {
     if (!line) continue;
-    try { const p = transcriptPrompt(JSON.parse(line), session); if (p) s.prompts.push(p); } catch { /* torn line */ }
+    try { const p = transcriptPrompt(JSON.parse(line), session); if (p) { s.prompts.push(p); s.pw += PROMPT_COST + p.text.length * 2; } } catch { /* torn line */ }
   }
   s.size = size;
 }
 
-/** `scanFile` off the event loop: same state, same result, `fs.promises`. Two overlapping scans of one file
- *  are harmless (the second finds `s.size` already moved, or re-reads and the size guard below drops it). */
-async function scanFileAsync(path: string, session: string): Promise<TranscriptPrompt[]> {
+/** One async scan per file at a time: a second caller waits for the first and then reads only what is new. */
+const scanLocks = new Map<string, Promise<unknown>>();
+
+/** `scanFile` off the event loop: same state, same result, `fs.promises`. Scans of one file are SERIALISED
+ *  (a caller that arrived mid-read used to return the other scan's half-folded prompts, a count below the
+ *  truth); a sync scan may still move the shared state between two awaits, so each read starts from wherever
+ *  `s.size` is now and a read that lost that race is dropped, never folded twice. */
+function scanFileAsync(path: string, session: string): Promise<TranscriptPrompt[]> {
+  const run = (scanLocks.get(path) ?? Promise.resolve()).then(() => scanFileAsyncNow(path, session));
+  const tail = run.then(() => undefined, () => undefined);
+  scanLocks.set(path, tail);
+  void tail.then(() => { if (scanLocks.get(path) === tail) scanLocks.delete(path); });
+  return run;
+}
+
+async function scanFileAsyncNow(path: string, session: string): Promise<TranscriptPrompt[]> {
   let size: number;
   try { size = (await statAsync(path)).size; } catch { return []; }
   let s = scans.get(path);
-  if (!s || size < s.size) s = { size: 0, tail: "", prompts: [] };
+  if (!s || size < s.size) s = freshScan();
   if (size > s.size) {
-    const from = s.size;
-    const buf = Buffer.alloc(size - from);
     const fh = await openAsync(path, "r");
-    try { await fh.read(buf, 0, buf.length, from); } finally { await fh.close(); }
-    const cur = scans.get(path);
-    if (cur && cur !== s && cur.size > from) return cur.prompts; // a concurrent scan got there first
-    ingest(s, buf, size, session);
+    try {
+      while (s.size < size) {
+        const from = s.size;
+        const buf = Buffer.alloc(Math.min(scanLimits.readChunk, size - from));
+        const { bytesRead } = await fh.read(buf, 0, buf.length, from);
+        if (bytesRead <= 0) break;
+        if (s.size !== from) continue; // a sync scan folded these bytes while this read waited
+        ingest(s, buf.subarray(0, bytesRead), from + bytesRead, session);
+      }
+    } finally { await fh.close(); }
   }
-  scans.set(path, s);
+  remember(path, s);
   return s.prompts;
 }
 
@@ -245,21 +308,89 @@ export function requirementsCheck(worktree: string): ComplianceCheck | null {
  * The `requirements` fix: the preset and an index stub, each only when absent.
  * No model call, no `.state.json` — the first build writes that, and its
  * absence is how the row tells "set up" from "built".
+ *
+ * All or nothing: every target is checked first, both files are written to a temp name beside their
+ * target, and only then linked into place. A refusal or a failed write removes what this call made (temps,
+ * folders it created, a file it had already linked) and says so; it never leaves one of the two behind.
  */
 export function scaffoldRequirements(worktree: string): string[] {
-  const wrote: string[] = [];
+  const jobs: { rel: string; file: string; text: string }[] = [];
   const skill = join(worktree, REQ_SKILL_REL);
-  if (!existsSync(skill)) {
-    mkdirSync(dirname(skill), { recursive: true });
-    writeFileSync(skill, requirementsSkillText(UPDATE_CMD));
-    wrote.push(REQ_SKILL_REL);
-  }
+  if (!existsSync(skill) && !lstatOrNull(skill)) jobs.push({ rel: REQ_SKILL_REL, file: skill, text: requirementsSkillText(UPDATE_CMD) });
   const readme = join(worktree, REQ_DIR_REL, "README.md");
-  if (!existsSync(readme)) {
-    mkdirSync(dirname(readme), { recursive: true });
-    writeFileSync(readme, `# Requirements\n\nNot built yet. ${BRAND.name}'s setup checklist says how to build it; the format is in ` +
-      `\`${REQ_SKILL_REL}\`.\n`);
-    wrote.push(`${REQ_DIR_REL}/README.md`);
+  if (!existsSync(readme) && !lstatOrNull(readme)) {
+    jobs.push({ rel: `${REQ_DIR_REL}/README.md`, file: readme, text: `# Requirements\n\nNot built yet. ${BRAND.name}'s setup checklist says how to build it; the format is in ` +
+      `\`${REQ_SKILL_REL}\`.\n` });
   }
-  return wrote;
+  writeAllInside(worktree, jobs);
+  return jobs.map((j) => j.rel);
+}
+
+const lstatOrNull = (p: string) => { try { return lstatSync(p); } catch { return null; } };
+
+/** `real` is the repo root or a path under it (both realpath-resolved). */
+const within = (root: string, real: string) => real === root || real.startsWith(root + sep);
+
+/**
+ * Check the folders above `file`: a component that exists must be a folder that resolves INSIDE the repo
+ * (a link to another folder of the repo is fine; one that leaves it, dangles or is a file is refused).
+ * Returns the components that do not exist yet. Reads only.
+ */
+function checkParents(worktree: string, root: string, file: string): string[] {
+  const rel = file.slice(worktree.length).split(/[\\/]/).filter(Boolean);
+  const missing: string[] = [];
+  let cur = worktree;
+  for (const part of rel.slice(0, -1)) {
+    cur = join(cur, part);
+    if (missing.length) { missing.push(cur); continue; }
+    const st = lstatOrNull(cur);
+    if (!st) { missing.push(cur); continue; }
+    let real: string;
+    try { real = realpathSync(cur); } catch { throw new Error(`${cur} is a broken link — refusing to write through it`); }
+    if (!within(root, real)) throw new Error(`${cur} resolves outside the repo — refusing`);
+    if (!statSync(real).isDirectory()) throw new Error(`${cur} is not a folder — refusing to write through it`);
+  }
+  return missing;
+}
+
+/**
+ * Write NEW files, all or none. Every parent is realpath-compared to the root (in-repo links are followed,
+ * outside ones refused), then each file goes to a temp name beside its target (flag `wx`) and is hard-linked
+ * into place — `link` fails on an existing name, so nothing is ever overwritten or written through a link.
+ */
+function writeAllInside(worktree: string, jobs: { file: string; text: string }[]): void {
+  if (!jobs.length) return;
+  const root = realpathSync(worktree);
+  const missing = jobs.flatMap((j) => checkParents(worktree, root, j.file));
+  const made: string[] = [], temps: string[] = [], linked: string[] = [];
+  const undo = (): string[] => {
+    const left: string[] = [];
+    for (const f of linked.reverse()) { try { unlinkSync(f); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") left.push(f); } }
+    for (const t of temps) { try { unlinkSync(t); } catch { /* never made */ } }
+    for (const d of made.reverse()) { try { rmdirSync(d); } catch { /* not empty: someone else's file landed in it */ } }
+    return left;
+  };
+  try {
+    for (const dir of [...new Set(missing)].sort((a, b) => a.length - b.length)) {
+      mkdirSync(dir); made.push(dir);
+      if (!within(root, realpathSync(dir))) throw new Error(`${dir} resolves outside the repo — refusing`);
+    }
+    for (const j of jobs) {
+      const tmp = `${j.file}.${process.pid}.${Date.now().toString(36)}.tmp`;
+      writeFileSync(tmp, j.text, { flag: "wx" }); temps.push(tmp);
+    }
+    jobs.forEach((j, i) => {
+      try { linkSync(temps[i]!, resolve(j.file)); }
+      catch (e) { // a filesystem without hard links: an exclusive copy is the same no-overwrite guarantee
+        if ((e as NodeJS.ErrnoException).code === "EEXIST") throw e;
+        copyFileSync(temps[i]!, resolve(j.file), constants.COPYFILE_EXCL);
+      }
+      linked.push(j.file);
+    });
+  } catch (e) {
+    const left = undo();
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(left.length ? `${msg} (rolling back failed: ${left.join(", ")} was written and is still there)` : `${msg} (nothing was written)`);
+  }
+  for (const t of temps) { try { unlinkSync(t); } catch { /* a stray temp name is harmless */ } }
 }

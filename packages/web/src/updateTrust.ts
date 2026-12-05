@@ -65,6 +65,9 @@ export interface GateFacts {
   /** The native pin store; null on an APK with no native verification. */
   shell: NativePin[] | null;
   offered: OfferedKey | null;
+  /** The shell takes no update until a key is pinned (`info().requiresPin`, the iOS shell): an
+   *  empty pin store is a refusal, not the legacy "open". */
+  requirePin?: boolean;
   /** A key can still reach this phone: there is a row to keep it on and a socket to bring it. */
   canLearn: boolean;
   subtle?: SubtleCrypto;
@@ -188,10 +191,10 @@ export async function decide(f: GateFacts): Promise<Gate> {
     if (held) return refuse("unsigned");
     // The native gate is per phone, not per desktop: refused here it costs no download.
     if (f.shell?.length) return refuse("unsigned-elsewhere");
-    return { v: "open" };
+    return f.requirePin ? refuse("no-key") : { v: "open" };
   }
   if (!held && !f.offered) {
-    return f.canLearn || f.shell?.length ? refuse("no-key") : { v: "open" };
+    return f.canLearn || f.shell?.length || f.requirePin ? refuse("no-key") : { v: "open" };
   }
 
   const bytes = unbase64(f.signed);

@@ -118,6 +118,8 @@ export interface AckRecord {
 interface AckDoc {
   updatedAt: number;
   acks: Record<string, AckRecord>;
+  /** Marks for relayed ackIds whose verdict had not landed (or never will: a retryable one) — ackId → keep-until. */
+  longKeep?: Record<string, number>;
 }
 
 /** The ordinary record's life. The phone's queue no longer expires rows, so
@@ -193,8 +195,8 @@ export class AckLedger {
   private timer: NodeJS.Timeout | null = null;
   /** ackIds the relay carried whose verdict has not been remembered yet (still
    *  in flight, or a `retryable` that is never remembered) ⇒ the `keepUntil`
-   *  `remember` stamps when it lands. Memory only: an in-flight delivery does
-   *  not survive a restart either. */
+   *  `remember` stamps when it lands. Persisted with the records (`longKeep` in
+   *  the file), so a restart keeps the 24 h of a frame that was in flight. */
   private longKeep = new Map<string, number>();
 
   /** Set when the persisted ledger was present but unreadable at boot: when,
@@ -220,6 +222,9 @@ export class AckLedger {
       // Drop anything already stale on load: replaying a day-old verdict to a
       // client that has long since given up is worse than re-running.
       if (rec && typeof rec.ts === "number" && now <= expiresAt(rec)) this.acks.set(id, rec);
+    }
+    for (const [id, until] of Object.entries(read.value?.longKeep ?? {})) {
+      if (typeof until === "number" && until > now && this.longKeep.size < LONG_KEEP_MAX) this.longKeep.set(id, until);
     }
   }
 
@@ -261,6 +266,8 @@ export class AckLedger {
       for (const [k, v] of this.longKeep) { if (v < now) this.longKeep.delete(k); }
       for (const k of this.longKeep.keys()) { if (this.longKeep.size <= LONG_KEEP_MAX) break; this.longKeep.delete(k); }
     }
+    // Written now: a restart while the frame is in flight keeps its 24 h.
+    this.flush();
   }
 
   /** Record what this ackId did, so a retry re-acks instead of re-running. */
@@ -284,6 +291,8 @@ export class AckLedger {
       // at most one retyped line. A relay-earned verdict (`keepUntil`) is
       // protected the same way: its re-send comes from a page that was frozen.
       this.evictOldest((v) => !v.op && v.keepUntil === undefined);
+      this.evictOldest((v) => v.keepUntil === undefined);
+      // Only a ledger made wholly of relay-earned verdicts reaches here.
       this.evictOldest(() => true);
     }
     // An op verdict is the expensive one to forget and rare enough to afford a
@@ -331,6 +340,7 @@ export class AckLedger {
   private persist(): boolean {
     try {
       const doc: AckDoc = { updatedAt: Date.now(), acks: Object.fromEntries(this.acks) };
+      if (this.longKeep.size) doc.longKeep = Object.fromEntries(this.longKeep);
       writeJsonAtomic(this.path, doc);
     } catch (e) {
       this.noteWriteFailed(String((e as Error)?.message ?? e));

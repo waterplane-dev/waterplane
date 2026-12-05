@@ -121,6 +121,8 @@
     "POST /api/pair/pake/start": "not reachable in demo: pairing a device needs a real host",
     "POST /api/pair/redeem": "not reachable in demo: pairing a device needs a real host",
     "POST /api/peers": "not reachable in demo: peer desktops",
+    "POST /api/push/apns": "not reachable in demo: the iOS shell's push needs a real host and APNs",
+    "POST /api/push/apns/unsubscribe": "not reachable in demo: the iOS shell's push needs a real host and APNs",
     "POST /api/push/subscribe": "not reachable in demo: web push needs a real host",
     "POST /api/push/unsubscribe": "not reachable in demo: web push needs a real host",
     "POST /api/repo": "not reachable in demo: creates a repo on a real desktop",

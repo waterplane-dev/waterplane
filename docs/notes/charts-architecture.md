@@ -71,7 +71,7 @@ over five prop combinations, byte-identical before and after.
 
 ## Caps and pins
 
-`tools/webshape.test.mjs` ratchets the three facades and lists every file in the four folders once
+`tools/webshapesplits.test.mjs` ratchets the three facades and lists every file in the four folders once
 with its own cap (none over 500). `tools/plotpins.test.mjs` is the golden above.
 
 ## `cplotHold.ts`: why the big charts hold and step

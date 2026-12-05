@@ -42,6 +42,8 @@ function fakeApi(over = {}) {
     handle: (m, fn) => { handlers.set(m, fn); return () => handlers.delete(m); },
     push: (e, d) => { pushes.push({ e, d }); return over.pushResult ?? null; },
     repoApps: async () => over.apps ?? [],
+    // `api.devicePaired` (2.17): every device is still paired unless the test says otherwise.
+    devicePaired: (id) => (over.paired ? over.paired(id) : true),
     call: (m, a) => handlers.get(m)(a, {}),
   };
 }
@@ -54,7 +56,7 @@ test("the manifest declares the default rule and the API it needs", () => {
   assert.equal(m.id, "android-apps");
   assert.equal(m.optional, true);
   assert.equal(m.autoOn, "androidRepo");
-  assert.equal(m.apiVersion, "2.5");
+  assert.equal(m.apiVersion, "2.17", "repoApps is 2.5, PluginCaller.scope is 2.9, devicePaired is 2.17");
   assert.deepEqual(JSON.parse(readFileSync(new URL("../ship.json", import.meta.url), "utf8")), { ship: true, on: true });
   const builtins = JSON.parse(readFileSync(new URL("../../../../deploy/ship.json", import.meta.url), "utf8")).builtins;
   assert.deepEqual(builtins["android-apps"], { ship: true, on: true });
@@ -221,4 +223,186 @@ test("a max-size 500 ring is answered by `log` under the reply cap", async () =>
   const doc = await api.call("log");
   assert.ok(Buffer.byteLength(JSON.stringify(doc)) <= W.LOG_REPLY_BYTES_MAX);
   assert.equal(doc.total, 500);
+});
+
+test("a passive device cannot report installs", async () => {
+  const api = fakeApi();
+  const store = new X.InstallLogStore(stateWith().path, { write: true });
+  X.serve(api, store, () => 1);
+  await assert.rejects(async () => api.handlers.get("report")({ device: PHONE, entries: [row({ pullId: "kid" })] }, { scope: "passive" }), /passive/);
+  assert.equal(store.count(), 0);
+});
+
+test("a save that throws makes THAT report answer kept:false, warns once per outage, and an idempotent re-report retries", async () => {
+  const { path } = stateWith();
+  const real = await import("node:fs");
+  let full = true;
+  const bad = { ...real, openSync: (...a) => { if (full) throw new Error("ENOSPC"); return real.openSync(...a); } };
+  const store = new X.InstallLogStore(path, { write: true, fs: bad });
+  const api = fakeApi();
+  X.serve(api, store, () => 1);
+  const warns = [];
+  const orig = console.warn; console.warn = (...a) => warns.push(a.join(" "));
+  let first, second;
+  try {
+    // No flush: the reply to the report whose rows cannot be saved is the one that must say so.
+    first = await api.call("report", { device: PHONE, entries: [row({ pullId: "d1" })] });
+    second = await api.call("report", { device: PHONE, entries: [row({ pullId: "d2" })] });
+  } finally { console.warn = orig; }
+  assert.equal(first.kept, false);
+  assert.equal(second.kept, false);
+  assert.equal(warns.filter((w) => /could not be saved/.test(w)).length, 1);
+  // Space is freed; the phone re-sends the same rows, which merge nothing, and the save is retried.
+  full = false;
+  const again = await api.call("report", { device: PHONE, entries: [row({ pullId: "d1" })] });
+  assert.equal(again.kept, true);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).entries.length, 2);
+});
+
+test("a device id belongs to the paired device that first reported it", async () => {
+  const { path } = stateWith();
+  const store = new X.InstallLogStore(path, { write: true });
+  const api = fakeApi();
+  X.serve(api, store, () => 1);
+  const call = (who, entries) => api.handlers.get("report")({ device: PHONE, entries }, { kind: "tailscale", deviceId: who, deviceName: null });
+  await call("auth-A", [row({ pullId: "a1" })]);
+  await assert.rejects(async () => call("auth-B", [row({ pullId: "a1", outcome: "failed" })]), /another paired device/);
+  await assert.rejects(async () => call(null, [row({ pullId: "a2" })]), /another paired device/);
+  assert.equal(store.count(), 1);
+  assert.equal(store.fullDoc().entries[0].outcome, "installed", "B did not overwrite A's row");
+  await call("auth-A", [row({ pullId: "a2" })]);
+  assert.equal(store.count(), 2);
+  // The claim survives a restart.
+  const again = new X.InstallLogStore(path, { write: true });
+  assert.equal(again.bind(PHONE.id, "auth-B", () => true), false);
+  assert.equal(again.bind(PHONE.id, "auth-A", () => true), true);
+});
+
+test("a claim passes on only once its owner is no longer paired: silence alone never hands it over", async () => {
+  const { path } = stateWith();
+  let t = 1_000_000;
+  const paired = new Set(["auth-A", "auth-B"]);
+  const store = new X.InstallLogStore(path, { write: true, now: () => t });
+  const api = fakeApi({ paired: (id) => paired.has(id) });
+  X.serve(api, store, () => 1);
+  const call = (who, entries) => api.handlers.get("report")({ device: PHONE, entries }, { kind: "tailscale", deviceId: who, deviceName: null });
+  await call("auth-A", [row({ pullId: "a1" })]);
+  // A goes silent for a week while still paired: another paired phone still cannot write under A's id. The store
+  // reads no clock here; that a long-unused ledger row still answers `devicePaired` true is pinned against the
+  // real DeviceLedger in packages/host/test/pluginrevokedevice.test.mjs.
+  t += 7 * 24 * 60 * 60 * 1000;
+  await assert.rejects(async () => call("auth-B", [row({ pullId: "b1" })]), /another paired device/);
+  // A is revoked (or the same phone re-paired as B, which revokes A's row): the claim passes at once.
+  paired.delete("auth-A");
+  await assert.rejects(async () => call(null, [row({ pullId: "b1" })]), /another paired device/, "a caller with no device id never takes a claim");
+  await call("auth-B", [row({ pullId: "b1" })]);
+  assert.equal(store.count(), 2);
+  await assert.rejects(async () => call("auth-A", [row({ pullId: "a9" })]), /another paired device/, "B now holds it");
+  store.flush();
+  assert.equal(new X.InstallLogStore(path, { write: true, now: () => t }).bind(PHONE.id, "auth-C", () => true), false, "the handover survives a restart");
+});
+
+test("a padded copy of another phone's id is that id: it is refused, and no row lands under the real one", async () => {
+  const { path } = stateWith();
+  const store = new X.InstallLogStore(path, { write: true });
+  const api = fakeApi();
+  X.serve(api, store, () => 1);
+  const call = (who, id, entries) => api.handlers.get("report")({ device: { ...PHONE, id }, entries }, { kind: "tailscale", deviceId: who, deviceName: null });
+  await call("auth-A", PHONE.id, [row({ pullId: "p1" })]);
+  for (const padded of [`${PHONE.id} `, ` ${PHONE.id}`, `${PHONE.id}\n`, `\u0000${PHONE.id}`, `${PHONE.id}\t \r`]) {
+    await assert.rejects(async () => call("auth-B", padded, [row({ pullId: "p1", outcome: "failed" }), row({ pullId: "forged" })]), /another paired device/, JSON.stringify(padded));
+  }
+  assert.equal(store.count(), 1, "nothing was written under A's id");
+  assert.equal(store.fullDoc().entries[0].outcome, "installed");
+  // The owner may send its own id padded: same key, so it is still the owner.
+  await call("auth-A", `${PHONE.id} `, [row({ pullId: "p2" })]);
+  assert.equal(store.count(), 2);
+  assert.ok(store.fullDoc().entries.every((e) => e.deviceId === PHONE.id));
+  assert.equal(X.deviceKey(`${"x".repeat(127)} y`), "x".repeat(127), "cut and trimmed again, so cleaning twice changes nothing");
+});
+
+test("a phone whose old ledger row is still live is refused with a line on the desktop, and heals once that row stops counting", async () => {
+  const { path } = stateWith();
+  const live = new Set(["auth-A", "auth-B"]);
+  const store = new X.InstallLogStore(path, { write: true });
+  const api = fakeApi({ paired: (id) => live.has(id) });
+  X.serve(api, store, () => 1);
+  const call = (who, entries) => api.handlers.get("report")({ device: PHONE, entries }, { kind: "tailscale", deviceId: who, deviceName: "kitchen phone" });
+  await call("auth-A", [row({ pullId: "a1" })]);
+  const warned = [], warn = console.warn; console.warn = (m) => warned.push(String(m));
+  try {
+    // The same phone, paired again under a second row while the first stays in the ledger.
+    await assert.rejects(async () => call("auth-B", [row({ pullId: "b1" })]), /another paired device/);
+    await assert.rejects(async () => call("auth-B", [row({ pullId: "b2" })]), /another paired device/);
+  } finally { console.warn = warn; }
+  assert.equal(warned.length, 1, "said once per pair, not once per report");
+  assert.match(warned[0], /kitchen phone.*Settings -> Devices/);
+  assert.equal(store.count(), 1);
+  // The old row is revoked (the host's `devicePaired` answers false): the phone is back at once.
+  live.delete("auth-A");
+  await call("auth-B", [row({ pullId: "b1" })]);
+  assert.equal(store.count(), 2);
+});
+
+test("a host that cannot say whether the owner is paired keeps the claim where it is", async () => {
+  const { path } = stateWith();
+  const store = new X.InstallLogStore(path, { write: true });
+  assert.equal(store.bind(PHONE.id, "auth-A", () => true), true);
+  assert.equal(store.bind(PHONE.id, "auth-B", () => { throw new Error("this host cannot tell"); }), false);
+  assert.equal(store.bind(PHONE.id, "auth-A", () => false), true, "the owner itself is never asked about");
+});
+
+test("a claim made while the file sat unread survives the re-read later in the same report, and a claim on disk is judged before one is made", async () => {
+  const real = await import("node:fs");
+  const { path } = stateWith(FIXTURE);
+  // Read 1 (open) and read 2 (bind's re-read) fail; read 3 (the merge's re-read) succeeds.
+  let failing = 2;
+  const flaky = { ...real, readFileSync: (p, enc) => {
+    if (failing-- > 0) throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    return real.readFileSync(p, enc);
+  } };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const store = new X.InstallLogStore(path, { write: true, fs: flaky });
+    const api = fakeApi();
+    X.serve(api, store, () => 1);
+    const r = await api.handlers.get("report")({ device: PHONE, entries: [row({ pullId: "c1" })] }, { kind: "tailscale", deviceId: "auth-A", deviceName: null });
+    assert.equal(r.kept, true);
+  } finally { console.warn = warn; }
+  const disk = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(disk.owners?.[PHONE.id]?.id, "auth-A", "the claim reached the disk");
+  assert.ok(disk.entries.some((e) => e.pullId === "c1"));
+  // The file now claims the id for A. A store whose first read fails still judges B against it.
+  let once = 1;
+  const flaky2 = { ...real, readFileSync: (p, enc) => {
+    if (once-- > 0) throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    return real.readFileSync(p, enc);
+  } };
+  console.warn = () => {};
+  try {
+    const store = new X.InstallLogStore(path, { write: true, fs: flaky2 });
+    assert.equal(store.bind(PHONE.id, "auth-B", () => true), false, "A's claim on disk is read before B is judged");
+  } finally { console.warn = warn; }
+});
+
+test("a debounced save that failed is retried by the next report, which then answers kept:true without a new row", async () => {
+  const { path } = stateWith();
+  const real = await import("node:fs");
+  let full = false;
+  const bad = { ...real, openSync: (...a) => { if (full) throw new Error("ENOSPC"); return real.openSync(...a); } };
+  const store = new X.InstallLogStore(path, { write: true, fs: bad });
+  const api = fakeApi();
+  X.serve(api, store, () => 1);
+  const warn = console.warn; console.warn = () => {};
+  try {
+    assert.equal((await api.call("report", { device: PHONE, entries: [row({ pullId: "e1" })] })).kept, true);
+    full = true;
+    assert.equal((await api.call("report", { device: PHONE, entries: [row({ pullId: "e2" })] })).kept, false);
+    store.flush(); // the timer's save, failing too
+    assert.equal(store.saves, false);
+    full = false;
+    assert.equal((await api.call("report", { device: PHONE, entries: [row({ pullId: "e1" })] })).kept, true, "the flag clears on the next good save");
+    assert.equal(store.saves, true);
+  } finally { console.warn = warn; }
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).entries.length, 2);
 });

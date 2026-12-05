@@ -11,7 +11,7 @@
  * aborting the caller's controller must abort the request on the wire.
  *
  * The other half, that the SCREENS hand a signal at all, is the
- * hand-rolled-reads ratchet in `webshape.test.mjs`.
+ * hand-rolled-reads ratchet in `webshapemarkup.test.mjs`.
  *
  * Bundled with esbuild (the webapi slices import extensionless, which node's
  * type stripping cannot resolve), so it needs @waterplane/shared's dist.

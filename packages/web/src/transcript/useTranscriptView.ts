@@ -336,7 +336,7 @@ export function useTranscriptView(p: TranscriptViewProps) {
   // A turn whose END stayed on screen a moment is read, and all before it
   // (`readThrough`); the bottom-only rules missed reading a turn at a time.
   // Re-run on turns: a live turn ENDING in view gets a newer stamp.
-  const readTimer = useRef<ReturnType<typeof setTimeout>>();
+  const readTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteRead = useCallback(() => {
     clearTimeout(readTimer.current);
     readTimer.current = setTimeout(() => {

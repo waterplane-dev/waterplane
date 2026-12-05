@@ -52,6 +52,17 @@ test("failed never opens at any repeat count, whatever the status says", () => {
   assert.equal(lockVerdict("failed", { source: "lockStatus", hardware: false, enrolled: false, screenLock: false }), "stay");
 });
 
+test("a clock set back locks; the monotonic clock is a second witness", () => {
+  const G = APP_LOCK_GRACE_MS;
+  const p = (wall, mono) => ({ wall, mono });
+  assert.equal(shouldLockOnWake(p(1000, 50), p(500, 80)), true, "wall clock went back");
+  assert.equal(shouldLockOnWake(p(1000, 50), p(1000 + 5, 50 + G + 1)), true, "wall clock set back into the grace, mono says long");
+  assert.equal(shouldLockOnWake(p(1000, 50), p(1000 + G + 1, 60)), true, "wall says long");
+  assert.equal(shouldLockOnWake(p(1000, 50), p(1000 + 10, 60)), false);
+  assert.equal(shouldLockOnWake(p(1000, 50), p(1000 + 10, 40)), true, "mono reading went backwards");
+  assert.equal(shouldLockOnWake(null, p(1, 1)), false);
+});
+
 test("every other code stays, an unknown one included", () => {
   for (const c of STAYS) {
     assert.equal(lockVerdict(c), "stay", c);
@@ -75,8 +86,9 @@ for (const code of ["noHardware", "noneEnrolled"]) {
   });
 
   test(`${code} on a new shell opens only on a confirming lockStatus`, () => {
-    assert.equal(lockVerdict(code, fresh(false, false, true)), "open-and-off");
-    assert.equal(lockVerdict(code, fresh(false, true, true)), "open-and-off");
+    assert.equal(lockVerdict(code, fresh(false, false, true)), "stay", "a PIN-only phone: hardware false alone never opens");
+    assert.equal(lockVerdict(code, fresh(false, true, true)), "stay");
+    assert.equal(lockVerdict(code, fresh(false, false, false)), "open-and-off");
     assert.equal(lockVerdict(code, fresh(true, false, false)), "open-and-off");
   });
 

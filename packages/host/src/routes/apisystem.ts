@@ -28,9 +28,9 @@ import { PeerClient } from "../peers/client.js";
 import { handlePeerAgent } from "../peers/agentpeer.js";
 import { ownPtys } from "../ptycap.js";
 import { ACK_WRITE_FAILED } from "../acks.js";
+import { parseApnsRegistration } from "../apnspush.js";
 import { identity, INSTALL_ROOT } from "../cli/index.js";
 import { BadBody, MIME, json, readBody, readJson, serveFileStream } from "./apiio.js";
-import { rangeLastByte } from "../plugins/pluginfiles.js";
 import { localProcessRefusal } from "../net.js";
 import { setRestartNote } from "../restartnote.js";
 import { mount, route, type ApiEntry } from "./apitable.js";
@@ -205,8 +205,8 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
   }),
   // ── a file a plugin OFFERED (`api.offerFile()`, plugin API 1.5) ──────
   // Its own prefix, so no plugin route pattern shadows it. Bytes (ranges for a resumed download),
-  // never cached; the core deletes the file once a response delivered its LAST byte
-  // (`pluginfiles.ts`). Gone — fetched, expired, or never offered — is a 404 in words.
+  // never cached; the core deletes the file once the responses' bytes run unbroken from 0 to the last byte,
+  // an interrupted one counting for what it got out (`pluginfiles.ts`). Gone — fetched, expired, or never offered — is a 404 in words.
   route("GET", "/api/plugin-file/:id/:token", ({ req, res, params }, ctx) => {
     if (!PLUGIN_HOOK_ID.test(params.id!)) return false;
     const f = ctx.pluginFile?.(params.id!, params.token!) ?? null;
@@ -214,13 +214,10 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
     const etag = `"o-${f.token.slice(0, 12)}-${f.size}"`;
     const ifRange = req.headers["if-range"];
     if (ifRange && ifRange !== etag) delete req.headers.range;
-    const last = rangeLastByte(req.headers.range, f.size);
     const mime = MIME[extname(f.name).toLowerCase()] || "application/octet-stream";
     serveFileStream(req, res, f.file, f.size, mime, {
       "content-disposition": `attachment; filename="${f.name.replace(/[^\w. -]/g, "_")}"`, "cache-control": "no-store", etag,
-    });
-    // Delivered = the response that ends at the last byte FINISHED (every byte handed to the socket).
-    if (last === f.size - 1) res.on("finish", () => f.delivered());
+    }, f.delivered); // every response reports the bytes it got out, so a download resumed after a drop adds up to the whole file
     return true;
   }),
   // ── a plugin's README (the Plugins screen's "Read more") ─────────────
@@ -455,6 +452,23 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
   route("POST", "/api/push/unsubscribe", async ({ req, res }, ctx) => {
     const { endpoint } = await readJson(req, { optional: true });
     if (endpoint) ctx.push.unsubscribe(String(endpoint));
+    json(res, { ok: true });
+    return true;
+  }),
+  // The iOS shell's APNs device token (`apnspush.ts`). Same gates as the Web Push routes: the /api
+  // origin + Host + device-token checks in `api.ts`, and refused to a passive token (`passive.ts`
+  // allows neither path). The answer says whether this desktop will actually send to it.
+  route("POST", "/api/push/apns", async ({ req, res }, ctx) => {
+    const sub = parseApnsRegistration(await readJson(req), Date.now());
+    if ("error" in sub) { json(res, { ok: false, error: sub.error }, 400); return true; }
+    const deviceId = ctx.deviceOf?.();
+    if (deviceId) sub.deviceId = deviceId;
+    json(res, (await ctx.push.apns).register(sub));
+    return true;
+  }),
+  route("POST", "/api/push/apns/unsubscribe", async ({ req, res }, ctx) => {
+    const { token } = await readJson(req, { optional: true });
+    if (token) (await ctx.push.apns).unregister(String(token));
     json(res, { ok: true });
     return true;
   }),

@@ -40,6 +40,12 @@ const CLEAR = /\bsetCompose\(\s*(?:""|''|``)\s*\)/g;
  * the clear before it, so a new one cannot borrow an earlier guard.
  */
 const CLEARS = {
+  // An armed dictation filed as the person's own send (`landArmed` calls this
+  // only after the bar's `queueBacklog` accepted the row), and only a box that
+  // still holds exactly the typed part is cleared.
+  "core/compose/useUnreadSend.ts": [
+    /if \(composeNow\.current\.trim\(\) !== b\) return "kept";/,
+  ],
   "core/compose/useCompose.ts": [
     // clearCompose: the SECOND tap — the first only arms and returns.
     /if \(!clearArmed\) \{[^\n]*return; \}/,
@@ -143,4 +149,72 @@ test("useComposeDraft has ONE call site (App): the draft is one store, one per p
   assert.match(hook, /useStore\(composeDraftStore\)/);
   assert.match(hook, /setCompose = composeDraftStore\.set/);
   assert.doesNotMatch(hook, /composeNow\.current\s*=[^=]/);
+});
+
+// ── send-path effect ordering and the landing send, pinned on the source ──
+const queueHook = read("../queue/useQueue.ts");
+const terminal = read("../../Terminal.tsx");
+
+test("draft save effect runs before the session-switch load effect", () => {
+  const save = hook.indexOf("saveDraft(owner, compose)");
+  const load = hook.indexOf("setCompose(loadDraft(activeId))");
+  assert.ok(save > 0 && load > save, "save must precede load, or a switch writes the old words over the new draft");
+  assert.ok(hook.indexOf("composeSessionRef.current = activeId") < load, "the owner ref is set before the load");
+});
+
+test("requeueOnMount stays below the stuck-requeue effect", () => {
+  const stuck = queueHook.indexOf("rollbackStuck(");
+  const mount = queueHook.indexOf("requeueOnMount(outboxRef.current)");
+  assert.ok(stuck > 0 && mount > stuck, "a mount requeue above the rollback spends a send attempt");
+});
+
+test("a dictation landing send reads the words and the session as of the landing", () => {
+  const unreadHook = read("./useUnreadSend.ts");
+  const at = unreadHook.indexOf("unreadLanding(unread,");
+  assert.ok(at > 0);
+  const effect = unreadHook.slice(at, at + 400);
+  assert.match(effect, /activeNow\.current\?\.id/);
+  assert.match(effect, /composeNow\.current/);
+  assert.match(effect, /sendComposeNow\.current\(\.\.\.unread\.resume\)/);
+  assert.doesNotMatch(effect, /\bsendCompose\(/);
+});
+
+test("the landing send reads the same live words it judged (one source), never the render's compose", () => {
+  const at = hook.indexOf("function sendCompose(");
+  assert.ok(at > 0);
+  const body = hook.slice(at, hook.indexOf("\n  /** A send that went:", at));
+  const decl = body.indexOf("const compose = composeNow.current");
+  assert.ok(decl > 0, "sendCompose must shadow the closure's compose with the live store read");
+  // the shadow is the first statement: nothing reads `compose` before it
+  assert.doesNotMatch(body.slice(0, decl).replace(/^[^{]*\{/, ""), /\bcompose\b/);
+});
+
+test("an ask answered after a session switch sends nothing (every re-entry and the restart Yes check the session)", () => {
+  const at = hook.indexOf("function sendCompose(");
+  const body = hook.slice(at, hook.indexOf("\n  /** A send that went:", at));
+  assert.match(body, /const gone = \(\) => activeIdRef\.current !== active\?\.id/);
+  // picture, busy, hard budget, restart: each answer handler asks `gone()` before it acts
+  assert.equal((body.match(/\bgone\(\)/g) ?? []).length, 4, "gone() is called at the four asks");
+  assert.match(body, /if \(gone\(\)\) return; if \(yes\) \{ track\("action:compose\.send\.picture"\)/);
+  assert.match(body, /if \(!r \|\| gone\(\)\) return;\n\s+const pick/);
+  assert.match(body, /if \(!gone\(\) && yes\) sendCompose\(mode, true, how, pastBudget, true\)/);
+  assert.match(body, /if \(!r \|\| gone\(\)\) return;\n\s+if \(!r\.ok\)/);
+});
+
+test("the restart ask's Yes sends the box as sent from, and keeps words that landed during the ask unsent", () => {
+  const at = hook.indexOf('track("action:compose.restart.thenSend")');
+  assert.ok(at > 0);
+  const yes = hook.slice(at, hook.indexOf("afterSend();", at));
+  // A transcript the person held back ("Only what's typed") can land while the ask is up:
+  // it is never relaunched unread; the box is left as it stands (`unreadLanding`'s typedOnly).
+  assert.match(yes, /const text = compose;/);
+  assert.match(yes, /if \(composeNow\.current !== text\) \{ showToast\(DICTATION_SEND_TOAST\.landed\); return; \}/);
+  assert.ok(yes.indexOf("composeNow.current !== text") < yes.indexOf("deps.relaunch(cur, {}, { prompt: text })"));
+  assert.ok(yes.indexOf("deps.relaunch(cur, {}, { prompt: text })") < yes.indexOf('setCompose("")'));
+});
+
+test("terminal input goes through liveRef, never the mount-time closure", () => {
+  assert.match(terminal, /term\.onData\(\(d\) => liveRef\.current\.onInput\(d\)\)/);
+  assert.doesNotMatch(terminal, /term\.onData\(onInput\)/);
+  assert.doesNotMatch(terminal, /(?<!\.)\bonInput\(`/);
 });

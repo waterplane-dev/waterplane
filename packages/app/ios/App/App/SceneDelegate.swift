@@ -26,12 +26,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 
-    /// Only the app's own scheme, only its `pair` link — anything else is
+    /// Only the app's own scheme, only its `pair` and `share` links — anything else is
     /// Capacitor's (`appUrlOpen`) and this shell has nothing to add.
     private func openPairLink(_ ctx: UIOpenURLContext) {
         let url = ctx.url
-        guard url.scheme == "waterplane", url.host == "pair",
+        guard url.scheme == "waterplane",
               let shell = window?.rootViewController as? ShellViewController else { return }
-        shell.openPairLink(url)
+        switch url.host {
+        case "pair": shell.openPairLink(url)
+        case "share": shell.takeShares()  // the id in the link is only a nudge: the inbox is the truth
+        default: break
+        }
     }
 }

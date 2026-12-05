@@ -9,8 +9,8 @@
  *  - CONTAINED: the realpath of the file lies inside the realpath of the plugin's `dataDir`, the path
  *    itself is not a symlink, and it is a regular file — refused in words otherwise;
  *  - an unguessable token (24 random bytes) per offer, memory only — a restart forgets every offer;
- *  - the CORE deletes the file once ONE response delivered its last byte (a resumed download in
- *    ranges counts when the range that ends at the last byte finished), or at the TTL (default
+ *  - the CORE deletes the file once the bytes delivered cover byte 0 to the last byte (every
+ *    response reports what it got out, a drop-cut one included, in whatever order, so a resumed download counts), or at the TTL (default
  *    10 min, at most 1 h), or on `withdraw`, or when the plugin stops — and says which (`onGone`);
  *  - the name the phone saves it under is a plain file name, never a path.
  */
@@ -29,12 +29,16 @@ interface Offer {
   size: number;
   mtime: number;
   expiresAt: number;
+  /** Delivered byte ranges [start, end] (inclusive), sorted, merged when they touch. Kept whole, not as one prefix: a resumed tail can finish before the first, dropped response reports its head. */
+  got: Array<[number, number]>;
   timer: NodeJS.Timeout | null;
   onGone?: (why: Why) => void;
 }
 
 /** What the route needs of one live offer. */
-export interface ServedFile { file: string; name: string; size: number; mtime: number; token: string; delivered(): void }
+export interface ServedFile { file: string; name: string; size: number; mtime: number; token: string;
+  /** A response finished sending bytes [start, end]; no args = the whole file. The offer ends only once the delivered bytes are contiguous from 0 to the last byte. */
+  delivered(start?: number, end?: number): void }
 
 const NAME_RE = /^[A-Za-z0-9][\w. -]{0,119}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
@@ -65,7 +69,7 @@ export class PluginFiles {
     const asked = Number(opts.ttlMs);
     const ttl = Number.isFinite(asked) && asked > 0 ? Math.min(asked, PLUGIN_FILE_TTL_MAX_MS) : PLUGIN_FILE_TTL_MS;
     const token = randomBytes(24).toString("base64url");
-    const o: Offer = { pluginId, token, file: real, name, size: st.size, mtime: Math.round(st.mtimeMs), expiresAt: this.now() + ttl, timer: null, ...(opts.onGone ? { onGone: opts.onGone } : {}) };
+    const o: Offer = { pluginId, token, file: real, name, size: st.size, mtime: Math.round(st.mtimeMs), expiresAt: this.now() + ttl, got: [], timer: null, ...(opts.onGone ? { onGone: opts.onGone } : {}) };
     o.timer = setTimeout(() => this.end(o, "expired"), ttl);
     o.timer.unref?.();
     this.offers.set(this.key(pluginId, token), o);
@@ -81,7 +85,13 @@ export class PluginFiles {
     const o = this.offers.get(this.key(pluginId, token));
     if (!o) return null;
     if (o.expiresAt <= this.now()) { this.end(o, "expired"); return null; }
-    return { file: o.file, name: o.name, size: o.size, mtime: o.mtime, token: o.token, delivered: () => this.end(o, "fetched") };
+    return { file: o.file, name: o.name, size: o.size, mtime: o.mtime, token: o.token, delivered: (start, end) => {
+        const a = start === undefined ? 0 : start, b = end === undefined ? o.size - 1 : end;
+        // A range with a gap before it (bytes=-1) delivered a byte, not the file: the offer ends only when the ranges, in whatever order they were reported, tile [0, size).
+        if (b < a || a < 0) return;
+        o.got = addRange(o.got, a, b);
+        if (o.got.length === 1 && o.got[0]![0] <= 0 && o.got[0]![1] >= o.size - 1) this.end(o, "fetched");
+      } };
   }
 
   /** Every offer of one plugin ends (it was switched off or stopped). */
@@ -103,17 +113,35 @@ export class PluginFiles {
   }
 }
 
+/** `ranges` (sorted, disjoint, not touching) plus [a, b], merged where they overlap or touch. */
+function addRange(ranges: Array<[number, number]>, a: number, b: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let lo = a, hi = b, placed = false;
+  for (const r of ranges) {
+    if (r[1] + 1 < lo) out.push(r);
+    else if (r[0] > hi + 1) { if (!placed) { out.push([lo, hi]); placed = true; } out.push(r); }
+    else { lo = Math.min(lo, r[0]); hi = Math.max(hi, r[1]); }
+  }
+  if (!placed) out.push([lo, hi]);
+  return out;
+}
+
 /**
  * The last byte index a GET with this `Range` header asks for — the same reading `serveFileStream`
  * makes — or null when it is unsatisfiable. Whole file ⇒ size - 1.
  */
 export function rangeLastByte(range: string | undefined, size: number): number | null {
+  return rangeBounds(range, size)?.end ?? null;
+}
+
+/** First and last byte index a GET with this `Range` header serves, or null when unsatisfiable. */
+export function rangeBounds(range: string | undefined, size: number): { start: number; end: number } | null {
   const m = /^bytes=(\d*)-(\d*)/.exec(range || "");
-  if (!m || (!m[1] && !m[2])) return size - 1;
+  if (!m || (!m[1] && !m[2])) return { start: 0, end: size - 1 };
   let start: number, end = size - 1;
   if (m[1]) { start = parseInt(m[1], 10); if (m[2]) end = parseInt(m[2], 10); }
   else start = size - parseInt(m[2]!, 10);
   if (!Number.isFinite(start) || start < 0) start = 0;
   if (!Number.isFinite(end) || end >= size) end = size - 1;
-  return start > end || start >= size ? null : end;
+  return start > end || start >= size ? null : { start, end };
 }

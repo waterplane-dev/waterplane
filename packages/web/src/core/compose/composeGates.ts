@@ -71,8 +71,9 @@ export function idleBacklogRow(text: string, active: Pick<SessionInfo, "id" | "c
 export interface UnreadLanding {
   sid: string;
   base: string;
-  /** null while waiting; true = the words came back into the box. */
-  landed: boolean | null;
+  /** null while waiting; true = the words came back into the box; `filed` = the
+   *  queue sent them itself, its box gone (`ArmedSend`) — nothing left to do here. */
+  landed: boolean | "filed" | null;
   /** Answered *without the words*: goes only if they are still out. */
   typedOnly?: boolean;
 }
@@ -87,7 +88,7 @@ export interface UnreadLanding {
 export function unreadLanding(
   u: UnreadLanding, activeId: string | null, compose: string,
 ): null | { toast: keyof typeof DICTATION_SEND_TOAST } | { send: true; counted: boolean } {
-  if (u.landed === null) return null;
+  if (u.landed === null || u.landed === "filed") return null;
   if (activeId === null || activeId !== u.sid) return { toast: "left" };
   if (!u.landed) return { toast: "lost" };
   const came = compose.trim() !== u.base.trim();

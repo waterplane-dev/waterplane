@@ -135,6 +135,14 @@ few minutes; a missed real bug costs far more.
 - Password management (`auth.set`, `auth.clear`, `gateTailscale`) is accepted only from an
   already-trusted connection (loopback or Tailscale). A LAN caller, even one who knows the password,
   can authenticate with it but never set or change it.
+- **A tailnet address is trusted by the door, not by itself.** A peer is `tailscale` only when its
+  source is 100.64/10 AND the socket arrived on the Tailscale IP the daemon bound (`doorKind` in
+  `net.ts`). The same source on the Wi-Fi door is `lan`: a device can give itself any address, and on a
+  host without Tailscale routing its replies would reach it anyway. The daemon's own Tailscale IP is
+  the one `tailscale ip -4` reports and that sits on an interface; a 100.64/10 interface with no
+  tailscaled behind it (carrier-grade NAT, NetBird, campus networks) is never trusted or bound: the
+  host stays on loopback and the doctor's `reachable` row says why. A raw TCP `tailscale serve`
+  forward to the daemon is not a front door (every caller looks local); the boot log warns about one.
 - **Funnel is never trusted.** A loopback request carrying `Tailscale-Funnel-Request` (added by
   `tailscale funnel`, from the public internet) is classed `public` (`requestPeerKind` in `net.ts`,
   used by the token gate, the host-management routes and `/api/peer*`). It always needs a token and
@@ -177,7 +185,7 @@ constant time. Tokens survive a host restart. No token is valid while no passwor
   (`wsRole` `relay`). It is behind the same origin and token gate as every `/api/*` route, and
   `relayRefusal` (shared) is the one accept rule: only a prompt that submits, an answer naming its
   question, a `backlog.add` or an op in `RELAY_OPS`, always with an ackId; never raw keys. Accepted
-  ackIds are kept 24 h so a page re-send is re-acked, never retyped. A passive (kids') token and an
+  ackIds are kept 24 h (the marks too are written to disk, so a restart keeps them) so a page re-send is re-acked, never retyped; ledger eviction takes ordinary records before a relay-kept one, and one device is bounded to 8 frames waiting and 120 starts per 10 min (429, nothing ran, the phone retries on its next connect). A passive (kids') token and an
   older host answer 403/404 and the relay stops for that link. **Service-worker token copy:** the
   PWA's worker keeps a second copy of the device token in the app's own IndexedDB (`relay` store) so
   it can send with no page; with *lock the desktop sign-ins* on it keeps none, and prompts wait for
@@ -190,12 +198,16 @@ constant time. Tokens survive a host restart. No token is valid while no passwor
 
 ### Pairing codes
 
-(`packages/host/src/pair.ts`.) `POST /api/pair/mint` sits behind the normal gate. The 8-character code
+(`packages/host/src/pair.ts`.) `POST /api/pair/mint` sits behind the normal gate and answers only a peer `auth.canManage` allows
+(loopback, tailnet), never a LAN token. The 8-character code
 lives 10 minutes and is kept in memory only as its sha256, so a restart invalidates every outstanding
 one. At most 5 are live. The first successful `POST /api/pair/redeem` spends it. That is the one
 pre-auth route that can mint a device token, and it is rate-limited per remote IP (5, then one per
-10 s). Redeem mints a token only while a password is set; with none, a LAN redeemer is refused before
-the code is spent. The LAN identity secret goes only to a loopback or Tailscale redeemer.
+10 s), but only after the socket check below: a redeem on a socket the code may not cross has already
+burned the code by then and is refused. Redeem mints a token only while a password is set; with none,
+a redeemer that is not on loopback or the tailnet is refused `no-password` and the code stays unspent
+(a passive code is refused unspent too). The LAN identity secret goes only to a loopback or Tailscale
+redeemer that is not passive.
 
 `GET /pair/<code>` (landing) and `/pair/<code>/apk` sit outside `/api/` and the token gate so a new
 phone can load them. They reveal nothing about the desktop until the code checks out, carry
@@ -218,9 +230,13 @@ reply (token, `hostId`, TLS pin, update key, LAN identity), and the seal authent
   pairing only*; it still redeems over the tailnet. So a device on the Wi-Fi can stop an encrypted
   pairing (as dropping packets does) but cannot burn a code meant for the tailnet.
 - The desktop refuses with no password set.
-- **A code never crosses a plain socket and lives.** On a socket that is not loopback, the tailnet,
-  `tailscale serve` or TLS, `/pair/<code>` and `/pair/<code>/apk` burn the code and show a page with
-  no link and no APK. A LAN-only desktop's screen shows the deep-link QR, which goes camera to app. A
+- **A code never crosses a socket nobody verified and lives.** On a socket that is not loopback, the
+  tailnet, `tailscale serve`, TLS at the browser certificate's name or TLS on a person's own CA-issued
+  leaf (`WATERPLANE_TLS_CERT`; the self-signed leaf, which only the app can check, does not count),
+  `/pair/<code>` and `/pair/<code>/apk` burn the code, before the rate limit, and show a page with
+  no link and no APK. `POST /api/pair/redeem` burns it too, after the body is read and before the
+  rate limit and any token, and refuses 403 `used` (pair by PAKE from the app); with no password set
+  it is instead refused `no-password` and the code is not burned. A LAN-only desktop's screen shows the deep-link QR, which goes camera to app. A
   code already sent in the clear is dead on that phone.
 - The link also carries a 128-bit commitment to the key and pin, which the seal must match.
   `waterplane pair` prints the update key's fingerprint beside the code.
@@ -414,6 +430,11 @@ the app is opened.
 - A key that is dead but not worded as such by an OEM stays a refusal. The way out is *forget the
   locked sign-ins* (confirmed, behind the app lock), which discards the blob by hand and gives a
   stranger nothing.
+- The "unproven" mark (`tokenSealTry`) is set when a boot turns the seal on over a blob that does not
+  cover every plain token. While it stands, boot deletes no plain copy, so those copies stay readable
+  from a copy of the app's storage. It clears when the blob is opened and found current, when a re-wrap
+  stores it, or when the seal ends; until the first unlock after such a boot, the seal protects less
+  than the row says.
 - "Nothing connects before the unlock" is true of the socket only. Tokenless HTTP, such as the
   app-update check, runs first and carries no token.
 
@@ -428,10 +449,16 @@ unchanged unless *lock the desktop sign-ins* is on. The page stays mounted behin
 The recents thumbnail, and the frame the WebView shows on wake before the page's JS runs, still show
 the last screen.
 
+**A debug APK defeats the lock and the seal.** `npm run apk` and `npm run apk:play-debug` build a
+*debuggable* APK: with USB debugging allowed, `chrome://inspect` removes the lock's card and reads the
+tokens held in memory, and `run-as` runs code as the app, which can use the seal's key. Release builds
+(`apk:dev-release`, `aab:play`) are not debuggable (`debuggable false`, pinned by
+`tools/apkdebug.test.mjs`). The build says so on its own output; use a debug APK on a test phone only.
+
 The lock fails closed: a cancelled, failed, locked-out or unrecognised refusal never opens the app, at
 any repeat count. It opens and switches itself off (saying so) only when the phone's own credential had
-to change the key, the app's saved check is unreadable, or a fresh status read confirms no sensor or
-nothing to check with. So on an old APK with a dead sensor that still reports hardware, or on a
+to change the key, the app's saved check is unreadable, or a fresh status read confirms nothing is left
+to check with (no fingerprint and no screen lock; a missing sensor alone never opens it). So on an old APK with a dead sensor that still reports hardware, or on a
 plain-HTTP route (where that APK's key use is refused), the way out is a newer APK, another route (the
 tailnet or HTTPS), or clearing the app's data.
 
@@ -509,6 +536,19 @@ written (the plain port never speaks TLS) and is never matched to the pin, so th
 row whether the link is encrypted, not yet encrypted (the key is learned by itself on the next
 Tailscale connection) or cannot be (an old APK).
 
+A pin speaks only for the addresses its row holds (the TLS listener at each plain LAN address): the
+WebView proceeds on a pinned key only when the address belongs to the desktop whose key it is, so
+another paired desktop's key at this address is refused (`ShellTlsPins.Book.hostIdAt`). A pin sent by an
+older page without addresses speaks for none until the page's pin sync sends them again.
+
+**The shell refuses service workers** (`ShellNoServiceWorkers`): every worker request is answered 404,
+the worker's network is blocked and a stored registration is deleted at launch, so page code that ran
+once cannot outlive the bundle check by a worker. It also builds no bridge on a WebView without `WEB_MESSAGE_LISTENER`
+(`MainActivity.load` asks `WebViewFeature`; the window then says to update the WebView), so Capacitor's
+bridge never falls back to an interface injected into the gallery's sandboxed frame. Capacitor's own
+`minWebViewVersion` is not the gate: without `server.errorPath` it only logs and loads the app anyway.
+Both need the new APK.
+
 The pin is a property of current APK builds; an older APK ignores it and stays on plain LAN with the
 warnings. The way out of a pinned desktop whose TLS port is off is a confirmed "use plain HTTP for this
 desktop" on its row; nothing does it by itself. The measurements behind this, taken on two emulator
@@ -533,8 +573,9 @@ loopback or tailnet address. Every other handshake (by IP, another name, no SNI)
 self-signed leaf and the notice page, as before. The check runs per request, so a second request on
 the same connection under another `Host` is judged as a stranger's. A proxied request never counts.
 
-- A login at that name sets the cookie `Secure`; elsewhere on LAN it stays plain, because LAN HTTP
-  cannot carry `Secure`.
+- A login at that name, or through the https `tailscale serve` door (a loopback socket with
+  `X-Forwarded-Proto: https`), sets the cookie `Secure` (never `Strict-Transport-Security`, see Residuals);
+  elsewhere on LAN it stays plain, because LAN HTTP cannot carry `Secure`.
 - The two opaque read routes (`OPAQUE_READ_ROUTES`, which exist for the APK) get no exemption at the
   browser name: a request there needs its own origin or none, as a same-origin browser sends.
 - Nothing else changes: `ALLOW_PUBLIC=1`, the addresses, the port, the handler, peer kind `lan`, the
@@ -547,7 +588,7 @@ the same connection under another `Host` is judged as a stranger's. A proxied re
 
 - A laptop that never trusted the CA can click through the warning at the right name and gets the app;
   a relay on the network can then read the password typed there. The host cannot tell the difference.
-  No HSTS is sent, because it would cover plain :8770 on that name too.
+  No HSTS is sent, at that name or at the https serve door, because it is keyed on the host and ignores the port: it would make the browser rewrite plain :8770 on that name to https, which that port never speaks.
 - A client that is not a browser can ask for the name and skip validation; it still needs the password
   or a token.
 - A browser that speaks only TLS 1.2 and resumes a session: the host cannot tell which name that

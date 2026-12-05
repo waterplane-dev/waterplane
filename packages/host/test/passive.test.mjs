@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { AuthManager } from "../dist/auth.js";
 import { PairStore, redeemPair } from "../dist/pair.js";
 import { PassiveGate, passiveAllows, passiveItems, passiveNeverAllows, queuedApkIn } from "../dist/passive.js";
-import { requestPeerKind } from "../dist/net.js";
+import { requestPeerKind, setBoundTailnetIp } from "../dist/net.js";
+setBoundTailnetIp("100.64.0.1");
 
 const root = () => mkdtempSync(join(tmpdir(), "waterplane-passive-"));
 const item = (over = {}) => ({ id: "i1", repoId: "r1", repoDir: "/x", repoName: "x", name: "app.apk", relPath: ".claude/outbox/app.apk", size: 1, mtime: 1, ts: 1, source: "outbox", ...over });
@@ -77,14 +78,14 @@ test("passiveAllows: an artifact only when it is an APK in the auto-pull queue n
 // ── through `tailscale serve`: a proxied loopback request is a tailnet one ──
 
 test("requestPeerKind: a proxied loopback request is tailscale, so the gate applies to it", () => {
-  assert.equal(requestPeerKind("127.0.0.1", {}), "loopback");
-  assert.equal(requestPeerKind("::ffff:127.0.0.1", { "x-forwarded-for": "100.1.2.3" }), "tailscale");
-  assert.equal(requestPeerKind("127.0.0.1", { "tailscale-user-login": "x@y" }), "tailscale");
-  assert.equal(requestPeerKind("192.168.1.5", { "x-forwarded-for": "127.0.0.1" }), "lan", "never an upgrade");
+  assert.equal(requestPeerKind("127.0.0.1", {}, "127.0.0.1"), "loopback");
+  assert.equal(requestPeerKind("::ffff:127.0.0.1", { "x-forwarded-for": "100.1.2.3" }, "127.0.0.1"), "tailscale");
+  assert.equal(requestPeerKind("127.0.0.1", { "tailscale-user-login": "x@y" }, "127.0.0.1"), "tailscale");
+  assert.equal(requestPeerKind("192.168.1.5", { "x-forwarded-for": "127.0.0.1" }, "192.168.1.20"), "lan", "never an upgrade");
   // L2: funnel traffic is the public internet through the same proxy.
-  assert.equal(requestPeerKind("127.0.0.1", { "tailscale-funnel-request": "?1", "x-forwarded-for": "1.2.3.4" }), "public");
-  assert.equal(requestPeerKind("127.0.0.1", { "tailscale-funnel-request": "?1" }), "public");
-  assert.equal(requestPeerKind("100.80.1.2", {}), "tailscale");
+  assert.equal(requestPeerKind("127.0.0.1", { "tailscale-funnel-request": "?1", "x-forwarded-for": "1.2.3.4" }, "127.0.0.1"), "public");
+  assert.equal(requestPeerKind("127.0.0.1", { "tailscale-funnel-request": "?1" }, "127.0.0.1"), "public");
+  assert.equal(requestPeerKind("100.80.1.2", {}, "100.64.0.1"), "tailscale");
 });
 
 // ── scope on the ledger, and the Tailscale gate ──────────────────────────────

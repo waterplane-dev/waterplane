@@ -432,6 +432,8 @@ button.bl-check { cursor: pointer; }
 .bl-search-clear { flex: 0 0 auto; align-self: center; background: none; border: 1px solid var(--line); border-radius: var(--r-8); color: var(--muted); display: flex; padding: var(--sp-8); }
 .gallery-meta { margin-left: auto; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bl-order { display: flex; flex-direction: column; gap: var(--sp-2); flex: none; }
+/* No move keys (newest first, offline, a lone row): no column, or its gap alone held every row 8px off the right gutter. */
+.bl-order:empty { display: none; }
 .bl-order .key { padding: var(--sp-2) var(--sp-6); min-height: 22px; min-width: 34px; }
 .bl-edit { display: block; padding: var(--sp-12); }
 .bl-running { background: var(--accent-wash); }

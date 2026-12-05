@@ -71,6 +71,8 @@ export interface SelfUpdateInfo {
   upstream?: string;
   /** The version a roll-back would return to. */
   rollbackTo?: string;
+  /** When the state snapshot a roll-back puts back was taken (ms epoch); absent = no snapshot. */
+  rollbackStateAt?: number;
   /** Receipt of the last apply/rollback, verbatim, kept across a restart. */
   lastResult?: { ok: boolean; message: string; at: number };
 }
@@ -92,7 +94,7 @@ export interface UpdatesStatus {
 export type UpdatesTarget =
   | { kind: "self" }
   | { kind: "self-rollback" }
-  | { kind: "plugin-install"; repo?: string; url?: string }
+  | { kind: "plugin-install"; repo?: string; url?: string; /** The commit the phone displayed; the install is refused when the clone is a different one. */ commit?: string }
   | { kind: "plugin-update"; id: string }
   /** Restart this desktop's host (after a plugin update). Refused in words when nothing would start it again. */
   | { kind: "restart" };

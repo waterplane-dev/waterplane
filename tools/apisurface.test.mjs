@@ -34,6 +34,8 @@ function surfaceOf(t) {
   const program = ts.createProgram([file], {
     module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, target: ts.ScriptTarget.ES2022,
     jsx: ts.JsxEmit.ReactJSX, allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true,
+    // TypeScript 6 turned strict on by default; the snapshot was taken without it (no `| null` printed).
+    strict: false,
   });
   const checker = program.getTypeChecker();
   const sf = program.getSourceFile(file);

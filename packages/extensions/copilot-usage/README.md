@@ -48,6 +48,6 @@ request priced by the multiplier Copilot showed under its answer). Files only �
 the VS Code extension's Copilot row bundles. Never a chip segment: no limit is known locally, so
 there is no share to draw. No VS Code chat logs on the desktop ⇒ no line.
 
-**Knob.** `WATERPLANE_GH_BIN` — the gh binary (default `gh` on `PATH`); the e2e points it at a stub.
+**Knob.** `WATERPLANE_GH_BIN` — the gh binary (default `gh` on `PATH`); the e2e points it at a stub. It is run without a shell, so on Windows it must name a real `gh.exe`; a `.cmd` or `.bat` wrapper cannot be started (Node refuses it with EINVAL) and reads as a failed gh call, not as gh missing.
 
 Test: `node --test packages/extensions/copilot-usage/test/ghquota.test.mjs` (after the host build).

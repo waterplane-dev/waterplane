@@ -74,3 +74,17 @@ test("A8: a re-pair while sealed and not opened opens the blob before the redeem
   assert.match(pair, /sealedMode\(\) && !heldTokens\(\)/);
   assert.ok(pair.indexOf("unlockSignIns()") < pair.indexOf("heldTokenFor"));
 });
+
+test("applock-sealed-6: the gate makes every body child but the card inert, and swallowKey stops the default", () => {
+  const gate = src("./AppLockGate.tsx");
+  assert.match(gate.match(/function swallowKey[\s\S]*?\n}/)[0], /preventDefault\(\)/);
+  assert.match(gate.match(/function swallowKey[\s\S]*?\n}/)[0], /"Tab"\) return;\s*\n\s*e\.preventDefault/, "Tab keeps its default so focus can reach the card");
+  assert.match(gate, /document\.body\.children/, "body-level layers (model wheel, receipts) are held too");
+  assert.doesNotMatch(gate, /getElementById\("root"\)/);
+});
+
+test("applock-sealed-1: the wake check reads both clocks", () => {
+  const actions = src("./actions.ts");
+  assert.match(actions, /shouldLockOnWake\(takeHiddenAt\(\), nowPair\(\)\)/);
+  assert.match(src("./lockActions.ts"), /performance\.now\(\)/);
+});

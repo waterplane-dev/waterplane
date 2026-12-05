@@ -48,7 +48,18 @@ export interface PluginActionDef {
    * names the session using what the tile shows); a 2.14 host ignores it, so there the button runs on one tap.
    */
   confirm?: string;
+  /**
+   * Since 2.16: which picture the core draws beside the label, one of `PLUGIN_ACTION_ICONS` (a plugin
+   * cannot ship its own icon). Absent or a name this host does not know = `"run"`, a play triangle, so
+   * an older host and a newer name both still draw a button. Pick the one that says what the tap DOES:
+   * `power` to shut something down, `close` to close a window, `stop` to end running work.
+   */
+  icon?: PluginActionIcon;
 }
+
+/** The pictures a manifest action may name (since 2.16); the phone maps each to one icon. */
+export const PLUGIN_ACTION_ICONS = ["run", "power", "close", "force-close", "stop", "pause", "timer", "add-time", "refresh"] as const;
+export type PluginActionIcon = typeof PLUGIN_ACTION_ICONS[number];
 
 /** The longest `PluginActionDef.confirm` a manifest may carry (since 2.15). */
 export const PLUGIN_ACTION_CONFIRM_MAX = 120;
@@ -212,6 +223,7 @@ export function manifestProblems(m: unknown): string[] {
     if (a?.id && a.confirm !== undefined && (typeof a.confirm !== "string" || !a.confirm.trim() || a.confirm.length > PLUGIN_ACTION_CONFIRM_MAX || /[\u0000-\u001f\u007f]/.test(a.confirm))) {
       out.push(`action "${a.id}" confirm must be one non-empty line of at most ${PLUGIN_ACTION_CONFIRM_MAX} characters`);
     }
+    if (a?.id && a.icon !== undefined && (typeof a.icon !== "string" || !a.icon)) out.push(`action "${a.id}" icon must be a name such as "power"`);
   }
   for (const t of Array.isArray(o.toggles) ? o.toggles as PluginToggleDef[] : []) if (!t?.id || !t.label || typeof t.default !== "boolean") out.push("a toggle needs an id, a label and a boolean default");
   if (o.env !== undefined && (!Array.isArray(o.env) || o.env.some((e) => typeof e !== "string"))) out.push("env must be a list of names");

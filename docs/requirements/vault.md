@@ -1290,3 +1290,8 @@ The receipt of a device added to the vault offers one optional practice round of
 In a practice round with example cards, the reveal names the example as "The usual ask", never as something the person answered ("Yours was ...").
 - asked: 2026-12-01 (screen review of Spot the change)
 - shipped: (this commit)
+
+### R-vault-250 · shipped
+A `.env` or a repo's `.envrc` (by file name; a `~/.zshrc` linked into a dotfiles repo is fine) that is a link leading outside its own repo (or, outside a repo, its own folder) is never read, stored or changed by a migration, however the move starts: the scan, `migrate-env`, a replayed saved scan (`migrate --from`) or the host's removal after the second card. A plan whose `.env` or `.envrc` was re-pointed since it was made, or that names a link which is not there any more, is refused for that file in words and the rest goes on; the value stays in the vault.
+- asked: 2026-12-03 (security pass 4, vault lows: the host's env-line removal and the replay had no link check)
+- shipped: (this commit)

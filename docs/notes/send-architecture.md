@@ -55,7 +55,7 @@ sendIntent/*.ts         pure rules, no React, `.ts` specifiers (node --test load
 
 ## Caps and pins
 
-- `tools/webshape.test.mjs`: `SEND_FACADES` ratchets `SendSheet.tsx` and `sendIntent.ts` (lower in
+- `tools/webshapesplits.test.mjs`: `SEND_FACADES` ratchets `SendSheet.tsx` and `sendIntent.ts` (lower in
   every commit that moves code out); `SEND_SPLIT_FILES` lists every file in the two folders once with
   its cap, none over 900, aim ≤ 500.
 - `tools/sendpins.test.mjs`: the barrel's runtime + type surface read off the type checker (P1), the

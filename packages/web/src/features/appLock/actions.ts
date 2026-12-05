@@ -6,7 +6,7 @@
 import { lockOnStart, shouldLockOnWake, NO_KEYSTORE_WORDS, UNLOCK_PROMPT } from "../../appLock";
 import { isDemo } from "../../sdk";
 import { holdToastsWhile, releaseToasts, showToast } from "../../toast";
-import { appLockAdapter, appLockOn, lockRefused, noteHidden, promptUp, takeHiddenAt } from "./lockActions";
+import { appLockAdapter, appLockOn, lockRefused, noteHidden, nowPair, promptUp, takeHiddenAt } from "./lockActions";
 import { watchPage } from "./wakeActions";
 import { locked, sealGate } from "./store";
 import { armTokenSeal, saySealBoot, tryUnseal } from "./tokenSealActions";
@@ -37,7 +37,7 @@ export function sayIfCannotLock(): void {
 /** Every wake event lands here, so repeats are harmless: the first one spends the away clock. */
 export function noteWake(): void {
   if (document.visibilityState !== "visible" || promptUp()) return;
-  const due = shouldLockOnWake(takeHiddenAt(), Date.now());
+  const due = shouldLockOnWake(takeHiddenAt(), nowPair());
   if (due && lockOnStart(appLockOn(), appLockAdapter.path())) locked.set(true);
 }
 

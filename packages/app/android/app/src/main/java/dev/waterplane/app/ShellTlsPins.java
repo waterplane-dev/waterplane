@@ -16,8 +16,12 @@ import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
@@ -33,6 +37,7 @@ final class ShellTlsPins {
 
     private static final String PREFS = "shell.tls";
     private static final String PIN_PREFIX = "pin.";
+    private static final String ORIGINS_PREFIX = "origins.";
     private static final String KEY_REFUSAL_HOST = "refusal.host";
     private static final String KEY_REFUSAL_SPKI = "refusal.spki";
     private static final String KEY_REFUSAL_AT = "refusal.at";
@@ -92,15 +97,62 @@ final class ShellTlsPins {
     /** The pins as a value: keyed by host, so a second pin for a host can only replace the first. */
     static final class Book {
         private final Map<String, String> pins = new TreeMap<>();
+        /** The origins each pin may speak for. A pin with none speaks for no address in the
+         *  WebView (an older page that never said), and is re-sent by the page's pin sync. */
+        private final Map<String, Set<String>> origins = new TreeMap<>();
 
+        /** A pin that names no address (see {@link #origins}). */
         Outcome set(@Nullable String hostId, @Nullable String spki) {
+            return set(hostId, spki, null);
+        }
+
+        /**
+         * One pin per host. {@code origins} are normalised with {@link ShellRoute#originOf} and only
+         * {@code https} ones count: a pin is the key of a TLS listener, never of a plain address. A
+         * changed set of origins with the same key is REPLACED, because what the WebView let in
+         * under the old set has to be asked again.
+         */
+        Outcome set(@Nullable String hostId, @Nullable String spki, @Nullable Collection<String> origins) {
             if (!ShellLinkSet.isHostId(hostId) || !isSpki(spki)) return Outcome.REFUSED;
+            Set<String> clean = new TreeSet<>();
+            if (origins != null) {
+                for (String o : origins) {
+                    String n = ShellRoute.originOf(o);
+                    if (n != null && n.startsWith("https://")) clean.add(n);
+                }
+            }
             String was = pins.put(hostId, spki);
-            return was == null ? Outcome.ADDED : was.equals(spki) ? Outcome.SAME : Outcome.REPLACED;
+            Set<String> wasOrigins = this.origins.put(hostId, clean);
+            if (was == null) return Outcome.ADDED;
+            return was.equals(spki) && clean.equals(wasOrigins) ? Outcome.SAME : Outcome.REPLACED;
         }
 
         boolean remove(@Nullable String hostId) {
-            return hostId != null && pins.remove(hostId) != null;
+            if (hostId == null) return false;
+            origins.remove(hostId);
+            return pins.remove(hostId) != null;
+        }
+
+        Set<String> originsOf(@Nullable String hostId) {
+            Set<String> o = hostId == null ? null : origins.get(hostId);
+            return o == null ? Collections.<String>emptySet() : new TreeSet<>(o);
+        }
+
+        /**
+         * Whose key is this AT this address? The WebView's whole decision: the desktop whose key
+         * this is must have been given {@code origin} as one of its own. Another desktop's key at
+         * this address is null, and so is an address that does not parse.
+         */
+        @Nullable
+        String hostIdAt(@Nullable String seen, @Nullable String url) {
+            String origin = ShellRoute.originOf(url);
+            if (origin == null) return null;
+            for (Map.Entry<String, String> e : pins.entrySet()) {
+                if (!matches(seen, e.getValue())) continue;
+                Set<String> o = origins.get(e.getKey());
+                if (o != null && o.contains(origin)) return e.getKey();
+            }
+            return null;
         }
 
         @Nullable
@@ -149,18 +201,22 @@ final class ShellTlsPins {
         Book b = new Book();
         for (Map.Entry<String, ?> e : prefs(ctx).getAll().entrySet()) {
             if (!e.getKey().startsWith(PIN_PREFIX) || !(e.getValue() instanceof String)) continue;
-            b.set(e.getKey().substring(PIN_PREFIX.length()), (String) e.getValue());
+            String id = e.getKey().substring(PIN_PREFIX.length());
+            Object o = prefs(ctx).getAll().get(ORIGINS_PREFIX + id);
+            b.set(id, (String) e.getValue(), o instanceof String && !((String) o).isEmpty() ? java.util.Arrays.asList(((String) o).split("\n")) : null);
         }
         return b;
     }
 
     /** Set or replace. A sealed pairing or a welcome on a protected route said this key is the
      *  desktop's, so whatever was refused before is no longer the story and is dropped with it. */
-    static synchronized Outcome set(Context ctx, String hostId, String spki) {
-        Outcome o = read(ctx).set(hostId, spki);
+    static synchronized Outcome set(Context ctx, String hostId, String spki, @Nullable Collection<String> origins) {
+        Book b = read(ctx);
+        Outcome o = b.set(hostId, spki, origins);
         if (o == Outcome.REFUSED) return o;
         SharedPreferences.Editor e = prefs(ctx).edit();
         e.putString(PIN_PREFIX + hostId, spki);
+        e.putString(ORIGINS_PREFIX + hostId, String.join("\n", b.originsOf(hostId)));
         clearRefusal(e);
         e.commit();
         return o;
@@ -169,7 +225,7 @@ final class ShellTlsPins {
     /** The refusal stays: the screen that removes a pin is the one that words why. */
     static synchronized boolean remove(Context ctx, String hostId) {
         if (!read(ctx).remove(hostId)) return false;
-        prefs(ctx).edit().remove(PIN_PREFIX + hostId).commit();
+        prefs(ctx).edit().remove(PIN_PREFIX + hostId).remove(ORIGINS_PREFIX + hostId).commit();
         return true;
     }
 

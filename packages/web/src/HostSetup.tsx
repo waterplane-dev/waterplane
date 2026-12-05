@@ -127,8 +127,8 @@ function shellNet(): ShellNetPlugin | null {
 function ssidWhy(st: NetState | null): string {
   if (!st) return "This phone did not answer which network it is on.";
   if (st.transport !== "wifi") return "This phone is not on Wi-Fi right now.";
-  if (st.permission !== "granted") return "Android tells an app the Wi-Fi name only with the location permission.";
-  return "Android did not say the Wi-Fi name — location may be switched off.";
+  if (st.permission !== "granted") return "The phone tells an app the Wi-Fi name only with the location permission.";
+  return "The phone did not say the Wi-Fi name — location may be switched off, or this app build is not allowed to read it.";
 }
 
 export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onDone, onCancel, onEditLan, linkDoors }: {
@@ -300,9 +300,9 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
   async function addCurrentWifi(ask = false): Promise<void> {
     if (!net) return;
     if (ask && net.requestLocation) {
-      // The prominent disclosure, BEFORE Android's own prompt: what is read,
+      // The prominent disclosure, BEFORE the system's own prompt: what is read,
       // why, that it stays on the phone, and what skipping costs. Skip asks
-      // Android nothing and says what that leaves (shellNet.ts).
+      // the system nothing and says what that leaves (shellNet.ts).
       const go = await askConfirm({
         title: LOCATION_DISCLOSURE.title,
         lines: [...LOCATION_DISCLOSURE.lines],
@@ -552,7 +552,7 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
               {net && <Button onClick={() => void addCurrentWifi()}><Plus size={12} /> add current Wi-Fi</Button>}
             </div>
             {!net && (
-              <SetNote>This app build cannot read the Wi-Fi name; a newer APK can.</SetNote>
+              <SetNote>This app build cannot read the Wi-Fi name; a newer build of the app can.</SetNote>
             )}
             {ssidNote && <SetNote>{ssidNote}</SetNote>}
             {needLocation && (

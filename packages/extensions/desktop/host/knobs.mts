@@ -84,7 +84,7 @@ export const CONTROL_OFF = `Control is off: the phone can watch but not click. T
 export const NEEDS_ACCESSIBILITY = "Control needs Accessibility for wp-desktop: without it macOS drops every click and key. On the Mac, open System Settings → Privacy & Security → Accessibility and turn on wp-desktop (+ adds it if it is not listed). A dialog's \"Open System Settings\" grants nothing by itself; only that switch does.";
 export const NEEDS_SCREEN_RECORDING = "Screen Recording is not granted to wp-desktop. On the Mac, open System Settings → Privacy & Security → Screen Recording and turn on wp-desktop (+ adds it if it is not listed).";
 export const NOT_RESPONSIBLE = "macOS would attribute the permission to node, not to wp-desktop: every node script on this desktop would share the grant, and a node upgrade would lose it. The helper disclaims this itself; if this stays, run the host as a launchd agent or from a terminal.";
-export const REBUILT = "wp-desktop was rebuilt because its source changed, and macOS ties Screen Recording and Accessibility to the exact binary: grant both again.";
+export const REBUILT = "wp-desktop was rebuilt because its source changed, and macOS no longer recognises it (signed ad-hoc, or with a new certificate): grant Screen Recording and Accessibility again.";
 
 export const PANE_SCREEN = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 export const PANE_ACCESSIBILITY = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";

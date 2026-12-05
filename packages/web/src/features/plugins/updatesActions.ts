@@ -82,8 +82,8 @@ export function onResult(msg: Extract<HostMessage, { t: "updates.result" }>): vo
 
 // ── the verbs a button names (each asks first, in the words `updatesLogic` pins) ──
 
-export function installFromOrg(repo: string, name: string, ref: string | null, origin: { fromOrg: boolean; url: string }): void {
-  void applyTarget({ kind: "plugin-install", repo }, installConfirm({ name, ref, desktop: desktopLabel(), ...origin }), "install");
+export function installFromOrg(repo: string, name: string, ref: string | null, commit: string | null, origin: { fromOrg: boolean; url: string }): void {
+  void applyTarget({ kind: "plugin-install", repo, ...(commit ? { commit } : {}) }, installConfirm({ name, ref, commit, desktop: desktopLabel(), ...origin }), "install");
 }
 
 export function installFromUrl(url: string): Promise<boolean> {
@@ -98,8 +98,8 @@ export function updateSelf(current: string, to: string, mode?: SelfUpdateInfo["m
   void applyTarget({ kind: "self" }, selfConfirm({ desktop: desktopLabel(), current, to, mode }), "update");
 }
 
-export function rollbackSelf(current: string, to: string): void {
-  void applyTarget({ kind: "self-rollback" }, rollbackConfirm({ desktop: desktopLabel(), current, to }), "roll back");
+export function rollbackSelf(current: string, to: string, stateAt?: number): void {
+  void applyTarget({ kind: "self-rollback" }, rollbackConfirm({ desktop: desktopLabel(), current, to, stateAt }), "roll back");
 }
 
 /** Only drawn after a result that said the host can bring itself back (`resultView().restartButton`). */

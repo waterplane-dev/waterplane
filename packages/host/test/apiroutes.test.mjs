@@ -117,6 +117,8 @@ const ROUTES = [
   "GET /api/push/key",
   "POST /api/push/subscribe",
   "POST /api/push/unsubscribe",
+  "POST /api/push/apns",
+  "POST /api/push/apns/unsubscribe",
   "POST /api/folder",
   // A repo's SHOWN name (`reponames.ts`): a label only, set on the primary checkout.
   "PUT /api/repodisplayname",

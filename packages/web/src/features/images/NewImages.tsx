@@ -1,21 +1,20 @@
 /**
  * What a session's turn produced, on the two screens: the strip above the
- * compose bar (thumbs, `ref`, fold, dismiss), the launcher row's count chip,
+ * compose bar (thumbs, `ref`, hide), the launcher row's count chip,
  * and the session toolbar's `inbox` count. A count is a filter: each opens
  * exactly what it counted.
  */
-import { useState } from "react";
-import { FileText, Images, Minimize2, X } from "lucide-react";
+import { FileText, Images } from "lucide-react";
 import type { RepoTarget } from "@waterplane/shared";
 import { api } from "../../api";
 import { pickThumbWidth, sized } from "../../media";
-import { useNewImagesMinimized, useNewImagesOf } from "./store";
+import { useNewImagesOf } from "./store";
 import {
-  browseNewImages, hideNewStrip, minimizeNewImages, openFileRef, openNewImages, openOutboxFor, referenceNewImage, restoreNewImages,
-  stripRepoKeyOf,
+  browseNewImages, openFileRef, openNewImages, openOutboxFor, referenceNewImage, stripRepoKeyOf,
 } from "./actions";
-import { useBackStep, usePref } from "../../sdk";
-import { stripHidden, type StripHideScope } from "@waterplane/shared";
+import { usePref } from "../../sdk";
+import { Stowable, StowButton } from "../../Stowable";
+import { stripHidden } from "@waterplane/shared";
 import { isMarkdownPath, isVideoPath, isViewable } from "./logic";
 import { Button, Tag } from "../../kit";
 
@@ -25,48 +24,30 @@ function docFolder(relPath: string): string {
   return parts.length > 1 ? (parts[parts.length - 2] ?? "") : "";
 }
 
-/** The session screen's strip, or its folded pill; nothing with no new files.
- *  Pictures open the swipeable viewer; a markdown tile opens the reader. */
+/** The session screen's strip; nothing with no new files. Pictures open the
+ *  swipeable viewer; a markdown tile opens the reader.
+ *
+ *  Its `hide` is the one every strip above the prompt bar has (`Stowable`): it
+ *  folds into the counted button in the terminal's corner group, a tap there
+ *  brings it back, and a file the strip has not shown yet brings it back by
+ *  itself. It used to be an X that asked how long to hide (R-images-021); the
+ *  owner replaced the question with this default (R-images-025). A hide set
+ *  back then is still honoured, and Settings › Look and feel still undoes it. */
 export function NewImagesStrip({ sessionId }: { sessionId: string }) {
   const list = useNewImagesOf(sessionId);
-  const folded = useNewImagesMinimized(sessionId);
   const hide = usePref("newStripHide");
   const sessOff = usePref("newStripSessOff");
-  // The X asks how long to hide it; the question belongs to the session it was
-  // asked on, so switching tabs never carries it over. Back answers "cancel".
-  const [askOn, setAskOn] = useState<string | null>(null);
-  const asking = askOn === sessionId;
-  useBackStep(asking, () => setAskOn(null));
   const repoKey = stripRepoKeyOf(list[0]?.repoId);
   if (!list.length || stripHidden(hide, sessOff, sessionId, repoKey)) return null;
-  if (asking) {
-    const pick = (scope: StripHideScope) => { setAskOn(null); hideNewStrip(sessionId, list[0]?.repoId, scope); };
-    return (
-      <div className="newimg-strip newimg-ask" role="group" aria-label="hide new files">
-        <span className="newimg-ask-q">Hide new files</span>
-        <Button onClick={() => pick("clear")} title="remove these; files from the next turns still show here">clear these {list.length}</Button>
-        <Button onClick={() => pick("session")} title="no strip in this session again, on this phone">this session</Button>
-        {repoKey && <Button onClick={() => pick("repo")} title={`no strip in any ${repoKey} session, on every phone`}>all {repoKey}</Button>}
-        <Button onClick={() => pick("all")} title="no strip in any session of any repo, on every phone">everywhere</Button>
-        <Button onClick={() => setAskOn(null)} title="keep the strip as it is">cancel</Button>
-        <span className="newimg-ask-note">This session: this phone. Repo, everywhere: every phone. Settings › Look and feel undoes it.</span>
-      </div>
-    );
-  }
-  if (folded) return (
-    <button className="newimg-pill" onClick={() => restoreNewImages(sessionId)} title="show new files">
-      <Images size={14} /> new {list.length}
-    </button>
-  );
+  // One fact per file and version: a new file, or a file written again, is news.
+  const stowKey = [sessionId, ...list.map((im) => `${im.relPath}@${im.mtime}`)].join("\n");
   return (
+    <Stowable slot="new-files" stowKey={stowKey} label="new files" detail={String(list.length)} icon={Images}>
     <div className="newimg-strip">
       {/* One narrow column, not three side by side: the row is the thumbs'. */}
       <div className="newimg-ctl">
         <span className="newimg-label"><Images size={14} /> new {list.length}</span>
-        <div className="newimg-ctl-btns">
-          <button className="newimg-min" onClick={() => minimizeNewImages(sessionId)} title="minimize"><Minimize2 size={14} /></button>
-          <button className="newimg-x" onClick={() => setAskOn(sessionId)} title="hide — asks: these files, this session, this repo or everywhere"><X size={14} /></button>
-        </div>
+        <StowButton />
       </div>
       {list.map((im) => {
         const ext = (im.name.split(".").pop() || "").toUpperCase();
@@ -104,6 +85,7 @@ export function NewImagesStrip({ sessionId }: { sessionId: string }) {
         );
       })}
     </div>
+    </Stowable>
   );
 }
 

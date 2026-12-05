@@ -144,8 +144,9 @@ test("interop off: wsl-idle's could-not-ask points at it; wsl-tailscale stops bl
   const on = byId(wslChecks({ ...base, keepTask: undefined, tailscaleIp: null }));
   assert.doesNotMatch(on["wsl-idle"].detail, /interop/);
   assert.match(on["wsl-tailscale"].fix, /networkingMode=mirrored/);
-  // An IP visible with interop off: ok, and it says the Windows CLI's half is unknown here.
+  // An IP visible with interop off can only be a Tailscale inside this distro: ok, and no claim about the Windows CLI.
   const ip = byId(wslChecks({ ...base, interop: "off" }))["wsl-tailscale"];
   assert.equal(ip.status, "ok");
-  assert.match(ip.detail, /tailscale\.exe cannot be run/);
+  assert.doesNotMatch(ip.detail, /tailscale\.exe/);
+  assert.match(c["wsl-tailscale"].detail, /binds the IP by itself/);
 });

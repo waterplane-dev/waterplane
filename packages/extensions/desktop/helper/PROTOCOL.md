@@ -5,17 +5,22 @@ which spawns it. Change both sides together. Plan: `docs/analysis/desktop-stream
 
 ## Build and placement
 
-- `build.sh OUT` compiles every `*.swift` here with `swiftc -O -target arm64-apple-macos14`, embeds
-  `Info.plist` (a template, filled into a scratch file), and ad-hoc signs. It writes `OUT.srchash`
-  next to the binary.
+- `build.sh OUT` compiles every `*.swift` here with `swiftc -O -target $ARCH-apple-macos14` (ARCH is the machine's, not the calling process's: `sysctl -n hw.optional.arm64` 1 means arm64, 0 x86_64, `uname -m` only if sysctl fails; `WP_DESKTOP_ARCH` overrides), embeds
+  `Info.plist` (a template, filled into a scratch file), and signs with this Mac's local
+  certificate: self-signed, made on the first build into its own keychain beside the binary
+  (`wp-desktop-signing.keychain-db`, password in `.pw`, both 0600), never the login keychain, so no
+  dialog ever asks. When that fails it signs ad-hoc and says so on stderr; `WP_DESKTOP_ADHOC=1`
+  skips the certificate (`selftest.sh`). It writes `OUT.srchash` and `OUT.signing` (`cert <sha1>` or
+  `adhoc`) next to the binary.
 - The signing identifier and display name are not spelled in these files: the host (`helperbin.mts`)
   derives them from the brand table and passes `WP_DESKTOP_ID` (the app id's prefix plus `.wp-desktop`)
-  and `WP_DESKTOP_NAME` in the environment, for `--hash` and for the build alike. They are part of
+  and `WP_DESKTOP_NAME` in the environment, for `--hash` and for the build alike. They and ARCH are part of
   the hash. The identifier is the same on every build: macOS keys the grant on it. Without them
   (a hand build, `selftest.sh`) the identifier is `local.wp-desktop`.
 - `build.sh --hash` prints the source hash. **Rebuild only when it changes.** A TCC grant is bound to the
-  code signature, and an ad-hoc signature is the cdhash, so every rebuild means the owner grants Screen
-  Recording and Accessibility again.
+  designated requirement. With the certificate it is `identifier <id> and certificate leaf = H"<sha1>"`,
+  the same for every rebuild, so the grants stay; an ad-hoc signature's is the cdhash, so after an
+  ad-hoc rebuild the owner grants Screen Recording and Accessibility again.
 - Install at a stable path: `<state dir>/bin/wp-desktop`. TCC lists a non-bundled binary by its path.
 - If there is no `swiftc` or SDK, `build.sh` exits 3 with the sentence `xcode-select --install`.
 - `selftest.sh` builds into `$TMPDIR`, then exercises the synthetic source and dry-run input. It never

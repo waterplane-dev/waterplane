@@ -234,7 +234,10 @@ export function createClients(deps: ClientsDeps) {
     if (replaced) broadcastFeed();
     // The push IS the item (plus `pull`, the auto-download transport), so a tap on the OS
     // notification can land where a tap on the feed row does (`sw.js` forwards it whole).
-    if (pushIt) void push.notify({ ...sent, ...(wire.pull ? { pull: wire.pull } : {}), ...(linkBack ? linkBack : {}) });
+    // Whether the push would go WITHOUT its `pull`: if not, it is only the download transport, and
+    // the iPhone (which downloads nothing from a push) gets no alert for it.
+    const alert = kind === "link.back" || (notifyPrefs.enabled(kind) && (level === "attention" || pushInfo() || askedFor));
+    if (pushIt) void push.notify({ ...sent, ...(wire.pull ? { pull: wire.pull } : {}), ...(linkBack ? linkBack : {}) }, { alert });
   }
 
   function clearNotifications(): void {

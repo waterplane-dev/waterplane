@@ -299,3 +299,8 @@ The Garmin simulator tile shows the complete watch, not only its round display.
 - asked: 2026-12-01
 - shipped: in the ciqkit repos (waterplane-plugin-ciqkit, ciqkit) — their commits are not in this repo
 
+
+### R-plugins-062 · shipped
+A plugin button's icon says what the tap does: shutting down a simulator or emulator shows a power symbol, never the play triangle. A manifest action names its picture (`icon`, one of `PLUGIN_ACTION_ICONS`); absent or unknown draws the play triangle.
+- asked: 2026-12-03
+- shipped: a316eabd7

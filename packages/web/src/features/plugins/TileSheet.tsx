@@ -5,7 +5,8 @@
  * Settings, answered the same way). An action with `confirm` (2.15) takes two taps, and its armed sentence also
  * names who is using what it would shut down. Reached by tapping the picture on the main view; Back closes it.
  */
-import { Play, Radio } from "lucide-react";
+import { Radio } from "lucide-react";
+import { actionIcon } from "./ActionIcon";
 import { useEffect } from "react";
 import { useStore } from "../../sdk";
 import { SheetHead } from "../../Sheet";
@@ -56,7 +57,7 @@ export function TileSheet() {
             const r = res[actionKey(p.manifest.id, a.id)];
             const ask = a.confirm?.trim();
             return (
-              <SetAction key={a.id} label={a.label} icon={Play} note={a.note} busy={r?.pending === true}
+              <SetAction key={a.id} label={a.label} icon={actionIcon(a)} note={a.note} busy={r?.pending === true}
                 confirm={ask ? actionConfirmWords(ask, usedByNames(s.usedBy, tabNameOf).map((u) => u.name)) : undefined}
                 onClick={() => runPluginAction(p.manifest.id, a.id)}>
                 {r && !r.pending && <SetWarn tone={r.ok ? "plain" : "bad"}>{r.message}</SetWarn>}

@@ -135,7 +135,7 @@ keeps only the launch counter.
    serves, re-download the same bad build and restart into it. `stage`/`applyNow` refuse that id
    (`BAD_BUILD`) unless the person retries by hand from Settings → App version; the next different
    build is taken as usual.
-4. **Manual.** Settings → App version → *use the build inside the APK*.
+4. **Manual.** Settings → App version → *use the build inside the app*.
 
 The APK's own copy is never deleted, so the floor is always there.
 
@@ -701,13 +701,20 @@ npm install                     # once — deliberately NOT a root workspace, se
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 echo "sdk.dir=$HOME/Library/Android/sdk" > android/local.properties
 
-npm run apk                     # builds packages/web, cap sync, gradle assembleDevDebug
+npm run apk                     # builds packages/web, cap sync, gradle assembleDevDebug (DEBUGGABLE: see below)
 npm run install-apk             # the above + adb install -r (app-dev-debug.apk)
 npm run apk:dev-release         # assembleDevRelease — dev flavor, release build type
 npm run apk:play-debug          # assemblePlayDebug — the Play build, debug-signed, for testing
 npm run aab:play                # bundlePlayRelease — the AAB uploaded to Google Play
 npm run open                    # Android Studio
 ```
+
+**A debug APK is debuggable, and that defeats the app lock and the sealed sign-ins.** `npm run apk`,
+`install-apk` and `apk:play-debug` print a warning for it: with USB debugging allowed, `chrome://inspect`
+removes the lock's card and reads the tokens in memory, and `run-as` runs code as the app, which can
+use the seal's key. The release builds (`apk:dev-release`, `aab:play`) are not debuggable
+(`debuggable false` in `app/build.gradle`, pinned by `tools/apkdebug.test.mjs`). Use a debug build on a
+test phone only.
 
 `npm run sync` always rebuilds `packages/web` first (`packages/app/scripts/build-web.mjs`): `cap sync`
 copies `webDir` without knowing whether it is current, and an APK built from a stale `dist` is
@@ -931,15 +938,17 @@ stored pin.
   setup sheet.
 - **Debug-signed by default.** `npm run apk` produces `app-dev-debug.apk`, signed with your key when
   `keystore-dev.properties` exists and the debug key otherwise. The Play release needs the upload key.
-- **iOS is simulator-only** (below): no push, no background pulls, no over-the-air bundle.
+- **iOS: simulator, plus TestFlight via `scripts/ios-testflight.sh upload`** (below): APNs alerts, background pulls and
+  the over-the-air bundle are ported; no silent push, so no background relay and no `pull.new` auto-adopt.
 
 ---
 
 ## iOS shell
 
-Simulator only: there is no paid Apple Developer account, so nothing signs, archives or uploads, and there
-is no APNs. `scripts/ios-sim.sh` (or `npm run ios:sim`) builds, installs and launches; the web bundle goes
-to `ios/App/build/web`, never `packages/web/dist`, which is what the host serves to every phone.
+Two ways onto a device: `scripts/ios-sim.sh` (or `npm run ios:sim`) builds, installs and launches in the
+Simulator, and `scripts/ios-testflight.sh upload` archives, signs (the paid team) and uploads to TestFlight for
+a real iPhone. Either way the web bundle goes to `ios/App/build/web`, never `packages/web/dist`, which is what
+the host serves to every phone. APNs alerts need the host's `WATERPLANE_APNS_*` key (below).
 Capacitor 8 resolves its iOS parts with SwiftPM, so there is no CocoaPods.
 
 **The origin.** Android's page is `http://localhost` so the plain `ws://100.x:8770/ws` socket is not mixed
@@ -950,7 +959,10 @@ content. WKWebView refuses a custom handler for `http`/`https`, so iOS serves th
   to the daemon are allowed, the property Android gets from `http`.
 - App Transport Security is the other gate: `Info.plist` sets `NSAllowsArbitraryLoadsInWebContent`
   (cleartext for the WebView only; the daemon is plain HTTP on the tailnet, by IP or MagicDNS name) and
-  `NSAllowsLocalNetworking` (the LAN route). Native code does no networking of its own.
+  `NSAllowsLocalNetworking` (the LAN route, and `100.x` IP literals). The background downloads
+  (`ShellPull`) are a plain `URLSession`, not a WebView, so a MagicDNS name needs its own line: an
+  `NSExceptionDomains` entry for `ts.net` (with subdomains) allows cleartext there, the tailnet being
+  WireGuard-encrypted. No other cleartext domain is allowed.
 - `origin.ts` judges only `http`/`https` origins on host and port; `capacitor://localhost` is the one
   non-web origin, named exactly (`NATIVE_SHELL_ORIGINS`) (`SECURITY.md`).
 
@@ -961,8 +973,13 @@ content. WKWebView refuses a custom handler for `http`/`https`, so iOS serves th
 |---|---|
 | `MainActivity` (keyboard, bar colours, deep links, resume nudge) | `ShellViewController.swift`: keyboard resizes the WebView, status bar follows the page theme read off the DOM, `waterplane://pair`, resume nudge. No back button on iOS. |
 | `ShellSavePlugin` (bytes to Downloads) | `ShellSavePlugin.swift`, same methods, writes to Documents, shown in Files as *On My iPhone › waterplane*. |
-| `ShellNetPlugin`, `ShellPullPlugin`, `ShellKeystorePlugin`, `ShellUpdatePlugin`, `ShellShare` | Not ported. Equivalents when wanted: `NWPathMonitor`, a background `URLSession`, Keychain with `SecAccessControl`, `setServerBasePath`, a Share Extension. |
-| `ShellLinkService` stack, `ShellInstallPlugin` | Android-only. No background service on iOS (the replacement is APNs, paid program); install controls are hidden by `nativeInstallSupported()`. The notifications screen says there is no background alert (`shellLinkSupported()`). |
+| `ShellNetPlugin` | `ShellNetPlugin.swift`: `current()`/`requestLocation()` with the same `NetState`; `NWPathMonitor` for the transport, a `utun*` scan for `vpn`/`tailnet`, `NEHotspotNetwork.fetchCurrent` for the Wi-Fi name (wifi-info entitlement + when-in-use location; without either `ssid` is null and `permission` says so); pushes `shellNetChanged` debounced 500 ms, on change only. Not yet tried on a phone. |
+| `ShellPullPlugin` | `ShellPullPlugin.swift`: same seven calls and `pullChanged`; one background `URLSession` (`dev.waterplane.app.pull`) so transfers continue suspended, rows in `Application Support/pull/rows.json` (that folder is excluded from backup: it is a cache of the desktop's files). Resume is URLSession resume data (it sends Range + If-Range itself) instead of Android's `.part` append; 416 drops it; 50-attempt cap and backoff as Android. Never sends a Bearer (Android does so only for a pinned desktop; iOS holds no pins); borrows the WebView cookie. Finished file is copied to Documents with `ShellSavePlugin`'s naming. No `pull.new` adoption (needs the background link), no install. Not yet tried on a phone. |
+| `ShellShare` (+ `MainActivity.rememberShare`) | Share Extension `ShareExtension/` (`dev.waterplane.app.share`, app group `group.dev.waterplane.app`): copies the shared files and text into the group's `Shared/inbox/<id>/` (streams, never in memory), then opens `waterplane://share?id=` through the responder chain (if refused it says *Saved. Open waterplane to finish.*). `ShellShare.swift` moves each share into `Library/Caches/share/<id>/` and `ShellViewController.takeShares` calls `window.shellShare(json)` with the 20 s retry; it runs on the link and on every come-to-front, and sweeps copies older than a day. Needs the app group assigned to the extension's App ID in the portal. Not yet tried on a phone. |
+| `ShellKeystorePlugin` | `ShellKeystorePlugin.swift`: same eight calls and refusal words, same AES-256-GCM shape (`ctB64` = ct‖tag, 12-byte nonce apart). The root is a Secure Enclave P-256 key (`.biometryCurrentSet`, or `.userPresence` for `auth: "any"`; `WhenPasscodeSetThisDeviceOnly`, never synced); each use is one Face ID/Touch ID sheet and an Enclave ECDH + HKDF to the AES key, so the key is never in the Keychain. `keyInvalidated` only when the enrolment's domain state changed. No Enclave (the Simulator): `generate` refuses `noHardware`. No reuse window. `status`/`lockStatus` add `biometry`/`credential`, which word the lock's sentences (Face ID, passcode). Not yet tried on a phone. |
+| `ShellUpdatePlugin` (+ `ShellUpdatePins`, `ShellBundleVerify`) | `ShellUpdatePlugin.swift`: same ten calls, refusal codes and alert words. CryptoKit ECDSA P-256/SHA-256, P1363 `sig`, pinned base64 SPKI; the same strict JSON reader, exact file set (sizes, sha256, no links, ≤32 deep). Bundles live in `Library/NoCloud/ionic_built_snapshots/<buildId>` (where Capacitor resolves a persisted `serverBasePath`), `signed`/`sig` beside them in `NoCloud/shell-bundle-manifests/`, pins in `Application Support/ShellUpdate/update-keys.json` (fsync + rename; a file that exists but will not read refuses everything). Re-verified at `stage`, `applyNow` and every launch from `ShellViewController.instanceDescriptor()` before Capacitor picks a directory. A new binary (version strings + Mach-O UUID + built-in build id + executable size/mtime) drops the download. Watchdog: 3 launches or 15 s on screen without `markHealthy` (per document, via a document-start script). Pin alert: Allow disabled for 700 ms after it is on screen. No native toast on fallback (the page's `sayFallback` says it). `tools/iosupdateverify.test.mjs` runs the pure half with `swiftc` against Node signatures. Not yet tried on a phone. |
+| `ShellLinkService` stack, `ShellInstallPlugin` | Android-only. No background service on iOS: OS alerts come from the desktop over APNs (`ShellPush`, next row), so there is no background relay of queued prompts and no `pull.new` auto-download. Install controls are hidden by `nativeInstallSupported()`, and an automatic pull skips `.apk`. |
+| (alerts via `ShellLinkService`) | `ShellPushPlugin.swift` (`ShellPush`): `status`/`requestPermission`/`register`/`enable`/`disable`/`openSettings`; the page (`web/src/push.ts`) registers the APNs token with the desktop in use (`POST /api/push/apns`, re-sent on every boot so each desktop opened learns it) and the host sends (`host/src/apnspush.ts`, env `WATERPLANE_APNS_*`). Foreground: nothing extra shown. A tap hands `wp.target` to `window.shellOpen` (20 s retry). A registration is bound to the paired device that made it and goes when that device is revoked. A push that is only the auto-download transport is not sent to an iPhone. No silent push, so no `pull.new` auto-download and no queue relay. Not yet tried on a phone. |
 
 Checked in the Simulator (iOS 27): pair by deep link, repo and session sync, a prompt typed and answered,
 the keyboard under the composer, outbox thumbnails, a download into Files, and a 60-second background stay
@@ -972,9 +989,8 @@ resumed with the link live.
 fetching Capacitor's two binary xcframeworks. Seeding `~/Library/Caches/org.swift.swiftpm/artifacts/` with
 the two checksum-verified zips unblocks it; later builds are cached.
 
-**Not done.** APNs push, a Share Extension, background pulls, the OTA bundle swap. Auto-download still
-pulls every announced APK onto an iPhone, where it cannot be installed (it should skip `.apk` in the
-automatic path where `nativeInstallSupported()` is false). Some copy is Android-worded ("inside the APK",
-"in Downloads"). The status bar follows the page theme, so over the black image viewer on a light theme
-the clock is dark on dark.
+**Not done.** No silent push, so no background relay of queued prompts and no `pull.new` auto-adopt; the OTA
+swap takes an update only from a desktop whose key the phone holds (paired with a code). Every ported plugin
+is built and on TestFlight but not yet tried on a phone. (Done: an automatic pull skips `.apk` where
+`nativeInstallSupported()` is false, a tap still fetches; save-folder copy follows the plugin's `where`; `<html data-viewer>` keeps the status bar light over the image viewer.)
 

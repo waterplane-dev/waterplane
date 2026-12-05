@@ -2,7 +2,7 @@
 
 `api.ts` (1033 lines), `Gallery.tsx` (989) and `repoHealthWords.ts` (902) are cut into folders of
 slices, each file at most 500 lines. The original path stays as a facade, so no importer changes.
-Move-only; pinned by `tools/webclientpins.test.mjs` and held by `tools/webshape.test.mjs`
+Move-only; pinned by `tools/webclientpins.test.mjs` and held by `tools/webshapesplits.test.mjs`
 (facade ratchets + a per-file cap table). Basenames are prefixed (`webapi*`, …) because they must be
 unique across packages.
 

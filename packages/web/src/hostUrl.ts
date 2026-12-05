@@ -74,6 +74,20 @@ export function routeContext(base: string, row: RouteRow | null, enforcing: bool
   return ctx;
 }
 
+/**
+ * Pairing's two readings of `base`. `plain`: what the person is told, and whether the page may send a
+ * code at all (a pinned TLS address is protected for the app's own dials). `plainForCode`: what the
+ * desktop will take a code over. It cannot tell the app from a relay on a pinned self-signed address,
+ * so the pin is ignored there: PAKE runs, and a failed PAKE never falls through to a plain redeem the
+ * desktop would refuse and burn the code on.
+ */
+export function pairRoutes(base: string, row: RouteRow | null, enforcing: boolean, net: Pick<NetState, "tailnet"> | null): { plain: boolean; plainForCode: boolean } {
+  return {
+    plain: isPlainRoute(base, routeContext(base, row, enforcing, net)),
+    plainForCode: isPlainRoute(base, routeContext(base, row && { ...row, tls: undefined }, enforcing, net)),
+  };
+}
+
 /** Is `base` the TLS address of a pin this row holds, on a shell that enforces it? */
 function pinnedTlsOf(base: string, row: RouteRow, enforcing: boolean): boolean {
   return enforcing && !!row.tls && !row.tlsOff &&

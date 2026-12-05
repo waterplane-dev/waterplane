@@ -114,6 +114,19 @@ test("install by URL: clones the newest tag, writes the record, loads it LIVE; a
   assert.ok(w.broadcasts.length >= 2, "status re-broadcast after every apply");
 });
 
+test("install with a pinned commit: a different commit than the one shown is refused, the right one installs", async () => {
+  const r = remote("pinned");
+  r.release(good({ id: "pinned" }), "v1.0.0");
+  const w = world({ map: { [URL_OF("pinned")]: r.bare } });
+  const bad = await w.a.apply({ kind: "plugin-install", url: URL_OF("pinned"), commit: "deadbeef" });
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /not the deadbeef you were shown/);
+  assert.equal(w.reg.byId("pinned"), null, "nothing was activated");
+  const sha = (await import("node:child_process")).execFileSync("git", ["-C", r.bare, "rev-parse", "refs/tags/v1.0.0^{commit}"], { encoding: "utf8" }).trim();
+  const ok = await w.a.apply({ kind: "plugin-install", url: URL_OF("pinned"), commit: sha.slice(0, 10) });
+  assert.equal(ok.ok, true, ok.message);
+});
+
 test("install by URL of an untagged repo uses the default branch and says so in the record", async () => {
   const r = remote("untagged");
   r.release(good({ id: "untagged" }));
@@ -136,6 +149,47 @@ test("install from the catalogue uses the cached row's tag", async () => {
   assert.equal(readInstallRecord(join(w.pluginsDir, "fromcat")).ref, "v2.0.0");
   const missing = await w.a.apply({ kind: "plugin-install", repo: "org/nope" });
   assert.match(missing.message, /org\/nope is not in the list of plugins/);
+});
+
+test("install from the catalogue is held to the commit the row showed, with no commit from the phone: a branch that moved since is refused", async () => {
+  const r = remote("moved");
+  r.release(good({ id: "moved" }));
+  const sha = git(r.bare, "rev-parse", "main").trim();
+  const row = (commit) => ({ id: "moved", repo: "org/moved", url: URL_OF("moved"), name: "Moved", description: "", maturity: "unrated", latest: { kind: "branch", ref: "main", commit }, problems: [] });
+  const stale = world({ map: { [URL_OF("moved")]: r.bare }, catalog: [row("0".repeat(40))] });
+  await stale.checker.check();
+  const bad = await stale.a.apply({ kind: "plugin-install", repo: "org/moved" });
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /not the 0{7,} you were shown/);
+  assert.equal(stale.reg.byId("moved"), null, "nothing was activated");
+  const fresh = world({ map: { [URL_OF("moved")]: r.bare }, catalog: [row(sha)] });
+  await fresh.checker.check();
+  assert.equal((await fresh.a.apply({ kind: "plugin-install", repo: "org/moved" })).ok, true);
+});
+
+test("a plugin update is held to the commit the catalogue row showed for that tag: a tag that moved is checked back out", async () => {
+  const r = remote("tagmv");
+  r.release(good({ id: "tagmv", version: "1.0.0" }), "v1.0.0");
+  const GH = "https://github.com/org/tagmv";
+  const base = () => ({ id: "tagmv", repo: "org/tagmv", url: GH, name: "Tagmv", description: "", maturity: "unrated", problems: [] });
+  const catalog = [{ ...base(), latest: { kind: "tag", ref: "v1.0.0" } }];
+  const w = world({ map: { [GH]: r.bare }, catalog });
+  assert.equal((await w.a.apply({ kind: "plugin-install", url: GH })).ok, true);
+  r.release(good({ id: "tagmv", version: "1.1.0" }), "v1.1.0");
+  const dest = join(w.pluginsDir, "tagmv");
+  const before = git(dest, "rev-parse", "HEAD").trim();
+  catalog[0] = { ...base(), latest: { kind: "tag", ref: "v1.1.0", commit: "1".repeat(40) } };
+  await w.checker.check();
+  const bad = await w.a.apply({ kind: "plugin-update", id: "tagmv" });
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /not the 1{12} the list showed/);
+  assert.equal(git(dest, "rev-parse", "HEAD").trim(), before, "the old version is checked back out");
+  assert.equal(readInstallRecord(dest).ref, "v1.0.0");
+  const sha = git(r.bare, "rev-parse", "refs/tags/v1.1.0^{commit}").trim();
+  catalog[0] = { ...base(), latest: { kind: "tag", ref: "v1.1.0", commit: sha } };
+  await w.checker.check();
+  const ok = await w.a.apply({ kind: "plugin-update", id: "tagmv" });
+  assert.equal(ok.ok, true, ok.message);
 });
 
 test("install refusals: no manifest, dependencies, a broken manifest, an id clash, bad URLs, unreachable remote", async () => {

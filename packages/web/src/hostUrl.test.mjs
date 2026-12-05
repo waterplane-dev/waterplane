@@ -37,7 +37,7 @@ Object.defineProperty(globalThis, "navigator", {
 
 const {
   abs, dialBaseOf, hostBase, installHostRouting, invalidateSavedHostBase, pickSavedBase, plainDownloadRoute, plainHostRoute, plainShellRoute,
-  routeContext, savedHostBase, savedRowPlain, seedRouteNet, setRouteBase,
+  pairRoutes, routeContext, savedHostBase, savedRowPlain, seedRouteNet, setRouteBase,
   baseOfDial, pinnedRouteBase, plainBaseNow, readTicketLeft, savedBasePinned, scrubTickets, setReadTicket, ticketedUrl, ticketless, tokenWithheld, tokenWithheldOf,
 } = await import("./hostUrl.ts");
 const { onBearerRejected } = await import("./deviceToken.ts");
@@ -418,4 +418,13 @@ test("a socket's url gives back its base, and that base is judged as the row say
     globalThis.Capacitor.Plugins = plugins;
     invalidateSavedHostBase();
   }
+});
+
+test("pairRoutes: a pinned LAN address is protected for the person but plain for a code", () => {
+  const row = { base: LAN, tls: PIN };
+  const net = { tailnet: false };
+  assert.deepEqual(pairRoutes(LAN_TLS, row, true, net), { plain: false, plainForCode: true }, "the pin is ignored for a code: PAKE runs, never a plain redeem the desktop refuses");
+  assert.deepEqual(pairRoutes(LAN, row, true, net), { plain: true, plainForCode: true });
+  assert.equal(pairRoutes(LAN_TLS, row, false, net).plain, true, "a shell that cannot enforce the pin has nothing protected");
+  assert.deepEqual(pairRoutes(SAVED, null, true, { tailnet: true }), { plain: false, plainForCode: false }, "a tailnet address is protected either way");
 });

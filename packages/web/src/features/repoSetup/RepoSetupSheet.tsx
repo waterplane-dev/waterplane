@@ -96,7 +96,7 @@ function Page({ repo }: { repo: RepoTarget }) {
   useAskedDownloadRule(at, rows.some((r) => r.action?.kind === "download"));
   // What Go did shows on the rows at once; the report catches up behind it.
   const reload = offers.reload;
-  useEffect(() => { if (!run.busy && run.kept.length) reload({ quiet: true }); }, [run.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!run.busy && run.kept.length) reload({ quiet: true }); }, [run.busy]); // eslint-disable-line react-hooks/exhaustive-deps -- fires on the busy edge only; `reload` and `run.kept` are read as of that render
 
   const picked = rows.filter((r) => r.pick);
   const askable = rows.filter((r) => r.key !== SETUP_BASICS && r.kind !== "door").map((r) => ({ id: r.key }));

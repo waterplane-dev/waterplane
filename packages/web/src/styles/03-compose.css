@@ -577,8 +577,8 @@ html[data-typing="1"] .term-zoom-anchor { top: calc(env(safe-area-inset-top) + 4
   background: var(--well); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-10);
 }
 select.search { appearance: none; }
-.search-row { display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-10); color: var(--muted); }
-.search-row .search { flex: 1; margin: var(--sp-10) 0; }
+.search-row { display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--gutter); color: var(--muted); }
+.search-row .search, .form .search-row .search { flex: 1; margin: var(--sp-10) 0; }
 .spacer { flex: 1; }
 
 .annot-tools { display: flex; gap: var(--sp-6); padding: var(--sp-8) var(--gutter); overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--line); align-items: center; }

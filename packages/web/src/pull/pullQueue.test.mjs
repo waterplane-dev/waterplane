@@ -4,7 +4,8 @@ import "../../../../scripts/lib-tsload.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { pullAdd, pullSync } = await import("./pullQueue.ts");
+const { pullAdd, pullSync, pullRetry } = await import("./pullQueue.ts");
+const { pumpEligible } = await import("../downloadState.ts");
 
 const item = (id) => ({ id, repoId: "r", repoDir: "", repoName: "", name: `${id}.apk`, relPath: `${id}.apk`, size: 1, mtime: 1, ts: 1, source: "auto" });
 const manager = (removed) => ({
@@ -24,4 +25,17 @@ test("a file queued afresh on the desktop is wanted again", () => {
   pullAdd.call(m, item("a"));
   pullSync.call(m, [item("a")]);
   assert.deepEqual(Object.keys(m.records), ["a"]);
+});
+
+test("the row's own download button fetches a held APK: retry marks the row as a tap", () => {
+  const m = manager([]);
+  const pumped = [];
+  m.pump = (...a) => pumped.push(a);
+  m.patch = (id, p) => { m.records[id] = { ...m.records[id], ...p }; };
+  pullAdd.call(m, item("a"));
+  pullRetry.call(m, "a");
+  const rec = m.records.a;
+  assert.equal(rec.local, true);
+  assert.deepEqual(pumped.at(-1), [true, "a"]);
+  assert.equal(pumpEligible(rec, { auto: true, force: true, maxAttempts: 50, now: 1, noApk: true }), true);
 });

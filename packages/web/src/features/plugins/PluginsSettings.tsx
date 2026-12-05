@@ -9,7 +9,7 @@
  * app's own controls — the phone never runs plugin code.
  */
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDashed, Download, FolderOpen, KeyRound, Play, Puzzle, ScrollText, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Download, FolderOpen, KeyRound, Puzzle, ScrollText, XCircle } from "lucide-react";
 import { BRAND, PLUGIN_MANIFEST } from "@waterplane/shared";
 import type { PluginField, PluginView } from "@waterplane/shared";
 import { useCore, useStore } from "../../sdk";
@@ -27,6 +27,7 @@ import { installedRows } from "./logic";
 import type { InstalledRow } from "./logic";
 import { updatesStatus } from "./store";
 import { TileRepos } from "./TileRepos";
+import { actionIcon } from "./ActionIcon";
 
 /** The rack's door to the decision log. */
 export function DecisionLogDoor() {
@@ -123,7 +124,7 @@ function PluginSection({ p, row }: { p: PluginView; row: InstalledRow | undefine
       {p.state === "active" && globalActions(p).map((a) => {
         const r = res[actionKey(m.id, a.id)];
         return (
-          <SetAction key={a.id} label={a.label} icon={Play} note={a.note} busy={r?.pending === true}
+          <SetAction key={a.id} label={a.label} icon={actionIcon(a)} note={a.note} busy={r?.pending === true}
             confirm={a.confirm?.trim() || undefined} onClick={() => runPluginAction(m.id, a.id)}>
             {r && !r.pending && <SetWarn tone={r.ok ? "plain" : "bad"}>{r.message}</SetWarn>}
           </SetAction>

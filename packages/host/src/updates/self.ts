@@ -10,7 +10,8 @@
  */
 import { BRAND } from "@waterplane/shared";
 import type { SelfUpdateInfo } from "@waterplane/shared";
-import { compareVersions, currentMode, installedVersions, latestRelease, releaseSource, rollbackTarget } from "../cli/selfupdate.js";
+import { compareVersions, currentMode, installedVersions, latestRelease, releaseSource, rollbackTarget, snapDirFor } from "../cli/selfupdate.js";
+import { readSnapshot } from "../cli/statesnap.js";
 import type { InstallMode } from "../cli/selfupdate.js";
 import { identity } from "../cli/index.js";
 import { ghJson } from "./github.js";
@@ -28,6 +29,8 @@ export interface SelfDeps {
   behind?: (root: string) => Promise<{ behind: number; upstream: string }>;
   /** A checkout on the Windows drive run from WSL: its packages install on Windows (`selfother.ts`). */
   windowsBuilt?: (root: string) => boolean;
+  /** When the state snapshot a roll-back to `version` would restore was taken (ms), or null. */
+  snapshotAt?: (dataDir: string, version: string) => number | null;
 }
 
 async function githubNotes(version: string): Promise<string | undefined> {
@@ -47,6 +50,7 @@ export const realSelfDeps: SelfDeps = {
   installed: installedVersions,
   behind: checkoutBehind,
   windowsBuilt,
+  snapshotAt: (dataDir, version) => readSnapshot(snapDirFor(dataDir, version))?.at ?? null,
 };
 
 /** The install-shaped half: mode, current, button or command. Synchronous, offline. */
@@ -55,7 +59,9 @@ export function selfBase(deps: SelfDeps = realSelfDeps): SelfUpdateInfo {
   const current = deps.current();
   switch (mode.kind) {
     case "tarball":
-      return { mode: "tarball", current, canApply: true, rollbackTo: rollbackTarget(deps.installed(mode.dataDir), mode.version) ?? undefined };
+      const rollbackTo = rollbackTarget(deps.installed(mode.dataDir), mode.version) ?? undefined;
+      const rollbackStateAt = rollbackTo ? (deps.snapshotAt?.(mode.dataDir, rollbackTo) ?? undefined) : undefined;
+      return { mode: "tarball", current, canApply: true, rollbackTo, ...(rollbackStateAt ? { rollbackStateAt } : {}) };
     case "npm":
       return { mode: "npm", current, canApply: true, command: `npm i -g ${BRAND.slug}@latest`, caveat: "npm checks the package's integrity, not the publisher's signature as the install.sh updater does, and there is no roll back: going back means installing the older version the same way." };
     case "checkout":

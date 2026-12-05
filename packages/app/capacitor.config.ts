@@ -76,6 +76,26 @@ const config: CapacitorConfig = {
     loggingBehavior: "none",
 
     /**
+     * **No service workers, natively** (`ShellNoServiceWorkers`). `http://localhost` is a secure
+     * context, so page code that ran once could register a worker that outlives the native bundle
+     * check. With this off Capacitor no longer answers worker requests from the bundle; the shell
+     * answers every one with 404 and deletes stored registrations at launch.
+     */
+    resolveServiceWorkerRequests: false,
+
+    /**
+     * **A WebView with `WEB_MESSAGE_LISTENER` is not a config key, it is a check in code.**
+     * Capacitor's bridge uses `addWebMessageListener` (main frame, origin rules) only on such a
+     * WebView; on an older one it falls back to `addJavascriptInterface`, which Android injects into
+     * EVERY frame, including the gallery's sandboxed artifact iframe: that frame could then call every
+     * native plugin, the Keystore included (applock-sealed-2). `android.minWebViewVersion` does NOT
+     * guard this: without `server.errorPath` Capacitor only logs and loads the app anyway, and a
+     * Huawei WebView is compared with another number. `MainActivity.load` therefore asks
+     * `WebViewFeature.isFeatureSupported(WEB_MESSAGE_LISTENER)` and builds no bridge without it.
+     * Pinned by `tools/apkdebug.test.mjs`.
+     */
+
+    /**
      * The terminal is xterm.js and the app is full of long-press gestures
      * (session reorder, image zoom). `webContentsDebuggingEnabled` is left
      * unset on purpose: Capacitor then follows the build's debuggable flag, so

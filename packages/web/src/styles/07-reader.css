@@ -522,7 +522,7 @@ button.repo-group-stat.on, button.repo-group-wait.on, .tag.tag-filter.on {
    "Live sessions" head so a filtered list can never look like a lost one. */
 /* The launcher's quick filter (LauncherScreen): always on screen under the
    list's head. One line: icon, the box, "n of N", clear, the full search. */
-.section.quick-filter { text-transform: none; letter-spacing: 0; display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-4) var(--sp-10) var(--sp-6); }
+.section.quick-filter { text-transform: none; letter-spacing: 0; display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-4) var(--gutter) var(--sp-6) var(--sp-10); }
 .quick-filter-icon { flex: none; color: var(--muted); }
 .quick-filter input { flex: 1 1 auto; min-width: 0; height: 32px; padding: var(--sp-4) var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--well); color: var(--fg); font: inherit; font-size: calc(var(--fs-14) * var(--ui-font, 1)); }
 .quick-filter input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -534,7 +534,7 @@ button.repo-group-stat.on, button.repo-group-wait.on, .tag.tag-filter.on {
   color: var(--accent);
   background: var(--accent-wash);
   border-left: 3px solid var(--accent);
-  padding: var(--sp-6) var(--sp-10) var(--sp-6) calc(var(--gutter) - 3px); font-size: calc(var(--fs-12) * var(--ui-font, 1));
+  padding: var(--sp-6) var(--gutter) var(--sp-6) calc(var(--gutter) - 3px); font-size: calc(var(--fs-12) * var(--ui-font, 1));
 }
 .filter-bar-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .filter-bar-clear {

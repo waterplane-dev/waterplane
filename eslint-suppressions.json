@@ -389,11 +389,6 @@
       "count": 1
     }
   },
-  "packages/web/src/features/clipboard/TextDumpLines.tsx": {
-    "regexp/no-super-linear-move": {
-      "count": 1
-    }
-  },
   "packages/web/src/activity/activityTriage.ts": {
     "regexp/no-super-linear-move": {
       "count": 1
@@ -410,6 +405,11 @@
     }
   },
   "packages/web/src/core/compose/composeSeed.ts": {
+    "regexp/no-super-linear-move": {
+      "count": 1
+    }
+  },
+  "packages/web/src/core/compose/secretAsk.ts": {
     "regexp/no-super-linear-move": {
       "count": 1
     }
@@ -432,6 +432,11 @@
   "packages/web/src/deviceInfo.ts": {
     "regexp/no-super-linear-backtracking": {
       "count": 6
+    }
+  },
+  "packages/web/src/features/clipboard/TextDumpLines.tsx": {
+    "regexp/no-super-linear-move": {
+      "count": 1
     }
   },
   "packages/web/src/features/clipboard/logic.ts": {
@@ -465,16 +470,6 @@
     }
   },
   "packages/web/src/hints.ts": {
-    "regexp/no-super-linear-move": {
-      "count": 1
-    }
-  },
-  "packages/web/src/core/compose/secretAsk.ts": {
-    "regexp/no-super-linear-move": {
-      "count": 1
-    }
-  },
-  "packages/web/src/useVoice.ts": {
     "regexp/no-super-linear-move": {
       "count": 1
     }

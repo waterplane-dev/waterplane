@@ -13,6 +13,7 @@ import { generateVapidKeys, pushTransport, vapidFrom, type PushSubscription, typ
 import { env } from "./env.js";
 import { BRAND, type NotifyLevel, type NotifyOpen } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
+import type { ApnsManager } from "./apnspush.js";
 
 export interface PushPayload {
   title: string;
@@ -189,9 +190,18 @@ export class PushManager {
   private subsPath: string;
   private keysPath: string;
   private now: () => number;
+  /**
+   * The iOS shell's registrations and their sender (`apnspush.ts`): every notify reaches them too.
+   * Loaded by a dynamic import, started here at boot: `apnspush.ts` imports this file for the payload
+   * fitting, and a static import back would be a cycle (`tools/importcycles.test.mjs`).
+   */
+  readonly apns: Promise<ApnsManager>;
 
-  constructor(root: string, opts: { now?: () => number } = {}) {
+  constructor(root: string, opts: { now?: () => number; apns?: ApnsManager } = {}) {
     this.now = opts.now ?? Date.now;
+    const now = this.now;
+    this.apns = opts.apns ? Promise.resolve(opts.apns) : import("./apnspush.js").then((m) => new m.ApnsManager(root, { now }));
+    this.apns.catch((e) => console.error(`[push] APNs could not start (${(e as Error).message}); Web Push is unaffected`));
     const dir = hostStateDir(root);
     this.subsPath = join(dir, "push-subs.json");
     this.keysPath = join(dir, "vapid.json");
@@ -244,12 +254,34 @@ export class PushManager {
     this.save();
   }
 
+  /**
+   * Bind iPhone registrations to the paired device that made each: a revoked, signed-out or
+   * password-cleared device takes its APNs registrations with it (`apnspush.ts`).
+   */
+  bindDevices(devices: { get(id: string): unknown; onRemoved(fn: (ids: string[]) => void): void }): void {
+    void this.apns.then((a) => {
+      a.setDeviceCheck((id) => devices.get(id) !== null);
+      devices.onRemoved((ids) => a.dropDevices(ids));
+    }).catch(() => undefined);
+  }
+
   unsubscribe(endpoint: string): void {
     this.subs = this.subs.filter((s) => s.endpoint !== endpoint);
     this.save();
   }
 
-  async notify(payload: PushPayload): Promise<void> {
+  /**
+   * One alert to every subscriber: Web Push endpoints and registered iPhones alike.
+   * `alert: false` marks a payload pushed ONLY as the auto-download transport (`pull`, for a kind
+   * the person did not ask to be alerted about): the service worker needs it, an iPhone does not —
+   * iOS starts no download from a push, so it would be a visible alert nobody asked for.
+   */
+  async notify(payload: PushPayload, opts: { alert?: boolean } = {}): Promise<void> {
+    const toApns = opts.alert !== false;
+    await Promise.all([this.notifyWeb(payload), toApns ? this.apns.then((a) => a.notify(payload)).catch(() => undefined) : undefined]);
+  }
+
+  private async notifyWeb(payload: PushPayload): Promise<void> {
     const dead: string[] = [];
     let changed = false;
     // One rule for every refusal, first send and retry alike (`pushRefusal`).

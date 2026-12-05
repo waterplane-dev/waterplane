@@ -11,25 +11,44 @@
 import { join } from "node:path";
 import { handleAll, type HostPluginApi } from "@waterplane/shared";
 import { PUSH_CHANGED, type AndroidAppsMethods, type ChangedPush, type InstallReporter } from "../shared/wire.mjs";
-import { InstallLogStore, type InstallLogOpts } from "./installlog.mjs";
+import { deviceKey, InstallLogStore, type InstallLogOpts } from "./installlog.mjs";
 import { readiness } from "./readiness.mjs";
 
-export { InstallLogStore, WRITE } from "./installlog.mjs";
+export { deviceKey, InstallLogStore, WRITE } from "./installlog.mjs";
 
 const deviceOf = (v: unknown): InstallReporter => {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-  return { id: typeof o.id === "string" ? o.id : "", name: typeof o.name === "string" ? o.name : undefined, model: typeof o.model === "string" ? o.model : undefined };
+  // The id is cleaned here once, the way `shared/wire.mts` cleans it for a row, so the claim in `bind` and the
+  // rows `report` writes are keyed on the same string: a padded copy of another phone's id is that id.
+  return { id: typeof o.id === "string" ? deviceKey(o.id) : "", name: typeof o.name === "string" ? o.name : undefined, model: typeof o.model === "string" ? o.model : undefined };
 };
 
 /** Wire a store to `api`'s methods. Exported so the tests drive the real handlers. */
-export function serve(api: Pick<HostPluginApi, "handle" | "push" | "repoApps">, store: InstallLogStore, now: () => number = Date.now): () => void {
+export function serve(api: Pick<HostPluginApi, "handle" | "push" | "repoApps" | "devicePaired">, store: InstallLogStore, now: () => number = Date.now): () => void {
+  const refusedPairs = new Set<string>();
   return handleAll<AndroidAppsMethods>(api, {
     readiness: () => readiness(api, now),
     log: () => store.doc(),
-    report: (a) => {
+    report: (a, caller) => {
+      // A passive (kids') device reaches a plugin only while unlocked and must not write the install log.
+      if (caller?.scope === "passive") throw new Error("a passive device cannot report installs");
       const args = (a ?? {}) as { device?: unknown; entries?: unknown };
       const rows = Array.isArray(args.entries) ? args.entries : [];
-      const changed = store.report(deviceOf(args.device), rows);
+      const device = deviceOf(args.device);
+      // The id is the phone's own pick; the caller's authenticated device id says who may use it, and the
+      // host's ledger (`devicePaired`, 2.17) says when the device that claimed it is gone.
+      if (!store.bind(device.id, caller?.deviceId ?? null, (id) => api.devicePaired(id))) {
+        // The phone swallows the refusal, so the desktop says it once per pair: a phone paired again without
+        // its old token has two rows until the old one is revoked (Settings -> Devices).
+        const who = `${device.id}\u0000${caller?.deviceId ?? ""}`;
+        if (!refusedPairs.has(who)) {
+          if (refusedPairs.size >= 64) refusedPairs.clear();
+          refusedPairs.add(who);
+          console.warn(`android-apps: installs from "${caller?.deviceName ?? "a device"}" were refused: its device id ${device.id.slice(0, 8)}… was reported by another paired device. If that is the same phone paired again, revoke its older entry in Settings -> Devices.`);
+        }
+        throw new Error("that device id was reported by another paired device");
+      }
+      const changed = store.report(device, rows);
       const kept = store.saves;
       const n = store.count();
       if (changed.added || changed.updated) {

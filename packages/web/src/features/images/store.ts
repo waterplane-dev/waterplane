@@ -70,11 +70,6 @@ export const browseAim = createStore<{ file: string; back: Overlay } | null>(nul
  */
 export const newImages = createStore<NewImages>(new Map(Object.entries(lsJson<Record<string, NewImg[]>>(LS.newImages, {}))));
 
-/** Sessions whose new-image strip is folded down to its pill. In memory only —
- *  it is not a dismissal (`dismissNewImages` still deletes the whole entry), so
- *  there is nothing here worth surviving a reload. */
-export const minimizedNewImg = createStore<ReadonlySet<string>>(new Set());
-
 export const flow: {
   /** Where `afterUpload` routes the path. */
   ret: ImageReturn;
@@ -96,7 +91,3 @@ export function useNewImagesOf(sessionId: string): NewImg[] {
 }
 const EMPTY: NewImg[] = [];
 
-/** Whether this session's strip is folded to its pill. */
-export function useNewImagesMinimized(sessionId: string): boolean {
-  return useStore(minimizedNewImg).has(sessionId);
-}

@@ -15,7 +15,7 @@
  * for a plugin the person switched off.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { BRAND, bindConversation, isDeviceId, pluginValues, PLUGIN_API_V2_DOC, PLUGIN_EVENT_RE, PLUGIN_HOOK_HOLD_DEFAULT_MS, PLUGIN_HOOK_HOLD_MAX_MS, PLUGIN_PUSH_MAX, PLUGIN_TILE_TITLE_MAX } from "@waterplane/shared";
@@ -39,11 +39,18 @@ import { tailJsonl } from "./plugintoolkit/tail.js";
 
 /** A text file's bytes, or null for binary / unreadable — the `readRepoFile` rule. */
 function readText(full: string, maxBytes: number): string | null {
+  let fd: number | null = null;
   try {
-    const buf = readFileSync(full);
-    if (buf.includes(0)) return null;
-    return buf.subarray(0, Math.max(0, maxBytes)).toString("utf8");
-  } catch { return null; }
+    // Read at most maxBytes: a multi-GB file must never be allocated whole.
+    fd = openSync(full, "r");
+    const want = Math.max(0, Math.min(maxBytes, fstatSync(fd).size));
+    const buf = Buffer.alloc(want);
+    let got = 0;
+    while (got < want) { const n = readSync(fd, buf, got, want - got, got); if (n <= 0) break; got += n; }
+    const slice = buf.subarray(0, got);
+    if (slice.includes(0)) return null;
+    return slice.toString("utf8");
+  } catch { return null; } finally { if (fd !== null) try { closeSync(fd); } catch { /* closed */ } }
 }
 
 const gitOut = (wt: string, args: string[]): string | null => {
@@ -341,6 +348,7 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
     },
     seedSettings: (values) => { if (live()) reg.seed(e, values); },
     setStatus: (s) => { if (live()) reg.setStatus(e, s); },
+    // Cosmetic: a plugin runs in-process and can read process.env directly (see HostPluginApi.env).
     env: (name) => (e.manifest.env ?? []).includes(name) ? process.env[name] : undefined,
 
     on: on as HostPluginApi["on"],
@@ -510,6 +518,13 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
       if (!reg.deps.revokeDevice) throw new Error("this host cannot revoke a paired device");
       return reg.deps.revokeDevice(deviceId);
     },
+    // 2.17: in-repo extensions only, read-only — whether one ledger row still counts; a malformed id is no device.
+    devicePaired: (deviceId) => {
+      if (!live()) throw new Error(`${e.manifest.name} is not running`);
+      if (!e.builtin) throw new Error(`${e.manifest.name} is not part of ${BRAND.displayName} — only an in-repo extension may ask whether a paired device still counts`);
+      if (!reg.deps.devicePaired) throw new Error("this host cannot tell whether a paired device still counts");
+      return isDeviceId(deviceId) && reg.deps.devicePaired(deviceId) === true;
+    },
     handToAgent: async (repoId, prompt, opts = {}): Promise<HandToAgentResult> => {
       if (!live()) return { ok: false, reason: `${e.manifest.name} is not running` };
       if (typeof prompt !== "string" || !prompt.trim()) return { ok: false, reason: "nothing to hand over — the prompt is empty" };
@@ -526,7 +541,8 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
         repoDir: t.worktreePath, text: prompt,
         ...(typeof opts.label === "string" && opts.label.trim() ? { label: opts.label.trim().slice(0, 120) } : {}),
         ...(intentId ? { id: intentId } : {}),
-        origin: `plugin:${id}`, fire: opts.fire === true,
+        // Only an in-repo extension may auto-fire; an outside plugin always leaves a row for a tap.
+        origin: `plugin:${id}`, fire: e.builtin === true && opts.fire === true,
       });
     },
 

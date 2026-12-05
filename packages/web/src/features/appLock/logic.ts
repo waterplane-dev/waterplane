@@ -12,13 +12,14 @@
  * **"Open without the sign-ins" never passes the app lock.** `cardActions` offers it only with the
  * lock off or after the lock's own check passed. It leaves the blob and the flag as they are.
  */
+import { lockNouns } from "../../nativeKeystore.ts";
 import { BRAND } from "@waterplane/shared";
 import { lockRowRefusal, lockWords, needsReread, type LockPath, type LockReread, type LockVerdict } from "../../appLock.ts";
 import { heldLanIdentities, heldTokens, holdTokens, releaseTokens } from "../../deviceToken.ts";
 import type { KV } from "../../hosts.ts";
 import { LS } from "../../storage.ts";
 import {
-  collectIdentities, collectTokens, commitRewrap, commitSeal, commitUnseal, parseSealBlob, readSealLan, readSealPlaintext, sealPlaintext,
+  collectIdentities, collectTokens, commitRewrap, commitSeal, commitUnseal, parseSealBlob, provenOpen, readSealLan, readSealPlaintext, sealPlaintext,
   TOKEN_AAD, TOKEN_ALIAS, type LanMap, type TokenMap,
 } from "../../tokenVault.ts";
 import { askedFor, SEAL_PAIR_HOW, SEAL_WAY_BACK, type SealKeyKind } from "../../tokenSealWords.ts";
@@ -43,6 +44,7 @@ export const SEAL_PROMPT: Text = { title: "Lock the desktop sign-ins", subtitle:
 export const UNSEAL_PROMPT: Text = { title: "Unlock the desktop sign-ins", subtitle: "Confirm it's you to store them on this phone again" };
 export const OPEN_PROMPT: Text = { title: "Unlock the desktop sign-ins" };
 export const FORGET_PROMPT: Text = { title: "Forget the locked sign-ins", subtitle: "Confirm it's you" };
+export const REWRAP_NEWER_PROMPT: Text = { title: "Lock the desktop sign-ins", subtitle: "Seal a sign-in that arrived while the lock was off" };
 export const rewrapPrompt = (name: string): Text => ({ title: "Lock the desktop sign-ins", subtitle: `Seal the sign-in for ${name}` });
 
 export const SEAL_EXIT_NOTE = "Password-protected desktops stay locked until you unlock here or in Settings › Connection › lock the desktop sign-ins.";
@@ -50,7 +52,7 @@ export const SEAL_EXIT_TOAST = "Opened without the sign-ins. They stay locked: a
 export const SEAL_NO_KEYSTORE = "This app has no fingerprint keystore, so the desktop sign-ins stay locked. A desktop with a password shows as signed out.";
 export const SEAL_NO_BLOB = `The desktop sign-ins were locked but their saved copy is gone, so that lock is off. If a desktop shows as signed out, pair it again. ${SEAL_WAY_BACK}`;
 const UNREADABLE = "This version of the app cannot read the saved desktop sign-ins, perhaps because a newer one wrote them. They are kept on this phone.";
-export const NEEDS_KEYSTORE = "needs a newer Android app — this one has no fingerprint keystore";
+export const NEEDS_KEYSTORE = "needs a newer Android app — this one has no fingerprint keystore"; // only a shell with no keystore at all: an older APK
 
 /** The sentence on the card when the bytes cannot be read. `exit`: the way past is on the card. */
 export function sealUnreadableWords(exit: boolean): string {
@@ -68,8 +70,8 @@ export function sealBody(kind: SealKeyKind): string {
  */
 export function sealRefusalWords(code: string, message: string | undefined, exit: boolean, savedPlain = false): string {
   if (code === "plainRoute") {
-    if (savedPlain) return `The fingerprint key is refused because this desktop is saved at an unprotected address, on any network. Update the Android app, or clear this app's data${exit ? " — or open without the sign-ins" : ""}.`;
-    return `The fingerprint key is refused while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet, then tap unlock${exit ? " — or open without the sign-ins" : ""}.`;
+    if (savedPlain) return `The ${lockNouns().bio} key is refused because this desktop is saved at an unprotected address, on any network. Update the ${lockNouns().shellApp}, or clear this app's data${exit ? " — or open without the sign-ins" : ""}.`;
+    return `The ${lockNouns().bio} key is refused while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet, then tap unlock${exit ? " — or open without the sign-ins" : ""}.`;
   }
   return lockWords(code, "sentinel", "stay", message);
 }
@@ -79,8 +81,8 @@ export function sealLostWords(code: string, names: readonly string[]): string {
   const head = code === "badInput"
     ? "The saved desktop sign-ins could not be opened, so they were dropped."
     : code === "keyInvalidated" || code === "noKey"
-      ? "The fingerprints or the screen lock on this phone changed, so the desktop sign-ins were lost."
-      : "This phone has no usable fingerprint or screen lock right now, so the desktop sign-ins were lost.";
+      ? `The ${lockNouns().paused} or the screen lock on this phone changed, so the desktop sign-ins were lost.`
+      : `This phone has no usable ${lockNouns().bio} or screen lock right now, so the desktop sign-ins were lost.`;
   const who = names.length ? `${names.join(", ")}: if` : "If";
   return `${head} A desktop with a LAN password signs this phone in again by itself. ${who} one shows as signed out, pair it again (${SEAL_PAIR_HOW}). ${SEAL_WAY_BACK}`;
 }
@@ -159,7 +161,7 @@ async function refused(p: SealPorts, e: unknown): Promise<Refused> {
 
 export type OpenResult =
   /** `lan`: the LAN identities sealed beside the tokens, by row id; empty from a blob without them. */
-  | { ok: true; tokens: TokenMap; lan: LanMap }
+  | { ok: true; tokens: TokenMap; lan: LanMap; newer: boolean }
   /** `passed`: the sheet was, so the person is here, and what came out was not a token map. */
   | { ok: false; why: "unreadable"; passed: boolean }
   | ({ ok: false } & Refused);
@@ -181,7 +183,8 @@ export async function openBlob(p: SealPorts, text: Text): Promise<OpenResult> {
     tokens = readSealPlaintext(text);
     lan = readSealLan(text);
   } catch { /* not base64: not ours */ }
-  return tokens ? { ok: true, tokens, lan } : { ok: false, why: "unreadable", passed: true };
+  if (tokens) return { ok: true, ...provenOpen(p.kv, tokens, lan) };
+  return { ok: false, why: "unreadable", passed: true };
 }
 
 /** The blob, copied to `tokenSealDead`. False when the copy did not land: it is then the last one. */
@@ -285,7 +288,7 @@ const tailOf = (code: string, message?: string): string => {
  * run (`heldTokens()` null) it is opened first, a second sheet, because a single-use pair code is
  * worth one. Refused, the blob stays exactly as it was and every other desktop with it.
  */
-export async function rewrapNow(p: SealPorts, name: string): Promise<string | null> {
+export async function rewrapNow(p: SealPorts, name: string, text: Text = rewrapPrompt(name)): Promise<string | null> {
   if (!heldTokens()) {
     const r = await openBlob(p, OPEN_PROMPT);
     if (!r.ok) return pairHeldWords(name, r.why === "unreadable" ? "this version of the app cannot read the saved sign-ins" : tailOf(r.code, r.message));
@@ -296,7 +299,7 @@ export async function rewrapNow(p: SealPorts, name: string): Promise<string | nu
   // What is held wins; a plain identity is one a blob from before identities were sealed left out.
   const lan = { ...collectIdentities(p.kv, Object.keys(tokens)), ...heldLanIdentities() };
   try {
-    const w = await p.wrap({ alias: TOKEN_ALIAS, dataB64: btoa(sealPlaintext(tokens, lan)), aadB64: AAD_B64, ...rewrapPrompt(name) });
+    const w = await p.wrap({ alias: TOKEN_ALIAS, dataB64: btoa(sealPlaintext(tokens, lan)), aadB64: AAD_B64, ...text });
     const c = commitRewrap(p.kv, { ct: w.ctB64, nonce: w.nonceB64 }, tokens, lan);
     return c.ok ? null : pairHeldWords(name, "this phone's storage refused it");
   } catch (e) {

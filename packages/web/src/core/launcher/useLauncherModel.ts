@@ -30,6 +30,7 @@ import { useClocks } from "../../features/schedule";
 import { useActivityConfirmedDone, useActivityFiled } from "../../features/activity";
 import { pullSummary, usePullRecords } from "../../features/pull";
 import { autoPull } from "../../pull";
+import { noApkHere } from "../../pull/pullConsts";
 import { stripRows } from "../../downloadState";
 import type { LauncherProps } from "./types";
 import {
@@ -532,7 +533,7 @@ export function useLauncherModel(p: LauncherProps) {
   const pullRecords = usePullRecords();
   // The strip's cut: rows waiting for a tap with auto-download off here are
   // in the sheet, not in the menu's progress (`stripRows`).
-  const dl = pullSummary(stripRows(pullRecords, autoPull()));
+  const dl = pullSummary(stripRows(pullRecords, autoPull(), { noApk: noApkHere() }));
 
   const liveCwds = new Set(sessions.map((s) => s.cwd));
   // Both id fields, through the one reader (`resumeIdOf`): a live opencode

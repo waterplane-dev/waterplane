@@ -8,7 +8,7 @@
  * …and on the session that tap started:
  *
  *  - `DemoHookHint` — ONE non-modal hint, "Read it like a chat", pointing at the
- *    session's REAL reader toggle (`[data-hint="term.read"]`, `TermArea.tsx`). It
+ *    session's REAL reader toggle (`[data-hint="term.read"]`, `ScreenCorner.tsx`). It
  *    owns no button that switches views: the person taps the toggle itself, and
  *    the hint is gone once the reader has been opened (or its X is tapped).
  *  - `DemoHookCard` — the closing card once the annotate-and-send-back loop has
@@ -28,7 +28,7 @@ import { claimHookSession, closeHookCard, closeStartCue, hookDoor, hookReadUsed,
 import { useTour } from "./store";
 import { Button } from "../../kit";
 
-/** The toggle the hint points at — `TermArea`'s reader switch. */
+/** The toggle the hint points at — `ScreenCorner`'s reader switch. */
 const TOGGLE = '[data-hint="term.read"]';
 
 /** How long the finished loop is left alone before the hint arrives: the after screenshot and the

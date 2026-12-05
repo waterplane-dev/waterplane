@@ -118,6 +118,8 @@ export async function bootHost({ env = {}, quiet = false, tag = "e2e", home = fa
     env: {
       ...process.env,
       [E.PREFLIGHT]: "0",
+      // The host exits once this script is gone, however it went (hang guard, ctrl-C, a killed runner).
+      [E.EXIT_WITH_PARENT]: "1",
       [E.PORT]: String(port),
       [E.HOST]: "127.0.0.1",
       ...rootEnv(root),
@@ -132,6 +134,8 @@ export async function bootHost({ env = {}, quiet = false, tag = "e2e", home = fa
     host.stderr.on("data", (d) => process.stderr.write("[host] " + d));
   }
   const exited = new Promise((r) => host.once("exit", r));
+  // A `process.exit` (the hang guard's) skips every `finally` and `stop()`; the exit hook still runs.
+  process.on("exit", () => { if (host.exitCode === null && host.signalCode === null) host.kill(); });
   const stop = () => {
     if (host.exitCode === null && host.signalCode === null) host.kill();
     return exited;

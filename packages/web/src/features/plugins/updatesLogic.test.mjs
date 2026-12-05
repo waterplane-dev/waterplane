@@ -55,6 +55,12 @@ test("available rows: an install button, or the problems in words", () => {
   assert.match(none[0].action.words[0], /Nothing installable/);
 });
 
+test("available rows carry the commit the list showed, so the install can be pinned to it", () => {
+  const sha = "a".repeat(40);
+  const rows = availableRows(status({ catalog: [entry("p", { latest: { kind: "tag", ref: "v1.0.0", commit: sha } }), entry("q", { latest: { kind: "tag", ref: "v1.0.0" } })] }));
+  assert.deepEqual(rows.map((r) => r.commit), [sha, null]);
+});
+
 test("the count IS the filter: shown rows equal dueCount, and the cut says n of N", () => {
   const st = status();
   const cut = cutRows(st, true);
@@ -108,6 +114,10 @@ test("self view: npm gets the button with its caveat and the hand command; a che
 test("confirm texts", () => {
   assert.equal(installConfirm({ name: "Gemini", ref: "v1.2.0", desktop: "studio", fromOrg: true }),
     "Install Gemini v1.2.0 from waterplane-dev on studio? It runs with full access to this desktop.");
+  assert.equal(installConfirm({ name: "Gemini", ref: "v1.2.0", commit: "0123456789abcdef", desktop: "studio", fromOrg: true }),
+    "Install Gemini v1.2.0 (commit 0123456) from waterplane-dev on studio? It runs with full access to this desktop.");
+  assert.equal(installConfirm({ name: "Gemini", ref: "v1.2.0", commit: null, desktop: "studio", fromOrg: true }),
+    "Install Gemini v1.2.0 from waterplane-dev on studio? It runs with full access to this desktop.");
   assert.equal(urlConfirm({ url: "https://github.com/a/b", desktop: "studio" }),
     "Install the plugin at https://github.com/a/b on studio? Not from waterplane-dev. It runs with full access to this desktop.");
   assert.equal(selfConfirm({ desktop: "studio", current: "0.1.4", to: "0.1.5" }),
@@ -117,6 +127,9 @@ test("confirm texts", () => {
   assert.match(selfConfirm({ desktop: "studio", current: "0.1.4", to: "2 new commits on origin/main", mode: "checkout" }),
     /^Pull 2 new commits on origin\/main into studio's checkout\? It runs npm ci and a build/);
   assert.match(rollbackConfirm({ desktop: "studio", current: "0.1.5", to: "0.1.4" }), /^Roll studio back from 0.1.5 to 0.1.4\?/);
+  const dated = rollbackConfirm({ desktop: "studio", current: "0.1.5", to: "0.1.4", stateAt: Date.UTC(2026, 10, 20, 12) });
+  assert.match(dated, /put back as they were then/);
+  assert.match(dated, /sign-ins, paired phones, keys, the halt and queued work stay as they are now/);
   assert.match(updatePluginConfirm({ name: "g", from: "v1", to: "v2", desktop: "d", fromOrg: true }), /^Update g from v1 to v2 from waterplane-dev on d\?/);
 });
 

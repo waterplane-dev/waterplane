@@ -269,8 +269,8 @@ export const LS_VIEW = {
   /** Strips folded into the session's status line (`stow.ts`): `<slot>|<content key>` → when.
    *  Per device; a NEW content key unfolds by itself. Bounded on write. */
   stowed: lsKey("stowed"),
-  /** The first fold said where folded strips go; once per device. */
-  stowTold: lsKey("stowTold"),
+  /** The first fold's one-time dialog said where hidden strips go (`Stowable.tsx`); once per device. */
+  stowExplained: lsKey("stowExplained"),
   /** Backends this phone has shown "was not told about the outbox" for (`toldWords.ts`): once each. */
   toldNoticed: lsKey("toldNoticed"),
   /** The watchdog reload's own loop guard. */

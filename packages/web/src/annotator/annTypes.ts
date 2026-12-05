@@ -124,7 +124,7 @@ export interface AnnCtx {
   source: AnnSource; repoId: string; facts: string | undefined;
   onUploaded: AnnotatorProps["onUploaded"]; onDispatch: AnnotatorProps["onDispatch"];
   onPark: AnnotatorProps["onPark"]; onSendAll: AnnotatorProps["onSendAll"];
-  canvasRef: RefObject<HTMLCanvasElement>; wrapRef: RefObject<HTMLDivElement>;
+  canvasRef: RefObject<HTMLCanvasElement | null>; wrapRef: RefObject<HTMLDivElement | null>;
   imgRef: Ref<ImageBitmap | HTMLImageElement | HTMLCanvasElement | null>;
   tool: Tool; setTool: Setter<Tool>;
   color: string; setColor: Setter<string>;
@@ -142,10 +142,10 @@ export interface AnnCtx {
   pendingCrop: AnnRect | null; setPendingCrop: Setter<AnnRect | null>;
   cropDrag: Ref<{ x0: number; y0: number; x1: number; y1: number } | null>;
   pendingText: { x: number; y: number } | null; setPendingText: Setter<{ x: number; y: number } | null>;
-  textDraft: string; setTextDraft: Setter<string>; textInputRef: RefObject<HTMLInputElement>;
+  textDraft: string; setTextDraft: Setter<string>; textInputRef: RefObject<HTMLInputElement | null>;
   idRef: Ref<number>; readTextRef: Ref<Map<number, string>>; genRef: Ref<number>;
   editRead: number | null; setEditRead: Setter<number | null>;
-  readDraft: string; setReadDraft: Setter<string>; readInputRef: RefObject<HTMLInputElement>;
+  readDraft: string; setReadDraft: Setter<string>; readInputRef: RefObject<HTMLInputElement | null>;
   setPaletteOpen: Setter<boolean>;
   setView: Setter<AnnView>; viewRef: Ref<AnnView>; fitRef: Ref<AnnView>;
   pointers: Ref<Map<number, { x: number; y: number }>>;

@@ -34,6 +34,8 @@ export interface TrustDeps {
   shell(): PinShell | null;
   /** `info().updateKeys`; null on an APK with no native verification. */
   shellKeys(): Promise<NativePin[] | null>;
+  /** `info().requiresPin`: this shell takes no update before a key is pinned. Absent means false. */
+  requirePin?(): Promise<boolean>;
   visible(): boolean;
   /** False on a passive device, which opens no socket for a welcome to arrive on. */
   hasSocket(): boolean;
@@ -131,6 +133,7 @@ export function createUpdateTrust(d: TrustDeps) {
         rowHostId: row?.hostId ?? null,
         pin: row?.updateKey ?? null,
         shell: await d.shellKeys(),
+        requirePin: (await d.requirePin?.()) === true,
         offered: offerFor(row),
         canLearn: !!row && d.hasSocket(),
       });

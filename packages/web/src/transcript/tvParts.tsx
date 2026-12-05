@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight, Wrench } from "lucide-react";
 import type { TranscriptToolDetail, TranscriptTurn } from "@waterplane/shared";
 import { hl } from "../Markdown";

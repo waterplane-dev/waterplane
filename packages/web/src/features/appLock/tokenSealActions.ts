@@ -21,7 +21,7 @@ import { SEAL_FORGET_MOOT, sealKeyKind } from "../../tokenSealWords";
 import { sealedHostIds } from "../../tokenVault";
 import { appLockAdapter, appLockOn, lockRefused, prompted, savedPlain } from "./lockActions";
 import {
-  cardActions, FORGET_PROMPT, lockMayStillAsk, NEEDS_KEYSTORE, OPEN_PROMPT, openBlob, rewrapNow, retireSeal, sealBody, sealLostWords, sealNow, sealRefusalWords,
+  cardActions, FORGET_PROMPT, lockMayStillAsk, NEEDS_KEYSTORE, OPEN_PROMPT, openBlob, REWRAP_NEWER_PROMPT, rewrapNow, retireSeal, sealBody, sealLostWords, sealNow, sealRefusalWords,
   sealUnreadableWords, SEAL_EXIT_TOAST, SEAL_GATE_OPEN, SEAL_NO_BLOB, SEAL_NO_KEYSTORE, shownStuck, startGate, unsealNow, type SealPorts, type SwitchResult,
 } from "./logic";
 import { locked, sealGate } from "./store";
@@ -119,6 +119,7 @@ export async function tryUnseal(): Promise<string | null> {
   stuck ||= shownStuck(r);
   if (r.ok) {
     holdTokens(r.tokens, r.lan);
+    if (r.newer) await rewrapNow(p, "", REWRAP_NEWER_PROMPT); // best effort: refused, the mark and the plain copy stay
     land(false);
     return null;
   }
@@ -193,7 +194,11 @@ export async function unlockSignIns(): Promise<string | null> {
   if (!p) return SEAL_NO_KEYSTORE;
   const r = await openBlob(p, OPEN_PROMPT);
   stuck ||= shownStuck(r);
-  if (r.ok) { holdTokens(r.tokens, r.lan); return null; }
+  if (r.ok) {
+    holdTokens(r.tokens, r.lan);
+    if (r.newer) await rewrapNow(p, "", REWRAP_NEWER_PROMPT); // best effort, like the cold start's
+    return null;
+  }
   if (r.why === "unreadable") return sealUnreadableWords(false);
   if (r.verdict === "stay") return sealRefusalWords(r.code, r.message, false, savedPlain());
   const words = sealLostWords(r.code, sealedNames());

@@ -231,6 +231,34 @@ function run(kv: KV, ops: readonly SealOp[]): boolean {
 }
 
 const flagOn = (kv: KV): boolean => kv.getItem(LS.tokenSealOn) === "1";
+const unproven = (kv: KV): boolean => kv.getItem(LS.tokenSealTry) === "1";
+
+/** The unproven mark off. Best effort: a refusal leaves it, which only keeps plain copies longer. */
+export function clearUnproven(kv: KV): void {
+  try { kv.removeItem(LS.tokenSealTry); } catch { /* the next boot's */ }
+}
+
+/**
+ * What an open blob gave back, with the plain copies a boot kept over an unproven blob laid over
+ * it: a plain token or identity is newer than the blob that never had it, so it wins. Without the
+ * mark the blob is the truth and this returns it as it came. When the blob turns out current (no
+ * plain copy differs) the mark goes, and the next boot's deletes are of copies it holds. `newer`
+ * says a plain copy won: the caller re-wraps right after the open, or that copy stays on disk.
+ */
+export function provenOpen(kv: KV, tokens: TokenMap, lan: LanMap): { tokens: TokenMap; lan: LanMap; newer: boolean } {
+  if (!unproven(kv)) return { tokens, lan, newer: false };
+  const blob = parseSealBlob(kv.getItem(LS.tokenSeal));
+  const plain = collectTokens(kv);
+  const ids = blob ? blob.hosts.filter((id) => id in plain) : [];
+  const plainLan = collectIdentities(kv, ids);
+  const newer = ids.some((id) => plain[id] !== tokens[id]) || Object.keys(plainLan).some((id) => !sameLan({ [id]: lan[id]! }, { [id]: plainLan[id]! }));
+  if (!newer) clearUnproven(kv);
+  return {
+    tokens: { ...tokens, ...Object.fromEntries(ids.map((id) => [id, plain[id]!])) },
+    lan: { ...lan, ...plainLan },
+    newer,
+  };
+}
 
 function sameTokens(a: TokenMap, b: TokenMap): boolean {
   const ids = Object.keys(a);
@@ -258,6 +286,7 @@ export function commitSeal(kv: KV, wrapped: WrappedTokens, tokens: TokenMap, lan
   const blob = blobOf(wrapped, tokens, lan);
   if (!blob) return { ok: false, why: "badBlob" };
   if (flagOn(kv) || !sameTokens(collectTokens(kv), tokens)) return { ok: false, why: "changed" };
+  clearUnproven(kv); // a mark left from an earlier blob says nothing about this one
   if (!sameLan(collectIdentities(kv, Object.keys(tokens)), lanOf(tokens, lan))) return { ok: false, why: "changed" };
   if (run(kv, sealWritePlan(kv, blob)) || flagOn(kv)) return { ok: true };
   try { settleAtBoot(kv); } catch { /* the next boot's */ }
@@ -276,7 +305,16 @@ export function commitRewrap(kv: KV, wrapped: WrappedTokens, tokens: TokenMap, l
   if (!flagOn(kv)) return { ok: false, why: "changed" };
   const was = kv.getItem(LS.tokenSeal);
   if (run(kv, [{ op: "set", key: LS.tokenSeal, value: JSON.stringify(blob) }])) {
-    run(kv, plainKeysOf(kv, blob.lan ?? [], LS.lanIdentity).map((key): SealOp => ({ op: "remove", key })));
+    clearUnproven(kv); // the new blob was wrapped from what is held, plain copies laid over it
+    // A plain token the new blob now holds, byte for byte, is a leftover too (a re-wrap after an
+    // open that laid a newer plain copy over the blob): it must not wait for a pairing to go.
+    const held = new Set(Object.entries(tokens).map(([id, t]) => `${id}\0${t}`));
+    const active = activeHostId(kv);
+    const sameKeys = plainKeysOf(kv, blob.hosts).filter((key) => {
+      const id = key === LS.deviceToken ? active : blob.hosts.find((h) => parkedKeyFor(LS.deviceToken, h) === key);
+      return id !== null && id !== undefined && held.has(`${id}\0${kv.getItem(key)}`);
+    });
+    run(kv, [...sameKeys, ...plainKeysOf(kv, blob.lan ?? [], LS.lanIdentity)].map((key): SealOp => ({ op: "remove", key })));
     return { ok: true };
   }
   try { if (was !== null) kv.setItem(LS.tokenSeal, was); } catch { /* it refused the new bytes too */ }
@@ -291,7 +329,7 @@ export function commitRewrap(kv: KV, wrapped: WrappedTokens, tokens: TokenMap, l
 export function commitUnseal(kv: KV, tokens: TokenMap, lan: LanMap = {}): CommitResult {
   if (!flagOn(kv)) return { ok: false, why: "changed" };
   const ops = unsealWritePlan(kv, tokens, lan);
-  if (run(kv, ops) || !flagOn(kv)) return { ok: true };
+  if (run(kv, ops) || !flagOn(kv)) { clearUnproven(kv); return { ok: true }; }
   try { for (const o of ops) if (o.op === "set") kv.removeItem(o.key); } catch { /* the next boot's */ }
   return { ok: false, why: "storage" };
 }
@@ -311,6 +349,7 @@ export function settleAtBoot(kv: KV): Settled {
   const raw = kv.getItem(LS.tokenSeal);
   const blob = parseSealBlob(raw);
   if (raw !== null && !blob) return on ? "blob-unreadable" : "plain";
+  if (!on || !blob) clearUnproven(kv); // the mark means something only with the flag on over a blob
   if (!blob) {
     if (!on) return "plain";
     kv.removeItem(LS.tokenSealOn);
@@ -322,8 +361,16 @@ export function settleAtBoot(kv: KV): Settled {
       kv.removeItem(LS.tokenSeal);
       return "repair-finished-unseal";
     }
+    // Nothing has shown this blob opens or is current: turn the mode on so it can be tried, and
+    // leave the plain copies. Never delete the last copy of a token on an unproven blob. The mark
+    // goes first and is read back, and it outlives this boot: the next one sees the flag on over
+    // the same blob and must not take these copies for a finished seal's leftovers.
+    kv.setItem(LS.tokenSealTry, "1");
+    if (!unproven(kv)) return "plain";
     kv.setItem(LS.tokenSealOn, "1");
+    return "repair-finished-seal";
   }
+  if (unproven(kv)) return "repair-finished-seal"; // still never opened: no delete until it is
   const leftovers = leftoverKeys(kv, blob);
   for (const k of leftovers) kv.removeItem(k);
   return on && leftovers.length === 0 ? "sealed" : "repair-finished-seal";

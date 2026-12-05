@@ -70,8 +70,14 @@
  * session they run under to the phone as `PluginTileAnswer.usedBy`, never to the plugin) and
  * `PluginActionDef.confirm` (a two-tap confirm on a shut-down or close button). A 2.14 host ignores
  * both, so a 2.14 plugin may carry them without declaring 2.15. 2.14 plugins load as-is.
+ * **2.16** (additive): `PluginActionDef.icon` — which of `PLUGIN_ACTION_ICONS` the core draws beside an
+ * action's label (`power` for a shut-down, not the play triangle every action had). A 2.15 host ignores
+ * it, so a 2.15 plugin may carry it without declaring 2.16. 2.15 plugins load as-is.
+ * **2.17** (additive): `HostPluginApi.devicePaired(id)` — an IN-REPO extension asks whether a paired device's
+ * ledger row still counts (the android-apps install log hands a device id's rows on only once the paired
+ * device that wrote them is gone); an external plugin's call throws. 2.16 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.15.0";
+export const PLUGIN_API_VERSION = "2.17.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

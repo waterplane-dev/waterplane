@@ -27,7 +27,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-export function useInView(enabled: boolean): [boolean, RefObject<HTMLDivElement>] {
+export function useInView(enabled: boolean): [boolean, RefObject<HTMLDivElement | null>] {
   const [seen, setSeen] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {

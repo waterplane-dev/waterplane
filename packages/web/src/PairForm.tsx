@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
-import { BRAND, formatPairCode, isPlainRoute, parsePairInput, type PairTarget, type SavedHost } from "@waterplane/shared";
+import { BRAND, formatPairCode, parsePairInput, type PairTarget, type SavedHost } from "@waterplane/shared";
 import { KeyRound, Link2, Loader2, Monitor, Pencil, Wifi } from "lucide-react";
 import { api } from "./api";
 import { askConfirm } from "./Confirm";
 import { heldTokens, pickDeviceName, sealedMode } from "./deviceToken";
 import { browserKV, readHosts, reloadToLauncher, switchTo } from "./hosts";
 import { deviceModel, deviceName } from "./deviceInfo";
-import { routeContext, tokenWithheld } from "./hostUrl";
+import { pairRoutes, tokenWithheld } from "./hostUrl";
 import { lanRouteNow } from "./lanLink";
 import { pinSealed } from "./pairNative";
-import { PAIR_CODE_SENT_PLAIN, PAIR_NOT_RECORDED, PAIR_NOT_SENT, codeMark, codeWentPlain, markCodePlain, pairStep, pairUnreachable } from "./pairPake";
+import { PAIR_CODE_SENT_PLAIN, PAIR_NOT_RECORDED, PAIR_NOT_SENT, codeMark, codeWentPlain, markCodePlain, pairStep, pairUnreachable, redeemProblem } from "./pairPake";
 import {
-  PAIR_SEALED_KEPT, fieldsFromPaste, heldTokenFor, pairAddressOf, pairLinkSentence, pairTargetOf, pairedNoRoute, readRedeemReply, redeemErrorText, sealedAsk, storeRedeemed, storeSealed,
+  PAIR_SEALED_KEPT, fieldsFromPaste, heldTokenFor, pairAddressOf, pairLinkSentence, pairTargetOf, pairedNoRoute, readRedeemReply, sealedAsk, storeRedeemed, storeSealed,
   type PairFields, type StoreResult,
 } from "./pairRedeem";
 import { hasShellTls } from "./sdk/shellTls";
@@ -89,12 +89,13 @@ export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
       const kv = browserKV();
       if (!kv) { setProblem("This device's storage is not available."); return; }
       const row = readHosts(kv).find((h) => h.base === target.base) ?? null;
-      const plain = isPlainRoute(target.base, routeContext(target.base, row, hasShellTls(), await currentNet()));
+      const net = await currentNet();
+      const { plain, plainForCode } = pairRoutes(target.base, row, hasShellTls(), net);
       const mark = await codeMark(target.code);
       if (mark && codeWentPlain(kv, mark, Date.now())) { setProblem(PAIR_CODE_SENT_PLAIN); return; }
       const name = pickDeviceName(deviceName(), deviceModel());
       const presented = heldTokenFor(kv, target.base, true);
-      const next = await pairStep(target, plain, { deviceName: name, ...(presented ? { presented } : {}) }, { start: api.pair.pakeStart, finish: api.pair.pakeFinish });
+      const next = await pairStep(target, plainForCode, { deviceName: name, ...(presented ? { presented } : {}) }, { start: api.pair.pakeStart, finish: api.pair.pakeFinish });
       if (next.kind === "stop") { setProblem(next.why); return; }
       if (next.kind === "ask" && !(await askConfirm(next.ask))) { setProblem(PAIR_NOT_SENT); return; }
       let r: StoreResult;
@@ -121,7 +122,7 @@ export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
           return;
         }
         const reply = readRedeemReply(got.status, got.body);
-        if (!reply.ok) { setProblem(redeemErrorText(reply)); return; }
+        if (!reply.ok) { setProblem(redeemProblem(next.kind, reply)); return; }
         r = storeRedeemed(kv, reply, target);
         note = reply.note;
       }

@@ -2,7 +2,7 @@
  * The two ways this shell asks, and the away clock around a sheet. Under both `tokenSealActions.ts` and
  * `actions.ts`, which each run a sheet.
  */
-import { lockVerdict, lockWords, needsReread, pickLockPath, APP_LOCK_ALIAS, type LockPath, type LockReread } from "../../appLock";
+import { lockVerdict, lockWords, needsReread, pickLockPath, APP_LOCK_ALIAS, type ClockPair, type LockPath, type LockReread } from "../../appLock";
 import { activeHost } from "../../hosts";
 import { isKeystoreError, nativeKeystore, toKeystoreError, type KeystoreError, type PromptText } from "../../nativeKeystore";
 import { isDemo, setPref } from "../../sdk";
@@ -31,19 +31,24 @@ function readBlob(): { ct: string; nonce: string } {
 }
 
 /** When the app went out of sight. Memory only: a killed process cold-starts, which locks anyway. */
-let hiddenAt: number | null = null;
+let hiddenAt: ClockPair | null = null;
 let prompts = 0;
+
+/** Both clocks at one moment. */
+export function nowPair(): ClockPair {
+  return { wall: Date.now(), mono: performance.now() };
+}
 
 /** The out-of-sight edge. The earliest one counts; a locked app, or one behind its own sheet, has nothing to time. */
 export function noteHidden(): void {
-  if (hiddenAt === null && prompts === 0 && !locked.get()) hiddenAt = Date.now();
+  if (hiddenAt === null && prompts === 0 && !locked.get()) hiddenAt = nowPair();
 }
 
 /** Is one of our sheets up? */
 export const promptUp = (): boolean => prompts > 0;
 
 /** Spend the away clock: when the app went out of sight, if it did. */
-export function takeHiddenAt(): number | null {
+export function takeHiddenAt(): ClockPair | null {
   const at = hiddenAt;
   hiddenAt = null;
   return at;

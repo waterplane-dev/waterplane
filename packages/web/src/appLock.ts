@@ -12,6 +12,7 @@
  *
  * Nothing here reads the DOM or the phone. `features/appLock` drives it.
  */
+import { lockNouns } from "./nativeKeystore.ts";
 import { BRAND } from "@waterplane/shared";
 
 /** Away for longer than this and the screen locks when the person comes back. */
@@ -49,8 +50,22 @@ export function lockOnStart(prefOn: boolean, path: LockPath | null): boolean {
   return prefOn && path !== null;
 }
 
-export function shouldLockOnWake(hiddenAt: number | null, now: number): boolean {
-  return hiddenAt !== null && now - hiddenAt > APP_LOCK_GRACE_MS;
+/** One reading of both clocks: the wall clock (`Date.now()`) and the page's monotonic one (`performance.now()`). */
+export type ClockPair = { wall: number; mono: number };
+
+/**
+ * The wall clock can be set back, so a negative away time locks, and the monotonic clock is a
+ * second witness: either one past the grace locks. (The monotonic clock alone may not count deep
+ * sleep, so it cannot stand alone.)
+ */
+export function shouldLockOnWake(hidden: ClockPair | number | null, now: ClockPair | number): boolean {
+  if (hidden === null) return false;
+  const h = typeof hidden === "number" ? { wall: hidden, mono: NaN } : hidden;
+  const n = typeof now === "number" ? { wall: now, mono: NaN } : now;
+  const wall = n.wall - h.wall;
+  if (wall < 0 || wall > APP_LOCK_GRACE_MS) return true;
+  const mono = n.mono - h.mono;
+  return mono < 0 || mono > APP_LOCK_GRACE_MS;
 }
 
 /**
@@ -75,7 +90,8 @@ export function needsReread(code: string): boolean {
  */
 function confirms(code: string, r: LockReread | null | undefined): boolean {
   if (!r) return false;
-  if (r.source === "lockStatus") return r.hardware === false || (r.enrolled === false && r.screenLock === false);
+  // `hardware: false` alone is a PIN-only phone, and its PIN still locks: only no screen lock at all confirms.
+  if (r.source === "lockStatus") return r.enrolled === false && r.screenLock === false;
   return code === "noneEnrolled" && r.hardware === true && r.enrolled === false;
 }
 
@@ -94,9 +110,11 @@ export function lockVerdict(code: string, reread?: LockReread | null): LockVerdi
 /** The shell's own words, closed as a sentence so the next one can follow. */
 function shellSentence(code: string, message: string | undefined): string {
   const m = (message ?? "").trim();
-  if (!m || m === code) return "The fingerprint sheet could not be shown.";
+  if (!m || m === code) return `The ${lockNouns().bio} sheet could not be shown.`;
   return /[.!?]$/.test(m) ? m : `${m}.`;
 }
+
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** The sentence for a refusal. `message` is the shell's, kept for `failed`. */
 export function lockWords(code: string, path: LockPath | null, verdict: LockVerdict, message?: string, savedPlain = false): string {
@@ -104,32 +122,32 @@ export function lockWords(code: string, path: LockPath | null, verdict: LockVerd
     switch (code) {
       case "keyInvalidated":
       case "noKey":
-        return `A fingerprint was added or removed on this phone, so the app lock was reset. ${APP_LOCK_WAY_BACK}`;
+        return `${lockNouns().changedWas} on this phone, so the app lock was reset. ${APP_LOCK_WAY_BACK}`;
       case "badInput":
         return `The app lock's saved check could not be read, so the app lock was reset. ${APP_LOCK_WAY_BACK}`;
       default:
-        return `This phone has no usable fingerprint right now, so the app lock was switched off. ${APP_LOCK_WAY_BACK}`;
+        return `This phone has no usable ${lockNouns().bio} right now, so the app lock was switched off. ${APP_LOCK_WAY_BACK}`;
     }
   }
   switch (code) {
     case "cancelled":
       return "The prompt was dismissed. Tap unlock to try again.";
     case "lockout":
-      return "Too many tries — the phone has paused fingerprints for now. Unlock the phone with its PIN, then tap unlock.";
+      return `Too many tries — the phone has paused ${lockNouns().paused} for now. Unlock the phone with its ${lockNouns().pin}, then tap unlock.`;
     case "busy":
-      return "Another fingerprint prompt is already up — finish that one first.";
+      return `Another ${lockNouns().bio} prompt is already up — finish that one first.`;
     case "plainRoute":
       return savedPlain
-        ? "The fingerprint is off because this desktop is saved at an unprotected address, on any network. Update the Android app, or clear this app's data."
+        ? `The fingerprint is off because this desktop is saved at an unprotected address, on any network. Update the ${lockNouns().shellApp}, or clear this app's data.`
         : "The fingerprint is off while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet, then tap unlock.";
     case "noHardware":
       return path === "authenticate"
-        ? "The fingerprint sensor is not available right now. Tap unlock to use the phone's PIN."
-        : "The fingerprint sensor is not available right now. Tap unlock to try again.";
+        ? `The ${lockNouns().bio} sensor is not available right now. Tap unlock to use the phone's ${lockNouns().pin}.`
+        : `The ${lockNouns().bio} sensor is not available right now. Tap unlock to try again.`;
     case "noneEnrolled":
       return path === "authenticate"
-        ? "No fingerprint is enrolled on this phone right now. Tap unlock to use the phone's PIN."
-        : "No fingerprint is enrolled on this phone right now. Add one in Android settings, then tap unlock.";
+        ? `${lockNouns().noneSet} on this phone right now. Tap unlock to use the phone's ${lockNouns().pin}.`
+        : `${lockNouns().noneSet} on this phone right now. ${cap(lockNouns().addOne)}, then tap unlock.`;
     default:
       return `${shellSentence(code, message)} Tap unlock to try again.`;
   }
@@ -138,17 +156,18 @@ export function lockWords(code: string, path: LockPath | null, verdict: LockVerd
 /** The lock card's one line. */
 export function lockBody(path: LockPath | null): string {
   return path === "authenticate"
-    ? `Unlock with your fingerprint or the phone's PIN to use ${BRAND.name}.`
-    : `Unlock with your fingerprint to use ${BRAND.name}.`;
+    ? `Unlock with ${lockNouns().your} or the phone's ${lockNouns().pin} to use ${BRAND.name}.`
+    : `Unlock with ${lockNouns().your} to use ${BRAND.name}.`;
 }
 
 /** The row's note. A newer shell's sheet also takes the phone's PIN. */
 export function lockRowNote(path: LockPath | null): string {
-  const base = "Asks for your fingerprint when the app opens, and when you come back after a minute away.";
-  return path === "authenticate" ? `${base} The phone's PIN works too.` : base;
+  const base = `Asks for ${lockNouns().your} when the app opens, and when you come back after a minute away.`;
+  return path === "authenticate" ? `${base} The phone's ${lockNouns().pin} works too.` : base;
 }
 
-export const LOCK_ROW_MORE = "Only this phone. The desktop, its password and the paired-device tokens are untouched; queued sends and notifications keep working behind the lock. A fingerprint added or removed on the phone resets the lock — it says so, and this switch turns it back on.";
+export const lockRowMore = (): string =>
+  `Only this phone. The desktop, its password and the paired-device tokens are untouched; queued sends and notifications keep working behind the lock. ${lockNouns().change} on the phone resets the lock — it says so, and this switch turns it back on.`;
 
 /**
  * Why the switch cannot be turned on, as a sentence, or null when it can. Only
@@ -157,19 +176,19 @@ export const LOCK_ROW_MORE = "Only this phone. The desktop, its password and the
  * sheet itself will say what is wrong).
  */
 export function lockRowCant(path: LockPath | null, plain: boolean, read: LockReread | null, savedPlain = false): string | null {
-  if (path === null) return "needs a newer Android app — this one has no fingerprint keystore";
+  if (path === null) return `needs a newer ${lockNouns().shellApp} — this one has no fingerprint keystore`;
   if (path === "sentinel" && savedPlain) {
-    return "needs the tailnet — this app's fingerprint is off at this desktop's saved address, which is not protected on any network. Save its tailnet address, or update the Android app";
+    return `needs the tailnet — this app's fingerprint is off at this desktop's saved address, which is not protected on any network. Save its tailnet address, or update the ${lockNouns().shellApp}`;
   }
   if (path === "sentinel" && plain) {
-    return "needs the tailnet — this app's fingerprint is off while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet, or update the Android app";
+    return `needs the tailnet — this app's fingerprint is off while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet, or update the ${lockNouns().shellApp}`;
   }
   if (!read) return null;
   if (read.source === "lockStatus") {
     return read.enrolled === false && read.screenLock === false ? "set a screen lock on the phone first" : null;
   }
   if (read.hardware === false) return "this phone has no fingerprint sensor the app can use";
-  if (read.enrolled === false) return "add a fingerprint in Android settings first";
+  if (read.enrolled === false) return `${lockNouns().addOne} first`;
   return null;
 }
 
@@ -180,18 +199,18 @@ export function lockRowRefusal(code: string, on: boolean, message?: string, save
     case "cancelled":
       return `${head} — the prompt was dismissed`;
     case "lockout":
-      return `${head} — the phone has paused fingerprints for now; unlock it with its PIN and try again`;
+      return `${head} — the phone has paused ${lockNouns().paused} for now; unlock it with its ${lockNouns().pin} and try again`;
     case "busy":
-      return `${head} — another fingerprint prompt is already up`;
+      return `${head} — another ${lockNouns().bio} prompt is already up`;
     case "plainRoute":
-      if (savedPlain) return `${head} — the fingerprint is off because this desktop is saved at an unprotected address; save its tailnet address, update the Android app, or clear this app's data`;
+      if (savedPlain) return `${head} — the fingerprint is off because this desktop is saved at an unprotected address; save its tailnet address, update the ${lockNouns().shellApp}, or clear this app's data`;
       return `${head} — the fingerprint is off while the route to the desktop is not protected; leave this Wi-Fi so the app goes over the tailnet`;
     case "noHardware":
     case "noneEnrolled":
-      return `${head} — no usable fingerprint on this phone right now`;
+      return `${head} — no usable ${lockNouns().bio} on this phone right now`;
     default: {
       const m = (message ?? "").trim().replace(/[.!?]$/, "");
-      return m && m !== code ? `${head} — ${m}` : `${head} — the fingerprint sheet could not be shown`;
+      return m && m !== code ? `${head} — ${m}` : `${head} — the ${lockNouns().bio} sheet could not be shown`;
     }
   }
 }

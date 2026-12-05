@@ -56,7 +56,7 @@ the one Apply tap.
 
 ## Pins and proof
 
-- `tools/webshape.test.mjs`: `ASSESS_FACADES` ratchets both facades; `ASSESS_SPLIT_FILES` lists every file once with a cap.
+- `tools/webshapesplits.test.mjs`: `ASSESS_FACADES` ratchets both facades; `ASSESS_SPLIT_FILES` lists every file once with a cap.
 - `tools/assesspins.test.mjs`: both export surfaces off the type checker; side-effect counts as text.
 - `packages/web/src/assessRows.test.mjs` passes untouched; every export of the barrel run over fixed
   fixtures gives byte-identical JSON before and after.

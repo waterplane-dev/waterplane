@@ -82,6 +82,21 @@ export function installShutdown(ctx: ServerCtx, stops: Array<(() => void) | unde
     });
   }
 
+  // A test host ends with the script that started it. Scripts stop their host in a `finally`, but a
+  // hang guard's `process.exit`, a ctrl-C or a killed runner skips that, and the orphan lived on for
+  // days (2026-12-04: two from e2e-rebind and a review run, 9-10 days old, one stub shell an hour,
+  // 377 shells in all). Orphaned ⇒ `process.ppid` changes (to launchd/init), polled since no event
+  // says so. It goes through the SIGTERM flush above. Opt-in: the launchd service must never do this.
+  if (process.env[envName("EXIT_WITH_PARENT")] === "1") {
+    const parent = process.ppid;
+    setInterval(() => {
+      if (process.ppid !== parent) {
+        console.error(`${logTag} parent ${parent} is gone (${envName("EXIT_WITH_PARENT")}=1) — exiting`);
+        process.kill(process.pid, "SIGTERM");
+      }
+    }, 2_000).unref();
+  }
+
   // A single bad request or dropped push must never take the daemon down.
   process.on("unhandledRejection", (err) => console.error(`${logTag} unhandledRejection`, err));
   process.on("uncaughtException", (err: NodeJS.ErrnoException) => {

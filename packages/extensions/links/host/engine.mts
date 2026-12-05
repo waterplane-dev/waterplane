@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  CLOUD_FRESH_MS, LOCAL_FRESH_MS, PIN_ID_RE, isHttpUrl,
+  CLOUD_FRESH_MS, LOCAL_FRESH_MS, PIN_ID_RE, hasUserinfo, isHttpUrl,
   type FoundLink, type LinkEnv, type LinksState, type PinnedLink, type PinnedView, type Probe,
 } from "../shared/wire.mjs";
 import {
@@ -261,6 +261,7 @@ export function createEngine(r: Roots, changed: () => void): Engine {
       const label = cleanLabel(a.label);
       if (!label) throw new Error("a link needs a name");
       if (!isHttpUrl(a.url)) throw new Error("only an http:// or https:// address can be pinned");
+      if (hasUserinfo(a.url)) throw new Error("an address with a user name or password in it is not pinned — it would be kept in plain text; leave the credential out");
       const repo = repoArg(a.repo) ?? null;
       const env: LinkEnv = isEnv(a.env) ? a.env : "prod";
       return mutate((links) => [...links, { id: newId(), label, url: a.url as string, repo, env }]);

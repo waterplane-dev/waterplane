@@ -408,7 +408,8 @@ test("ollama list parsing and sizes", () => {
 
 // ── Linux and WSL: the profile comes in through Roots, never a real cmd.exe ──
 
-const { safeToRemove, relMatches, driveForm, compactHow } = await import(`${D}/host/candidates.mjs`);
+const { safeToRemove } = await import(`${D}/host/guard.mjs`);
+const { relMatches, driveForm, compactHow } = await import(`${D}/host/candidates.mjs`);
 const { findArgs } = await import(`${D}/host/large.mjs`);
 const { parsePsDrive } = await import(`${D}/host/run.mjs`);
 const { parseUserProfile, detectProfile, OLLAMA_PLACES } = await import(`${D}/host/index.mjs`);
@@ -937,4 +938,79 @@ test("wsl scan: Windows-side rows are sized by the one PowerShell call; when it 
     assert.match(t.temp.find((e) => e.id.startsWith("wtemp:")).note, /^2 items.*measured with du/);
     assert.ok(!/du/.test(byLabel(t.temp, /^~\/\.cache\/pip$/).note ?? ""));
   } finally { f.done(); }
+});
+
+// ── audit fixes: git hardening, the Windows-home retry, the apiVersion pin, the guard's own file ──
+
+test("check-ignore runs with fsmonitor off and no optional locks", async () => {
+  const f = fixture();
+  try {
+    put(join(f.root, "app/package.json"), "{}");
+    mkdirSync(join(f.root, "app/build"), { recursive: true });
+    const log = join(f.base, "git.log");
+    const git = join(f.bin, "git");
+    writeFileSync(git, `#!/bin/sh\necho "$GIT_OPTIONAL_LOCKS $@" >> '${log}'\nexit 0\n`);
+    chmodSync(git, 0o755);
+    const { walkRoot } = await import(`${D}/host/candidates.mjs`);
+    const w = await walkRoot({ ...f.roots, gitBin: git });
+    assert.ok(w.build.length >= 1);
+    const line = readFileSync(log, "utf8");
+    assert.match(line, /^0 -c core\.fsmonitor=false -C .*check-ignore/);
+  } finally { f.done(); }
+});
+
+test("a failed Windows-home lookup is asked again after the retry window; a success is kept", async () => {
+  const { resolveWinHome, resetWinHomeCache, WIN_HOME_RETRY_MS } = await import(`${D}/host/index.mjs`);
+  resetWinHomeCache();
+  let t = 1000, calls = 0;
+  const now = () => t;
+  const answers = [{ winHome: null, why: "cmd.exe did not answer" }, { winHome: "/mnt/c/Users/me" }];
+  const lookup = async () => answers[Math.min(calls++, 1)];
+  assert.equal((await resolveWinHome(lookup, now)).winHome, null);
+  t += 1000;
+  assert.equal((await resolveWinHome(lookup, now)).winHome, null);
+  assert.equal(calls, 1, "inside the window the failure is reused");
+  t += WIN_HOME_RETRY_MS;
+  assert.equal((await resolveWinHome(lookup, now)).winHome, "/mnt/c/Users/me");
+  t += 10 * WIN_HOME_RETRY_MS;
+  await resolveWinHome(lookup, now);
+  assert.equal(calls, 2, "a success is never asked again");
+  resetWinHomeCache();
+});
+
+test("wsl: a Windows home that was unknown at start-up is picked up by a later scan, and the rows come with it", async () => {
+  const f = wslFixture();
+  try {
+    const roots = { ...f.roots, winHome: null, profileNote: "Only the Linux side of WSL is listed: the Windows home folder could not be found (cmd.exe did not answer within 10 s)." };
+    let calls = 0;
+    const refresh = async () => (++calls === 1
+      ? { winHome: null, profileNote: roots.profileNote }
+      : { winHome: f.win, profileNote: null });
+    const engine = createEngine(roots, () => {}, refresh);
+    engine.scan(); await engine.idle();
+    let s = engine.state().scan;
+    assert.ok(!s.temp.some((e) => e.side === "windows"), "first scan: no Windows rows");
+    assert.ok(s.notes.some((n) => /Only the Linux side/.test(n)));
+    engine.scan(); await engine.idle();
+    s = engine.state().scan;
+    assert.ok(s.temp.some((e) => e.side === "windows"), "second scan: the Windows rows are back");
+    assert.ok(!s.notes.some((n) => /Only the Linux side/.test(n)));
+    assert.equal(calls, 2);
+  } finally { f.done(); }
+});
+
+test("manifest apiVersion matches the plugin API the host half uses (handle + push only)", () => {
+  const here = new URL("..", import.meta.url).pathname;
+  const manifest = JSON.parse(readFileSync(join(here, "waterplane-plugin.json"), "utf8"));
+  const src = readFileSync(join(here, "host/index.mts"), "utf8");
+  const used = new Set([...src.matchAll(/\bapi\.(\w+)\(/g)].map((m) => m[1]));
+  assert.deepEqual([...used].sort(), ["push"], "api members called directly; handle goes through handleAll");
+  assert.match(src, /Pick<HostPluginApi, "handle" \| "push">/);
+  assert.equal(manifest.apiVersion, "2.0", "handle/push are 1.x surface: 2.0 is the floor, raise it only with a newer member");
+});
+
+test("the delete guard lives in guard.mts, not candidates.mts", () => {
+  const dir = new URL("../host/", import.meta.url).pathname;
+  assert.match(readFileSync(join(dir, "guard.mts"), "utf8"), /export async function safeToRemove/);
+  assert.doesNotMatch(readFileSync(join(dir, "candidates.mts"), "utf8"), /function safeToRemove/);
 });

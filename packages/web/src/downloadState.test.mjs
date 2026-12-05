@@ -15,7 +15,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PLAIN_ROUTE_NO_APK } from "@waterplane/shared";
-import { apkFetchRefusal, autoSaveEligible, browserPullAsk, deleteAllLines, downloadAction, downloadStatus, fileMatch, needsFetch, pumpEligible, stripRows, syncKeeps } from "./downloadState.ts";
+import { apkHeld, saveFolder, apkFetchRefusal, autoSaveEligible, browserPullAsk, deleteAllLines, downloadAction, downloadStatus, fileMatch, needsFetch, pumpEligible, stripRows, syncKeeps } from "./downloadState.ts";
 
 const rec = (over = {}) => ({
   item: { id: "l_x", repoId: "r", repoDir: "", repoName: "repo", name: "app.apk", relPath: ".claude/outbox/app.apk", size: 1000, mtime: 5, ts: 5, source: "manual" },
@@ -187,6 +187,23 @@ test("the auto-download switch governs the host's queue, never a tap", () => {
   assert.equal(pumpEligible(rec({ local: true, nativeOwned: false }), o), true);
 });
 
+test("a shell that cannot install an APK does not fetch one by itself, but a tap does", () => {
+  const o = { auto: true, force: false, maxAttempts: 50, now: 1000, noApk: true };
+  assert.equal(pumpEligible(rec(), o), false);
+  assert.equal(pumpEligible(rec({ local: true }), o), true);
+  assert.equal(pumpEligible(rec(), { ...o, noApk: false }), true);
+  const png = rec({ item: { ...rec().item, name: "a.png", relPath: "a.png" } });
+  assert.equal(pumpEligible(png, o), true);
+  assert.equal(apkHeld(rec().item), true);
+  assert.equal(apkHeld(png.item), false);
+});
+
+test("the folder word follows where the shell said the file landed", () => {
+  assert.equal(saveFolder("Downloads/app.apk"), "Downloads");
+  assert.equal(saveFolder("On My iPhone/waterplane/app.apk"), "Files");
+  assert.equal(downloadStatus(saved({ savedPresent: true, savedTo: "On My iPhone/waterplane/a.png" })).label, "in Files");
+});
+
 const saved = (over = {}) => rec({ state: "done", received: 1000, savedAt: 9, saveVia: "device", savedTo: "Downloads/app.apk", ...over });
 
 test("a file the folder confirms is THERE is not an offer to save", () => {
@@ -332,6 +349,16 @@ test("with auto-download off, the strip counts only what moves or was tapped", (
   assert.deepEqual(stripRows([waiting, tapped, running, done, paused], false), [tapped, running]);
 });
 
+test("a shell that cannot install an APK does not count the APKs the pump will not start", () => {
+  const apk = rec({ state: "queued" });
+  const tappedApk = rec({ state: "queued", local: true });
+  const runningApk = rec({ state: "downloading" });
+  const other = rec({ state: "queued", item: { ...rec().item, name: "notes.txt", relPath: ".claude/outbox/notes.txt" } });
+  assert.deepEqual(stripRows([apk, tappedApk, runningApk, other], true, { noApk: true }), [tappedApk, runningApk, other]);
+  assert.deepEqual(stripRows([apk, tappedApk, runningApk, other], true), [apk, tappedApk, runningApk, other]);
+  assert.deepEqual(stripRows([apk], true, { noApk: true }), [], "the strip and the chip fall quiet with nothing but held APKs");
+});
+
 test("a browser beside the APK is asked once, and only about automatic work", () => {
   const auto = rec({ state: "downloading" });
   const base = { native: false, android: true, auto: true, answered: false, records: [auto] };
@@ -360,9 +387,19 @@ test("delete all: an unsaved file is counted as the only copy, a saved one as st
     rec({ state: "done", savedAt: 1, savedPresent: false }),
     rec({ state: "queued", received: 5 }),
   ]);
-  assert.match(lines[0], /^2 are not known to be in/);
-  assert.match(lines[1], /^2 stay in the Downloads folder/);
+  assert.match(lines[0], /^2 are not known to be saved outside this app/);
+  assert.match(lines[1], /^2 stay in the folder it was saved to/);
   assert.match(lines[2], /^1 is not finished/);
+});
+
+test("delete all names the folder the shell said a save landed in: Downloads, or Files on an iPhone", () => {
+  const android = deleteAllLines([rec({ state: "done" }), rec({ state: "done", savedAt: 1, savedPresent: true, savedTo: "Downloads/a.pdf" })]);
+  assert.match(android[0], /^1 is not known to be in the Downloads folder/);
+  assert.match(android[1], /^1 stays in the Downloads folder/);
+  const ios = deleteAllLines([rec({ state: "done" }), rec({ state: "done", savedAt: 1, savedPresent: true, savedTo: "On My iPhone/waterplane/a.pdf" })]);
+  assert.match(ios[0], /^1 is not known to be in the Files folder/);
+  assert.match(ios[1], /^1 stays in the Files folder/);
+  assert.ok(!ios.join(" ").includes("Downloads"));
 });
 
 test("delete all: installed and cleared rows hold nothing, so only the standing line is said", () => {

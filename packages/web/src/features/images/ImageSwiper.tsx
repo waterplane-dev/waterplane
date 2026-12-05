@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useViewerFlag } from "../../sdk";
 import { ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { ZoomableImage } from "../../ZoomableImage";
 import { DownloadButton } from "../../DownloadButton";
@@ -65,6 +66,7 @@ export function ImageSwiper({ items, index, onIndex, onAnnotate, onReference, on
 
   // The list can shrink under us (images dismissed while open).
   useEffect(() => { if (!cur) onClose(); }, [cur, onClose]);
+  useViewerFlag(!!cur);
   if (!cur) return null;
 
   return (

@@ -19,9 +19,10 @@ import { WebSocketServer } from "ws";
 import { bitString, integer, oid, seq, time } from "../dist/der.js";
 import { authCookie } from "../dist/auth.js";
 import { browserOriginRefusal } from "../dist/confirmgate.js";
+import { codeMayCross } from "../dist/pair.js";
 import { checkLanBrowser, checkLanTls } from "../dist/doctor.js";
 import { browserCertFile, issueBrowserCert } from "../dist/lanca.js";
-import { browserLeafFor, ensureSelfSigned, issueLeaf, lanTlsFacts, lanTlsFile, lanTlsNames, lanTlsPlan, lanTlsExpiry, lanTlsSelfSigned, lanTlsWelcome, listenOrCarryOn, ownLeaf, pinShort, prepareLanTls, selfSignedNoticeFor, spkiPin, startLanTls } from "../dist/lantls.js";
+import { browserLeafFor, ensureSelfSigned, issueLeaf, lanTlsFacts, lanTlsFile, lanTlsNames, lanTlsPlan, lanTlsCaLeaf, lanTlsExpiry, lanTlsSelfSigned, lanTlsWelcome, listenOrCarryOn, ownLeaf, pinShort, prepareLanTls, selfSignedNoticeFor, spkiPin, startLanTls } from "../dist/lantls.js";
 import { isEncryptedSocket, isProxied, noteTlsServerName, requestPeerKind, tlsServerName } from "../dist/net.js";
 import { checkRequestOrigin, configureOrigins, corsHeaders, isBrowserName, originHint } from "../dist/origin.js";
 
@@ -353,7 +354,7 @@ test("the live listener: TLS 1.2 floor, facts after the bind, the encrypted help
   const seen = [];
   const attached = [];
   const [server] = startLanTls({ port, addrs: ["127.0.0.1"], material }, (req, res) => {
-    seen.push({ encrypted: isEncryptedSocket(req.socket), kind: requestPeerKind("192.168.1.50", req.headers) });
+    seen.push({ encrypted: isEncryptedSocket(req.socket), kind: requestPeerKind("192.168.1.50", req.headers, req.socket.localAddress) });
     res.end("ok");
   }, (s) => { attached.push(s); return wsOn(s); });
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -377,6 +378,29 @@ test("the live listener: TLS 1.2 floor, facts after the bind, the encrypted help
   assert.ok(old.error, "TLS 1.1 is refused");
   assert.equal(isEncryptedSocket({}), false);
   assert.equal(isEncryptedSocket({ encrypted: false }), false);
+});
+
+test("a code may cross the port of a CA-issued leaf and never a self-signed one's: codeMayCross by the live leaf", async (t) => {
+  const base = ensureSelfSigned(freshRoot(), ["127.0.0.1"], []);
+  for (const [selfSigned, expect] of [[false, true], [true, false]]) {
+    const free = await busyPort();
+    const port = free.address().port;
+    await new Promise((r) => free.close(r));
+    const seen = [];
+    // The leaf's own `selfSigned` is what `ownLeaf` read off it; the key is the same either way.
+    const [server] = startLanTls({ port, addrs: ["127.0.0.1"], material: { ...base, selfSigned } }, (req, res) => {
+      seen.push({ ca: lanTlsCaLeaf(req.socket), lan: codeMayCross("lan", req.socket), pub: codeMayCross("public", req.socket) });
+      res.end("ok");
+    }, wsOn);
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    while (!server.listening) await new Promise((r) => setTimeout(r, 5));
+    await talk(port, {}, ["/", { host: "x" }]);
+    assert.deepEqual(seen[0], { ca: expect, lan: expect, pub: expect }, selfSigned ? "self-signed: closed" : "CA-issued: open");
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
+  assert.equal(lanTlsCaLeaf({}), false, "a plain socket is never it, whatever leaf is live");
+  assert.equal(codeMayCross("lan", {}), false);
 });
 
 // ---- the browser certificate: one name on the TLS port, and only there (R-security-023's port) ----

@@ -89,7 +89,7 @@ test("healthAxis is a device key and reads weeks when storage says nothing", () 
 });
 
 test("the sealed sign-ins are device keys, never synced, never reset, and the hard reset keeps them", () => {
-  for (const k of ["tokenSeal", "tokenSealOn", "tokenSealDead", "tokenSealAuth"]) {
+  for (const k of ["tokenSeal", "tokenSealOn", "tokenSealDead", "tokenSealAuth", "tokenSealTry"]) {
     assert.equal(KEY_SCOPE[k], "device", k);
     assert.ok(!SYNCED_SETTING_KEYS.includes(LS[k]), k);
     assert.ok(!UI_RESET_KEYS.includes(k), k);

@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync, readlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, readlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BRAND } from "@waterplane/shared";
@@ -35,12 +35,18 @@ function install() {
   }
   symlinkSync(join("versions", "1.0.0"), join(dataDir, "current"));
   mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(join(STATE_DIR, "intents.json"), JSON.stringify({ schema: 3 }));
+  writeFileSync(join(STATE_DIR, "settings.json"), JSON.stringify({ schema: 3 }));
   // the snapshot taken when 0.9.0 was left: schema 2
   const old = mkdtempSync(join(tmpdir(), "wp-roll-old-"));
-  writeFileSync(join(old, "intents.json"), JSON.stringify({ schema: 2 }));
+  writeFileSync(join(old, "settings.json"), JSON.stringify({ schema: 2 }));
   snapshotState(old, join(dataDir, "state-snapshots", "0.9.0"), { from: "0.9.0", to: "1.0.0" });
   return { mode: { kind: "tarball", dataDir, version: "1.0.0", root: dataDir }, dataDir };
+}
+// `rollback` says its lines through `console` unless the daemon hands it a collector.
+function withSay(lines, fn) {
+  const { log, error } = console;
+  console.log = lines.log; console.error = lines.error;
+  try { return fn(); } finally { console.log = log; console.error = error; }
 }
 const cur = (d) => readlinkSync(join(d, "current")).split("/").pop();
 
@@ -57,15 +63,55 @@ test("rollback with a snapshot under a supervisor: swapped, restore owed, done b
   assert.equal(rollback(mode, true, "defer"), 0);
   assert.equal(cur(dataDir), "0.9.0");
   assert.equal(hasPendingRestore(), true);
-  assert.equal(JSON.parse(readFileSync(join(STATE_DIR, "intents.json"), "utf8")).schema, 3, "not restored while the host still runs");
+  assert.equal(JSON.parse(readFileSync(join(STATE_DIR, "settings.json"), "utf8")).schema, 3, "not restored while the host still runs");
   // the host's shutdown flush rewrites its stores...
-  writeFileSync(join(STATE_DIR, "intents.json"), JSON.stringify({ schema: 3, flushed: true }));
+  writeFileSync(join(STATE_DIR, "settings.json"), JSON.stringify({ schema: 3, flushed: true }));
   // ...and only then the owed restore runs
   const said = runPendingRestore();
   assert.match(said, /restored 1 store/);
-  assert.equal(JSON.parse(readFileSync(join(STATE_DIR, "intents.json"), "utf8")).schema, 2);
+  assert.equal(JSON.parse(readFileSync(join(STATE_DIR, "settings.json"), "utf8")).schema, 2);
   assert.equal(hasPendingRestore(), false);
   assert.equal(runPendingRestore(), null, "owed once");
+});
+
+test("rollback without a service scrubs stale sign-ins from the snapshot, leaves the live ones alone, and hands off to the version just left", () => {
+  const { mode, dataDir } = install();
+  const snapDir = join(dataDir, "state-snapshots", "0.9.0");
+  // a snapshot written before the never-restore list grew
+  writeFileSync(join(snapDir, "auth.json"), '{"old":true}');
+  writeFileSync(join(snapDir, "passive-pin.json"), '{"old":true}');
+  const m = JSON.parse(readFileSync(join(snapDir, "snapshot.json"), "utf8"));
+  writeFileSync(join(snapDir, "snapshot.json"), JSON.stringify({ ...m, files: [...m.files, "auth.json", "passive-pin.json"] }));
+  writeFileSync(join(STATE_DIR, "auth.json"), '{"live":true}');
+  writeFileSync(join(STATE_DIR, "halt.json"), '{"halted":true}');
+  // the version being left carries the never-restore list: its entry is what the person is told to run
+  const entry = join(dataDir, "versions", "1.0.0", "bin", `${BRAND.slug}.mjs`);
+  mkdirSync(join(dataDir, "versions", "1.0.0", "bin"), { recursive: true });
+  writeFileSync(entry, "");
+  const out = [];
+  const lines = { log: (l) => out.push(l), error: (l) => out.push(l) };
+  const code = withSay(lines, () => rollback(mode, true, "cli"));
+  assert.equal(code, 0);
+  assert.equal(cur(dataDir), "0.9.0");
+  // nothing live was copied into the snapshot (no rollback-day copy to come back later), the stale ones are gone
+  const meta = JSON.parse(readFileSync(join(snapDir, "snapshot.json"), "utf8"));
+  assert.deepEqual(meta.files, ["settings.json"]);
+  assert.deepEqual(readdirSync(snapDir).sort(), ["settings.json", "snapshot.json"]);
+  // the person is handed the newer version's command, and told not to run the plain one
+  const said = out.join("\n");
+  assert.ok(said.includes(entry) && said.includes("update --restore-state"), said);
+  assert.match(said, /NOT restored yet/);
+  assert.match(said, /not plain/);
+  for (const n of ["auth.json", "halt.json"]) rmSync(join(STATE_DIR, n), { force: true });
+});
+
+test("rollback without a service is refused whole when the version being left has no entry to restore with", () => {
+  const { mode, dataDir } = install();
+  const out = [];
+  const code = withSay({ log: (l) => out.push(l), error: (l) => out.push(l) }, () => rollback(mode, true, "cli"));
+  assert.equal(code, 1);
+  assert.equal(cur(dataDir), "1.0.0", "nothing was switched");
+  assert.match(out.join("\n"), /nothing was switched/);
 });
 
 test("the rollback's receipt survives the owed restore of updates.json", () => {

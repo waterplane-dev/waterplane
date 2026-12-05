@@ -148,6 +148,12 @@ export const LS_PREFS = {
    */
   tokenSealDead: lsKey("tokenSealDead"), tokenSealAuth: lsKey("tokenSealAuth"),
   /**
+   * `"1"` while the blob is UNPROVEN: a boot turned the mode on over a blob that does not cover
+   * every plain token, so the blob has never been opened since. Boot deletes no plain copy while
+   * it stands; an open that shows the blob current, a re-wrap, or the seal ending clears it.
+   */
+  tokenSealTry: lsKey("tokenSealTry"),
+  /**
    * The active host's LAN identity `{hostId, secret}` (`GET /api/lan/identity`,
    * read over the tailnet) — what a LAN address must prove it knows before this
    * phone sends it anything (`lanRoute.ts`). HOST-scoped, like the token, and sealed with it:

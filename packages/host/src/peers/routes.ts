@@ -132,7 +132,7 @@ export async function handlePeerRoutes(
 ): Promise<boolean> {
   const method = req.method ?? "GET";
   // The REQUEST's tier, not the socket's: behind `tailscale serve`/funnel the socket is loopback.
-  const kind = requestPeerKind(req.socket.remoteAddress, req.headers);
+  const kind = requestPeerKind(req.socket.remoteAddress, req.headers, req.socket.localAddress);
 
   // ── the phone reads what this desktop has delegated (read-only, trusted path) ──
   if (path === "/api/peerjobs") {

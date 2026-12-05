@@ -12,6 +12,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { RETRY_BACKOFF_MS } from "@waterplane/shared";
 import {
+  ARMED_MAX_AGE_MS,
+  afterArmedFiled,
+  armedCwd,
+  armedFiledWords,
+  armedFiling,
+  armedHiddenWords,
+  armedRow,
+  armedStaleWords,
   HOLD_CAP,
   HOLD_MAX_BYTES,
   afterMiss,
@@ -132,4 +140,54 @@ test("a picture's path put after the recogniser's words survives its next rewrit
   assert.equal(appendedSince("typed pic.png", ["typed"]), " pic.png");
   // An edit in the middle is not an append.
   assert.equal(appendedSince("fox the", ["fix the"]), "");
+});
+
+// ── Send unread, kept with the recording (reported 2026-12-04) ─────────────────
+// Send tapped while offline or while the words were still being read, the phone
+// put away: the decision lived in the compose bar's memory, a reload dropped it,
+// and the prompt never ran. It is persisted on the clip now.
+
+test("an armed clip whose box has gone sends what was typed, then what was said", () => {
+  const armed = { token: "t", sid: "s1", cwd: "/r", base: "look at  ", at: 1000 };
+  assert.deepEqual(armedRow(armed, "the login page", 2000), { text: "look at the login page", stale: false });
+  assert.equal(armedRow({ ...armed, base: "" }, "hi", 2000).text, "hi");
+});
+
+test("a send decided more than half a day before the words came back is not acted on", () => {
+  const armed = { token: "t", sid: "s1", cwd: "/r", base: "", at: 0 };
+  assert.equal(armedRow(armed, "x", ARMED_MAX_AGE_MS).stale, false);
+  assert.equal(armedRow(armed, "x", ARMED_MAX_AGE_MS + 1).stale, true);
+  assert.match(armedStaleWords(30), /12 hours after you sent it/);
+});
+
+test("the typed part goes with one clip of a send, never twice", () => {
+  const a = { token: "t", sid: "s", cwd: "/r", base: "typed", at: 0 };
+  const held = [
+    { id: "1", ts: 1, seconds: 1, bytes: 1, tries: 0, armed: a },
+    { id: "2", ts: 2, seconds: 1, bytes: 1, tries: 0, armed: { ...a, token: "other" } },
+  ];
+  const next = afterArmedFiled(held, "t");
+  assert.equal(next[0].armed.base, "");
+  assert.equal(next[1].armed.base, "typed");
+});
+
+test("the receipt for an armed send says where it went and when it runs", () => {
+  assert.match(armedFiledWords({ seconds: 12, repo: "app", offline: false, draftKept: false }), /sent to app; it runs in that session as soon as it is free\.$/);
+  assert.match(armedFiledWords({ seconds: 12, repo: "app", offline: true, draftKept: true }), /sent when the link is back.*what it holds was left/);
+});
+
+test("an armed send files where the bar was aimed: its own session, another one, or a new one in the repo", () => {
+  const own = { token: "t", sid: "s1", cwd: "/r", base: "", at: 0 };
+  assert.deepEqual(armedFiling(own, "hi"), { text: "hi", repoDir: "/r", label: "hi", targetSessionId: "s1", autoFire: true });
+  const other = { ...own, aim: { sid: "s2", cwd: "/q" } };
+  assert.deepEqual(armedFiling(other, "hi"), { text: "hi", repoDir: "/q", label: "hi", targetSessionId: "s2", autoFire: true });
+  const fresh = { ...own, aim: { cwd: "/q" } };
+  assert.deepEqual(armedFiling(fresh, "hi"), { text: "hi", repoDir: "/q", label: "hi", autoFire: true });
+  assert.equal(armedCwd(fresh), "/q");
+  assert.equal(armedCwd(own), "/r");
+});
+
+test("the receipt says a new session opens when the aim was one, and why a recogniser's words went early", () => {
+  assert.match(armedFiledWords({ seconds: 3, repo: "app", offline: false, draftKept: false, fresh: true }), /opens a session of its own when the repo is free\.$/);
+  assert.match(armedHiddenWords({ repo: "app", offline: false, draftKept: false }), /^the app went to the background before the phone finished your dictation — what it had heard was sent to app; it runs in that session/);
 });

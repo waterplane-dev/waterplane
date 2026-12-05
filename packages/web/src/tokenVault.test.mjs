@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { parkedKeyFor } from "@waterplane/shared";
 
 import {
-  TOKEN_AAD, TOKEN_ALIAS, collectIdentities, collectTokens, commitRewrap, commitSeal, commitUnseal, parseSealBlob, readSealLan, readSealPlaintext,
+  TOKEN_AAD, TOKEN_ALIAS, collectIdentities, collectTokens, commitRewrap, commitSeal, commitUnseal, parseSealBlob, provenOpen, readSealLan, readSealPlaintext,
   sealPlaintext, sealWritePlan, sealedHostIds, settleAtBoot, unsealWritePlan,
 } from "./tokenVault.ts";
 import { addHost } from "./hosts.ts";
@@ -239,14 +239,70 @@ test("unseal cut after the flag cleared, blob still there: the plaintext is whol
   assert.deepEqual(collectTokens(w.kv), w.tokens);
 });
 
-test("flag off over a blob that holds a desktop plaintext lacks: never deleted, the mode comes back on", () => {
+test("flag off over a blob that holds a desktop plaintext lacks: never deleted, the mode comes back on, the plain copy stays", () => {
   const w = sealed(world());
   w.kv.removeItem(LS.tokenSealOn);
   w.kv.setItem(LS.deviceToken, TA);
   assert.equal(settleAtBoot(w.kv), "repair-finished-seal");
   assert.equal(w.kv.getItem(LS.tokenSealOn), "1");
   assert.deepEqual(opened(w.kv), w.tokens);
-  assert.deepEqual(plainLeft(w.kv), []);
+  assert.equal(w.kv.getItem(LS.deviceToken), TA, "an unproven blob never deletes the last plain copy");
+});
+
+const TNEW = "token_signed_in_again_000";
+/** Seal, lose the flag, sign A in again by itself: the first boot's state. */
+function unprovenBoot() {
+  const w = sealed(world());
+  w.kv.removeItem(LS.tokenSealOn);
+  w.kv.setItem(LS.deviceToken, TNEW);
+  assert.equal(settleAtBoot(w.kv), "repair-finished-seal");
+  return w;
+}
+
+test("an unproven blob outlives the boot that turned it on: every later boot keeps the plain copy until the blob has opened", () => {
+  const w = unprovenBoot();
+  assert.equal(w.kv.getItem(LS.tokenSealTry), "1");
+  for (let boot = 0; boot < 3; boot++) {
+    assert.equal(settleAtBoot(w.kv), "repair-finished-seal");
+    assert.equal(w.kv.getItem(LS.deviceToken), TNEW, `boot ${boot + 2} kept the last plain copy`);
+  }
+});
+
+test("an unproven blob that opens: the plain copy beats the blob's older one and the mark stays until a re-wrap holds it", () => {
+  const w = unprovenBoot();
+  const got = provenOpen(w.kv, { ...w.tokens }, {});
+  assert.equal(got.tokens[w.a], TNEW);
+  assert.equal(got.tokens[w.b], TB);
+  assert.equal(got.newer, true, "the caller must re-wrap after this open");
+  assert.equal(w.kv.getItem(LS.tokenSealTry), "1", "the blob still lacks the newer token");
+  assert.equal(settleAtBoot(w.kv), "repair-finished-seal");
+  assert.equal(w.kv.getItem(LS.deviceToken), TNEW);
+  assert.deepEqual(commitRewrap(w.kv, wrap(got.tokens), got.tokens), { ok: true });
+  assert.equal(w.kv.getItem(LS.tokenSealTry), null);
+  assert.equal(w.kv.getItem(LS.deviceToken), null, "the re-wrap itself takes the plain copy the blob now holds");
+  assert.equal(settleAtBoot(w.kv), "sealed");
+  assert.deepEqual(opened(w.kv), got.tokens);
+});
+
+test("an unproven blob that opens and is current: the mark goes and the next boot clears the duplicates", () => {
+  const w = sealed(world());
+  w.kv.removeItem(LS.tokenSealOn);
+  w.kv.removeItem(parkedKeyFor(LS.deviceToken, w.b));
+  assert.equal(settleAtBoot(w.kv), "repair-finished-seal");
+  assert.equal(w.kv.getItem(LS.tokenSealTry), "1");
+  provenOpen(w.kv, { ...w.tokens }, {});
+  assert.equal(w.kv.getItem(LS.tokenSealTry), null);
+});
+
+test("the unproven mark goes with the seal: unseal, a flag-off boot and a fresh seal never inherit it", () => {
+  const w = unprovenBoot();
+  assert.deepEqual(commitUnseal(w.kv, { ...w.tokens, [w.a]: TNEW }), { ok: true });
+  assert.equal(w.kv.getItem(LS.tokenSealTry), null);
+  const v = unprovenBoot();
+  v.kv.removeItem(LS.tokenSealOn);
+  v.kv.removeItem(LS.tokenSeal);
+  settleAtBoot(v.kv);
+  assert.equal(v.kv.getItem(LS.tokenSealTry), null);
 });
 
 test("flag on with no blob: the flag goes, plaintext is left alone", () => {

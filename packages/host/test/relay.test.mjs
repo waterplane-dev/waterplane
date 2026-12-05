@@ -40,7 +40,8 @@ function rig(handler, known = new Set()) {
     acks: { keepLong: (id) => kept.push({ id, beforeDispatch: calls.length === 0 }), get: (id) => (known.has(id) ? { ok: true } : undefined), remember: (id, rec) => remembered.push({ id, ...rec }) },
     handleClientMessage: (ws, msg) => { calls.push({ ws, msg }); handler?.(c, ws, msg); },
   };
-  return { c, calls, kept, remembered, watched, relay: createRelay(deps).relay };
+  const rl = createRelay(deps);
+  return { c, calls, kept, remembered, watched, relay: rl.relay, laneCount: rl.laneCount };
 }
 const who = { kind: "tailscale", tok: "tok-1", deviceId: "dev-1" };
 const submit = (ackId = "a-1") => ({ t: "session.input", id: "s1", data: "hello", submit: true, ackId });
@@ -229,4 +230,70 @@ test("a retryable verdict is never remembered — the mark waits for the next at
   assert.equal(l.get("retry-me"), undefined, "a mark is not a verdict");
   l.remember("retry-me", { ok: true });
   later(ACK_TTL_MS + 60_000, () => assert.equal(l.get("retry-me")?.ok, true));
+});
+
+test("relay-2: a long-keep mark survives a restart, so a frame in flight across it still gets 24 h", () => {
+  const root = ledgerRoot();
+  const l = new AckLedger(root);
+  l.keepLong("in-flight"); // no flush by the caller: the mark itself is written
+  const again = new AckLedger(root);
+  again.remember("in-flight", { ok: true, state: "ok" });
+  later(ACK_TTL_MS + 60_000, () => assert.equal(again.get("in-flight")?.ok, true));
+  later(RELAY_KEEP_MS + 60_000, () => assert.equal(new AckLedger(root).get("in-flight"), undefined));
+});
+
+test("relay-1: ledger churn never evicts a relay-kept verdict while an ordinary one can go", () => {
+  const root = ledgerRoot();
+  const l = new AckLedger(root);
+  l.keepLong("kept");
+  l.remember("kept", { ok: true, state: "ok" });
+  for (let i = 0; i < 1100; i++) l.remember(`op-${i}`, { ok: true, op: true });
+  assert.equal(l.get("kept")?.ok, true, "an op verdict is evicted before a relay-kept one");
+});
+
+test("relay-1: a device over its in-flight or rate bound is answered 429 with nothing dispatched; another device is unaffected", async () => {
+  const { RELAY_MAX_INFLIGHT, RELAY_RATE_MAX } = await import("../dist/server/bgrelay.js");
+  const r = rig();
+  const pend = [];
+  for (let i = 0; i < RELAY_MAX_INFLIGHT; i++) pend.push(r.relay({ frame: submit(`f-${i}`), waitMs: 300 }, who));
+  const over = await r.relay({ frame: submit("f-over"), waitMs: 10 }, who);
+  assert.equal(over.status, 429);
+  assert.equal(r.calls.length, RELAY_MAX_INFLIGHT, "the refused frame never reached the handler");
+  const other = await r.relay({ frame: submit("g-1"), waitMs: 10 }, { kind: "tailscale", tok: "tok-2", deviceId: "dev-2" });
+  assert.equal(other.status, 200);
+  await Promise.all(pend);
+  // The rate window: sequential frames past RELAY_RATE_MAX.
+  const r2 = rig();
+  let refused = 0;
+  for (let i = 0; i < RELAY_RATE_MAX + 5; i++) if ((await r2.relay({ frame: submit(`s-${i}`), waitMs: 0 }, who)).status === 429) refused++;
+  assert.equal(refused, 5);
+});
+
+test("relay-2: the bound never keys on a value the client chose: a varied token (no password) shares one lane, a device row keys its own", async () => {
+  const { RELAY_MAX_INFLIGHT } = await import("../dist/server/bgrelay.js");
+  const r = rig();
+  const net = { kind: "tailscale", peer: "100.64.0.9" };
+  const pend = [];
+  for (let i = 0; i < RELAY_MAX_INFLIGHT; i++) pend.push(r.relay({ frame: submit(`v-${i}`), waitMs: 300 }, { ...net, tok: `made-up-${i}` }));
+  const over = await r.relay({ frame: submit("v-over"), waitMs: 10 }, { ...net, tok: "yet-another" });
+  assert.equal(over.status, 429, "a new token string is not a new lane");
+  const elsewhere = await r.relay({ frame: submit("v-else"), waitMs: 10 }, { kind: "tailscale", peer: "100.64.0.10", tok: "x" });
+  assert.equal(elsewhere.status, 200, "another address has its own lane");
+  await Promise.all(pend);
+});
+
+test("relay-3: idle lanes are dropped, so the lane map stays bounded", async () => {
+  const { RELAY_LANES_MAX, RELAY_RATE_WINDOW_MS } = await import("../dist/server/bgrelay.js");
+  const r = rig();
+  const realNow = Date.now;
+  let t = realNow();
+  Date.now = () => t;
+  try {
+    for (let i = 0; i < RELAY_LANES_MAX + 50; i++) await r.relay({ frame: submit(`l-${i}`), waitMs: 0 }, { kind: "tailscale", tok: null, deviceId: `d-${i}` });
+    // Each device's one start is still inside the window, so only the cap bounds the map.
+    assert.ok(r.laneCount() <= RELAY_LANES_MAX, "past the cap, idle lanes went");
+    t += RELAY_RATE_WINDOW_MS + 1;
+    await r.relay({ frame: submit("l-after"), waitMs: 0 }, { kind: "tailscale", tok: null, deviceId: "d-after" });
+    assert.equal(r.laneCount(), 1, "lanes whose starts all left the window are dropped");
+  } finally { Date.now = realNow; }
 });

@@ -336,6 +336,18 @@ test("a refusal (422), an old host (404) and a refused sign-in leave no `written
   assert.deepEqual(c.written.map((w) => w.ackId), ["a1"], "the first attempt may have run");
 });
 
+test("a 429 (the host bounded this device) is no answer: transient, not stopped, and no `written` entry", async () => {
+  const r = rig({ answer: () => ({ status: 429, body: { refused: "too many relayed sends" } }) });
+  await r.page.hand(plan([{ lane: "s1", items: [input("a1")] }]));
+  await r.page.release();
+  const rep = await R.runRelay(r.env);
+  assert.equal(r.sent.length, 1);
+  assert.equal(rep.stopped, 0, "nothing was refused");
+  assert.equal(rep.transient, true, "the next wake retries");
+  const c = await r.page.claim();
+  assert.deepEqual(c.written, [], "nothing ran, so the page is not told it was sent");
+});
+
 test("sw.js: a link.back push to a phone whose handed queue is empty shows ONE silent, unsticky notification", async () => {
   const wake = async (handed) => {
     const r = rig({ answer: (f) => ok(f.ackId) });

@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useState } from "react";
 import { Copy, FileText, SquareTerminal } from "lucide-react";
 import { FILE_REF_SRC, bareFileRef, docImageRef, docLinkTarget, headingSlug, linkedImages, parseFileRef, stripHtmlComments, wholeFileRef, type FileRef } from "./fileRefs";

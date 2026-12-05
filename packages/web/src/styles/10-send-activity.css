@@ -95,7 +95,7 @@
 .act-t-failed .act-target-state { color: var(--dead); }
 .act-t-done .act-target-state { color: var(--ok); }
 
-.act-acts { display: flex; flex-wrap: wrap; gap: var(--sp-6); padding: var(--sp-2) calc(var(--gutter) - 3px) var(--sp-4); }
+.act-acts { display: flex; flex-wrap: wrap; gap: var(--sp-6); padding: var(--sp-2) var(--gutter) var(--sp-4) calc(var(--gutter) - 3px); }
 .act-acts-more { padding-top: 0; }
 /* A row's verbs wrap among themselves; `more` sits beside the group, never in its line.
    A basis of 0 means the group never pushes `more` onto a row of its own: it takes what

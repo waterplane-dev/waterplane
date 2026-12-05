@@ -1,8 +1,8 @@
-import { createSocket } from "node:dgram";
 import { access, constants } from "node:fs/promises";
 import { hostname, networkInterfaces } from "node:os";
 import type { TLSSocket } from "node:tls";
 import { envName } from "@waterplane/shared";
+import { slot } from "./slot.js";
 import { RUNNING_IN_WSL } from "./branddirs.js";
 import { execFileP } from "./proc.js";
 import { isLoopbackName, noteFrontDoors, unknownDoor, unverifiedName } from "./origin.js";
@@ -39,6 +39,26 @@ export function peerKind(addr: string | undefined | null): PeerKind {
   return "unknown";
 }
 
+/** The Tailscale IP this daemon is bound on, set once at boot (`setBoundTailnetIp`); null = none is bound. */
+const boundTailnet = slot<string>("net.boundTailnetIp");
+export function setBoundTailnetIp(ip: string | null): void { boundTailnet.set(ip); }
+
+const stripV6 = (a: string) => a.replace(/^::ffff:/i, "");
+
+/**
+ * A peer's tier by the DOOR it came through, not by its source address alone: a 100.64/10 source is
+ * `tailscale` only when the socket's LOCAL address is the Tailscale IP we bound. The same source on the
+ * Wi-Fi door (or any other bind) is a device that merely CLAIMS a tailnet address, so it is `lan`: it
+ * needs the LAN password. Anything else is `peerKind`'s answer. Fails closed: no local address, or no
+ * bound Tailscale IP, is never `tailscale`.
+ */
+export function doorKind(remoteAddress: string | undefined | null, localAddress: string | undefined | null): PeerKind {
+  const kind = peerKind(remoteAddress);
+  if (kind !== "tailscale") return kind;
+  const bound = boundTailnet.peek();
+  return bound !== null && !!localAddress && stripV6(localAddress) === bound ? "tailscale" : "lan";
+}
+
 /**
  * The headers a reverse proxy adds — the ONE list. `tailscale serve` terminates
  * HTTPS and forwards to 127.0.0.1, so every tailnet request it carries arrives
@@ -53,6 +73,17 @@ export const PROXY_HEADERS: readonly string[] = [
 /** Whether the request carries a proxy header (came through `tailscale serve`/Funnel) — the one implementation. */
 export function isProxied(headers: Record<string, unknown> | undefined): boolean {
   return PROXY_HEADERS.some((h) => headers?.[h] !== undefined);
+}
+
+/**
+ * Whether a request came through an https front door of ours: a loopback socket carrying a proxy header
+ * that says `X-Forwarded-Proto: https` (`tailscale serve`). A page that fakes it over plain http only gets
+ * a `Secure` cookie its browser drops, so trusting the header costs nothing.
+ */
+export function viaHttpsDoor(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>): boolean {
+  if (peerKind(remoteAddress) !== "loopback") return false;
+  const p = headers["x-forwarded-proto"];
+  return (Array.isArray(p) ? p[0] : p)?.split(",")[0]?.trim().toLowerCase() === "https";
 }
 
 /** Whether a `Host` header names this machine itself (port and brackets stripped); absent counts as local. */
@@ -97,8 +128,8 @@ export function localProcessRefusal(remoteAddress: string | undefined, headers: 
  * manage auth, like a Wi-Fi client. Again only ever a downgrade. The token gate (`server/http.ts`,
  * `server/wsops.ts`) asks this; `localProcessRefusal` keeps its own stricter test.
  */
-export function requestPeerKind(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>): PeerKind {
-  const kind = peerKind(remoteAddress);
+export function requestPeerKind(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>, localAddress: string | undefined | null): PeerKind {
+  const kind = doorKind(remoteAddress, localAddress);
   // `tailscale funnel` traffic comes through the same serve proxy, but from the
   // PUBLIC internet; the proxy marks it with `Tailscale-Funnel-Request` (and a
   // tailnet request never carries it). Treat it as public: always needs a
@@ -113,10 +144,10 @@ export function requestPeerKind(remoteAddress: string | undefined | null, header
  * The name in this request that made it `unknown` (`requestPeerKind`), host part only, or null when
  * no name did: the request is what its address says. A Funnel request is public first.
  */
-export function unprovenName(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>): string | null {
-  const kind = peerKind(remoteAddress);
+export function unprovenName(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>, localAddress: string | undefined | null): string | null {
+  const kind = doorKind(remoteAddress, localAddress);
   if (kind !== "loopback" && kind !== "tailscale") return null;
-  const raw = requestPeerKind(remoteAddress, headers) === "unknown" ? unverifiedName(headers, kind) : null;
+  const raw = requestPeerKind(remoteAddress, headers, localAddress) === "unknown" ? unverifiedName(headers, kind) : null;
   return raw === null ? null : raw.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/:\d+$/, "");
 }
 
@@ -126,8 +157,8 @@ const namesSaid = new Set<string>();
  * at most: the origin gate has already refused every name that is not ours). Null when there is
  * nothing to say.
  */
-export function unverifiedNameLine(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>): string | null {
-  const kind = peerKind(remoteAddress);
+export function unverifiedNameLine(remoteAddress: string | undefined | null, headers: Readonly<Record<string, string | string[] | undefined>>, localAddress: string | undefined | null): string | null {
+  const kind = doorKind(remoteAddress, localAddress);
   const name = kind === "loopback" || kind === "tailscale" ? unverifiedName(headers, kind)?.toLowerCase() ?? null : null;
   if (name === null || namesSaid.size >= 20 || namesSaid.has(name)) return null;
   namesSaid.add(name);
@@ -194,42 +225,37 @@ export function lanIps(): string[] {
   return lanIpsFrom(networkInterfaces());
 }
 
+const inCgnat = (ip: string) => {
+  const p = ip.split(".").map(Number);
+  return p.length === 4 && p.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) && p[0] === 100 && (p[1] ?? 0) >= 64 && (p[1] ?? 0) <= 127;
+};
+
+/**
+ * This desktop's Tailscale IPv4, as tailscaled says it (`tailscale ip -4`), and only when that address is
+ * also one of this machine's own (it is what we bind). A 100.64/10 address on an interface is NOT
+ * evidence of Tailscale: carrier-grade NAT, NetBird and campus networks use the range. So with no
+ * tailscale CLI, or a CLI that does not answer, there is no Tailscale IP: the daemon stays on loopback
+ * and the doctor says why. WSL mirrored uses `tailscale.exe` through `tailscaleBin`.
+ */
 export async function tailscaleIp(): Promise<string | null> {
-  const candidates = new Set<string>();
-
+  const bin = await tailscaleBin();
+  if (!bin) return null;
+  let asked: string | null = null;
+  try {
+    const { stdout } = await execFileP(bin, ["ip", "-4"], { timeout: 3000 });
+    asked = stdout.split(/\r?\n/).map((l) => l.trim()).find((l) => inCgnat(l)) ?? null;
+  } catch { /* tailscaled stopped or CLI failed: nothing to trust */ }
+  if (!asked) return null;
   for (const addrs of Object.values(networkInterfaces())) {
-    for (const a of addrs ?? []) {
-      if (a.family === "IPv4") candidates.add(a.address);
-    }
+    for (const a of addrs ?? []) if (a.family === "IPv4" && a.address === asked) return asked;
   }
+  return null;
+}
 
-  // Dummy connect — getsockname() reveals the source IP the OS would route
-  // a tailnet packet from, even when interface enumeration misses it.
-  await new Promise<void>((resolve) => {
-    const s = createSocket("udp4");
-    const done = () => {
-      try { s.close(); } catch { /* already closed */ }
-      resolve();
-    };
-    s.once("error", done);
-    try {
-      s.connect(1, "100.100.100.100", () => {
-        try {
-          const { address } = s.address();
-          if (address) candidates.add(address);
-        } catch { /* no-op */ }
-        done();
-      });
-    } catch {
-      done();
-    }
-    setTimeout(done, 150);
-  });
-
-  for (const ip of candidates) {
-    if (!ip.startsWith("100.")) continue;
-    const second = Number(ip.split(".")[1]);
-    if (second >= 64 && second <= 127 && !ip.startsWith("100.127.")) return ip;
+/** Why `tailscaleIp()` found none, for the doctor: a 100.64/10 interface with no tailscaled behind it is named, never trusted. */
+export function untrustedCgnatInterface(): string | null {
+  for (const addrs of Object.values(networkInterfaces())) {
+    for (const a of addrs ?? []) if (a.family === "IPv4" && !a.internal && inCgnat(a.address)) return a.address;
   }
   return null;
 }
@@ -331,8 +357,7 @@ export async function serveFrontDoors(port: number): Promise<{ usable: string | 
 interface ServeNode { TCP?: Record<string, { TCPForward?: string }>; Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }> }
 
 /**
- * Every port `tailscale serve` hands to our `port` on, from `serve status --json`: https, http and raw
- * TCP doors, those of a foreground `serve` and of Services included. Null when it cannot be read.
+ * Every port `tailscale serve` hands to our `port` on, from `serve status --json`: https and http doors (proxy mode), those of a foreground `serve` and of Services included. A raw TCP forward is NOT a door (`rawTcpForwards`): it adds no proxy header, so every caller would look local. Null when it cannot be read.
  */
 export function serveDoorPorts(statusJson: string, port: number): number[] | null {
   let cfg: (ServeNode & { Foreground?: Record<string, ServeNode>; Services?: Record<string, ServeNode> }) | null;
@@ -348,7 +373,18 @@ export function serveDoorPorts(statusJson: string, port: number): number[] | nul
         if (Number(target.port || (target.protocol === "https:" ? 443 : 80)) === port) out.add(tail(hostPort));
       }
     }
-    for (const [p, h] of Object.entries(node?.TCP ?? {})) if (h?.TCPForward && tail(h.TCPForward) === port) out.add(Number(p));
+  }
+  return [...out];
+}
+
+/** Ports of `serve --tcp`/`--tls-terminated-tcp` forwards to `port`: callers through them arrive as loopback with a Host of their choosing. Boot (`resolveBinds`) and `npm run doctor` (`checkRawTcpForwards`) both word the warning through `rawTcpForwardWarnings`. */
+export function rawTcpForwards(statusJson: string, port: number): number[] {
+  let cfg: (ServeNode & { Foreground?: Record<string, ServeNode>; Services?: Record<string, ServeNode> }) | null;
+  try { cfg = JSON.parse(statusJson); } catch { return []; }
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return [];
+  const out = new Set<number>();
+  for (const node of [cfg, ...Object.values(cfg.Foreground ?? {}), ...Object.values(cfg.Services ?? {})]) {
+    for (const [p, h] of Object.entries(node?.TCP ?? {})) if (h?.TCPForward && Number(h.TCPForward.slice(h.TCPForward.lastIndexOf(":") + 1)) === port) out.add(Number(p));
   }
   return [...out];
 }
@@ -368,6 +404,13 @@ export async function readServeDoors(port: number): Promise<{ doors: number[]; s
     const doors = serveDoorPorts(stdout, port);
     return doors && { doors, serveUrl: sortFrontDoors(stdout, port).usable };
   }, () => null);
+}
+
+/** Raw TCP forwards to `port` in the serve config; empty when none or unreadable. */
+export async function readRawTcpForwards(port: number): Promise<number[]> {
+  const bin = await tailscaleBin();
+  if (!bin) return [];
+  return execFileP(bin, ["serve", "status", "--json"], { timeout: 3000 }).then(({ stdout }) => rawTcpForwards(stdout, port), () => []);
 }
 
 const DOORS_AGAIN_MS = 10_000;
@@ -412,4 +455,71 @@ export function sortFrontDoors(statusJson: string, port: number): { usable: stri
     }
   } catch { /* unparseable */ }
   return out;
+}
+
+/**
+ * A Tailscale IP that was not there at boot, found later.
+ *
+ * `tailscaleIp()` (net.ts) is the only evidence of one: it needs `tailscale ip -4` to run and answer. At boot
+ * that can fail for a reason that passes (WSL interop off until someone re-registers it, tailscaled still
+ * starting, a slow CLI). Without this the host stays loopback-only, so the phone and peer jobs dial a refused
+ * address until a restart. `watchTailnetIp` asks again, backing off from 30 s to 10 minutes, and when an
+ * address answers it lets main.ts adopt it (origins, bind plan, peer address) and listen there.
+ */
+export interface LateTailnetOptions { firstMs?: number; maxMs?: number }
+
+/**
+ * `adopt(ip)` records the address and returns the hosts that are now to be bound; `listen(host)` binds one.
+ * Returns `stop()`. An adoption that throws is asked again at the next tick, never fatal.
+ */
+export function watchTailnetIp(
+  find: () => Promise<string | null>,
+  adopt: (ip: string) => Promise<readonly string[]>,
+  listen: (host: string) => void,
+  opts: LateTailnetOptions = {},
+): () => void {
+  let delay = opts.firstMs ?? 30_000;
+  const maxMs = opts.maxMs ?? 600_000;
+  let timer: NodeJS.Timeout | null = null;
+  let stopped = false;
+  const again = (): void => { if (!stopped) timer = setTimeout(() => void tick(), delay).unref(); };
+  const tick = async (): Promise<void> => {
+    try {
+      const found = await find();
+      if (found) { for (const host of await adopt(found)) listen(host); return; }
+    } catch { /* ask again */ }
+    delay = Math.min(delay * 2, maxMs);
+    again();
+  };
+  again();
+  return () => { stopped = true; if (timer) clearTimeout(timer); };
+}
+
+/** What adopting a late Tailscale IP touches; main.ts passes the real ones, a test passes recorders. */
+export interface LateTailnetAdoption {
+  /** net.ts's own bound-IP slot: the door classification keys off it, so it is set before anything listens. */
+  setBoundTailnetIp(ip: string): void;
+  /** main.ts's own state: `ip`, the origin-guard inputs and the shared welcome payload. */
+  remember(ip: string): void;
+  /** Re-arm the origin guard (and the welcome's tsBin/tsDns/httpsUrl, and the MagicDNS retry) for the new IP. */
+  configureOrigins(ip: string): Promise<void>;
+  /** The bind plan with the new IP: the hosts to listen on now, and whether the IP itself is among the bound. */
+  plan(ip: string): { added: string[]; bound: boolean };
+  setPeerSelfAddr(addr: string | null): void;
+  port: number;
+}
+
+/** The adopt step of `watchTailnetIp`. Order is the contract: bound IP and state first, then origins, then the binds. */
+export async function adoptLateTailnet(found: string, d: LateTailnetAdoption): Promise<string[]> {
+  d.setBoundTailnetIp(found);
+  d.remember(found);
+  await d.configureOrigins(found);
+  const { added, bound } = d.plan(found);
+  d.setPeerSelfAddr(bound ? `${found}:${d.port}` : null);
+  return added;
+}
+
+/** The one sentence per raw TCP forward to `port` (boot logs it, the doctor shows it); empty when none or unreadable. */
+export async function rawTcpForwardWarnings(port: number): Promise<string[]> {
+  return (await readRawTcpForwards(port)).map((p) => `tailscale serve forwards raw TCP port ${p} to this daemon: every caller through it looks local. Use \`tailscale serve --https\` (proxy mode) instead.`);
 }

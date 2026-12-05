@@ -92,7 +92,7 @@ export class UpdateApplier {
     let result: ApplyResult;
     try {
       switch (target?.kind) {
-        case "plugin-install": result = await this.install(target.repo, target.url); break;
+        case "plugin-install": result = await this.install(target.repo, target.url, target.commit); break;
         case "plugin-update": result = await this.updatePlugin(target.id); break;
         case "self": result = await this.self("update"); break;
         case "self-rollback": result = await this.self("rollback"); break;
@@ -183,7 +183,7 @@ export class UpdateApplier {
 
   // ── plugin install ────────────────────────────────────────────────────
 
-  private async install(repo?: string, rawUrl?: string): Promise<ApplyResult> {
+  private async install(repo?: string, rawUrl?: string, pinned?: string): Promise<ApplyResult> {
     let url: string;
     let want: Resolved | null = null;
     if (typeof repo === "string" && repo) {
@@ -194,6 +194,8 @@ export class UpdateApplier {
       if (!row.latest) return fail(`${row.name} has nothing to install yet.`);
       url = row.url;
       want = { kind: row.latest.kind, ref: row.latest.ref };
+      // The phone's own commit wins (it is what the person read); else the one this desktop's list holds for that row.
+      if (!pinned && row.latest.commit) pinned = row.latest.commit;
     } else {
       url = typeof rawUrl === "string" ? rawUrl.trim() : "";
     }
@@ -231,6 +233,11 @@ export class UpdateApplier {
         if (!ref) ref = (await this.git(["rev-parse", "--abbrev-ref", "HEAD"], tmp)).trim();
       } catch { /* a record without a commit still names the url and ref */ }
       if (!ref) ref = "HEAD";
+      if (typeof pinned === "string" && pinned) {
+        if (!commitMatches(pinned, commit)) {
+          return fail(`${dir.manifest.name} ${ref} is now at ${commit ? commit.slice(0, 12) : "an unreadable commit"}, not the ${pinned.slice(0, 40)} you were shown, so it was not installed. Check for updates and look again.`);
+        }
+      }
       renameSync(tmp, dest);
       const label = `${dir.manifest.name} ${want.kind === "tag" ? ref : `(${ref}, untagged)`}`;
       let bootErr: string | null;
@@ -302,10 +309,22 @@ export class UpdateApplier {
     if (why) { await back(); return fail(`${want.ref} of ${name} was refused: ${why}. It is still at ${rec.ref}.`); }
     let commit: string | undefined;
     try { commit = (await this.git(["rev-parse", "HEAD"], dir)).trim() || undefined; } catch { /* record without a commit */ }
+    // Held to the commit this desktop's list showed for that version: a tag or branch that moved since is not taken.
+    const shown = row?.latest?.commit;
+    if (shown && !commitMatches(shown, commit)) {
+      await back();
+      return fail(`${name} ${want.ref} is now at ${commit ? commit.slice(0, 12) : "an unreadable commit"}, not the ${shown.slice(0, 12)} the list showed, so it was not updated. Check for updates and look again. It is still at ${rec.ref}.`);
+    }
     writeInstallRecord(dir, { url: rec.url, kind: want.kind, ref: want.ref, ...(commit ? { commit } : {}), installedAt: Date.now() });
     // ESM cannot import the same path twice, so the new code runs after a restart of the daemon.
     return { ok: true, message: `Updated ${name} to ${want.ref}. Restart the desktop to run it.`, restart: this.supervised() ? "offer" : "manual" };
   }
+}
+
+/** Does the cloned commit start with the (7 to 40 hex) commit a person was shown? A malformed pin never matches. */
+function commitMatches(shown: string, commit: string | undefined): boolean {
+  const p = String(shown).trim().toLowerCase();
+  return /^[0-9a-f]{7,40}$/.test(p) && !!commit && commit.toLowerCase().startsWith(p);
 }
 
 /** The refusal for a plugin whose package.json lists dependencies (or cannot be read), else null. */

@@ -5,6 +5,35 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.42
+
+### New
+
+- **The pair sheet can show a browser QR for a phone with neither the app nor Tailscale.** It carries only the plain Wi-Fi address, and the browser signs in with the LAN password. The card says in one sentence that plain http is unencrypted and warns when no LAN password is set. It has a copy row, and this QR never expires. Each QR switch now has its own icon and title.
+- **The iPhone app now has the same native features as the Android app.** The lock uses Face ID or Touch ID with the Secure Enclave. Push alerts arrive through Apple's push service. Pulled files download in the background. The share sheet sends to waterplane. The app updates its web bundle over the air. Wi-Fi and tailnet detection work.
+- **The new-files strip hides like every other strip.** There is no question any more. The strip flies into the hidden-strips corner button, and the first hide on a phone explains this once. Hides you set earlier are still honoured, and Settings still undoes them.
+- **Send unread survives more.** It now outlasts a reload and a walk to another session. If the compose box is gone, the words become a work item pinned to that session and run when it is free. Pictures, a changed aim and the phone's own recogniser are covered too.
+
+### Fixed
+
+- **Screen Recording and Accessibility grants for the desktop helper survive a rebuild on a Mac.** The helper is signed with a local certificate. This build asks you to grant both one last time. It also builds for the right chip when Node runs under Rosetta on Apple silicon.
+- **A report regenerated at the same path now reloads in the open viewer.** Before, the old text and the old read mark stayed on screen.
+- **A phone's late-arriving Tailscale address is bound when it appears.** Before, a missing address at boot stayed unbound.
+- **A plugin's shut-down action shows a power icon, not the play triangle.**
+- **Several boxes no longer touch the right screen edge.** They are the filter bars, readings jump bar, activity verbs, search rows and the backlog's move column.
+- **Installing an update installs the commit the list showed.** The rollback confirm says which date's state comes back and what stays as it is.
+
+### Security
+
+- **A Tailscale-looking source address on the Wi-Fi door no longer skips the LAN password.** Peers are now trusted by the door they came through. Only the Tailscale address the host really bound counts, and the Tailscale IP comes from `tailscale ip -4`. Logging in through the https serve door now sets a Secure cookie and HSTS.
+- **Pairing codes are burned when redeemed on a socket they may not cross.** Only a TLS socket at the browser certificate's name counts as one they may.
+- **A self-update rollback no longer brings back sign-ins, keys, LAN passwords or queued work.** Before, a revoked phone's token could return. The update key also survives a descriptor shortage and a second daemon.
+- **A single device can no longer flood the relay.** It is held to 8 waiting and 120 started messages per 10 minutes, and the phone retries when it reconnects.
+- **A clock set back no longer skips the app lock.** A missing sensor alone no longer opens it. Boot never deletes plain tokens on an unproven sealed copy.
+- **The Windows launcher no longer picks up `npm` from the caller's folder.** `--model` is refused unless it is a plain model id.
+- **Plugins from outside the repo can no longer auto-fire.** An offered file download that is interrupted no longer deletes the file. Plugin installs and updates are held to the commit shown.
+- **A hostile repo can no longer start a program through its git config while the disk-space plugin checks build output.** The requirements plugin's setup no longer writes through a symlink or outside the worktree.
+
 ## 0.1.41
 
 ### New

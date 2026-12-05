@@ -30,6 +30,9 @@ import type { UsageSourceRegistry } from "../usagesources.js";
 export interface ApiCtx {
   root: string;
   push: PushManager;
+  /** The paired device whose token made this request (`AuthManager.deviceFor`), null when none —
+   *  an APNs registration is bound to it, so revoking the device drops it. */
+  deviceOf?: () => string | null;
   sessions: SessionManager;
   uiStats: UiStats;
   netstats: NetStats;
@@ -118,7 +121,7 @@ export interface ApiCtx {
   /** A person's tap on one of a tile's choices (`PluginRegistry.chooseTile`, 2.14). Never rejects. */
   pluginTileChoose?(pluginId: string, choice: string): Promise<{ status: number; body: { ok: true } | { error: string } }>;
   /** A file a plugin offered (`api.offerFile`, `PluginRegistry.offeredFile`); null when gone. */
-  pluginFile?(pluginId: string, token: string): { file: string; name: string; size: number; mtime: number; token: string; delivered(): void } | null;
+  pluginFile?(pluginId: string, token: string): { file: string; name: string; size: number; mtime: number; token: string; delivered(start?: number, end?: number): void } | null;
 }
 
 /** One request as a handler sees it. */

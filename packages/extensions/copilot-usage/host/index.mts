@@ -64,7 +64,7 @@ export function localStatus(d: CopilotLocalDoc | null): PluginStatus | null {
 }
 
 /** Reads the local count now and every `everyMs`; returns the stop. */
-export function watchLocal(userDir: string, set: (s: PluginStatus | null) => void, everyMs = COPILOT_EVERY_MS): () => void {
+export function watchLocal(userDir: string | readonly string[], set: (s: PluginStatus | null) => void, everyMs = COPILOT_EVERY_MS): () => void {
   const reader = new CopilotLocalReader(userDir);
   // Never throws out of the timer: a reading that fails is no line, and a setter that fails is ignored.
   const put = (st: PluginStatus | null) => { try { set(st); } catch { /* host gone */ } };
@@ -78,9 +78,10 @@ export function watchLocal(userDir: string, set: (s: PluginStatus | null) => voi
 let stopLocal: (() => void) | null = null;
 
 export function activate(api: HostPluginApi): void {
-  const userDir = vscodeUserDirs()[0];
+  const userDirs = vscodeUserDirs();
   stopLocal?.();
-  stopLocal = userDir ? watchLocal(userDir, (s) => api.setStatus(s)) : null;
+  // Stable and Insiders both: the line counts every VS Code on this desktop, not whichever is listed first.
+  stopLocal = userDirs.length ? watchLocal(userDirs, (s) => api.setStatus(s)) : null;
   if (!onPath("copilot")) {
     api.log("no copilot on PATH — Copilot's quota is not read");
     return;

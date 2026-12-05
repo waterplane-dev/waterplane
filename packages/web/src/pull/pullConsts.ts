@@ -1,5 +1,6 @@
 import type { PullItem } from "@waterplane/shared";
-import { abs } from "../hostUrl";
+import { abs, isNativeShell } from "../hostUrl";
+import { nativeInstallSupported } from "../nativeInstall";
 import { LS, lsGet } from "../storage";
 import { PULL_CACHE, migratePullCache } from "../boot/brandMigrate";
 import type { PullRecord } from "./pullTypes";
@@ -93,3 +94,6 @@ export function readState(): Record<string, PullRecord> {
 export function autoPull(): boolean {
   return lsGet(LS_AUTO) !== "0";
 }
+
+/** A shell that cannot install an APK does not fetch one the host queued by itself (a tap still does). */
+export function noApkHere(): boolean { return isNativeShell() && !nativeInstallSupported(); }

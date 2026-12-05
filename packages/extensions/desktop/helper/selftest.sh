@@ -12,5 +12,5 @@ for t in python3 ffmpeg ffprobe sips; do
 done
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/wp-desktop-selftest.XXXXXX")"
 if [ "${KEEP:-0}" != "1" ]; then trap 'rm -rf "$WORK"' EXIT; else echo "selftest: keeping $WORK"; fi
-"$HERE/build.sh" "$WORK/bin/wp-desktop"
+WP_DESKTOP_ADHOC=1 "$HERE/build.sh" "$WORK/bin/wp-desktop"
 python3 -I "$HERE/selftest-driver" "$WORK/bin/wp-desktop" "$WORK"

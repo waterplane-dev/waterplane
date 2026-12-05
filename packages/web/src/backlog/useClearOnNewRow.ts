@@ -23,6 +23,6 @@ export function useClearOnNewRow(p: BacklogProps, repoDir: string, text: string,
       p.setCut((c) => ({ ...c, text: "", idsLabel: undefined, filter: NO_BACKLOG_FILTER }));
       setClearedLine(r.line);
     } else setClearedLine(null);
-  }, [here, repoDir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [here, repoDir]); // eslint-disable-line react-hooks/exhaustive-deps -- edge on the row count or repo only; `hiding`, `filter` and `text` are read as of that render, and `p.setCut` is a setter
   return { clearedLine, dismissClearedLine: () => setClearedLine(null) };
 }

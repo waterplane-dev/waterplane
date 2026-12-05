@@ -23,7 +23,7 @@ export type OcrState =
   | { phase: "error"; error: string };
 
 export function ocrActions(c: {
-  canvasRef: RefObject<HTMLCanvasElement>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
   genRef: MutableRefObject<number>;
   redraw: (plain?: boolean) => void;
   setOcr: Dispatch<SetStateAction<OcrState | null>>;

@@ -103,6 +103,12 @@ function load(root: string): HeldKey {
     held.set(root, k);
     return k;
   }
+  if (read.corrupt?.unreadable && read.corrupt.movedTo === null && read.corrupt.error) {
+    // Left in place by jsonstore. Either the process is out of descriptors (the bytes are
+    // fine) or the file cannot be read: in neither case is a new key right. Serve unsigned
+    // this once and look again on the next poll; the file is never renamed aside here.
+    throw new Error(`update key file could not be read (${read.corrupt.error}); kept as it is, serving unsigned until it can be`);
+  }
   if (read.corrupt) {
     // jsonstore leaves a file it could not open where it is. A rename needs no
     // read access, and the next write must never land on the only copy.
@@ -119,6 +125,12 @@ function load(root: string): HeldKey {
 
 /** `gen` for this build: the same one for the same build, and on disk before it is returned. */
 function advance(root: string, k: HeldKey, buildId: string): number {
+  // Another daemon on this state dir may have moved the file on: look again under the write.
+  const disk = readJsonGuardedDetail<StoredKey | null>(updateKeyFile(root), null, isStoredKey, { keepUnreadable: true }).value;
+  if (disk && disk.key === k.key) {
+    if (disk.gen > k.gen) k.gen = disk.gen;
+    if (disk.gen >= k.gen) k.lastBuildId = disk.lastBuildId;
+  }
   if (k.lastBuildId === buildId) return k.gen;
   save(updateKeyFile(root), { key: k.key, gen: k.gen + 1, lastBuildId: buildId });
   k.gen += 1;

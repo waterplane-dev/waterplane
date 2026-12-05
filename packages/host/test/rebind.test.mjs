@@ -5,7 +5,7 @@ import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
 const { configureOrigins, checkRequestOrigin, knownFrontDoors, unverifiedName } = await import("../dist/origin.js");
-const { requestPeerKind, localProcessRefusal, unverifiedNameLine, unprovenName, serveDoorPorts, learnFrontDoors } = await import("../dist/net.js");
+const { requestPeerKind, localProcessRefusal, unverifiedNameLine, unprovenName, serveDoorPorts, rawTcpForwards, learnFrontDoors, setBoundTailnetIp, doorKind, viaHttpsDoor } = await import("../dist/net.js");
 const { rateKey } = await import("../dist/ratelimit.js");
 
 const TS = "mac.tail1234.ts.net";
@@ -23,7 +23,11 @@ beforeEach(() => configure());
 after(() => { setEnv("WATERPLANE_ALLOWED_HOSTS", keep.h); setEnv("WATERPLANE_ALLOWED_ORIGINS", keep.o); setEnv("WATERPLANE_DEV", keep.d); });
 
 const LOOP = "127.0.0.1", TAIL = "100.64.0.9", LAN = "192.168.1.30";
-const kind = (from, headers) => requestPeerKind(from, headers);
+setBoundTailnetIp("100.64.0.1");
+// The socket's own side: a tailnet peer arrives on our Tailscale IP, everything else on loopback or the LAN address.
+const BOUND = "100.64.0.1";
+const localFor = (from) => (from.startsWith("100.") ? BOUND : from.startsWith("127.") ? "127.0.0.1" : "192.168.1.20");
+const kind = (from, headers) => requestPeerKind(from, headers, localFor(from));
 
 test("rebinding: our own names in Host are worth nothing from loopback or the tailnet", () => {
   for (const name of [SELF, `${SELF}.local`, `${SELF}.local`.toUpperCase(), `${SELF}.local.`]) {
@@ -172,7 +176,8 @@ test("serve's doors: https, http, raw and TLS-terminated TCP, foreground and Ser
     Foreground: { abc: { TCP: { 10000: { HTTPS: true } }, Web: web(10000, "http://127.0.0.1:8770") } },
     Services: { "svc:wp": { Web: { "wp.tail1234.ts.net:7443": { Handlers: { "/": { Proxy: "http://127.0.0.1:8770" }, "/t": { Text: "hi" } } } } } },
   };
-  assert.deepEqual(serveDoorPorts(JSON.stringify(cfg), 8770).sort((a, b) => a - b), [7443, 8080, 8443, 8444, 9001, 9002, 10000]);
+  assert.deepEqual(serveDoorPorts(JSON.stringify(cfg), 8770).sort((a, b) => a - b), [7443, 8080, 8443, 8444, 10000]);
+  assert.deepEqual(rawTcpForwards(JSON.stringify(cfg), 8770).sort((a, b) => a - b), [9001, 9002], "raw TCP forwards are named apart, never doors");
   assert.deepEqual(serveDoorPorts("{}", 8770), [], "read, and there is none");
   for (const bad of ["not json", "null", "[]", "3"]) assert.equal(serveDoorPorts(bad, 8770), null, bad);
 });
@@ -229,12 +234,12 @@ test("R-security-036 a serve door set up since boot passes the Origin check too,
 });
 
 test("the name a request is unproven under, for the sign-in made there", () => {
-  assert.equal(unprovenName(LOOP, { host: `${SELF}.LOCAL:8770` }), `${SELF}.local`);
-  assert.equal(unprovenName(TAIL, { host: SELF }), SELF);
-  assert.equal(unprovenName(LOOP, { host: "127.0.0.1:8770", origin: `http://${SELF}.local:8770` }), `${SELF}.local`);
-  assert.equal(unprovenName(LAN, { host: `${SELF}.local:8770` }), null, "the LAN door is not asked");
-  assert.equal(unprovenName(LOOP, { host: "localhost:8770" }), null);
-  assert.equal(unprovenName(LOOP, { host: `${SELF}.local`, "tailscale-funnel-request": "?1" }), null);
+  assert.equal(unprovenName(LOOP, { host: `${SELF}.LOCAL:8770` }, localFor(LOOP)), `${SELF}.local`);
+  assert.equal(unprovenName(TAIL, { host: SELF }, localFor(TAIL)), SELF);
+  assert.equal(unprovenName(LOOP, { host: "127.0.0.1:8770", origin: `http://${SELF}.local:8770` }, localFor(LOOP)), `${SELF}.local`);
+  assert.equal(unprovenName(LAN, { host: `${SELF}.local:8770` }, localFor(LAN)), null, "the LAN door is not asked");
+  assert.equal(unprovenName(LOOP, { host: "localhost:8770" }, localFor(LOOP)), null);
+  assert.equal(unprovenName(LOOP, { host: `${SELF}.local`, "tailscale-funnel-request": "?1" }, localFor(LOOP)), null);
 });
 
 test("MagicDNS name unread: the suffix is for what serve hands over, and a forged proxy header is not that", () => {
@@ -319,13 +324,13 @@ test("the name's login attempts have a bucket of their own, which no header can 
 });
 
 test("the log names the name once, and says what to open instead", () => {
-  const line = unverifiedNameLine(LOOP, { host: `${SELF}.local:8770` });
+  const line = unverifiedNameLine(LOOP, { host: `${SELF}.local:8770` }, localFor(LOOP));
   assert.match(line, /\.local:8770/);
   assert.match(line, /Tailscale address/);
   assert.match(line, /WATERPLANE_ALLOWED_ORIGINS/);
-  assert.equal(unverifiedNameLine(LOOP, { host: `${SELF}.local:8770`.toUpperCase() }), null);
-  assert.equal(unverifiedNameLine(LOOP, { host: "127.0.0.1:8770" }), null);
-  assert.equal(unverifiedNameLine(LAN, { host: "x.local" }), null);
+  assert.equal(unverifiedNameLine(LOOP, { host: `${SELF}.local:8770`.toUpperCase() }, localFor(LOOP)), null);
+  assert.equal(unverifiedNameLine(LOOP, { host: "127.0.0.1:8770" }, localFor(LOOP)), null);
+  assert.equal(unverifiedNameLine(LAN, { host: "x.local" }, localFor(LAN)), null);
 });
 
 test("the doctor names the aliases that ask for the password, and stays quiet without one", async () => {
@@ -348,4 +353,25 @@ test("a serve front door on the daemon's own port number is not advertised: it r
   assert.deepEqual(sortFrontDoors(status(443), 8770), { usable: `https://${TS}`, shadowed: null });
   assert.deepEqual(sortFrontDoors(status(443).replace("8770", "80"), 80), { usable: null, shadowed: `https://${TS}` }, "443 spells no port, as 80 does");
   assert.deepEqual(sortFrontDoors("not json", 8770), { usable: null, shadowed: null });
+});
+
+test("a 100.64/10 source on the Wi-Fi door is lan, not tailscale (rebind-auth-1)", () => {
+  assert.equal(requestPeerKind("100.64.0.5", {}, "192.168.1.20"), "lan");
+  assert.equal(requestPeerKind("::ffff:100.64.0.5", {}, "::ffff:192.168.1.20"), "lan");
+  assert.equal(requestPeerKind("100.64.0.5", {}, "127.0.0.1"), "lan");
+  assert.equal(requestPeerKind("100.64.0.5", {}, undefined), "lan", "no local address: fails closed");
+  assert.equal(requestPeerKind("100.64.0.5", {}, "100.64.0.1"), "tailscale");
+  assert.equal(requestPeerKind("100.64.0.5", {}, "::ffff:100.64.0.1"), "tailscale");
+  assert.equal(requestPeerKind("100.64.0.5", { host: "x.local" }, "192.168.1.20"), "lan", "a name is not asked on the LAN door");
+  setBoundTailnetIp(null);
+  assert.equal(doorKind("100.64.0.5", "100.64.0.1"), "lan", "no bound Tailscale IP: no tailnet peer");
+  setBoundTailnetIp(BOUND);
+});
+
+test("a login cookie through the https front door is Secure (rebind-auth-4)", () => {
+  assert.equal(viaHttpsDoor("127.0.0.1", { "x-forwarded-proto": "https" }), true);
+  assert.equal(viaHttpsDoor("::ffff:127.0.0.1", { "x-forwarded-proto": "https, http" }), true);
+  assert.equal(viaHttpsDoor("127.0.0.1", { "x-forwarded-proto": "http" }), false);
+  assert.equal(viaHttpsDoor("127.0.0.1", {}), false);
+  assert.equal(viaHttpsDoor("192.168.1.30", { "x-forwarded-proto": "https" }), false, "only the serve proxy, which is loopback");
 });

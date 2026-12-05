@@ -217,6 +217,8 @@
     }
     if (res.status === 404 || res.status === 405) return unwritten(env, ackId, stamp, "unsupported");
     if (res.status === 401 || res.status === 403) return unwritten(env, ackId, stamp, "auth");
+    // 429: the host bounded this device and nothing ran. No answer, not a refusal: the row stays queued and the next wake retries.
+    if (res.status === 429) return unwritten(env, ackId, stamp, "net");
     let body = null;
     try { body = await res.json(); } catch { /* not JSON */ }
     if (res.status === 422 || (body && typeof body.refused === "string")) return unwritten(env, ackId, stamp, "stop");

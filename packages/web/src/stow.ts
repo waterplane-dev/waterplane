@@ -21,8 +21,7 @@
  * does not undo a fold; bounded by age and count on every write.
  */
 import type { LucideIcon } from "lucide-react";
-import { LS, lsBool, lsJson, lsSetBool, lsSetJson } from "./storage.ts";
-import { showToast } from "./toast.ts";
+import { LS, lsJson, lsSetJson } from "./storage.ts";
 
 export const STOW_KEEP_MS = 7 * 24 * 3600_000;
 export const STOW_MAX = 60;
@@ -106,13 +105,9 @@ export function isStowed(slot: string, key: string): boolean {
   return coveringKey(slot, key) != null;
 }
 
-/** First fold on this device says where the strip went; later ones are a receipt by sight. */
-export const STOW_TOLD = "hidden — the arrow button with a count in the terminal's corner brings it back";
-
 export function stow(slot: string, key: string): void {
   marks = pruneStowed({ ...load(), [stowMark(slot, key)]: Date.now() }, Date.now());
   lsSetJson(LS.stowed, marks);
-  if (!lsBool(LS.stowTold)) { lsSetBool(LS.stowTold, true); showToast(STOW_TOLD); }
   emit();
 }
 

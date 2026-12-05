@@ -27,7 +27,7 @@ import { termPx } from "../../uiScale";
 const MAX_ROWS = 18;
 const FLY_MS = 520;
 
-/** The CLI view switch the peek flies into (`ScreenCorner` in TermArea.tsx). */
+/** The CLI view switch the peek flies into (`ScreenCorner` in ScreenCorner.tsx). */
 const TARGET = '[data-hint="term.read"]';
 
 export function CliPeek({ chunks, writeSeq, cols, rows, leaving, onGone, onOpen }: {

@@ -149,6 +149,13 @@ try {
   for (let i = 0; i < 14; i++) await ask(SELF, "/api/auth/login", { method: "POST", body: '{"password":"wrong wrong"}', headers: { "content-type": "application/json", "x-forwarded-for": `9.9.9.${i}` } });
   check((await ask(SELF, "/api/auth/login", { method: "POST", body: '{"password":"wrong wrong"}', headers: { "content-type": "application/json", "x-forwarded-for": "9.9.8.8" } })).status === 429, "guesses under the name are held, whatever source they claim");
   check((await ask("127.0.0.1", "/api/auth/login", { method: "POST", body: JSON.stringify({ password: "correct horse battery" }), headers: { "content-type": "application/json" } })).status === 200, "the desktop's own sign-in is not");
+  // The https serve door (loopback socket + x-forwarded-proto) gets a Secure cookie and NEVER HSTS, which is keyed on the
+  // host and would rewrite plain :8770 on this name to https (SECURITY.md); a plain loopback sign-in gets neither.
+  const door = await ask("127.0.0.1", "/api/auth/login", { method: "POST", body: JSON.stringify({ password: "correct horse battery" }), headers: { "content-type": "application/json", "x-forwarded-proto": "https" } });
+  check(door.status === 200 && /;\s*Secure/i.test(String(door.headers["set-cookie"])), "a login through the https serve door sets a Secure cookie");
+  check(door.headers["strict-transport-security"] === undefined, "and sends no Strict-Transport-Security");
+  const plain = await ask("127.0.0.1", "/api/auth/login", { method: "POST", body: JSON.stringify({ password: "correct horse battery" }), headers: { "content-type": "application/json" } });
+  check(plain.status === 200 && !/;\s*Secure/i.test(String(plain.headers["set-cookie"])) && plain.headers["strict-transport-security"] === undefined, "a plain loopback login is not Secure and has no HSTS either");
 } catch (e) {
   console.error(e);
   failed = true;

@@ -156,9 +156,11 @@ const PINS = [
     // +1 plugins/pluginregistry.ts (2026-11-01): `autoOn`'s 15-minute re-probe (unref'd, armed only when an entry has `autoOn`, cleared in shutdownAll).
     // +1 pricefetch.ts (2026-11-12): the daily read of Anthropic's price page (unref'd; off with WATERPLANE_PRICE_FETCH=0).
     // +1 linkback.ts (2026-11-14): the 60 s Self.Online poll for the link.back push (unref'd, one in-flight guard).
+    // +1 server/shutdown.ts (2026-12-04): the 2 s orphan check, armed only with WATERPLANE_EXIT_WITH_PARENT=1 (test hosts; unref'd).
+    // MOVED main.ts → server/bind.ts (2026-12-03, W1): the MagicDNS re-read interval (`watchMagicDns`).
     today: {
-      "intents/manager.ts": 1, "localrt.ts": 1, "main.ts": 2, "opendeliveries.ts": 1,
-      "server/billingwire.ts": 1, "server/sessionEvents.ts": 1, "server/wsops.ts": 1, "sessions.ts": 1, "sessions/sidechannel.ts": 2, "setupwatch.ts": 1, "healthwatch.ts": 1, "diskwatch.ts": 1, "gitnotify.ts": 1, "exposurepush.ts": 1, "update.ts": 3, "usage.ts": 3, "usagesources.ts": 1, "plugins/pluginregistry.ts": 1, "pricefetch.ts": 1, "linkback.ts": 1,
+      "intents/manager.ts": 1, "localrt.ts": 1, "main.ts": 1, "opendeliveries.ts": 1,
+      "server/bind.ts": 1, "server/billingwire.ts": 1, "server/sessionEvents.ts": 1, "server/shutdown.ts": 1, "server/wsops.ts": 1, "sessions.ts": 1, "sessions/sidechannel.ts": 2, "setupwatch.ts": 1, "healthwatch.ts": 1, "diskwatch.ts": 1, "gitnotify.ts": 1, "exposurepush.ts": 1, "update.ts": 3, "usage.ts": 3, "usagesources.ts": 1, "plugins/pluginregistry.ts": 1, "pricefetch.ts": 1, "linkback.ts": 1,
     },
     why: "an interval left in the facade AND its slice ticks twice",
   },
@@ -182,7 +184,7 @@ const PINS = [
     // server/wsops.ts (2026-11-25, R-security-035): an open socket closes when the name sign-in behind it ends — a new fact.
     // sessions/drive.ts (2026-11-13): `waitReady`'s 150 ms poll is `clock.sleep` on the same Clock (1 → 0), threaded from the delivery.
     //   MOVED (2026-11-19, H2): apiretry 2, resume 1, wall 1, signinwait 1 → 0: the four recovery lanes arm through `sessions/timers.ts` on `clock.after`.
-    today: { "main.ts": 2, "server/clients.ts": 1, "server/http.ts": 1, "server/bgrelay.ts": 1, "server/wsops.ts": 1, "sessions/boxread.ts": 3, "sessions/convid.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 1, "sessions/sidechannel.ts": 1, "sessions/tmux.ts": 1, "sessions/turn.ts": 1, "sessions/agentpoll.ts": 1, "recover/recoverwrite.ts": 1, "recover/wavegate.ts": 2, "recover/authgate.ts": 2 },
+    today: { "main.ts": 1, "server/preflight.ts": 1, "server/clients.ts": 1, "server/http.ts": 1, "server/bgrelay.ts": 1, "server/wsops.ts": 1, "sessions/boxread.ts": 3, "sessions/convid.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 1, "sessions/sidechannel.ts": 1, "sessions/tmux.ts": 1, "sessions/turn.ts": 1, "sessions/agentpoll.ts": 1, "recover/recoverwrite.ts": 1, "recover/wavegate.ts": 2, "recover/authgate.ts": 2 },
   },
   {
     name: "summary spends (runSummaryTask calls)",
@@ -233,6 +235,7 @@ const PINS = [
     // `updated` and the account-level `signIn` transition — new facts, each with its one emit.
     // wall.ts 18 → 17 (2026-11-02, blocked-sessions C1, bug 4): the max-attempts branch's own `limit`
     // `gaveup` emit went — it gives up through `noteGaveUp`'s latch, the one give-up emit there is.
+    // sessions.ts 7 → 3, ptydata.ts 0 → 4 (2026-12-03): MOVED — the PTY data handler's `updated` ×2, `updateBanner`, `data`, in the same order.
     // sessions.ts 9 → 7, endsession.ts 0 → 2 (2026-10-29): MOVED — the exit teardown's `updated` + `exit`, unchanged.
     // apiretry.ts 1 → 3 (2026-10-28, R-connection-024): `netTurnSettled`, the late verdict on a
     // `checking` turn end and the halt stopping a rung — the work waiting on the turn is told.
@@ -245,7 +248,7 @@ const PINS = [
     // boxes.ts 6 → 7 (2026-10-21, backend v2 WP4): a typed answer the CLI never closed puts
     // `prompt.answerNote` on the box and re-sends `updated` once.
     re: /\b(?:this|core)\.emit\(\s*"/g, scope: SESSIONS,
-    today: { "sessions.ts": 7, "sessions/endsession.ts": 2, "sessions/boxes.ts": 1, "sessions/boxread.ts": 6, "sessions/budgetwatch.ts": 4, "sessions/convid.ts": 5, "sessions/drive.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 2, "sessions/apiretry.ts": 3, "sessions/record.ts": 6, "sessions/ctxseries.ts": 2, "sessions/resume.ts": 6, "sessions/roster.ts": 15, "sessions/sidechannel.ts": 2, "sessions/signinwait.ts": 2, "sessions/turn.ts": 6, "sessions/agentpoll.ts": 2, "sessions/askwatch.ts": 4, "sessions/wall.ts": 17 },
+    today: { "sessions.ts": 3, "sessions/ptydata.ts": 4, "sessions/endsession.ts": 2, "sessions/boxes.ts": 1, "sessions/boxread.ts": 6, "sessions/budgetwatch.ts": 4, "sessions/convid.ts": 5, "sessions/drive.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 2, "sessions/apiretry.ts": 3, "sessions/record.ts": 6, "sessions/ctxseries.ts": 2, "sessions/resume.ts": 6, "sessions/roster.ts": 15, "sessions/sidechannel.ts": 2, "sessions/signinwait.ts": 2, "sessions/turn.ts": 6, "sessions/agentpoll.ts": 2, "sessions/askwatch.ts": 4, "sessions/wall.ts": 17 },
     // turn.ts 10 → 11: `setCliSuggestion` is a NEW fact (the CLI's next-prompt proposal), its own emit, not a copy.
     // claude onto the sources seam (design §10): the pipe-live emit moved turn.ts → sidechannel.ts, and
     // UserPromptSubmit's idle-clear emit was the SAME line as `sourceTurn`'s started edge — one path now, one site.

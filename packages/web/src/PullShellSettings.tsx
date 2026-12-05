@@ -67,10 +67,10 @@ export function PullShellSettings({ caps, installIntro, finished, onOpenApps, on
           second copy rather than overwriting the first — so the hand-off is
           automatic and the rows say what the folder holds. */}
       <SetSwitch
-        label="save to Downloads automatically" icon={Download} on={autoSave}
+        label="save to the phone's files automatically" icon={Download} on={autoSave}
         onChange={() => { const on = !autoSave; setAutoSaveOut(on); setAutoSaveState(on); track("action:pull.autosave"); }}
         note={nativeSaveSupported()
-          ? "Every file that finishes downloading is put in the phone's Downloads by itself. A file already there is left alone — saving it again would only add a copy beside it."
+          ? "Every file that finishes downloading is put in the phone's file folder by itself. A file already there is left alone — saving it again would only add a copy beside it."
           : "In a browser the file is handed to the browser's own downloads, which it may refuse unless a tap asked for it — so here this only covers files you tapped."}
       />
 
@@ -82,7 +82,7 @@ export function PullShellSettings({ caps, installIntro, finished, onOpenApps, on
         // What's new) words the refusal. A new enough shell still being asked draws nothing yet.
         dropCopy !== undefined ? (
           <SetSwitch
-            label="keep only the Downloads copy" icon={HardDrive} on={dropCopy}
+            label="keep only the saved copy" icon={HardDrive} on={dropCopy}
             onChange={() => {
               const on = !dropCopy;
               track("action:pull.dropcopy");
@@ -90,8 +90,8 @@ export function PullShellSettings({ caps, installIntro, finished, onOpenApps, on
                 () => setDropCopy(on),
                 (e: unknown) => showToast(`could not change it — ${e instanceof Error ? e.message : String(e)}`));
             }}
-            note="Once a file is in Downloads, this app deletes its own copy."
-            more={<p>Apps still install from the Downloads copy; delete that one and the file has to be fetched again.</p>}
+            note="Once a file is saved to the phone's file folder, this app deletes its own copy."
+            more={<p>Apps still install from the saved copy; delete that one and the file has to be fetched again.</p>}
           />
         ) : !apkOk(APK_0_1_8, phoneApk) && (
           <SetLine>

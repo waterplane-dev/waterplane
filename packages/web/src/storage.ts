@@ -138,7 +138,7 @@ export const KEY_SCOPE = {
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
   hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
-  healthAxis: "device", pluginTileAuto: "device", pluginTileFolded: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
+  healthAxis: "device", pluginTileAuto: "device", pluginTileFolded: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", tokenSealTry: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
   hostSwitch: "device", hostSwitchFailed: "device", pairCodesSent: "device", hostOpenAfter: "device", hostsGone: "device",
   // that host's ledger row and LAN identity: parked with it
   deviceToken: "host", lanIdentity: "host", passive: "host",
@@ -175,7 +175,7 @@ export const KEY_SCOPE = {
   collageLabels: "device", toastLog: "device", hostedAck: "device", notifInfoNote: "device", whatsNewSeen: "device",
   // dismissals and the app's own update machinery
   dismissInsecure: "device", dismissPhoneSetup: "device", codeFolderLater: "device", dismissedUpdate: "device", dismissedSelfUpdate: "host", updatesReceiptSeen: "host", annHintHidden: "device",
-  stowed: "device", stowTold: "device", toldNoticed: "device", hostBoots: "device",
+  stowed: "device", stowExplained: "device", toldNoticed: "device", hostBoots: "device",
   lastForcedReload: "device", webUpdateRecoverySeen: "device",
   webUpdateStaged: "host", webUpdateAuto: "host", webUpdateApply: "host", webUpdateApplyTries: "host",
   webUpdateSnooze: "host", routeLast: "host", routeResume: "host", headerViews: "host",

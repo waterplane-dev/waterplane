@@ -35,9 +35,13 @@ The desktop sets up local dictation on a person's tap: whisper.cpp through brew 
 ### R-voice-input-007 · shipped
 Send tapped while a dictation is not back yet (microphone open, or a recording waiting to be read) asks whether to send the transcript unread the moment it returns or to read it first; when the words come from the phone's own recogniser the ask also warns that its transcription is far less accurate. A picture's own Send (the annotator's Send & run, Send all + submit and their when-it's-free twins) asks the same and holds the picture in the box with the words, rather than running without them.
 - asked: 2026-11-14 (owner); the picture's Send 2026-11-23 (owner)
-- note: `dictationSendAsk` (`composeSend.ts`); `useVoice`'s `pending`/`finish()`; the armed send is phone-held and in memory only, called off by tapping Send again. The picture's Send asks through `dictationGate` (`core/queue/uploads.ts`, `pictureGate.test.mjs`).
+- note: `dictationSendAsk` (`composeSend.ts`); `useVoice`'s `pending`/`finish()`; the armed send is called off by tapping Send again; R-voice-input-009 keeps it across a reload. The picture's Send asks through `dictationGate` (`core/queue/uploads.ts`, `pictureGate.test.mjs`).
 ### R-voice-input-008 · shipped
 When voice input falls back to the phone's recogniser, a pill says it is weaker and opens the local dictation setup row.
 - asked: 2026-11-12
 - shipped: 880d030aa
 
+### R-voice-input-009 · shipped
+A *Send unread* is never lost to the app closing, reloading or the person walking to another session. With the desktop's whisper the decision is kept with the recording on the phone, and when the words come back with that box gone they go where the Send was aimed — the session on screen, another session it was aimed at, or (aimed at a new session) that repo's backlog, opening a session of its own — as a work item the desktop runs as soon as it is free (queued if the link is down), with a toast that says so. A picture's Send is kept the same way, its paths being in the box already. The typed part goes with the first recording only, and leaves the session's box only while the box still holds exactly it. Past 12 hours the words are put on the repo's backlog to wait for a tap instead. With the phone's own recogniser there is no recording to keep: if the app goes to the background while it is still finishing, what the box holds is sent that way at once. A session still being opened keeps the in-memory wait.
+- asked: 2026-12-04 (owner; picture, aim elsewhere and the phone's recogniser asked the same day as a follow-up)
+- note: `ArmedSend` + `armedFiling` (`dictateHold.ts`), `landArmed`/`fileArmed` (`dictateQueue.ts`), `useUnreadSend.ts` (`hiddenFlush` in `composeUnread.ts`); `useVoice`'s `arm`/`disarm`/`cut`.

@@ -97,6 +97,8 @@ export const PUSH_CHANGED = "changed";
 
 export const PIN_ID_RE = /^p:[0-9a-f]{12}$/;
 export const isHttpUrl = (u: unknown): u is string => typeof u === "string" && u.length <= 2048 && /^https?:\/\/[^\s]+$/i.test(u);
+/** `https://user:pass@host` carries a credential into links.json and onto the phone: a hand-typed pin may not. */
+export const hasUserinfo = (u: string): boolean => /^https?:\/\/[^/?#]*@/i.test(u);
 
 export type LinksMethods = {
   state: { args: Record<string, never>; result: LinksState };

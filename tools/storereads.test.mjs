@@ -41,7 +41,10 @@ const ALLOWED = {
   "packages/host/src/billing.ts": [["const j = JSON.parse(readFileSync(join(dir, f)", "claude's own settings.json, read for apiKeyHelper, never written here"]],
   "packages/host/src/builds.ts": [["const arr = JSON.parse(readFileSync(path", "save() refuses to overwrite or delete a builds file that exists but does not parse (a repo's file is never moved aside)"]],
   "packages/host/src/cli/selfupdate.ts": [["const r = JSON.parse(readFileSync(join(root, \"release.json\")", "release.json is read for the version, never written here"]],
-  "packages/host/src/cli/statesnap.ts": [["const m = JSON.parse(readFileSync(join(snapDir, SNAPSHOT_META)", "reads a snapshot's meta; the writer builds it fresh in a tmp dir"]],
+  "packages/host/src/cli/statesnap.ts": [
+    ["const m = JSON.parse(readFileSync(join(snapDir, SNAPSHOT_META)", "reads a snapshot's meta; the writer builds it fresh in a tmp dir"],
+    ["const v = (JSON.parse(readFileSync(file, \"utf8\")) as { schema?: unknown })", "reads the schema number of a store being copied or skipped, never writes it"],
+  ],
   "packages/host/src/decisionlog.ts": [["try { parsed = JSON.parse(readFileSync(old", "the retired oracle-log.json: read once for migration, then renamed to .migrated, never written"]],
   "packages/host/src/exposure.ts": [
     ["const v = JSON.parse(readFileSync(file, \"utf8\"));\n    if (!v || typeof v !== \"object\" || Array.isArray(v)) return { ok: false, why: \"not an object\" };\n    return { ok: true, data: v as", "accepts: every writer returns 'not overwriting it' on ok:false"],

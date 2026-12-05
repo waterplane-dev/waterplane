@@ -1,6 +1,6 @@
 /**
  * When output on the PTY ends `idle` — split out of `sessions/turn.ts` so that
- * file stays under its slice cap. The facade calls `noteOutput`; `turn.ts`
+ * file stays under its slice cap. The facade hands `noteOutput` to `ptydata.ts`; `turn.ts`
  * reaches `clearIdle` through `core` (a slice never imports a slice).
  */
 import { workingLine } from "@waterplane/shared";

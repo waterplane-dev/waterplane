@@ -519,4 +519,6 @@ export const DICTATION_SEND_TOAST = {
   joined: "the picture goes with the send that is waiting for your words",
   landed: "not sent — your words came back first; they are in the box to read",
   left: "not sent — you left that session before your words came back",
+  elsewhere: "not sent — a send is already waiting for your words in another session; send this one once your words are back here",
+  split: "part of your dictation came back into the box and was not sent — the rest went to the desktop",
 } as const;

@@ -29,7 +29,7 @@
  * shipped APK has no `ShellTls`, so it stays on the plain LAN with the warning.
  */
 import {
-  LAN_PROBE_TIMEOUT_MS, cleanHostTls, decideLanRoute, isHostId, isPlainRoute, isProxyBase, lanMacMessage, needsTunnel,
+  LAN_PROBE_TIMEOUT_MS, cleanHostTls, decideLanRoute, isHostId, isPlainRoute, isProxyBase, lanMacMessage, needsTunnel, tlsBaseOf,
   type HostTls, type LanFailure, type LanProbe, type LanRoute, type LanVerifyResponse, type NetState, type SavedHost,
 } from "@waterplane/shared";
 import { parseLanIdentity, type LanIdentity } from "./deviceToken.ts";
@@ -40,7 +40,7 @@ import type { TlsPin, TlsRefusal } from "./sdk/shellTls.ts";
 export { parseLanIdentity, type LanIdentity };
 
 /** 32 random hex characters (16 bytes). */
-export function newNonce(rand: (a: Uint8Array) => Uint8Array = (a) => globalThis.crypto.getRandomValues(a)): string {
+export function newNonce(rand: (a: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> = (a) => globalThis.crypto.getRandomValues(a)): string {
   const b = rand(new Uint8Array(16));
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
@@ -210,13 +210,31 @@ export function welcomePinPlan(
  * the id the link set and a pull hand the shell. Only what differs is touched: `setPin` drops the
  * recorded refusal, so a set of the same key would erase why this phone cannot get through.
  */
-export function pinSyncPlan(rows: readonly Pick<SavedHost, "id" | "tls" | "tlsOff">[], held: readonly TlsPin[]): { set: TlsPin[]; remove: string[] } {
-  const want = new Map(rows.flatMap((h) => (h.tls && !h.tlsOff ? [[h.id, h.tls.spki] as const] : [])));
-  const have = new Map(held.map((p) => [p.hostId, p.spki]));
+export function pinSyncPlan(rows: readonly Pick<SavedHost, "id" | "base" | "lan" | "tls" | "tlsOff">[], held: readonly TlsPin[]): { set: TlsPin[]; remove: string[] } {
+  const want = new Map(rows.flatMap((h) => (h.tls && !h.tlsOff ? [[h.id, { spki: h.tls.spki, origins: pinOriginsOf(h, h.tls) }] as const] : [])));
+  const have = new Map(held.map((p) => [p.hostId, p]));
+  const same = (a: readonly string[] = [], b: readonly string[] = []): boolean => a.length === b.length && [...a].sort().every((o, i) => o === [...b].sort()[i]);
   return {
-    set: [...want].filter(([id, spki]) => have.get(id) !== spki).map(([hostId, spki]) => ({ hostId, spki })),
+    set: [...want]
+      .filter(([id, w]) => have.get(id)?.spki !== w.spki || !same(have.get(id)?.origins, w.origins))
+      .map(([hostId, w]) => ({ hostId, spki: w.spki, origins: w.origins })),
     remove: [...have.keys()].filter((id) => !want.has(id)),
   };
+}
+
+/**
+ * The `https` addresses a row's pinned key may speak for: its TLS listener at each plain LAN address the row
+ * holds (`tlsBaseOf` rewrites only those). The shell's WebView proceeds on the key only at one of these, so
+ * a second paired desktop holding the same machine's key cannot answer another desktop's address.
+ */
+export function pinOriginsOf(row: Pick<SavedHost, "base" | "lan">, tls: Pick<HostTls, "port">): string[] {
+  const out = new Set<string>();
+  for (const b of [row.base, row.lan?.base]) {
+    if (!b) continue;
+    const t = tlsBaseOf(b, tls);
+    if (t !== b && t.startsWith("https://")) out.add(t); // only a rewrite: a tailnet base is never the listener
+  }
+  return [...out];
 }
 
 /**

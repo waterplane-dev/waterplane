@@ -71,7 +71,7 @@ export function SkillsSheet({ embedded, fromDoor = true }: { embedded?: boolean;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- edge-triggered: a new doc, a run ending, a re-read; the other guards are read fresh, and re-firing on each would risk a second start before `running` lands
   }, [doc?.at, uses.running, inv.state]);
   // A finished suggestion run is shown (once per run, and again after a return); never applied.
-  useEffect(() => { if (rec.data) showSuggest(rec.job?.id ?? `at:${rec.resultAt}`, rec.data); }, [rec.data, rec.resultAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rec.data) showSuggest(rec.job?.id ?? `at:${rec.resultAt}`, rec.data); }, [rec.data, rec.resultAt]); // eslint-disable-line react-hooks/exhaustive-deps -- once per result; `rec.job` and `showSuggest` are read as of that render
   const asking = rec.running;
 
   const rows = doc?.rows ?? [];

@@ -4,15 +4,17 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Fingerprint } from "lucide-react";
-import { LOCK_ROW_MORE, lockRowCant, lockRowNote, lockRowRefusal, lockSwitchPrompt, lockVerdict, needsReread, type LockReread } from "../../appLock";
+import { lockRowCant, lockRowMore, lockRowNote, lockRowRefusal, lockSwitchPrompt, lockVerdict, needsReread, type LockReread } from "../../appLock";
 import { isNativeShell } from "../../hostUrl";
-import { isKeystoreError, toKeystoreError } from "../../nativeKeystore";
+import { isKeystoreError, toKeystoreError, useLockNouns } from "../../nativeKeystore";
 import { SetAction, SetNote, SetSwitch } from "../../SettingsKit";
 import { isDemo, plainHostRoute, usePref, setPref, useCore } from "../../sdk";
 import { appLockAdapter } from "./actions";
 import { savedPlain } from "./lockActions";
 
 export function AppLockSettings() {
+  // Re-render when the shell's lock words (Face ID, passcode) arrive: every sentence here reads them.
+  useLockNouns();
   const core = useCore();
   const on = usePref("appLock");
   const [read, setRead] = useState<LockReread | null>(null);
@@ -65,7 +67,7 @@ export function AppLockSettings() {
     <SetSwitch
       id="app-lock" label="lock this app" icon={Fingerprint} on={on} onChange={() => void toggle()}
       state={busy ? "checking…" : undefined}
-      note={lockRowNote(path)} more={<p>{LOCK_ROW_MORE}</p>}
+      note={lockRowNote(path)} more={<p>{lockRowMore()}</p>}
     >
       {said && <SetNote className="oracle-warn">{said}</SetNote>}
     </SetSwitch>

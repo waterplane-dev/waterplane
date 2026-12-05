@@ -504,7 +504,7 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
     return () => { ac.abort(); clearInterval(t); };
     // `refresh` is a new closure every render; re-arming the poll on each would
     // reset its interval every second while the clock ticks.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `refresh` is a per-render closure; re-arming would reset the poll interval each tick
   }, [pushStart, repoId]);
 
   function toggleBranches() { setShowBranches((v) => !v); }

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { DICTATE_MAX_SECONDS, DICTATE_MIN_SECONDS, DICTATE_RATE, appendDictation, applyDictateTerms, floatToPcm16, pcm16ToWav, type DictateStatus } from "@waterplane/shared";
 import { api } from "./api";
 import { dictateLang, dictateTerms, speechLang } from "./dictateLang";
-import { claimDictation, dictationState, heldDictationIds, holdDictation, subscribeDictations } from "./dictateQueue";
+import { armDictations, armedDictationIds, claimDictation, dictationState, disarmDictations, heldDictationIds, holdDictation, subscribeDictations, wasFiledArmed } from "./dictateQueue";
 import { linkSnapshot, subscribeLink } from "./link";
 import { showToast } from "./toast";
+import { randId } from "./randId";
 import { mergeSpeechResults } from "./speechMerge";
 import { askOnLinkBack, dictateFallbackWhy, MIC_REFUSED_BY_FRAME, frameAllowsMic } from "./dictateFallback";
 import { CAP_WARN_SECONDS, captureStall, clock, stallToast } from "./dictateWatch";
-import { appendedSince } from "./dictateHold";
+import { appendedSince, type ArmedSend } from "./dictateHold";
 
 /**
  * Push-to-talk dictation, with two engines and one button.
@@ -77,6 +78,7 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   start(): void;
   stop(): void;
+  abort(): void;
   onresult: ((e: any) => void) | null;
   onerror: ((e: any) => void) | null;
   onend: (() => void) | null;
@@ -259,9 +261,22 @@ export interface Voice {
   pending: boolean;
   /** Stop the microphone if it is open, and resolve once every recording made
    *  for this box has come back: true when all of them landed IN it, false when
-   *  one went to the pad (the box changed) or was dropped. Words already in the
-   *  box are never taken back — false only says the transcript is not whole. */
-  finish(): Promise<boolean>;
+   *  one went to the pad (the box changed) or was dropped, `filed` when one was
+   *  armed and went to the desktop as the person's send (`arm`). Words already in
+   *  the box are never taken back — false only says the transcript is not whole. */
+  finish(): Promise<boolean | "filed">;
+  /**
+   * *Send unread*, made durable: every recording this box is still waiting for
+   * (and any parked after this, the microphone being open) carries the send
+   * WITH it, persisted, so it outlives this page (`ArmedSend`). Host engine only
+   * — the phone's recogniser has no recording to carry it (`cut` is its answer).
+   */
+  arm(send: Omit<ArmedSend, "token">): string;
+  /** The phone's recogniser, ended where it is: no later result rewrites the
+   *  box, because what it holds was just sent from it (`useUnreadSend`'s flush). */
+  cut(): void;
+  /** Called off, or sent from the box: the recordings are plain ones again. */
+  disarm(token: string): void;
   /** Start or stop. */
   toggle(): void;
 }
@@ -293,26 +308,34 @@ export function useVoice(box: VoiceBox): Voice {
   const claims = useRef<(() => void)[]>([]);
   /** Recordings made here and not yet read, by the box key they were made in. */
   const mine = useRef(new Map<string, string>());
+  /** Clips whose landing this box refused (another session on screen): settled
+   *  whether the queue then filed them, parked them, or kept them on the ladder. */
+  const refused = useRef(new Set<string>());
   /** A host stop between the tap and its clip being parked and claimed. */
   const stopping = useRef(0);
   const listeningRef = useRef(false);
   listeningRef.current = listening;
   /** `finish()` callers, each for the box key it was asked in. `ok` turns false
    *  when a recording for that key comes back anywhere but this box. */
-  const waiters = useRef<{ key: string; ok: boolean; done: (ok: boolean) => void }[]>([]);
+  const waiters = useRef<{ key: string; ok: boolean; filed?: boolean; done: (ok: boolean | "filed") => void }[]>([]);
+  /** Armed sends by box key, for clips parked after the arm (`arm`). */
+  const armedFor = useRef(new Map<string, ArmedSend>());
   const pendingFor = (key: string) =>
     listeningRef.current || stopping.current > 0 || [...mine.current.values()].includes(key);
   function settle() {
     // Dropped without landing — `nothing was said`, a permanent refusal, a clip
     // gone from the device: the hold no longer has it and no lander ran.
-    const held = heldDictationIds();
+    const held = heldDictationIds(), armed = armedDictationIds();
     for (const [id, key] of mine.current) {
-      if (held.has(id)) continue;
+      // Refused but armed: still the person's send — the queue files it (or rescues it) and drops it.
+      if (held.has(id) && (!refused.current.has(id) || armed.has(id))) continue;
       mine.current.delete(id);
-      for (const w of waiters.current) if (w.key === key) w.ok = false;
+      refused.current.delete(id);
+      const filed = wasFiledArmed(id);
+      for (const w of waiters.current) if (w.key === key) { w.ok = false; if (filed) w.filed = true; }
     }
     const still: typeof waiters.current = [];
-    for (const w of waiters.current) (pendingFor(w.key) ? still.push(w) : w.done(w.ok));
+    for (const w of waiters.current) (pendingFor(w.key) ? still.push(w) : w.done(w.filed ? "filed" : w.ok));
     waiters.current = still;
   }
   useEffect(() => { settle(); });
@@ -442,20 +465,28 @@ export function useVoice(box: VoiceBox): Voice {
     // a German phone came back as German prose. Read HERE, at the stop, so the
     // tag travels with the clip and a held recording keeps the language it was
     // made in (`dictateLang.ts`, `DictateLangPill.tsx`).
-    const held = await holdDictation(wav, { seconds, lang: dictateLang() });
-    if ("error" in held) { showToast(held.error); return; }
     // WHICH box these words belong to, decided now and checked again when they
     // arrive. A different session, or a different turn of a chain, is not this
     // box — the pad takes them instead (`dictateQueue.ts`).
     const madeIn = boxRef.current.key?.() ?? "";
+    const armed = armedFor.current.get(madeIn);
+    const held = await holdDictation(wav, { seconds, lang: dictateLang(), armed });
+    if ("error" in held) { showToast(held.error); return; }
+    // Send unread answered while this clip was being stored: arm it now.
+    const armedNow = armedFor.current.get(madeIn);
+    if (armedNow && armedNow.token !== armed?.token) armDictations([held.id], armedNow);
+    if ((armedNow ?? armed)?.base) armedFor.current.set(madeIn, { ...(armedNow ?? armed)!, base: "" });
     mine.current.set(held.id, madeIn);
     claims.current.push(claimDictation(held.id, (text) => {
       const b = boxRef.current;
-      mine.current.delete(held.id);
+      // Refused: left in `mine` for `settle`, which reads whether the queue
+      // then sent them as the person's own send (`wasFiledArmed`) or parked them.
       if (b.key?.() !== madeIn) {
+        refused.current.add(held.id);
         for (const w of waiters.current) if (w.key === madeIn) w.ok = false;
         return false;
       }
+      mine.current.delete(held.id);
       b.write(appendDictation(b.read(), text));
       return true;
     }));
@@ -562,12 +593,41 @@ export function useVoice(box: VoiceBox): Voice {
     // is exactly when somebody goes on talking, and the hold is what that is
     // for. The queue refuses in words at its own cap (`holdRefusal`).
     const now = boxRef.current.read();
-    baseRef.current = now ? now.replace(/\s*$/, "") + " " : "";
+    baseRef.current = now ? now.trimEnd() + " " : "";
     if (engine === "host") void startHost();
     else startBrowser();
   }
 
-  function finish(): Promise<boolean> {
+  function arm(send: Omit<ArmedSend, "token">): string {
+    const key = boxRef.current.key?.() ?? "";
+    const token = `a_${Date.now().toString(36)}_${randId(6)}`;
+    const armed = { ...send, token };
+    const ids = [...mine.current].filter(([, k]) => k === key).map(([id]) => id);
+    armDictations(ids, armed);
+    // Clips parked from here on never carry the typed part if one already does.
+    armedFor.current.set(key, ids.length ? { ...armed, base: "" } : armed);
+    return token;
+  }
+  function disarm(token: string) {
+    for (const [k, a] of armedFor.current) if (a.token === token) armedFor.current.delete(k);
+    disarmDictations(token);
+  }
+
+  function cut() {
+    const rec = recRef.current;
+    if (!rec) return;
+    meantStopRef.current = true;
+    recRef.current = null;
+    rec.onresult = null;
+    rec.onend = null;
+    try { rec.abort(); } catch { /* already ended */ }
+    // `onend` is not relied on: some WebViews fire no `end` after an abort.
+    setListening(false);
+    if (stopAtRef.current) { window.clearInterval(stopAtRef.current); stopAtRef.current = null; }
+    releaseWake();
+  }
+
+  function finish(): Promise<boolean | "filed"> {
     if (listeningRef.current) toggle();
     const key = boxRef.current.key?.() ?? "";
     return new Promise((done) => {
@@ -586,6 +646,9 @@ export function useVoice(box: VoiceBox): Voice {
     fallback: engine === "browser" ? fallback : null,
     pending: pendingFor(box.key?.() ?? ""),
     finish,
+    arm,
+    cut,
+    disarm,
     toggle,
   };
 }

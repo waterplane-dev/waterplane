@@ -181,3 +181,8 @@ On loopback, this desktop's `*.ts.net` name is trusted only on a port a front do
 - asked: 2026-11-25 (owner: "Create backlog items for all remaining work", remainder of R-security-034)
 - shipped: 08bc36a30; a page's Origin on a door added since boot: 0441ac055
 - note: where the serve config was never readable any port still counts.
+
+### R-security-037 · shipped
+A device is trusted as a tailnet peer only when it arrives on the Tailscale address this desktop bound; a device on the Wi-Fi door that gives itself a 100.64/10 address needs the LAN password like any other. The Tailscale address is the one tailscaled reports; a 100.64/10 interface tailscaled does not vouch for is never bound or trusted, and the doctor says why. A raw TCP `tailscale serve` forward is not counted as a front door and the boot log warns about it, and a password sign-in through the https serve door gets a `Secure` cookie.
+- asked: 2026-12-03 (security pass 4, lane rebind-auth)
+- shipped: 2026-12-03

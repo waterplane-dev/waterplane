@@ -94,7 +94,7 @@
 .term-overlay-acts .key { display: inline-flex; align-items: center; gap: var(--sp-6); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
 .term-overlay-ended .term-overlay-box { border-color: var(--dead-edge-hi); }
 .term-overlay-offline .term-overlay-box { border-color: var(--star-edge-hi); }
-/* A session on its way (`TermArea.tsx` `pendingLine`): ONE line docked at the top of the session
+/* A session on its way (`PendingCard.tsx`, drawn by `TermArea`): ONE line docked at the top of the session
    area, the full width, IN FLOW (no PTY behind it to refit, `session.resize` is not sent for a
    pending id), nothing drawn over it (no banner, no corner group) — never a box floating in an
    empty grid. Accent edge, not a warning colour: nothing is wrong, the CLI is starting or

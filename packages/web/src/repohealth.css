@@ -38,7 +38,7 @@
 .rh-region .rh-nav {
   position: sticky; top: 0; z-index: 3;
   display: flex; align-items: center; gap: 6px;
-  padding: 0 10px 0 6px; margin: 4px 0 2px;
+  padding: 0 var(--gutter) 0 6px; margin: 4px 0 2px;
   background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .rh-region .rh-nav-chips {

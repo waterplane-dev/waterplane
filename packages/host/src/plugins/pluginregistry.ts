@@ -184,6 +184,8 @@ export interface RegistryDeps {
   /** `api.revokeDevice(id)` (in-repo extensions only, `pluginapi.ts`): the ledger revoke + socket close of
    *  `POST /api/devices/revoke`. Absent ⇒ the call throws in words. */
   revokeDevice?(id: string): { revoked: boolean; closedSockets: number };
+  /** `api.devicePaired(id)` (2.17, in-repo extensions only): whether the ledger row still counts. Absent ⇒ the call throws in words. */
+  devicePaired?(id: string): boolean;
   /** Test seam: where builtin `id` lives. Absent ⇒ `builtin.ts`'s `packages/extensions/<id>/`. */
   locateBuiltin?(id: string): { dir: string; hostFile: string };
   /** Test seam over a tile's `users` walk (2.15): our panes and one parent table. Absent ⇒ `liveSessionOfProbes`
@@ -1011,7 +1013,8 @@ export class PluginRegistry {
     let bytes = 0;
     try { bytes = Buffer.byteLength(JSON.stringify(args ?? null), "utf8"); } catch { return Promise.resolve({ ok: false, error: "the arguments are not JSON" }); }
     if (bytes > PLUGIN_ARGS_MAX) return Promise.resolve({ ok: false, error: `the arguments are ${Math.round(bytes / 1024)} KB — over the ${PLUGIN_ARGS_MAX / 1024} KB a call may carry` });
-    return this.ledger.run(ackId, `${pluginId}\0${method}`, () => this.call(pluginId, method, args, caller));
+    // Keyed by the calling device too: another device repeating an ackId never reads the first one's result.
+    return this.ledger.run(`${caller.deviceId ?? ""}\0${ackId}`, `${pluginId}\0${method}`, () => this.call(pluginId, method, args, caller));
   }
 
   // ── events from the core ────────────────────────────────────────────────

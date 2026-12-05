@@ -362,3 +362,19 @@ test("a handed-in token reaches gcloud by environment only", async () => {
   assert.ok(seen.every((c) => c.env.CLOUDSDK_AUTH_ACCESS_TOKEN === "tok-x" && !c.argv.join(" ").includes("tok-x")));
   assert.deepEqual(auth, ["Bearer tok-x"]);
 });
+
+test("a hand-typed address with a user name or password is refused, a plain one is kept", async () => {
+  const fx = fixture();
+  await assert.rejects(fx.engine.add({ label: "x", url: "https://bob:secret@x.example/a" }), /user name or password/);
+  await assert.rejects(fx.engine.add({ label: "x", url: "http://tok@x.example" }), /user name or password/);
+  const s = await fx.engine.add({ label: "ok", url: "https://x.example/a?u=b@c" });
+  assert.equal(s.pinned.length, 1);
+});
+
+test("the config directory is made private (0700) when the first pin is written", async () => {
+  if (process.platform === "win32") return;
+  const { statSync } = await import("node:fs");
+  const fx = fixture();
+  await fx.engine.add({ label: "ok", url: "https://x.example" });
+  assert.equal(statSync(join(fx.file, "..")).mode & 0o777, 0o700);
+});

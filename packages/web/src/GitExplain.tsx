@@ -120,7 +120,7 @@ export function GitExplain({ repoId, ahead, behind, onFetched, onClose }: Props)
     }, POLL_MS);
     return () => { ac.abort(); clearInterval(clockT); clearInterval(pollT); };
     // `onFetched` is a new closure every render; re-arming would reset the poll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `onFetched` is a per-render closure; re-arming would reset the poll
   }, [runStart, repoId]);
 
   function toggle(id: string, on: boolean) {

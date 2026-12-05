@@ -64,7 +64,7 @@ the token. A LAN mint stays in memory and is re-minted next start.
 a sheet, and `App` must stay mounted under it.
 
 **Storage keys**: `LS.appLock` ("1"/"0") and `LS.appLockBlob` (`{ ct, nonce }`, not
-secret), and `LS.tokenSeal`/`LS.tokenSealOn`/`LS.tokenSealDead`/`LS.tokenSealAuth` (`tokenVault.ts`), all `device` scope, never synced,
+secret), and `LS.tokenSeal`/`LS.tokenSealOn`/`LS.tokenSealDead`/`LS.tokenSealAuth`/`LS.tokenSealTry` (`tokenVault.ts`; `Try` is set when a boot turns the mode on over a blob not opened since, and while it stands no boot deletes a plain copy: an open that finds the blob current, or a re-wrap, clears it), all `device` scope, never synced,
 never in `UI_RESET_KEYS`, all kept by the hard reset.
 
 **Rules that apply**
@@ -77,7 +77,9 @@ never in `UI_RESET_KEYS`, all kept by the hard reset.
   `hardware: false` for ever). `noneEnrolled` retires it only on a new shell's `lockStatus()` with
   neither `enrolled` nor `screenLock`, or on an old APK's `status()` with `hardware: true,
   enrolled: false` (every fingerprint removed, a biometric key's end); `enrolled: false` alone proves
-  nothing. `failed` stays at any repeat count: it is the shell's default branch, it includes what a
+  nothing. The lock follows the same rule: `hardware: false` alone never opens it, only no screen lock
+  at all does. The away check reads the wall clock AND `performance.now()` and locks when either
+  passes the grace or the wall clock went backwards. `failed` stays at any repeat count: it is the shell's default branch, it includes what a
   wet finger causes, and a dead key an OEM words its own way lands there too (forget, below, is the
   way out). There is no failure counter. A read that disagrees or throws stays, and so does an
   unknown code.

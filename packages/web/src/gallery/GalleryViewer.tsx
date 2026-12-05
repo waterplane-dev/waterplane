@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useViewerFlag } from "../sdk/useViewerFlag";
 import { Check, ChevronLeft, CloudOff, FileQuestion, Pencil, Smartphone, X } from "lucide-react";
 import { track } from "../usage";
 import { api, copyText } from "../api";
@@ -21,6 +22,7 @@ export function GalleryViewer({ m }: { m: GalleryModel }) {
     isInboxFile, del, note } = m;
   const { onAnnotate, onInsertPath, onClose } = m.props;
   const [picking, setPicking] = useState<string | null>(null); // the *to session* list, for THIS file only
+  useViewerFlag(!!open);
   if (!open) return null;
   const pick = { relPath: open.relPath, repoId: repoOf(open), repoName: open.repoName, props: m.props, picking: picking === open.relPath, setPicking: (v: boolean) => setPicking(v ? open.relPath : null) };
   return (

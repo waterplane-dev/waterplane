@@ -39,7 +39,7 @@ import { sigPolicy, sigRefusal, type SigPolicy } from "./releasesig.js";
 import { plistEnv, unitEnv } from "./service.js";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
 import { writeAll } from "../writeall.js";
-import { readSnapshot, restoreState, snapshotState } from "./statesnap.js";
+import { newerSchemaNote, readSnapshot, restoreState, scrubSnapshot, snapshotState } from "./statesnap.js";
 
 // ── pure parts (pinned by packages/host/test/selfupdate.test.mjs) ──────────
 
@@ -447,7 +447,7 @@ function stateDirFor(dataDir: string): string {
 }
 
 /** Where the snapshot taken when LEAVING `version` lives. */
-const snapDirFor = (dataDir: string, version: string): string => join(dataDir, "state-snapshots", version);
+export const snapDirFor = (dataDir: string, version: string): string => join(dataDir, "state-snapshots", version);
 
 const cmdline = (c: [string, string[]]): string => `${c[0]} ${c[1].join(" ")}`;
 
@@ -646,7 +646,7 @@ export function runPendingRestore(): string | null {
       const back = readJsonGuarded<Record<string, unknown>>(file, {}, ok);
       writeJsonAtomic(file, { raw: [], ...back, ...(receipt.lastResult ? { lastResult: receipt.lastResult } : {}), ...(receipt.lastApply ? { lastApply: receipt.lastApply } : {}) });
     }
-    return `restored ${r.restored.length} store(s) of ${p.version} from ${p.snapDir}${r.keptIn ? `; the newer state is kept in ${r.keptIn}` : ""}`;
+    return `restored ${r.restored.length} store(s) of ${p.version} from ${p.snapDir}, as they were on ${new Date(r.at).toISOString().slice(0, 10)} (sign-ins, paired phones, keys, acks, the halt and queued work were left as they are now)${r.keptIn ? `; the newer state is kept in ${r.keptIn}` : ""}${newerSchemaNote(r)}`;
   } catch (e) {
     return `could not restore ${p.version}'s state from ${p.snapDir}: ${String((e as Error).message ?? e)}`;
   }
@@ -661,14 +661,27 @@ export function rollback(mode: Extract<InstallMode, { kind: "tarball" }>, noRest
   const to = rollbackTarget(installedVersions(dataDir), current);
   if (!to) { say.error(`No version older than ${current} is installed — nothing to roll back to.`); return 1; }
   const snapDir = snapDirFor(dataDir, to);
-  const snap = readSnapshot(snapDir);
-  if (snap && via === "refuse") {
+  const snap0 = readSnapshot(snapDir);
+  if (snap0 && via === "refuse") {
     say.error(`This rollback also puts back the older state, which needs the desktop stopped, so it cannot run from here. Run \`${BRAND.slug} update --rollback\` on the desktop. Nothing was switched.`);
     return 1;
   }
   const release = takeLock(dataDir);
   if (typeof release === "string") { say.error(release); return 1; }
   try {
+    // A snapshot taken before the never-restore list grew still carries sign-ins and keys, and the
+    // CLI branches below hand it to `--restore-state` of the OLDER version, which has no list:
+    // take them out of the snapshot itself before anything is switched.
+    let snap = snap0;
+    // The Node this process runs on, resolved BEFORE the runtime link below may move to the older one:
+    // the hand-off command must run this version's code on the Node it was built for.
+    const nodeNow = realNode();
+    if (snap0) {
+      try { snap = scrubSnapshot(snapDir) ?? snap0; } catch (e) {
+        say.error(`Could not remove sign-ins and keys from the state snapshot (${snapDir}): ${String((e as Error).message ?? e)} — nothing was switched.`);
+        return 1;
+      }
+    }
     const wantNode = readRelease(join(dataDir, "versions", to))?.node;
     const name = wantNode ? nodeDistName(wantNode, process.platform, process.arch) : null;
     if (wantNode && wantNode !== runtimeVersion(dataDir)) {
@@ -686,18 +699,21 @@ export function rollback(mode: Extract<InstallMode, { kind: "tarball" }>, noRest
     } else if (via === "defer") {
       swapLink(join(dataDir, "current"), join("versions", to));
       pendingRestore = { stateDir: stateDirFor(dataDir), snapDir, version: to };
-      say.log(`Rolled back ${current} → ${to}. Its state from before the update is put back when the host restarts.`);
+      say.log(`Rolled back ${current} → ${to}. Its settings and caches from before the update (${new Date(snap.at).toISOString().slice(0, 10)}) are put back when the host restarts; sign-ins, paired phones, keys, the halt and queued work stay as they are now.`);
     } else if (!svc || noRestart) {
       // A running host flushes its stores on exit, over any restore made now —
       // so without a service to stop, the restore is the person's step.
+      const cmd = restoreCommandFor(dataDir, current, nodeNow);
+      if (!cmd) { say.error(noRestoreEntry(dataDir, current)); return 1; }
       swapLink(join(dataDir, "current"), join("versions", to));
-      say.log(`Rolled back ${current} → ${to}. Its state from before the update is NOT restored yet: ` +
-        `stop the host, then run \`${BRAND.slug} update --restore-state\`.`);
+      say.log(`Rolled back ${current} → ${to}. Its state from before the update is NOT restored yet: ` + handoffSentence(cmd));
     } else {
       try { execFileSync(svc.stop[0], svc.stop[1], { stdio: "inherit", timeout: 60_000 }); } catch (e) {
+        const cmd = restoreCommandFor(dataDir, current, nodeNow);
+        if (!cmd) { say.error(`Could not stop the service (${String((e as Error).message ?? e)}) — ${noRestoreEntry(dataDir, current)}`); return 1; }
         swapLink(join(dataDir, "current"), join("versions", to));
         say.error(`Rolled back ${current} → ${to}, but could not stop the service (${String((e as Error).message ?? e)}), so its state was NOT restored. ` +
-          `Stop it, run \`${BRAND.slug} update --restore-state\`, then start it.`);
+          handoffSentence(cmd) + " Then start the service.");
         return restartOrSay(dataDir, noRestart);
       }
       swapLink(join(dataDir, "current"), join("versions", to));
@@ -717,12 +733,39 @@ export function rollback(mode: Extract<InstallMode, { kind: "tarball" }>, noRest
   return restartOrSay(dataDir, noRestart);
 }
 
+/** The Node binary this process runs on, symlinks resolved (`runtime/current` may be about to move). */
+function realNode(): string {
+  try { return realpathSync(process.execPath); } catch { return process.execPath; }
+}
+
+const shq = (p: string): string => `'${p.replace(/'/g, `'\\''`)}'`;
+
+/**
+ * The command that restores the snapshot with the code of the version just LEFT (`from`), which still
+ * sits under `versions/` and has the never-restore list. The rolled-back version's own `--restore-state`
+ * has none: it moves every store aside that the snapshot lacks, so it would lift the halt and sign every
+ * revoked phone out of nothing. Null when that version's entry is not there.
+ */
+function restoreCommandFor(dataDir: string, from: string, node: string): string | null {
+  const entry = join(dataDir, "versions", from, "bin", `${BRAND.slug}.mjs`);
+  return existsSync(entry) ? `${shq(node)} ${shq(entry)} update --restore-state` : null;
+}
+
+const noRestoreEntry = (dataDir: string, from: string): string =>
+  `${join(dataDir, "versions", from, "bin", `${BRAND.slug}.mjs`)} is missing, and without it the state cannot be put back safely — nothing was switched.`;
+
+/** The step left to the person when the host cannot be stopped from here. */
+const handoffSentence = (cmd: string): string =>
+  `stop the host, then run exactly this, with the version you left (not plain \`${BRAND.slug} update --restore-state\`, which the older version runs ` +
+  `and which moves sign-ins, paired phones, keys, acks, the halt and queued work aside): ${cmd}`;
+
 /** Restore `snapDir` into `stateDir` and say what happened. Never throws. */
 function sayRestore(stateDir: string, snapDir: string, version: string): boolean {
   try {
     const r = restoreState(stateDir, snapDir);
-    say.log(`  restored ${r.restored.length} store${r.restored.length === 1 ? "" : "s"} from before the update to ${stateDir}` +
-      (r.keptIn ? `; the newer state is kept in ${r.keptIn}` : ""));
+    say.log(`  restored ${r.restored.length} store${r.restored.length === 1 ? "" : "s"} as they were on ${new Date(r.at).toISOString().slice(0, 10)}, before the update, to ${stateDir}; ` +
+      `sign-ins, paired phones, keys, acks, the halt and queued work were left as they are now` +
+      (r.keptIn ? `; the newer state is kept in ${r.keptIn}` : "") + newerSchemaNote(r));
     return true;
   } catch (e) {
     say.error(`  could not restore ${version}'s state from ${snapDir}: ${String((e as Error).message ?? e)}. The state is used as it is.`);
@@ -739,6 +782,7 @@ function restoreCurrent(mode: Extract<InstallMode, { kind: "tarball" }>): number
   const release = takeLock(dataDir);
   if (typeof release === "string") { say.error(release); return 1; }
   try {
+    try { scrubSnapshot(snapDir); } catch { /* restoreState skips never-restored names itself */ }
     return sayRestore(stateDirFor(dataDir), snapDir, version) ? 0 : 1;
   } finally {
     release();

@@ -440,6 +440,9 @@ export async function run(argv: string[], root: string = ROOT, machine: Partial<
 
   /** wsl.exe argv running `cmd` in a LOGIN bash at the install — login, so ~/.local/bin (node, claude) is on PATH. */
   const wslArgv = (c: string): string[] => [...(DISTRO ? ["-d", DISTRO] : []), "--cd", LROOT, "--exec", "bash", "-lc", c];
+  // Every `shell: true` child runs from a trusted directory (never the caller's cwd, where cmd.exe would
+  // look for `npm.cmd` / `<slug>.cmd` before PATH) and with the current directory out of the exe search.
+  const shellOpts = (cwd: string): SpawnSyncOptions => ({ shell: true, cwd, env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" } });
   const exec = machine.exec ?? ((c: string, a: string[], o: SpawnSyncOptions) => spawnSync(c, a, o));
   const wsl = (c: string, opts: SpawnSyncOptions = {}) => exec("wsl.exe", wslArgv(c), { stdio: "inherit", ...opts });
   const ps = (command: string) => exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], { encoding: "utf8", windowsHide: true }) as SpawnSyncReturns<string>;
@@ -481,7 +484,7 @@ export async function run(argv: string[], root: string = ROOT, machine: Partial<
     say("building…");
     const log = join(tmpdir(), "host-build.log");
     const fd = openSync(log, "w");
-    const r = exec("npm run build", [], { cwd: root, shell: true, stdio: ["ignore", fd, fd], windowsHide: true });
+    const r = exec("npm run build", [], { ...shellOpts(root), stdio: ["ignore", fd, fd], windowsHide: true });
     closeSync(fd);
     if (r.status !== 0) die(`BUILD FAILED — host left as-is. See ${log}\n${tail(log, 8)}`);
   };
@@ -689,12 +692,12 @@ export async function run(argv: string[], root: string = ROOT, machine: Partial<
         const wasStopped = stopFlagSet();
         await stop();   // idempotent: nothing of this install may hold the files npm replaces
         say(`npm install -g ${BRAND.slug}@latest…`);
-        const r = exec(`npm install -g ${BRAND.slug}@latest`, [], { shell: true, stdio: "inherit", windowsHide: true });
+        const r = exec(`npm install -g ${BRAND.slug}@latest`, [], { ...shellOpts(homedir()), stdio: "inherit", windowsHide: true });
         const installed = r.status === 0;
         if (!installed) say(`npm install failed (exit ${r.status ?? "?"}) — \`${BRAND.slug} version\` says which version is installed now.`);
         // The NEW launcher starts the host, in a fresh process: this one still holds the old code.
         if (wasUp) {
-          const s = exec(`${BRAND.slug} start`, [], { shell: true, stdio: "inherit", windowsHide: true });
+          const s = exec(`${BRAND.slug} start`, [], { ...shellOpts(homedir()), stdio: "inherit", windowsHide: true });
           return installed ? (s.status ?? 1) : (r.status ?? 1);
         }
         // It was down without anyone stopping it (the autostart task may bring it back): leave it so.
@@ -709,7 +712,7 @@ export async function run(argv: string[], root: string = ROOT, machine: Partial<
         build();
         await stop();
         await start(`${ENV_PREFIX}${BRAND.envPrefix}DEV=1 `);
-        const vite = spawn("npm run dev:web", { cwd: root, shell: true, stdio: "inherit" });
+        const vite = spawn("npm run dev:web", { cwd: root, shell: true, env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" }, stdio: "inherit" });
         return await new Promise<number>((done) => {
           const down = async () => { await stop(); done(0); };
           process.on("SIGINT", () => void down());

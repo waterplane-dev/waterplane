@@ -75,6 +75,6 @@ export function DownloadButton({ target, rec, onStart, compact, className, track
     </Button>
   );
   return explain ? (
-    <>{button}<Explain of="download" label="how a download works">Waits and resumes if the link drops; lands in Downloads.</Explain></>
+    <>{button}<Explain of="download" label="how a download works">Waits and resumes if the link drops; lands in the phone's file folder.</Explain></>
   ) : button;
 }

@@ -17,6 +17,8 @@ import {
   PairStore, PAIR_MAX_OUTSTANDING, redeemPair, redeemLimit, invalidPage, landingPage, latestApk, handlePairPage, apkSource, releaseApkUrl, handlePairAuthed,
 } from "../dist/pair.js";
 import { AuthManager } from "../dist/auth.js";
+import { setBoundTailnetIp } from "../dist/net.js";
+setBoundTailnetIp("100.64.0.1"); // a tailnet peer arrives on our Tailscale IP
 
 const root = () => mkdtempSync(join(tmpdir(), "waterplane-pair-"));
 const clock = (t = 1_000_000) => { const c = { t, now: () => c.t }; return c; };
@@ -191,7 +193,7 @@ test("redeem errors carry the shared sentence", async () => {
 
 /** A fake req/res pair enough for `handlePairPage`. */
 function fakeReq(url, addr = `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`) {
-  return { url, method: "GET", headers: {}, socket: { remoteAddress: addr } };
+  return { url, method: "GET", headers: {}, socket: { remoteAddress: addr, localAddress: addr.startsWith("100.") ? "100.64.0.1" : "127.0.0.1" } };
 }
 function fakeRes() {
   const r = { status: 0, headers: {}, body: "" };

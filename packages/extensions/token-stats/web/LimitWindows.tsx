@@ -69,7 +69,7 @@ export function LimitWindows({ usage, onRefresh, history, cuts, scope, onScope, 
     onRefresh(true);
     // Once per mount, deliberately: this must not re-fire as the snapshot
     // arrives and the age it is testing changes underneath it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; the snapshot's age must not re-fire it
   }, []);
 
   // The readings the host kept, which is the only history either window has —

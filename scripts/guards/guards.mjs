@@ -34,7 +34,10 @@ export const GUARDS = [
   // ── edit: pure file readers ────────────────────────────────────────────────
   { test: "claudemd", tier: "edit", paths: ["CLAUDE.md", ...SKILLS, "docs/notes/**", "tools/skillmap.mjs"] },
   { test: "androidappsboundary", tier: "edit", paths: [...WEB, ...HOST, "packages/shared/src/**"] },
+  { test: "apkdebug", tier: "edit", paths: ["packages/app/package.json", "packages/app/capacitor.config.ts", "packages/app/android/app/build.gradle", "tools/apkdebug.test.mjs"] },
   { test: "webshape", tier: "edit", paths: [...WEB, ...EXT] },
+  { test: "webshapesplits", tier: "edit", paths: [...WEB, ...EXT] },
+  { test: "webshapemarkup", tier: "edit", paths: [...WEB, ...EXT] },
   { test: "webmove", tier: "edit", paths: ["tools/webmove.mjs", "tools/webmove.test.mjs", "tools/eslint/boundaries.js"] },
   { test: "vscodeshell", tier: "edit", paths: [...WEB, ...EXT, "tools/vscodeshell.test.mjs"] },
   { test: "cssshape", tier: "edit", paths: ["packages/web/src/styles.css", "packages/web/src/styles/**", "tools/csssource.mjs"] },
@@ -44,6 +47,7 @@ export const GUARDS = [
   { test: "apisurface", tier: "edit", paths: ["packages/web/src/sdk/**", "packages/web/src/core/**", "packages/shared/src/plugin/**", "tools/apisurface*"] },
   { test: "backlogpins", tier: "edit", paths: WEB },
   { test: "backstep", tier: "edit", paths: WEB },
+  { test: "depsreason", tier: "edit", paths: [...WEB, ...EXT, "tools/depsreason.test.mjs"] },
   { test: "trafficarchive", tier: "edit", paths: ["scripts/traffic-archive.mjs"] },
   { test: "sitecounter", tier: "edit", paths: ["scripts/site/counter/**"] },
   { test: "exposure-core", tier: "edit", paths: ["tools/exposure/**"] },
@@ -90,6 +94,7 @@ export const GUARDS = [
   { test: "healthreadings", tier: "edit", paths: ["tools/healthreadings.mjs", "tools/codelines.mjs", "eslint.config.js", ".claude/skills/**", ".*-shared/health.json"] }, // the shared config dir by glob: this file cannot import BRAND
   { test: "site", tier: "edit", paths: ["README.md", "site/**", "scripts/site/**", "docs/media/**", "docs/assets/**"] },
   { test: "e2ewatchdog", tier: "edit", paths: ["scripts/e2e-*.mjs", "scripts/lib-watchdog.mjs", "packages/extensions/*/e2e/**"] },
+  { test: "securityscans", tier: "edit", paths: ["scripts/security-scans.mjs", "tools/securityscans.test.mjs"] },
   { test: "guards", tier: "edit", paths: ["scripts/guards/**", "tools/*.test.mjs", "deploy/public-allowlist.txt"] },
   { test: "guardpaths", tier: "edit", paths: ["scripts/guards/**", "tools/guardpaths.test.mjs", ...WEB, ...HOST, ...EXT, ...SKILLS, "docs/**", "tools/**", "scripts/**", "brand/**", "site/**"] }, // every guard glob still matches a file
 
@@ -104,6 +109,7 @@ export const GUARDS = [
   { test: "sendpins", tier: "commit", paths: WEB },
   { test: "transcriptpins", tier: "commit", paths: WEB },
   { test: "importcycles", tier: "commit", paths: ["packages/**"] },
+  { test: "iosupdateverify", tier: "commit", paths: ["packages/app/ios/App/App/ShellUpdatePlugin.swift", "packages/app/ios/App/App/ShellViewController.swift", "packages/app/ios/test/**", "packages/web/src/webUpdate.ts", "packages/web/src/updateTrust.ts", "tools/iosupdateverify.test.mjs"] }, // spawns swiftc (~10 s, macOS only): the iOS OTA bundle check against Node signatures
   { test: "spenderssplit", tier: "commit", paths: HOST },
   { test: "hostsplitpins", tier: "commit", paths: HOST },
   { test: "deliverclock", tier: "commit", paths: ["packages/host/src/deliver.ts", "packages/host/src/deliver/**", "packages/host/src/waitclock.ts"] },

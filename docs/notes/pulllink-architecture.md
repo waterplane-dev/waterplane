@@ -63,5 +63,5 @@ pull/pullRange.ts      the chunked Range fetch, store, eviction
 ## Pins and proof
 
 `tools/pulllinkpins.test.mjs` pins both barrels' export surface off the type checker, and that every
-member of `pulls` that was public stays public. `tools/webshape.test.mjs` ratchets both barrels and
+member of `pulls` that was public stays public. `tools/webshapesplits.test.mjs` ratchets both barrels and
 lists every file in `pull/` and `link/` with its cap (none over 500).

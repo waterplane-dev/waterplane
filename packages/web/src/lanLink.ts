@@ -40,7 +40,7 @@ import { activeHost, browserKV, listHosts, realHosts, setHostPins } from "./host
 import { baseOfDial, invalidateSavedHostBase, isNativeShell, netOwedNow, pinnedRouteBase, plainBaseNow, plainHostRoute, readTicketLeft, routeBase, savedBasePinned, savedHostBase, setReadTicket, setRouteBase, tokenWithheld, whenNetRead, wsUrl } from "./hostUrl";
 import { isDemo } from "./demo/mode";
 import { deviceModel, deviceName } from "./deviceInfo";
-import { createLanRouter, fallbackGone, lanDialOf, lanDropOnSave, lanOnlyBase, lanOnlySentence, lanProbeAnswered, newNonce, parseLanIdentity, pinSyncPlan, refusalFits, troubleSentence, verifyLanAnswer, welcomePinPlan, type LanIdentity, type LanRouter, type LanVerdict, type RouteTrouble, type TokenState } from "./lanRoute";
+import { createLanRouter, fallbackGone, lanDialOf, lanDropOnSave, lanOnlyBase, lanOnlySentence, lanProbeAnswered, newNonce, parseLanIdentity, pinOriginsOf, pinSyncPlan, refusalFits, troubleSentence, verifyLanAnswer, welcomePinPlan, type LanIdentity, type LanRouter, type LanVerdict, type RouteTrouble, type TokenState } from "./lanRoute";
 import { hasShellTls, shellTls, shellTlsPins, shellTlsRefusal } from "./sdk/shellTls";
 import { resyncShellLink } from "./shellLink";
 import { currentNet, onShellNet } from "./shellNet";
@@ -219,7 +219,8 @@ function lanInForce(): { base: string; auto: boolean } | null | undefined {
 export function lanSettingsSaved(): void {
   const why = lanDropOnSave(routeBase(), lanInForce());
   if (why) dropToTailnet?.(why);
-  lanRouteNow("settings");
+  // The pin speaks only for the addresses the row holds: a moved LAN address needs its origin sent.
+  void syncShellPins().then(() => lanRouteNow("settings"));
 }
 
 /**
@@ -321,7 +322,7 @@ export function startLanRoute(conn: LanConn): void {
     // A replaced pin also forgets what the WebView let in (`clearSslPreferences`, in the plugin),
     // and resolves after that, so the redial below cannot race it.
     if (hasShellTls()) {
-      try { await shellTls.setPin({ hostId: row.id, spki: plan.tls.spki }); } catch { /* `syncShellPins`, next boot */ }
+      try { await shellTls.setPin({ hostId: row.id, spki: plan.tls.spki, origins: pinOriginsOf(row, plan.tls) }); } catch { /* `syncShellPins`, next boot */ }
     }
     routePinsChanged();
   };

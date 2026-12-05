@@ -81,7 +81,7 @@ clock's own run order, so they stay in both views.
 
 ## Caps and pins
 
-- `tools/webshape.test.mjs`: `BACKLOG_FACADES` ratchets `Backlog.tsx` and `backlogFilter.ts` (lower
+- `tools/webshapesplits.test.mjs`: `BACKLOG_FACADES` ratchets `Backlog.tsx` and `backlogFilter.ts` (lower
   in every commit that moves code out); `BACKLOG_SPLIT_FILES` lists every file in the two folders
   exactly once with its own cap, none over 900, aim ≤ 500.
 - `tools/backlogpins.test.mjs` (file-agnostic over `Backlog.tsx` + `backlog/**`): the barrel's 92

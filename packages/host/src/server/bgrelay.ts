@@ -82,9 +82,11 @@ export interface RelayWho {
   kind: PeerKind;
   tok: string | null;
   deviceId?: string;
+  /** The connection's remote address (`req.socket.remoteAddress`) — what the bound keys on when no device row vouches for the caller. */
+  peer?: string;
 }
 
-/** The HTTP answer: 200 for an ack or pending, 422 for a refusal. */
+/** The HTTP answer: 200 for an ack or pending, 422 for a refusal, 429 when the device is over its bound (nothing ran; the phone treats it as no answer and retries). */
 export interface RelayResult {
   status: number;
   body: RelayResponse;
@@ -120,9 +122,61 @@ export function standInSocket(onFrame: (msg: { t?: unknown; ackId?: unknown }) =
   return sock as unknown as WebSocket;
 }
 
+/** Most relayed frames one device may have waiting on a verdict at once (each holds a stand-in socket and a timer up to `RELAY_WAIT_MAX_MS`). */
+export const RELAY_MAX_INFLIGHT = 8;
+/** Most relayed frames one device may start inside `RELAY_RATE_WINDOW_MS`: each earns a 24 h ledger slot, and the ledger is shared by every device. */
+export const RELAY_RATE_MAX = 120;
+export const RELAY_RATE_WINDOW_MS = 10 * 60_000;
+/** Most lanes kept at once; past it idle lanes go oldest-first (a lane in flight never does). */
+export const RELAY_LANES_MAX = 1000;
+export const RELAY_BUSY_REFUSAL = "the host is taking too many relayed sends from this device just now; they stay queued and go on the next connect";
+
 export function createRelay(ctx: RelayDeps) {
+  /** Per device (else per link kind and network address, never a value the client chose): frames waiting and when recent ones started. */
+  const lanes = new Map<string, { inFlight: number; starts: number[] }>();
+  let swept = 0;
+  /** Drops idle lanes: nothing waiting and every start past the window; then, over `RELAY_LANES_MAX`, the oldest idle ones. */
+  function sweep(now: number): void {
+    if (now - swept < RELAY_RATE_WINDOW_MS / 10 && lanes.size < RELAY_LANES_MAX) return;
+    swept = now;
+    for (const [k, l] of lanes) {
+      if (l.inFlight === 0 && (!l.starts.length || now - l.starts[l.starts.length - 1]! > RELAY_RATE_WINDOW_MS)) lanes.delete(k);
+    }
+    for (const [k, l] of lanes) {
+      if (lanes.size < RELAY_LANES_MAX) break;
+      if (l.inFlight === 0) lanes.delete(k);
+    }
+  }
+  /** `true` and counted, or `false` when this device is over either bound. Nothing has run on `false`. */
+  function admit(who: RelayWho, now: number): (() => void) | null {
+    // `who.tok` is the client's own string when no password is set, so it never keys a lane: a caller could vary it to dodge the bound.
+    const key = who.deviceId ? `device:${who.deviceId}` : `net:${who.kind}:${who.peer ?? ""}`;
+    sweep(now);
+    const lane = lanes.get(key) ?? { inFlight: 0, starts: [] };
+    while (lane.starts.length && now - lane.starts[0]! > RELAY_RATE_WINDOW_MS) lane.starts.shift();
+    if (lane.inFlight >= RELAY_MAX_INFLIGHT || lane.starts.length >= RELAY_RATE_MAX) return null;
+    lane.inFlight++;
+    lane.starts.push(now);
+    lanes.set(key, lane);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      lane.inFlight--;
+      if (lane.inFlight === 0 && lanes.get(key) === lane) {
+        const t = Date.now();
+        while (lane.starts.length && t - lane.starts[0]! > RELAY_RATE_WINDOW_MS) lane.starts.shift();
+        if (!lane.starts.length) lanes.delete(key);
+      }
+    };
+  }
   /** One relayed frame, start to answer. Never throws. */
   async function relay(body: unknown, who: RelayWho): Promise<RelayResult> {
+    const release = admit(who, Date.now());
+    if (!release) return { status: 429, body: { refused: RELAY_BUSY_REFUSAL } };
+    try { return await relayAdmitted(body, who); } finally { release(); }
+  }
+  async function relayAdmitted(body: unknown, who: RelayWho): Promise<RelayResult> {
     const b = body && typeof body === "object" && !Array.isArray(body) ? body as { frame?: unknown; waitMs?: unknown; firstByRelay?: unknown } : {};
     const refused = relayRefusal(b.frame);
     if (refused) return { status: 422, body: { refused } };
@@ -176,7 +230,7 @@ export function createRelay(ctx: RelayDeps) {
     sock.close();
     return ack ? { status: 200, body: { ack } } : { status: 200, body: { pending: true } };
   }
-  return { relay };
+  return { relay, /** How many lanes are held (a bound check for tests and the doctor). */ laneCount: () => lanes.size };
 }
 
 export type Relay = ReturnType<typeof createRelay>;

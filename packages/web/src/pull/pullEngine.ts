@@ -3,10 +3,11 @@ import { apkFetchRefusal, noNetwork, pumpEligible, strandedDownload } from "../d
 import { plainDownloadRoute } from "../hostUrl";
 import { linkOnline } from "../link";
 import type { PullRecord } from "./pullTypes";
-import { STALL_MS, MAX_ATTEMPTS, BACKOFF, TICK_MS, autoPull } from "./pullConsts";
+import { STALL_MS, MAX_ATTEMPTS, BACKOFF, TICK_MS, autoPull, noApkHere } from "./pullConsts";
 import type { PullManager } from "./pullManager";
 
 // ── the pump ──────────────────────────────────────────────────────
+
 /** Start the manager: wire the wake-ups that decide when to try again. */
 export function pullStart(this: PullManager): void {
   if (this.started) return;
@@ -73,7 +74,7 @@ export function pullPump(this: PullManager, force = false, preferId?: string): v
   // governed by the auto-download switch. `downloadState.ts`, so it is pinned.
   const auto = autoPull();
   const now = Date.now();
-  const eligible = (r: PullRecord | undefined) => pumpEligible(r, { auto, force, maxAttempts: MAX_ATTEMPTS, now });
+  const eligible = (r: PullRecord | undefined) => pumpEligible(r, { auto, force, maxAttempts: MAX_ATTEMPTS, now, noApk: noApkHere() });
   const preferred = preferId ? this.records[preferId] : undefined;
   const next = eligible(preferred) ? preferred : this.list().find((r) => eligible(r));
   if (!next) return;

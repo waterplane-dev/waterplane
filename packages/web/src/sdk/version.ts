@@ -4,4 +4,4 @@
  * meaning of an export, MINOR adds one, PATCH changes no shape. `tools/apisurface.test.mjs`
  * snapshots the exported surface and fails until this and `tools/apisurface.golden.json` move together.
  */
-export const SDK_VERSION = "1.5.0";
+export const SDK_VERSION = "1.7.0";

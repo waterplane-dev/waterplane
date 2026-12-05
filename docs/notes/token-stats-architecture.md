@@ -76,7 +76,8 @@ the root is under the cap, so the cap alone governs.
 
 ```
 web/index.ts  TokensSheet.tsx  TokenStatsSheet.tsx (root: the header note and the two cached reads)  constants.ts  when.ts
-web/LimitWindows.tsx  WindowHeats.tsx  UsageSpark.tsx  TokenStatsBody.tsx (every hook)
+web/LimitWindows.tsx  WindowHeats.tsx  UsageSpark.tsx  TokenStatsBody.tsx (the ledger-tab, metric and span state, the skeleton)
+web/{useAccountReads,useSpanSeries,useSpanCost,useSpanWords}.ts  SourcePicker.tsx  TokenStatsBodyProps.ts  (B5, 2026-12-03: the body's reads and derivations as four hooks called in the same places; the body's hook order is the flattened sequence pinned in tools/tokenstatspins.test.mjs)
 web/TotalsCard.tsx  OverTimeCard.tsx  Readouts.tsx  TableView.tsx  guests.ts (contributed tabs)  SourceWindows.tsx + sourceWords.ts (a usage SOURCE with a quota and no ledger: one chip per reading, "opened on X · 1 of N sources" + all; history via ledgers.sourceHistory, absent on 404)
 web/charts/{DayChart,MixChart,Bars}.tsx
 web/WeekCard.tsx  web/charts/RepoHourChart.tsx  web/weekBands.ts + test  (2026-10-09: the week by repo and launch)

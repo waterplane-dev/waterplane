@@ -149,7 +149,7 @@ export async function pullSaveNative(this: PullManager, id: string, rec: PullRec
     // anybody the save failed; the service's own next answer and `verifySaved`
     // both settle it.
     this.patch(id, { saveHandedAt: Date.now() });
-    return { ok: false, error: "the phone has not said where it went yet — look in Downloads" };
+    return { ok: false, error: "the phone has not said where it went yet — look in the phone's file folder" };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     this.patch(id, { saveError: error });

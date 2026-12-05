@@ -31,8 +31,8 @@ export function useGalleryViewer({ open, scope, repoId }: { open: Row | null; sc
     if (!open || scope === "inbox") return;
     markArtifactOpened(repoOfRow(repoId, open), open.relPath, open.mtime);
     setMarkTick((n) => n + 1);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- mark once per opened file (path + repo); `open` is a fresh object per listing while the same file stays open
-  }, [open?.relPath, open?.repoId, scope]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- mark once per opened version of a file (path + repo + mtime); `open` is moved onto the listing's row when a newer version of the same file lands (galleryOpenSync.ts), so mtime changes here are real regenerations
+  }, [open?.relPath, open?.repoId, open?.mtime, scope]);
 
   // Fetch the open document's text so the viewer can render it in place. Kept
   // out of the grid load: it's one file, only when you actually open it — and
@@ -103,7 +103,7 @@ export function useGalleryViewer({ open, scope, repoId }: { open: Row | null; sc
         });
       });
     return () => ac.abort();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- reload per opened file (path + repo); `open` is a fresh object per listing while the same file stays open
-  }, [open?.relPath, open?.repoId, scope]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reload per opened version of a file (path + repo + mtime: a regenerated report at the same path is a different document, see `versioned`); `open` is moved onto the listing's row when a newer version of the same file lands (galleryOpenSync.ts), so mtime changes here are real regenerations
+  }, [open?.relPath, open?.repoId, open?.mtime, scope]);
   return { fullRes, setFullRes, doc, docErr, docCachedAt, docRaw, setDocRaw, markTick, setMarkTick };
 }

@@ -155,7 +155,10 @@ export interface HostPluginApi {
   seedSettings(values: Record<string, PluginValue>): void;
   setStatus(s: PluginStatus | null): void;
   /** Declared env names only; anything else reads undefined. Read live, so a
-   *  secret set from the phone applies without a restart. */
+   *  secret set from the phone applies without a restart. This is a courtesy,
+   *  NOT a sandbox: a plugin runs in the daemon's process and can read
+   *  `process.env` directly, so keep tokens an outside plugin must not see out
+   *  of the daemon's environment. */
   env(name: string): string | undefined;
 
   on(event: "prompt", fn: (e: PluginPromptEvent) => void | Promise<void>): () => void;
@@ -297,7 +300,8 @@ export interface HostPluginApi {
    * Put `prompt` in that repo's backlog for its agent — the SAME path the
    * phone's and an agent's backlog adds take (`addClientBacklogItem`), so it is
    * contained, persisted, at-most-once by `key`, and fired by the intent ladder.
-   * It waits for a person's tap unless `fire` is set, and even then it runs
+   * It waits for a person's tap unless `fire` is set (honoured for in-repo
+   * extensions only; an outside plugin always leaves a row for a tap), and even then it runs
    * only when the ladder lets it. Never types into a session directly.
    */
   handToAgent(repoId: string, prompt: string, opts?: { label?: string; key?: string; fire?: boolean }): Promise<HandToAgentResult>;
@@ -410,4 +414,10 @@ export interface HostPluginApi {
    *  no such device (already revoked, or the password changed since). THROWS a sentence for a malformed id, on a host that
    *  cannot revoke, and once the extension is switched off. */
   revokeDevice(deviceId: string): { revoked: boolean; closedSockets: number };
+  /** Since 2.17, IN-REPO EXTENSIONS ONLY (an external plugin's call THROWS): whether a paired device's ledger row
+   *  (`PluginCaller.deviceId`) still counts — `false` once it was revoked, replaced by a re-pair, ended (a sign-in under a
+   *  name) or wiped by a password change, and for a malformed id. Read-only: no list, no name, no token. Lets a plugin
+   *  that remembers which device wrote what hand that record on only when its writer can no longer call. THROWS a
+   *  sentence on a host that cannot tell, and once the extension is switched off. */
+  devicePaired(deviceId: string): boolean;
 }

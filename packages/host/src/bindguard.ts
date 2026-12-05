@@ -24,3 +24,11 @@ export function planBinds(i: BindPlanInput): { binds: string[]; refused: string[
   if (binds.length === 0) binds = ["127.0.0.1"];
   return { binds, refused };
 }
+
+/**
+ * The addresses a fresh plan would bind that `bound` does not hold yet: what a Tailscale IP that turned
+ * up AFTER boot adds (tailscaled or the Windows CLI answering late). The same refusal rules as boot.
+ */
+export function addedBinds(bound: readonly string[], i: BindPlanInput): string[] {
+  return planBinds(i).binds.filter((b) => !bound.includes(b));
+}

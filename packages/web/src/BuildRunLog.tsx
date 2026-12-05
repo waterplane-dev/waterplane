@@ -17,7 +17,7 @@ interface Props {
   r: BuildRun;
   /** The run's output, ANSI already stripped. */
   text: string;
-  logRef: RefObject<HTMLPreElement>;
+  logRef: RefObject<HTMLPreElement | null>;
   /** Absent ⇒ the send button is absent. */
   onSendLog?: (r: BuildRun, log: string, took: string) => void;
 }

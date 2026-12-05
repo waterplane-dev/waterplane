@@ -30,8 +30,11 @@
  * yet, and a toast says so. They are never dropped on the floor, and they never
  * overwrite something typed since.
  *
- * Nothing here sends anything anywhere: a transcription is a READ of the audio.
- * The words arrive in a box a person then decides about, exactly as before.
+ * Nothing here sends anything a person has not sent: a transcription is a READ
+ * of the audio, and the words arrive in a box a person then decides about. The
+ * one exception is a clip the person already SENT (*Send unread*, `armed`):
+ * when its box has gone, the words go where that Send aimed them — a work item
+ * pinned to that session, run when it is free (`ArmedSend` in `dictateHold.ts`).
  */
 import { appendDictation, serializeDictateTerms } from "@waterplane/shared";
 import { dictateTerms } from "./dictateLang";
@@ -43,7 +46,13 @@ import { RESCUE_WHY } from "./rescueFile";
 import { LS, lsJsonUser, lsSetJsonUser } from "./storage";
 import { showToast } from "./toast";
 import {
+  afterArmedFiled,
   afterMiss,
+  armedCwd,
+  armedFiledWords,
+  armedFiling,
+  armedRow,
+  armedStaleWords,
   holdNews,
   holdRefusal,
   landRefusedWords,
@@ -52,6 +61,8 @@ import {
   saidNothing,
   nextWakeAt,
   releaseHold,
+  type ArmedFiling,
+  type ArmedSend,
   type HeldClip,
 } from "./dictateHold";
 import { randId } from "./randId";
@@ -86,6 +97,43 @@ let pumping = false;
 let wake = 0;
 const landers = new Map<string, (text: string) => boolean>();
 const listeners = new Set<() => void>();
+/** Armed clips handed to the desktop on this page — how the box that armed them
+ *  tells "sent from here" from "lost" (`useVoice`'s `settle`). */
+const filedArmed = new Set<string>();
+/**
+ * What an armed landing needs from the compose bar, bound by it (`useArmedSeam`):
+ *  - `file` — the bar's own `queueBacklog` (`false` online, `true` offline, `null` refused);
+ *  - `clearDraft` — the typed part leaves the session's draft once it went in
+ *    the work item: `cleared`, `kept` (the draft changed since Send — left
+ *    exactly as it is), `none` (nothing was typed);
+ *  - `repoName` — the repo as the receipt names it.
+ * Unbound (boot, before the bar mounts) an armed clip waits rather than being
+ * read and filed the ordinary way.
+ */
+export interface ArmedSeam {
+  file(f: ArmedFiling): boolean | null;
+  clearDraft(sid: string, base: string): "cleared" | "kept" | "none";
+  repoName(cwd: string): string;
+}
+let armedSeam: ArmedSeam | null = null;
+export function bindArmedSend(seam: ArmedSeam | null): void { armedSeam = seam; }
+
+/**
+ * A decided send, filed the way it aimed (`armedFiling`), with its typed part
+ * taken out of that session's draft while the draft is still exactly it. `null`
+ * = nothing filed: the seam is not bound, or the queue refused the row (and
+ * said why). Shared by a landing whose box had gone and by the phone
+ * recogniser's flush as the app goes to the background (`useUnreadSend`).
+ */
+export function fileArmed(armed: ArmedSend, text: string): { offline: boolean; draftKept: boolean; repo: string; fresh: boolean } | null {
+  const seam = armedSeam;
+  if (!seam) return null;
+  const f = armedFiling(armed, text);
+  const offline = seam.file(f);
+  if (offline === null) return null;
+  const draft = seam.clearDraft(armed.sid, armed.base);
+  return { offline, draftKept: draft === "kept", repo: seam.repoName(f.repoDir), fresh: !f.targetSessionId };
+}
 
 // ── The index ───────────────────────────────────────────────────────────────
 
@@ -122,6 +170,39 @@ export function heldDictationIds(): Set<string> {
   return new Set(load().map((c) => c.id));
 }
 
+/** Held clips that carry a Send unread: a box that refused one still waits for
+ *  it — the queue files it, or rescues it, and either way drops it. */
+export function armedDictationIds(): Set<string> {
+  return new Set(load().filter((c) => c.armed).map((c) => c.id));
+}
+
+/** Was this clip handed to the desktop as the person's own send? */
+export function wasFiledArmed(id: string): boolean { return filedArmed.has(id); }
+
+/**
+ * *Send unread*: persist the decision on the clips it waits for, so it outlives
+ * this page (`ArmedSend`). A clip parked after this (the microphone was still
+ * open) is armed at `holdDictation`.
+ */
+export function armDictations(ids: readonly string[], armed: ArmedSend): void {
+  const want = new Set(ids);
+  if (!load().some((c) => want.has(c.id))) return;
+  // The typed part travels with the FIRST of them only — two clips must not send it twice.
+  let first = true;
+  save(load().map((c) => {
+    if (!want.has(c.id)) return c;
+    const a = { ...armed, base: first ? armed.base : "" };
+    first = false;
+    return { ...c, armed: a };
+  }));
+}
+
+/** The person called the send off (or it went from the box): the clips are plain recordings again. */
+export function disarmDictations(token: string): void {
+  if (!load().some((c) => c.armed?.token === token)) return;
+  save(load().map((c) => (c.armed?.token === token ? { ...c, armed: undefined } : c)));
+}
+
 export function subscribeDictations(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
@@ -138,7 +219,7 @@ export function subscribeDictations(fn: () => void): () => void {
  * an id that has no blob behind it is a promise this module cannot keep, which
  * is the same rule `queueImageUpload` follows for an attachment.
  */
-export async function holdDictation(wav: Blob, o: { seconds: number; lang?: string }): Promise<{ id: string } | { error: string }> {
+export async function holdDictation(wav: Blob, o: { seconds: number; lang?: string; armed?: ArmedSend }): Promise<{ id: string } | { error: string }> {
   const held = load();
   const refusal = holdRefusal(held, wav.size);
   if (refusal) return { error: refusal };
@@ -150,7 +231,8 @@ export async function holdDictation(wav: Blob, o: { seconds: number; lang?: stri
   if (!(await idbKeys(STORE)).includes(id)) {
     return { error: "this device would not store the recording, so it was not kept" };
   }
-  save([...load(), { id, ts: Date.now(), seconds: o.seconds, bytes: wav.size, lang: o.lang, tries: 0 }]);
+  const armed = o.armed;
+  save([...load(), { id, ts: Date.now(), seconds: o.seconds, bytes: wav.size, lang: o.lang, tries: 0, ...(armed ? { armed } : {}) }]);
   void pumpDictations();
   return { id };
 }
@@ -190,8 +272,12 @@ export async function pumpDictations(): Promise<void> {
   pumping = true;
   try {
     for (;;) {
-      const clip = nextDue(load(), Date.now());
-      if (!clip) { schedule(); return; }
+      // An armed clip needs the queue and the compose bar mounted to go where
+      // its Send aimed it; at boot they are a render away, so it waits for them
+      // rather than being read early and filed the wrong way.
+      const ready = !!armedSeam;
+      const clip = nextDue(load().filter((c) => ready || !c.armed), Date.now());
+      if (!clip) { schedule(ready); return; }
       await attempt(clip);
     }
   } finally { pumping = false; }
@@ -252,6 +338,9 @@ async function landWords(clip: HeldClip, text: string): Promise<void> {
   if (!said || saidNothing(said)) { drop(clip.id); showToast("nothing was said"); return; }
   const take = landers.get(clip.id);
   if (typeof take === "function" && take(said)) { drop(clip.id); return; }
+  // Re-read: `clip` is from before the transcription's await, and the Send may have been called off since.
+  const armed = load().find((c) => c.id === clip.id)?.armed;
+  if (armed && landArmed(clip, armed, said)) return;
   // Automatic rescue: a marked, held row in the repo's backlog (the active / last-visited
   // session's — a clip does not carry its own), the pad only where no repo is known or the
   // filing was refused (`rescueFile.ts`). A crash between the queue write and `drop` can
@@ -262,8 +351,9 @@ async function landWords(clip: HeldClip, text: string): Promise<void> {
     // The pad refuses rather than sheds when it is full, and so does this: the
     // clip STAYS, on the ladder, so the words can still be recovered once
     // there is room. Nothing is destroyed for being late.
+    // An armed clip down here was not sent as the person's Send: unarmed, so the box that waits on it settles.
     save(load().map((c) => (c.id === clip.id
-      ? { ...c, tries: c.tries + 1, retryAt: Date.now() + PAD_FULL_WAIT_MS, told: true }
+      ? { ...c, tries: c.tries + 1, retryAt: Date.now() + PAD_FULL_WAIT_MS, told: true, armed: undefined }
       : c)));
     if (!clip.told) showToast(landRefusedWords(refusal));
     return;
@@ -272,12 +362,49 @@ async function landWords(clip: HeldClip, text: string): Promise<void> {
   showToast(out.where === "backlog" ? `${rescueFiledToast(out.cwd, out.offline)} (dictation, ${clip.seconds}s)` : landedAwayWords(clip.seconds));
 }
 
+/**
+ * An armed clip whose box has gone: the words go where the person's Send aimed
+ * them. True when they were taken (filed, or kept on the ladder because the
+ * queue is not there yet); false sends them down the ordinary rescue — the
+ * decision was too old, or the queue refused the row.
+ */
+function landArmed(clip: HeldClip, armed: ArmedSend, said: string): boolean {
+  const row = armedRow(armed, said, Date.now());
+  if (row.stale) {
+    const out = rescueAuto({ text: row.text, cwd: armedCwd(armed), why: RESCUE_WHY.dictation });
+    if (out.where === "pad" && out.refusal) return false; // the ordinary path keeps the clip and says why
+    filedArmed.add(clip.id); // said here; the box that armed it says nothing more
+    drop(clip.id);
+    showToast(armedStaleWords(clip.seconds));
+    return true;
+  }
+  // The bar went away between the pump's check and now: keep the clip, ask again shortly.
+  if (!armedSeam) {
+    save(load().map((c) => (c.id === clip.id ? { ...c, retryAt: Date.now() + ARMED_WAIT_MS } : c)));
+    return true;
+  }
+  const out = fileArmed(armed, row.text);
+  if (!out) return false; // refused (it names an upload that will never land): rescued, held, said
+  filedArmed.add(clip.id);
+  save(afterArmedFiled(load(), armed.token));
+  drop(clip.id);
+  showToast(armedFiledWords({ seconds: clip.seconds, ...out }));
+  return true;
+}
+
+/** How soon an armed clip asks again while the compose bar is not mounted. */
+const ARMED_WAIT_MS = 1_000;
+
 /** Look again when the nearest backoff is up. One timer for the whole hold. */
-function schedule(): void {
+function schedule(ready = true): void {
   window.clearTimeout(wake);
-  const at = nextWakeAt(load(), Date.now());
-  if (at === null) return;
-  wake = window.setTimeout(() => { void pumpDictations(); }, Math.max(250, at - Date.now()));
+  const now = Date.now();
+  const at = nextWakeAt(load(), now);
+  // Armed clips waiting for the queue to mount: look again in a second.
+  const armedWait = !ready && load().some((c) => c.armed) ? now + ARMED_WAIT_MS : null;
+  const next = at === null ? armedWait : armedWait === null ? at : Math.min(at, armedWait);
+  if (next === null) return;
+  wake = window.setTimeout(() => { void pumpDictations(); }, Math.max(250, next - now));
 }
 
 /** A link that just came back is new information: every backoff computed while

@@ -28,7 +28,7 @@ function plugin(parent, id, host) {
   return dir;
 }
 
-function boot({ repos = {}, handed = [] } = {}) {
+function boot({ repos = {}, handed = [], locateBuiltin } = {}) {
   const cfg = mkdtempSync(join(tmpdir(), "waterplane-seamcfg-"));
   const root = mkdtempSync(join(tmpdir(), "waterplane-seamroot-"));
   after(() => { for (const d of [cfg, root]) rmSync(d, { recursive: true, force: true }); });
@@ -38,6 +38,7 @@ function boot({ repos = {}, handed = [] } = {}) {
     findRepo: async (id) => repos[id] ?? null,
     findRepoByPath: async (p) => Object.values(repos).find((t) => { try { return realpathSync(t.worktreePath) === p; } catch { return false; } }) ?? null,
     handToAgent: async (p) => { handed.push(p); return { ok: true, intentId: p.id ?? `i${handed.length}` }; },
+    ...(locateBuiltin ? { locateBuiltin } : {}),
   });
   after(() => reg.shutdownAll()); // a builtin may hold a socket open, which keeps this process alive
   return { reg, pd: join(cfg, "plugins") };
@@ -188,6 +189,9 @@ test("repo(): reads through the containment guards — no secret, no escape, no 
   assert.equal(r.readFile(join(outside, "loot.txt")), null, "no absolute path out");
   assert.equal(r.readFile("link.txt"), null, "no symlink out of the worktree");
   assert.equal(r.readFile("bin.dat"), null, "binary is not text");
+  writeFileSync(join(wt, "tail.txt"), Buffer.concat([Buffer.from("abc"), Buffer.alloc(1), Buffer.from("zzz")]));
+  assert.equal(r.readFile("tail.txt", 3), "abc", "only the slice that is read is checked for NUL");
+  assert.equal(r.readFile("tail.txt"), null, "a NUL inside the slice is binary");
   const names = r.listDir().map((d) => d.name);
   assert.ok(names.includes("docs") && names.includes("README.md"));
   assert.ok(!names.includes(".env"), "a secret is not even listed");
@@ -205,7 +209,7 @@ test("handToAgent(): through the backlog add, waiting for a tap unless asked to 
   assert.deepEqual(await api.handToAgent("r1", "update the list"), { ok: true, intentId: "i1" });
   assert.deepEqual(handed[0], { repoDir: wt, text: "update the list", origin: "plugin:hander", fire: false });
   assert.deepEqual(await api.handToAgent("r1", "again", { key: "k1", label: " Update ", fire: true }), { ok: true, intentId: "plugin-hander-k1" });
-  assert.deepEqual(handed[1], { repoDir: wt, text: "again", label: "Update", id: "plugin-hander-k1", origin: "plugin:hander", fire: true });
+  assert.deepEqual(handed[1], { repoDir: wt, text: "again", label: "Update", id: "plugin-hander-k1", origin: "plugin:hander", fire: false });
   assert.match((await api.handToAgent("r1", "x", { key: "a b" })).reason, /not usable/);
   assert.match((await api.handToAgent("r1", "x", { key: "k".repeat(60) })).reason, /not usable/);
   assert.match((await api.handToAgent("r1", "  ")).reason, /prompt is empty/);
@@ -214,6 +218,24 @@ test("handToAgent(): through the backlog add, waiting for a tap unless asked to 
   await reg.setEnabled("hander", false);
   assert.match((await api.handToAgent("r1", "x")).reason, /not running/);
   assert.equal(handed.length, 2);
+});
+
+test("handToAgent(): fire:true reaches the backlog add only from an in-repo extension, never from an outside plugin", async () => {
+  const handed = [];
+  const wt = mkdtempSync(join(tmpdir(), "waterplane-seamfire-"));
+  const bdir = plugin(mkdtempSync(join(tmpdir(), "waterplane-seamfireb-")), "requirements", `export function activate(api) { globalThis.__fireBuiltinApi = api; }`);
+  const { reg, pd } = boot({ repos: { r1: target("r1", wt) }, handed, locateBuiltin: () => ({ dir: bdir, hostFile: join(bdir, "host.mjs") }) });
+  plugin(pd, "outsider", `export function activate(api) { globalThis.__fireOutsideApi = api; }`);
+  await reg.loadBuiltins(["requirements"]);
+  await reg.loadAll();
+  assert.equal(reg.byId("requirements").builtin, true);
+  assert.deepEqual(await globalThis.__fireBuiltinApi.handToAgent("r1", "run it", { key: "k1", fire: true }), { ok: true, intentId: "plugin-requirements-k1" });
+  assert.equal(handed[0].fire, true, "an in-repo extension's fire:true reaches the add");
+  assert.equal(handed[0].origin, "plugin:requirements");
+  await globalThis.__fireBuiltinApi.handToAgent("r1", "wait for a tap");
+  assert.equal(handed[1].fire, false, "no fire asked ⇒ a row waiting for a tap");
+  await globalThis.__fireOutsideApi.handToAgent("r1", "run it too", { fire: true });
+  assert.equal(handed[2].fire, false, "an outside plugin's fire:true is dropped to false");
 });
 
 test("supports (2.1): this host says it types a dialog's keys-then-words, frozen", async () => {
@@ -337,6 +359,16 @@ test("api.push(): through deps.push with the plugin's id; every refusal is a sen
   plugin(join(cfg, "plugins"), "pusher2", `export function activate(api) { globalThis.__pushApi2 = api; }`);
   await reg2.loadAll();
   assert.match(globalThis.__pushApi2.push("ok", 1), /cannot push/);
+});
+
+test("callOnce(): the same ackId from another device runs again, never the first device's stored result", async () => {
+  const { reg, pd } = boot();
+  plugin(pd, "who", `export function activate(api) { api.handle("me", (a, c) => c.deviceId); }`);
+  await reg.loadAll();
+  const A = { kind: "tailscale", deviceId: "devA", deviceName: null }, B = { kind: "tailscale", deviceId: "devB", deviceName: null };
+  assert.deepEqual(await reg.callOnce("same", "who", "me", null, A), { ok: true, result: "devA" });
+  assert.deepEqual(await reg.callOnce("same", "who", "me", null, B), { ok: true, result: "devB" });
+  assert.deepEqual(await reg.callOnce("same", "who", "me", null, A), { ok: true, result: "devA" });
 });
 
 test("createCallLedger: expiry and eviction, off an injected clock", async () => {

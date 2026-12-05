@@ -17,6 +17,7 @@
  * it words only the choice to seal. A seal older than the stored kind reads null, and the words
  * then say what the sheet will show rather than pick.
  */
+import { lockNouns } from "./nativeKeystore.ts";
 import { BRAND, parkedKeyFor, type SavedHost } from "@waterplane/shared";
 import { lockRowCant, type LockPath, type LockReread } from "./appLock.ts";
 import { isDeviceToken } from "./deviceToken.ts";
@@ -100,10 +101,10 @@ const named = (f: SealFacts, reach: SealReach): string[] =>
 
 /** What opens the lock, as the sentences say it. */
 export const askedFor = (kind: SealKeyKind): string =>
-  kind === "any" ? "your fingerprint or the phone's PIN" : kind === "biometric" ? "your fingerprint" : "your fingerprint, or the phone's PIN if its sheet offers one,";
+  kind === "any" ? `${lockNouns().your} or the phone's ${lockNouns().pin}` : kind === "biometric" ? lockNouns().your : `${lockNouns().your}, or the phone's ${lockNouns().pin} if its sheet offers one,`;
 
 const sealedUnder = (kind: SealKeyKind): string =>
-  kind === "any" ? "your fingerprint or PIN" : kind === "biometric" ? "your fingerprint" : "your fingerprint (or PIN, if its sheet offers one)";
+  kind === "any" ? `${lockNouns().your} or ${lockNouns().pin}` : kind === "biometric" ? lockNouns().your : `${lockNouns().your} (or ${lockNouns().pin}, if its sheet offers one)`;
 
 export const sealRowNote = (kind: SealKeyKind): string =>
   `Keeps this phone's sign-in to each password-protected desktop sealed under ${sealedUnder(kind)}; opening the app unlocks them.`;
@@ -118,17 +119,17 @@ export const sealOnToast = (auth: "biometric" | "any" | undefined): string =>
 
 /** What the lock loses the sign-ins to. An `any` key survives a new fingerprint (`makeKey`). */
 const losesThem = (kind: SealKeyKind): string =>
-  kind === "any" ? "Removing the phone's screen lock" : kind === "biometric" ? "A fingerprint added or removed on this phone" : "Removing the phone's screen lock, or on an older key a fingerprint added or removed,";
+  kind === "any" ? "Removing the phone's screen lock" : kind === "biometric" ? `${lockNouns().change} on this phone` : `Removing the phone's screen lock, or on an older key ${lockNouns().change.charAt(0).toLowerCase()}${lockNouns().change.slice(1)},`;
 
 /** The row's folded paragraph. */
 export function sealRowMore(kind: SealKeyKind): string {
-  const pin = kind === "biometric" ? " — the phone's PIN does not open them" : "";
+  const pin = kind === "biometric" ? ` — the phone's ${lockNouns().pin} does not open them` : "";
   return `Guards against a copy of this phone's storage, not against someone holding the unlocked phone — that is lock this app. A desktop with no password has no sign-in to lock. With the sign-ins locked, opening the app asks for ${askedFor(kind)} before it connects${pin}. ${losesThem(kind)} loses the sign-ins: a desktop with a LAN password signs this phone in again by itself; one that gates the tailnet must be paired again.`;
 }
 
 /** The line under one desktop. `memory` is null until the shell has answered. `on`: the lock is on,
  *  so what it costs is a fact and not a consequence. */
-export function perDesktopTail(d: SealDesktop, on: boolean, memory: boolean | null): string {
+export function perDesktopTail(d: SealDesktop, on: boolean, memory: boolean | null, hostAlerts = false): string {
   if (d.holds === "plain") return "sign-in stays unlocked";
   if (d.holds === "none") {
     if (d.password === false) return "no password — nothing to lock";
@@ -136,7 +137,7 @@ export function perDesktopTail(d: SealDesktop, on: boolean, memory: boolean | nu
   }
   if (d.reach === "wifi") return "needed on your Wi-Fi only";
   if (d.reach === "unknown") return "sign-in held";
-  if (memory === null) return "needed on the tailnet too";
+  if (memory === null || hostAlerts) return "needed on the tailnet too"; // hostAlerts: the desktop sends them, so the sign-in costs none
   const cost = memory ? "alerts pause after a restart until you open the app" : "alerts need the app open";
   return `needed on the tailnet too — ${on ? "" : "once locked, "}${cost}`;
 }
@@ -144,7 +145,8 @@ export function perDesktopTail(d: SealDesktop, on: boolean, memory: boolean | nu
 export const removedTail = "sign-in held";
 export const removedName = (n: number): string => n === 1 ? "a removed desktop" : `${n} removed desktops`;
 
-function alertLines(f: SealFacts, memory: boolean): string[] {
+function alertLines(f: SealFacts, memory: boolean, hostAlerts: boolean): string[] {
+  if (hostAlerts) return ["Alerts are not affected: the desktop sends them through the phone's push service, with no sign-in kept in the app."];
   const gated = named(f, "tailnet");
   const unknown = named(f, "unknown");
   if (!gated.length && !unknown.length) return ["Alerts are not affected: none of your desktops needs the sign-in on the tailnet."];
@@ -215,15 +217,16 @@ export function forgetDoneWords(f: SealFacts): string {
 }
 
 /** The confirm card: what opening the app costs, what happens to alerts, what can lose them.
- *  `anyKey` and `memory` are one answer today, kept apart because they say different things. */
-export function tradeoffLines(f: SealFacts, caps: { anyKey: boolean; memory: boolean }): string[] {
+ *  `anyKey` and `memory` are one answer on Android, kept apart because they say different things.
+ *  `hostAlerts`: the desktop sends the alerts (iOS), so a sign-in kept in the app costs none. */
+export function tradeoffLines(f: SealFacts, caps: { anyKey: boolean; memory: boolean; hostAlerts?: boolean }): string[] {
   const kind = caps.anyKey ? "any" : "biometric";
-  const pin = caps.anyKey ? "" : " The phone's PIN does not open them on this app version.";
+  const pin = caps.anyKey ? "" : ` The phone's ${lockNouns().pin} does not open them on this app version.`;
   const plain = f.desktops.filter((d) => d.plain).map((d) => d.name);
   return [
     `Opening the app will ask for ${askedFor(kind)} before it connects.${pin}`,
-    ...alertLines(f, caps.memory),
-    ...(plain.length ? [`${list(plain)} ${plain.length === 1 ? "is" : "are"} saved at an unprotected address: on it the fingerprint key is refused, so the app opens without the sign-ins.`] : []),
+    ...alertLines(f, caps.memory, caps.hostAlerts === true),
+    ...(plain.length ? [`${list(plain)} ${plain.length === 1 ? "is" : "are"} saved at an unprotected address: on it the ${lockNouns().bio} key is refused, so the app opens without the sign-ins.`] : []),
     lostLine(f, kind),
   ];
 }
@@ -240,7 +243,7 @@ export interface SealRowInput {
 
 /** Why the switch cannot go on, or null. Asked only while it is off: a lock that is on shows its switch. */
 export function sealRowCant(f: SealFacts, r: SealRowInput): string | null {
-  if (r.path === null) return "needs a newer Android app — this one has no fingerprint keystore";
+  if (r.path === null) return `needs a newer ${lockNouns().shellApp} — this one has no fingerprint keystore`;
   if (f.lockable === 0) {
     const waiting = f.desktops.find((d) => d.active && d.password === true);
     if (waiting) return `nothing to lock yet: ${waiting.name} has a password, but this phone holds no sign-in for it`;
@@ -248,12 +251,12 @@ export function sealRowCant(f: SealFacts, r: SealRowInput): string | null {
       ? "nothing to lock: the one sign-in on this phone belongs to no saved desktop"
       : "nothing to lock: none of your desktops has a password, so this phone holds no sign-in";
   }
-  const refused = (name: string) => `needs the tailnet — ${name} is saved at an unprotected address, where the fingerprint key is refused`;
+  const refused = (name: string) => `needs the tailnet — ${name} is saved at an unprotected address, where the ${lockNouns().bio} key is refused`;
   // This shell's lock check is the same key, so with the lock on the card there has no way past it.
   const trap = r.path === "sentinel" && r.lockOn ? f.desktops.find((d) => d.plain) : undefined;
-  if (trap) return `${refused(trap.name)}. With the app lock on, nothing would open the app there: save its tailnet address, or update the Android app`;
+  if (trap) return `${refused(trap.name)}. With the app lock on, nothing would open the app there: save its tailnet address, or update the ${lockNouns().shellApp}`;
   const here = f.desktops.find((d) => d.active && d.plain);
   if (here) return refused(here.name);
-  if (r.routePlain) return "needs the tailnet — the fingerprint key is refused while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet";
+  if (r.routePlain) return `needs the tailnet — the ${lockNouns().bio} key is refused while the route to the desktop is not protected. Leave this Wi-Fi so the app goes over the tailnet`;
   return lockRowCant(r.path, false, r.read);
 }

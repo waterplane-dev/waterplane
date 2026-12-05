@@ -18,8 +18,8 @@ export function createCallLedger(opts: CallLedgerOpts = {}): {
   const ttl = opts.ttlMs ?? 10 * 60_000;
   const max = opts.max ?? 500;
   const now = opts.now ?? Date.now;
-  // Keyed by ackId ALONE (not device + ackId): a client mints a 64-bit random id per call, so two
-  // phones never collide in practice, and a repeat with a different `key` is refused by name below.
+  // The caller composes the ledger key from device + ackId (`callOnce`), so a repeat from another
+  // device never joins or reads the first one's result; a repeat with a different `key` is refused below.
   const rows = new Map<string, { key: string; at: number; p: Promise<PluginCallResult> }>();
   return {
     run(ackId, key, fn) {

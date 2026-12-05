@@ -8,7 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,4 +46,37 @@ test("vscodeUserDirs looks where each OS keeps VS Code, and lists only what exis
   const win = join(appData, "Code", "User");
   mkdirSync(win, { recursive: true });
   assert.deepEqual(vscodeUserDirs(home, "win32", appData), [win]);
+});
+
+const log = (day, x) => [
+  JSON.stringify({ kind: 0, v: { requests: [{ timestamp: Date.UTC(2026, 9, day), modelId: "copilot/claude-opus-4.7" }] } }),
+  JSON.stringify({ kind: 1, k: ["requests", 0, "result"], v: { details: `Claude Opus 4.7 \u2022 ${x}x` } }),
+].join("\n");
+const userWith = (name, text) => {
+  const user = mkdtempSync(join(tmpdir(), name));
+  const dir = join(user, "workspaceStorage", "w1", "chatSessions");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "s.jsonl"), text);
+  return { user, dir };
+};
+
+test("stable and Insiders are counted together, not only the first directory", async () => {
+  const a = userWith("cpl-a-", log(3, 1)).user, b = userWith("cpl-b-", log(4, 2)).user;
+  const d = await new CopilotLocalReader([a, b]).read(NOW);
+  assert.match(localStatus(d).text, /3 premium requests this month/);
+});
+
+test("a symlinked log is not followed", async () => {
+  const { user, dir } = userWith("cpl-link-", "");
+  const outside = join(mkdtempSync(join(tmpdir(), "cpl-out-")), "x.jsonl");
+  writeFileSync(outside, log(3, 5));
+  try { symlinkSync(outside, join(dir, "l.jsonl")); } catch { return; } // no symlink right (Windows without developer mode)
+  const d = await new CopilotLocalReader(user).read(NOW);
+  assert.match(localStatus(d).text, /no requests this month/);
+});
+
+test("a log past the size cap is skipped, not read whole", async () => {
+  const { user } = userWith("cpl-big-", log(3, 1) + "\n" + " ".repeat(65 * 1024 * 1024));
+  const d = await new CopilotLocalReader(user).read(NOW);
+  assert.match(localStatus(d).text, /no requests this month/);
 });

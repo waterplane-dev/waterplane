@@ -34,8 +34,9 @@ import type { ServerCtx } from "./ctx.js";
 import { envInt } from "../env.js";
 import { pingTick } from "./liveness.js";
 
-/** What `main()` learned about this machine's addresses before binding, and
- *  hands every socket in `welcome`. */
+/** What `main()` learned about this machine's addresses, and hands every socket
+ *  in `welcome`. One shared object, read per connection: `main()` mutates it
+ *  when a late Tailscale IP or MagicDNS name turns up. */
 export interface WelcomeNet {
   ip: string | null;
   tsBin: string | null;
@@ -192,7 +193,6 @@ export function createWsOps(ctx: ServerCtx) {
    *  calls this right after constructing it; `net` is the facts `main()` read
    *  about this machine's addresses before binding, handed out in `welcome`. */
   function wireWsConnections(wss: WebSocketServer, net: WelcomeNet): void {
-    const { ip, tsBin, tsDns, httpsUrl, boundLan } = net;
     wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
       // A WebSocket is exempt from the same-origin policy, so without this any
       // web page open in a browser that can reach us could drive the daemon —
@@ -203,15 +203,15 @@ export function createWsOps(ctx: ServerCtx) {
         try { ws.close(1008, "origin not allowed"); } catch { /* already closing */ }
         return;
       }
-      const kind = requestPeerKind(req.socket.remoteAddress, req.headers);
+      const kind = requestPeerKind(req.socket.remoteAddress, req.headers, req.socket.localAddress);
       // Cookie (browser), else the `waterplane-tok.<tok>` subprotocol (the Android
       // shell, whose cross-site cookie is withheld) — `tokenFromRequest`.
       const tok = tokenFromRequest(req.headers);
-      const device = ctx.auth.deviceFor(tok, kind, unprovenName(req.socket.remoteAddress, req.headers) !== null);
+      const device = ctx.auth.deviceFor(tok, kind, unprovenName(req.socket.remoteAddress, req.headers, req.socket.localAddress) !== null);
       // Gate untrusted (LAN, or Tailscale when that toggle is on) sockets: without
       // a valid token, tell the client it needs the password and drop the socket.
       if (ctx.auth.needsToken(kind) && !device) {
-        const said = unverifiedNameLine(req.socket.remoteAddress, req.headers);
+        const said = unverifiedNameLine(req.socket.remoteAddress, req.headers, req.socket.localAddress);
         if (said) console.warn(`${logTag} ${said}`);
         ctx.send(ws, { t: "authRequired", enabled: ctx.auth.isEnabled(), kind });
         try { ws.close(); } catch { /* already closing */ }
@@ -240,6 +240,7 @@ export function createWsOps(ctx: ServerCtx) {
       // socket landed on; `deviceId` only when this socket IS a ledger device.
       let hostId: string | undefined;
       try { hostId = lanIdentity(ctx.ROOT).hostId; } catch { /* unwritable root ⇒ absent, never a made-up id */ }
+      const { ip, tsBin, tsDns, httpsUrl, boundLan } = net; // read per connection: a Tailscale IP or MagicDNS name learned after boot reaches every server
       ctx.send(ws, { t: "welcome", protocol: PROTOCOL_VERSION, bootId: ctx.BOOT_ID, tailscaleIp: ip, tailscaleBin: tsBin, tailscaleDns: tsDns, httpsUrl, lanIps: boundLan, port: ctx.PORT, root: ctx.ROOT, tmux: true, clientKind: kind, auth: ctx.authStateFor(kind), hostId, hostName: hostName(), deviceId: device?.id, startedAt: bootClock.startedAt, readyAt: bootClock.readyAt, updateKey: updatePublicKey(ctx.ROOT), ...lanTlsWelcome(), ...lanTlsExpiry(req.socket), ...welcomePrices() });
       // Which binaries this host can drive, and what each of them can be ASKED.
       // It rides beside `welcome` rather than in the `hello` arm because it is a

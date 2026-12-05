@@ -15,7 +15,7 @@ import { LS } from "../../storage.ts";
 import { TOKEN_ALIAS, parseSealBlob, settleAtBoot } from "../../tokenVault.ts";
 import { sealKeyKind } from "../../tokenSealWords.ts";
 import {
-  SEAL_GATE_OPEN, cardActions, lockMayStillAsk, openBlob, pairHeldWords, retireSeal, rewrapNow, sealBody, sealLostWords, sealNow, sealRefusalWords, sealVerdict, shownStuck,
+  REWRAP_NEWER_PROMPT, SEAL_GATE_OPEN, cardActions, lockMayStillAsk, openBlob, pairHeldWords, retireSeal, rewrapNow, sealBody, sealLostWords, sealNow, sealRefusalWords, sealVerdict, shownStuck,
   sealUnreadableWords, startGate, unsealNow,
 } from "./logic.ts";
 
@@ -207,6 +207,31 @@ test("a rewrap with the blob unopened opens it first, so the new blob holds ever
   assert.deepEqual(parseSealBlob(kv.getItem(LS.tokenSeal)).hosts, [a, b].sort());
 });
 
+test("an open that finds the blob current proves it: the unproven mark clears with no re-wrap", async (t) => {
+  const { kv, ks } = await sealedPhone(t);
+  kv.removeItem(LS.tokenSealOn);
+  assert.equal(settleAtBoot(kv), "repair-finished-seal");
+  assert.equal(kv.getItem(LS.tokenSealTry), "1");
+  const r = await openBlob(ks.ports, { title: "t", subtitle: "s" });
+  assert.equal(r.ok && r.newer, false);
+  assert.equal(kv.getItem(LS.tokenSealTry), null, "the blob opened and nothing plain is newer: proven");
+});
+
+test("an open that found a newer plain token says so, and a re-wrap with the open's prompt takes the plain copy out", async (t) => {
+  const { kv, a, ks } = await sealedPhone(t);
+  kv.removeItem(LS.tokenSealOn);
+  kv.setItem(LS.deviceToken, TC);
+  assert.equal(settleAtBoot(kv), "repair-finished-seal");
+  kv.setItem(LS.tokenSealTry, "1");
+  const r = await openBlob(ks.ports, { title: "t", subtitle: "s" });
+  assert.equal(r.ok && r.newer, true);
+  holdTokens(r.tokens, r.lan);
+  assert.equal(await rewrapNow(ks.ports, "", REWRAP_NEWER_PROMPT), null);
+  assert.equal(kv.getItem(LS.tokenSealTry), null);
+  assert.equal(kv.getItem(LS.deviceToken), null, "no plain copy at rest once the blob holds it");
+  assert.equal(JSON.parse(atob(ks.calls.wrap.at(-1).dataB64))[a], TC);
+});
+
 // ── The LAN identity goes where its token goes ───────────────────────────
 
 const IA = { hostId: "deska000", secret: "a".repeat(32) };
@@ -233,7 +258,7 @@ test("sealing takes each desktop's LAN identity into the same sheet and off the 
   assert.deepEqual(heldLanIdentities(), { [a]: IA, [b]: IB });
   releaseTokens();
   const r = await openBlob(ks.ports, { title: "x" });
-  assert.deepEqual(r, { ok: true, tokens: { [a]: TA, [b]: TB }, lan: { [a]: IA, [b]: IB } });
+  assert.deepEqual(r, { ok: true, tokens: { [a]: TA, [b]: TB }, lan: { [a]: IA, [b]: IB }, newer: false });
 });
 
 test("unsealing puts every identity back on its own key, with one that arrived this run", async (t) => {
@@ -359,7 +384,8 @@ test("sealVerdict: noHardware never retires the seal, whatever the read says", a
     null, undefined,
   ];
   for (const r of reads) assert.equal(sealVerdict("noHardware", r), "stay", JSON.stringify(r));
-  assert.equal(lockVerdict("noHardware", reads[0]), "open-and-off", "the lock's rule stays: it has nothing to lose");
+  assert.equal(lockVerdict("noHardware", reads[0]), "stay", "hardware false alone no longer opens: the phone still has a PIN");
+  assert.equal(lockVerdict("noHardware", reads[1]), "open-and-off", "no screen lock at all: nothing to lose");
   const s = await sealedPhone(t, { refuse: { unwrap: "noHardware" }, reread: reads[0] });
   const blob = s.kv.getItem(LS.tokenSeal);
   const r = await unsealNow(s.ks.ports, ["studio"]);

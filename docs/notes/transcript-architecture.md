@@ -43,7 +43,7 @@ hook down reorders effects. The model `m` is `{...props, ...liveReading, ...stat
 
 ## Pins and proof
 
-- `tools/webshape.test.mjs`: `TV_FACADES` ratchets the facade; `TV_SPLIT_FILES` lists every file once with a cap.
+- `tools/webshapesplits.test.mjs`: `TV_FACADES` ratchets the facade; `TV_SPLIT_FILES` lists every file once with a cap.
 - `tools/transcriptpins.test.mjs`: export surface off the type checker; side-effect counts as text.
 - Byte-identical server render of 25 fixtures (modes fold/list/full, find, cached, busy/blocked/dead,
   agents, shells, each ask form, fork row, paging, peek) before and after, with `useState` seeded by

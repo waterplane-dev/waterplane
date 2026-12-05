@@ -1,4 +1,6 @@
 /**
+ * `api.devicePaired(id)` (2.17) beside it: read-only, the same in-repo-only gate, asserted on the same real ledger.
+ *
  * `api.revokeDevice(id)` (plugin API 2.8): an IN-REPO extension revokes ONE paired device's token through the
  * registry's seam (core's `server/plugins.ts` wires it to the ledger revoke + socket close of
  * `POST /api/devices/revoke`). An external plugin's call throws, so does a malformed id, a host without the
@@ -35,6 +37,7 @@ async function registry({ seam = true } = {}) {
     locateBuiltin: () => ({ dir: ext, hostFile: join(ext, "host.mjs") }),
     // The same two steps as server/plugins.ts.
     ...(seam ? { revokeDevice: (id) => { const revoked = ledger.revoke(id); if (revoked) closed.push(id); return { revoked, closedSockets: revoked ? 1 : 0 }; } } : {}),
+    ...(seam ? { devicePaired: (id) => ledger.get(id) !== null } : {}), // 2.17, as server/plugins.ts
   });
   after(() => reg.shutdownAll());
   await reg.loadBuiltins(["inrepo"], null);
@@ -59,4 +62,25 @@ test("an external plugin cannot revoke a device; a malformed id and a host witho
   assert.throws(() => api.inrepo.revokeDevice("../../x"), /not a paired device's id/);
   const bare = await registry({ seam: false });
   assert.throws(() => bare.api.inrepo.revokeDevice(a.id), /cannot revoke a paired device/);
+});
+
+test("devicePaired (2.17): an in-repo extension learns whether one row still counts; an external plugin and a host without the seam throw", async () => {
+  const { ledger, api } = await registry();
+  const a = ledger.mint("phone a", "lan").row, b = ledger.mint("phone b", "lan").row;
+  assert.equal(api.inrepo.devicePaired(a.id), true);
+  ledger.revoke(a.id);
+  assert.equal(api.inrepo.devicePaired(a.id), false, "revoked: no longer paired");
+  assert.equal(api.inrepo.devicePaired(b.id), true, "the other row is untouched");
+  assert.equal(api.inrepo.devicePaired("../../x"), false, "a malformed id is no device, not a throw");
+  assert.throws(() => api.outside.devicePaired(b.id), /only an in-repo extension may ask/);
+  const bare = await registry({ seam: false });
+  assert.throws(() => bare.api.inrepo.devicePaired(b.id), /cannot tell whether a paired device still counts/);
+});
+
+test("devicePaired: a row nobody has used for months still counts (silence never ends a pairing), a revoked one does not", async () => {
+  const { ledger, api } = await registry();
+  const long = ledger.mint("tablet in a drawer", "lan", Date.now() - 400 * 24 * 60 * 60 * 1000).row;
+  assert.equal(api.inrepo.devicePaired(long.id), true, "unused for over a year, still paired: its token still works");
+  ledger.revoke(long.id);
+  assert.equal(api.inrepo.devicePaired(long.id), false);
 });

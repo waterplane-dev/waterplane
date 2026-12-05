@@ -215,6 +215,13 @@ public class ShellUpdatePlugin extends Plugin {
         String stored = capacitor(ctx).getString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, "");
         boolean recovered = false;
 
+        // The shell never registers a service worker, so any on disk was put there by page code, and
+        // would answer the navigation from its cache after a bundle is dropped below (updates-3).
+        // Before the WebView exists, the only time the files are not open.
+        if (ShellNoServiceWorkers.wipe(ctx)) {
+            com.getcapacitor.Logger.warn("shell-update", "deleted a stored service worker");
+        }
+
         // A new APK starts on its own bundle (KEY_APK_INSTALLED_AT says why
         // Capacitor's check does not do this here). Not a failure, so nothing
         // is marked bad: the OTA check simply runs again from the APK's build.

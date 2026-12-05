@@ -91,4 +91,39 @@ public class ShellTlsPinsTest {
         assertNull(b.get(HOST_A));
         assertEquals(OTHER_SPKI, b.get(HOST_B));
     }
+
+    private static final String ORIGIN_A = "https://192.168.1.5:8771";
+    private static final String ORIGIN_B = "https://192.168.1.9:8771";
+
+    @Test
+    public void aKeyAtAnotherDesktopsOriginIsRefused() {
+        ShellTlsPins.Book b = new ShellTlsPins.Book();
+        b.set(HOST_A, CERT_SPKI, java.util.Arrays.asList(ORIGIN_A));
+        b.set(HOST_B, OTHER_SPKI, java.util.Arrays.asList(ORIGIN_B));
+        assertEquals(HOST_A, b.hostIdAt(CERT_SPKI, ORIGIN_A + "/ws"));
+        assertEquals(HOST_B, b.hostIdAt(OTHER_SPKI, ORIGIN_B + "/api/x"));
+        assertNull("A's key at B's origin is refused", b.hostIdAt(CERT_SPKI, ORIGIN_B + "/ws"));
+        assertNull("B's key at A's origin is refused", b.hostIdAt(OTHER_SPKI, ORIGIN_A));
+        assertNull("an address that does not parse is refused", b.hostIdAt(CERT_SPKI, "not a url"));
+        assertNull(b.hostIdAt(CERT_SPKI, null));
+    }
+
+    @Test
+    public void aPinWithNoOriginsSpeaksForNoAddress() {
+        ShellTlsPins.Book b = new ShellTlsPins.Book();
+        b.set(HOST_A, CERT_SPKI);
+        assertNull(b.hostIdAt(CERT_SPKI, ORIGIN_A));
+    }
+
+    @Test
+    public void onlyHttpsOriginsCountAndAChangeReplaces() {
+        ShellTlsPins.Book b = new ShellTlsPins.Book();
+        assertEquals(ShellTlsPins.Outcome.ADDED, b.set(HOST_A, CERT_SPKI, java.util.Arrays.asList("http://192.168.1.5:8770", ORIGIN_A)));
+        assertEquals(java.util.Collections.singleton(ORIGIN_A), b.originsOf(HOST_A));
+        assertEquals(ShellTlsPins.Outcome.SAME, b.set(HOST_A, CERT_SPKI, java.util.Arrays.asList(ORIGIN_A)));
+        assertEquals("same key at new addresses: the WebView must ask again",
+                ShellTlsPins.Outcome.REPLACED, b.set(HOST_A, CERT_SPKI, java.util.Arrays.asList(ORIGIN_B)));
+        assertTrue(b.remove(HOST_A));
+        assertTrue(b.originsOf(HOST_A).isEmpty());
+    }
 }

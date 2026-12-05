@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BRAND } from "../packages/shared/dist/brand.js";
 
 /** Set beside `TMUX_TMPDIR` by whoever created the directory, so a child knows it was isolated. */
 export const ISO_MARK = "E2E_TMUX_TMPDIR";
@@ -94,3 +95,7 @@ export function isolateTmux() {
 }
 
 isolateTmux();
+// Every host a test spawns by hand (`...process.env`) exits once the script is gone: a hang guard's
+// `process.exit`, a ctrl-C or a killed runner skips its `stop()`, and orphans ran for days (2026-12-04).
+// Here and not in lib-brand: scripts that are no test import that too, and may start a real host.
+process.env[`${BRAND.envPrefix}EXIT_WITH_PARENT`] = "1";

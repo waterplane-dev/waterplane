@@ -13,9 +13,10 @@ import { join } from "node:path";
 import { CANDIDATE_ID_RE, PENDING_NOTE, type CodeWalk, type DiskDeleteResult, type DiskEntry, type DiskScan, type DiskSide, type DiskState, type DiskVolume, type LargeScan } from "../shared/wire.mjs";
 import {
   buildCandidates, codeOnTap, driveForm, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveTmp, resolveWinCaches,
-  resolveWinTemp, safeToRemove, showOnly, sideOfPath, tilde, walkRoot, winHomeOf, type Candidate, type Category, type Roots,
+  resolveWinTemp, showOnly, sideOfPath, tilde, walkRoot, winHomeOf, type Candidate, type Category, type Roots,
 } from "./candidates.mjs";
 import { findLarge } from "./large.mjs";
+import { safeToRemove } from "./guard.mjs";
 import { diskOf, listVolumes } from "./volumes.mjs";
 import { measure, measureWindows, pool, run, volumeOf, windowsVolume, type Measured } from "./run.mjs";
 
@@ -105,7 +106,12 @@ const isBuild = (e: DiskEntry) => e.id.startsWith("build:");
 const isNm = (e: DiskEntry) => e.id.startsWith("nm:");
 const bySize = (a: DiskEntry, b: DiskEntry) => (b.sizeKb ?? -1) - (a.sizeKb ?? -1);
 
-export function createEngine(r: Roots, notify: () => void): Engine {
+/**
+ * `refreshRoots`: what a roots field that can change while the daemon runs (the Windows home on WSL,
+ * which a timed-out cmd.exe leaves unknown) is now. Asked at the start of every scan and merged into
+ * `r`, so a lookup that failed at start-up is retried by a later scan, not only after a re-activation.
+ */
+export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => Promise<Partial<Roots>>): Engine {
   let scanning: Promise<void> | null = null;
   let scanStartedAt: number | null = null;
   let last: DiskScan | null = null;
@@ -317,6 +323,7 @@ export function createEngine(r: Roots, notify: () => void): Engine {
     codeWanted = withCode;
     scanStartedAt = Date.now();
     scanning = (async () => {
+      if (refreshRoots) { try { Object.assign(r, await refreshRoots()); } catch { /* keep the roots as they were */ } }
       if (withFast || !last) {
         phase = "fast";
         try { await doFast(); } catch (e) { last = last ? { ...last, notes: [...last.notes, `The last scan failed: ${(e as Error).message}`] } : null; }

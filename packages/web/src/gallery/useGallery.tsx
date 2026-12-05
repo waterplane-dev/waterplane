@@ -9,6 +9,7 @@ import { downloadStatus } from "../downloadState";
 import { canFullRes, repoOfRow, thumbForRow, urlForRow, viewForRow } from "./galleryUrls";
 import type { GalleryProps, Row } from "./galleryTypes";
 import { useGalleryOpen } from "./useGalleryOpen";
+import { newerOpenRow } from "./galleryOpenSync";
 import { useGalleryListing } from "./useGalleryListing";
 import { useGalleryViewer } from "./useGalleryViewer";
 import { useGalleryPick } from "./useGalleryPick";
@@ -22,7 +23,7 @@ import { useGalleryPick } from "./useGalleryPick";
  */
 export function useGallery(props: GalleryProps) {
   const { repoId, openFile, onClose } = props;
-  const { open, showFile, closeDoc } = useGalleryOpen({ openFile, onClose });
+  const { open, showFile, refreshOpen, closeDoc } = useGalleryOpen({ openFile, onClose });
   const [copied, setCopied] = useState<string | null>(null);
   // Transient confirmation for actions the app hands off and can no longer see —
   // a browser download is the case that matters: on a slow link the tap has no
@@ -48,6 +49,10 @@ export function useGallery(props: GalleryProps) {
   const lst = useGalleryListing(props);
   const { scope, files, loading, setReload } = lst;
   const vw = useGalleryViewer({ open, scope, repoId });
+  // A same-path regeneration lands in the listing with a later mtime: follow it (galleryOpenSync.ts).
+  useEffect(() => { const fresh = newerOpenRow(open, files, repoId); if (fresh) refreshOpen(fresh); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the listing; `open` is read for path/mtime only
+  [files]);
   const { fullRes, docRaw, markTick } = vw;
 
   /** Chip class — `busy` marks the chip whose listing is on the wire, so the tap

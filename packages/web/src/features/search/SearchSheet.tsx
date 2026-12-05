@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, BookOpen, CornerUpRight, ListTodo, MessageSquare, Search, Slash } from "lucide-react";
 import type { SessionInfo, SessionSearchMatch, SessionSearchResult, SessionSearchScope } from "@waterplane/shared";

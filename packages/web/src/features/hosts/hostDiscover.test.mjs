@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foundRows, healthVerdict, passwordSentence, emptyFoundText, foundSub } from "../../hostDiscover.ts";
-import { pairLinkOf, pairShareText, canCopyDirectly, CLIPBOARD_NEEDS_HTTPS } from "./pairShare.ts";
+import { pairLinkOf, pairModes, pairWebUrl, pairShareText, canCopyDirectly, CLIPBOARD_NEEDS_HTTPS } from "./pairShare.ts";
 
 const peer = (name, addr, gated = false) => ({ name, addr, os: "linux", gated });
 const saved = (id, base) => ({ id, name: id, base });
@@ -78,6 +78,16 @@ test("a new phone with no Tailscale gets the LAN deep link, and a landing URL ne
   assert.match(pairShareText(m, null, true), /waterplane:\/\/pair\?u=lan/);
   assert.doesNotMatch(pairShareText(m, null, true), /\/pair\/ABCDEFGH/);
   assert.equal(pairLinkOf({ ...m, lanDeepLink: undefined }, true), m.landingUrl, "no LAN bound: nothing to offer");
+});
+
+test("the browser QR is offered whenever the Wi-Fi is bound, and carries the address with no code", () => {
+  const both = { base: "http://100.64.0.5:8770", lanBase: "http://192.168.1.20:8770", lanDeepLink: "waterplane://pair?u=lan&c=ABCDEFGH" };
+  assert.deepEqual(pairModes(both), ["tailnet", "lanApp", "lanWeb"]);
+  assert.deepEqual(pairModes({ base: both.lanBase, lanBase: both.lanBase }), ["lanApp", "lanWeb"], "no tailnet: the app QR first");
+  assert.deepEqual(pairModes({ base: both.base }), ["tailnet"], "no Wi-Fi bound: nothing to add");
+  assert.equal(pairWebUrl(both), "http://192.168.1.20:8770/");
+  assert.doesNotMatch(pairWebUrl(both), /ABCDEFGH|pair/);
+  assert.equal(pairWebUrl({ base: both.base }), null);
 });
 
 test("clipboard: direct only in a secure context that has one; the sentence says https", () => {

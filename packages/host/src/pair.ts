@@ -2,8 +2,9 @@
  * Pairing a new phone by QR: the code store, the three routes and the
  * host-rendered landing page.
  *
- *   POST /api/pair/mint              behind the gate (loopback, an ungated
- *                                    Tailscale peer, or a valid token)
+ *   POST /api/pair/mint              behind the gate, and only for a peer that
+ *                                    `auth.canManage` (loopback, tailnet), never
+ *                                    a LAN token
  *   POST /api/pair/redeem {code, deviceName}
  *                                    PRE-auth — the code IS the credential —
  *                                    rate-limited per remote IP
@@ -32,16 +33,25 @@
  * page. `/pair/*` is NOT in `OPAQUE_READ_ROUTES` and passes no origin check:
  * it is a top-level navigation, not an `/api/` call.
  *
- * **A code never crosses a plain socket and lives.** A code in a request line is read by whoever
- * relays it, who then holds the PAKE secret and can play host. So on a socket that is not loopback,
- * the tailnet, `tailscale serve` or TLS, a live code is BURNED, before the rate limit and the method
- * check, because a relay could spend the limit first and then forward the code. What that socket
- * gets is a page with no deep link, no APK and nothing about this desktop.
+ * **A code never crosses a socket nobody verified and lives** (`codeMayCross`). A code in a request
+ * line or a redeem body is read by whoever relays it, who then holds the PAKE secret and can play
+ * host. A socket it may cross is loopback, the tailnet (`tailscale serve` arrives as one), or TLS
+ * that a browser verified: the handshake asked for the browser certificate's name, or the live leaf
+ * is a person's own CA-issued one. Anywhere else (plain LAN, Funnel, unknown, and the self-signed
+ * leaf only the app can check) a live code is BURNED. On the landing page that comes before the
+ * rate limit and the method check, because a relay could spend the limit first and then forward
+ * the code; what that socket gets is a page with no deep link, no APK and nothing about this
+ * desktop. On `POST /api/pair/redeem` it comes after the body is read and before the rate limit and
+ * any token, answered 403 `used` with `REDEEM_PLAIN_NOTE`, but only when a password is set: with
+ * none, `redeemHash` refuses such a socket `no-password` and the code stays unspent (the phone has
+ * marked it dead and says so). PAKE (`pairpake.ts`) is the route the app takes over a network
+ * nobody trusts; it sends no code.
  *
- * Redeem mints a device token (a ledger row, `auth.issueToken`) only when a
- * password is set — deny-until-set. With none set a loopback/Tailscale peer
- * needs no token and is told so; a LAN peer is refused BEFORE the code is spent.
- * The LAN identity secret goes only to a loopback/Tailscale redeemer, as
+ * Redeem mints a device token (a ledger row, `auth.issueToken`) only when a password is set,
+ * deny-until-set. With none set a loopback/Tailscale peer needs no token and is told so. A
+ * passive code without a password is refused unspent too. The redeem checks the code's state
+ * (404 unknown, 410 expired or spent) before either refusal, then spends it. The LAN identity
+ * secret goes only to a loopback/Tailscale redeemer that is not passive, as
  * `GET /api/lan/identity` does, or under a PAKE seal.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -55,11 +65,11 @@ import {
 } from "@waterplane/shared";
 import { tokenFromRequest, type AuthManager } from "./auth.js";
 import { lanIdentity } from "./lanid.js";
-import type { LanTlsFacts } from "./lantls.js";
-import { hostName, isEncryptedSocket, lanIps, requestPeerKind, serveHttpsUrl, tailscaleIp } from "./net.js";
+import { lanTlsCaLeaf, type LanTlsFacts } from "./lantls.js";
+import { hostName, lanIps, requestPeerKind, serveHttpsUrl, tailscaleIp, tlsServerName } from "./net.js";
 import { PAKE_MISS_CAP, PakeSessions, pairLinkFacts, pakeFinish, pakeStart } from "./pairpake.js";
 import { RateLimiter, rateKey } from "./ratelimit.js";
-import { corsHeaders } from "./origin.js";
+import { corsHeaders, isBrowserName } from "./origin.js";
 import { env } from "./env.js";
 
 /** Live (unspent, unexpired) codes at once; a mint past it drops the oldest. */
@@ -473,6 +483,8 @@ async function handlePake(req: IncomingMessage, res: ServerResponse, which: "sta
   reply(req, res, r.status, r.body);
 }
 
+const REDEEM_PLAIN_NOTE = "This pairing code came over an unprotected connection, so the desktop cancelled it. Show a new code and pair from the app (encrypted pairing), or sign in with the password in a browser.";
+
 /** `POST /api/pair/redeem` and `/api/pair/pake/*`, before the auth gate. True when it answered. */
 export async function handlePairPreAuth(req: IncomingMessage, res: ServerResponse, kind: PeerKind, deps: PairDeps): Promise<boolean> {
   const path = (req.url ?? "/").split("?")[0];
@@ -480,12 +492,24 @@ export async function handlePairPreAuth(req: IncomingMessage, res: ServerRespons
   if (path !== "/api/pair/redeem" && !pake) return false;
   if (req.method !== "POST") { reply(req, res, 405, { error: "POST only" }); return true; }
   if (pake) { await handlePake(req, res, pake, kind, deps); return true; }
+  // A code in a redeem body has crossed the socket too: on one it may not cross, it is spent for
+  // nobody (as on the landing page) and the redeem is refused, before the rate limit and before
+  // any token is minted. A desktop that speaks PAKE needs no plain-socket redeem from the app.
+  // Not with no password set: there `redeemPair` refuses `no-password` on such a socket with the code
+  // unspent (a LAN peer can never hold a token from it), and the phone has marked the code dead.
+  const body = await readJson(req);
+  const sent = normalizePairCode(body.code);
+  if (sent && deps.auth.isEnabled() && !codeMayCross(kind, req.socket)) {
+    deps.store.burn(sent);
+    reply(req, res, 403, refuse("used", REDEEM_PLAIN_NOTE));
+    return true;
+  }
   const key = rateKey(req);
   if (!redeemLimit.take(key)) {
     reply(req, res, 429, refuse("rate-limited"), { "retry-after": String(Math.ceil(redeemLimit.retryAfterMs(key) / 1000) || 1) });
     return true;
   }
-  const r = await redeemPair(await readJson(req), kind, deps, tokenFromRequest(req.headers));
+  const r = await redeemPair(body, kind, deps, tokenFromRequest(req.headers));
   reply(req, res, r.status, r.body);
   return true;
 }
@@ -570,9 +594,12 @@ export function plainSocketPage(): string {
 }
 
 /** Whether a code may cross this request's socket: the one reading of `requestPeerKind` for it.
- *  `lan`, `public` (a Funnel request is one) and `unknown` are plain unless the socket is TLS. */
+ *  `lan`, `public` (a Funnel request is one) and `unknown` are plain unless the socket is TLS and a
+ *  browser verified what it presented: either the handshake asked for the browser certificate's
+ *  name, or the live leaf is a person's own CA-issued one (`lanTlsCaLeaf`). The self-signed leaf is
+ *  checkable only by the app, which pairs by PAKE and never sends a code here. */
 export function codeMayCross(kind: PeerKind, socket: object): boolean {
-  return kind === "loopback" || kind === "tailscale" || isEncryptedSocket(socket);
+  return kind === "loopback" || kind === "tailscale" || isBrowserName(tlsServerName(socket)) || lanTlsCaLeaf(socket);
 }
 
 /** The page for a live code. Pure: tests render it without a server. */
@@ -621,7 +648,7 @@ export async function handlePairPage(req: IncomingMessage, res: ServerResponse, 
   const path = (req.url ?? "/").split("?")[0] ?? "/";
   const p = pairPathCode(path);
   // First of all: the code has crossed the socket by now, whatever this request turns out to be.
-  const burned = !!p && !codeMayCross(requestPeerKind(req.socket.remoteAddress, req.headers), req.socket) && deps.store.burn(p.code);
+  const burned = !!p && !codeMayCross(requestPeerKind(req.socket.remoteAddress, req.headers, req.socket.localAddress), req.socket) && deps.store.burn(p.code);
   if (method !== "GET" && method !== "HEAD") { res.writeHead(405, { ...PAGE_HEADERS, allow: "GET, HEAD" }); res.end(); return; }
   const invalid = (status: number) => { res.writeHead(status, PAGE_HEADERS); res.end(method === "HEAD" ? undefined : invalidPage()); };
   if (!landingLimit.take(rateKey(req))) { invalid(429); return; }

@@ -13,7 +13,7 @@
   "dependencies": {
     "@noble/curves": "2.4.0",
     "@waterplane/shared": "*",
-    "@xterm/headless": "^5.5.0",
+    "@xterm/headless": "^6.0.0",
     "node-pty": "1.2.0-beta.15",
     "ws": "^8.23.0"
   },

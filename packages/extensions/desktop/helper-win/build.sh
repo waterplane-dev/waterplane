@@ -38,8 +38,7 @@ CSC="$(wslpath -u "$SYSROOT")/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 [ -f "$CSC" ] || no_toolchain "no $CSC"
 WTEMP="$(wincmd 'echo %TEMP%')"
 [ -n "$WTEMP" ] || no_toolchain "no Windows %TEMP%"
-BUILD="$(wslpath -u "$WTEMP")/wp-desktop-build.$$"
-mkdir -p "$BUILD"
+BUILD="$(mktemp -d "$(wslpath -u "$WTEMP")/wp-desktop-build.XXXXXXXX")"
 trap 'rm -rf "$BUILD"' EXIT
 (cd "$HERE" && cp "${SOURCES[@]}" "$BUILD/")
 LOG="$BUILD/csc.log"

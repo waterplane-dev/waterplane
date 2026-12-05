@@ -108,8 +108,8 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
   const geomRef = useRef({ cols: 0, rows: 0 });
   // Read inside the touch handlers, which are bound once for the terminal's
   // lifetime and would otherwise capture the mount-time values for ever.
-  const liveRef = useRef({ linkUp, onScreen, onCursorLine, onReachBack, onScrollStalled, onLongPress });
-  liveRef.current = { linkUp, onScreen, onCursorLine, onReachBack, onScrollStalled, onLongPress };
+  const liveRef = useRef({ onInput, linkUp, onScreen, onCursorLine, onReachBack, onScrollStalled, onLongPress });
+  liveRef.current = { onInput, linkUp, onScreen, onCursorLine, onReachBack, onScrollStalled, onLongPress };
   /** Snapshot timer. A claude repaint is a burst of writes, and the grid is
    *  only worth reading once it stops moving — mid-repaint it is half-drawn. */
   const snapTimer = useRef<number | undefined>(undefined);
@@ -159,7 +159,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       void copyText(term.getSelection()).then((ok) => { if (!ok) showToast("the clipboard refused it here — use Select text to copy it"); });
       return false;
     });
-    term.onData(onInput);
+    term.onData((d) => liveRef.current.onInput(d));
     termRef.current = term;
     // Light/dark applied to a LIVE grid. `term.options.theme` is a full
     // re-assignment (xterm has no per-key setter), and the renderer repaints the
@@ -224,7 +224,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       // separate `session.input` frames is a dozen round trips on a link that
       // is already the reason scrolling feels broken.
       const code = lines < 0 ? 64 : 65;
-      onInput(`\x1b[<${code};1;1M`.repeat(Math.abs(lines)));
+      liveRef.current.onInput(`\x1b[<${code};1;1M`.repeat(Math.abs(lines)));
       // A scroll is only real once the TUI redraws. On a link slow enough to be
       // the reason someone is reading this, and at the top of the TUI's own
       // history, the answer is the same: nothing moves and the gesture looks
@@ -316,7 +316,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       term.dispose();
       termRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only: TermArea keys this view per session, so `onInput` and `report`'s `onResize` are that session's; the touch handlers read `liveRef`
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only: TermArea keys this view per session, so `report`'s `onResize` is that session's; input and the touch handlers read `liveRef`, so a send can never reach an old session id
   }, []);
 
   // Flush any not-yet-written chunks whenever the parent signals new data.

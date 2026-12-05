@@ -35,6 +35,9 @@ export function useGalleryOpen({ openFile, onClose }: Pick<GalleryProps, "openFi
   /** Move the viewer to a file (or shut it). Everything but `closeDoc` goes
    *  through here — see `directRef`. */
   const showFile = (f: Row | null) => { directRef.current = false; setOpen(f); };
+  /** Swap the open row for the listing's newer copy of the SAME file. Not a move
+   *  of the viewer, so it leaves `directRef` alone. */
+  const refreshOpen = (f: Row) => setOpen(f);
   /** Close the open document. On a direct open that means closing the gallery
    *  itself; on the ordinary browse-then-open path × still means "back to the
    *  pictures", which is the grid this viewer is sitting on top of. */
@@ -42,5 +45,5 @@ export function useGalleryOpen({ openFile, onClose }: Pick<GalleryProps, "openFi
   // Back — the gesture as much as the arrow — shuts the document and leaves the
   // grid. A DIRECT open is no step: Back leaves the gallery, like its ×.
   useBackStep(open !== null && !directRef.current, () => showFile(null));
-  return { open, showFile, closeDoc };
+  return { open, showFile, refreshOpen, closeDoc };
 }

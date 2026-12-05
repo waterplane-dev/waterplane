@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { basename } from "node:path";
@@ -8,17 +7,13 @@ import { SessionScreenLog } from "./screenlog.js";
 import type { RenderRow } from "./render.js";
 import type { ClosedBy, ContextSeriesDoc, FollowUp, PermissionMode, HistoryEntry, LaunchOpts, LimitResumeMode, SessionBudget, SessionBudgetCal, SessionInfo, SessionLimit, SessionOrigin, SessionSearchResult, SessionSearchScope, SessionShellDetail, ShellLink, TranscriptDoc, TranscriptToolDetail } from "@waterplane/shared";
 import { ptySize, SCREENLOG_MAX_LINES, sessionBudgetVerdict, launchModeRefusal } from "@waterplane/shared";
-import { stripAnsi } from "./prompt.js";
-import { detectUpdateBanner } from "./update.js";
 import { DEFAULT_BACKEND, derive, namesStoreReader, resolveBackend, type BackendDescriptor } from "./backends/index.js"; import { backendBinRefusal } from "./binguard.js"; import { askRulesForCwd } from "./askrules.js"; import { holdAskRulesFor } from "./answergate.js";
 import type { ClosedRow, LiveMeta, RecentRow, Session, SessionCore } from "./sessions/core.js";
 // After the flat imports, before the slices (which import knobs too). Not behaviour: nothing
 // in the host assigns process.env at import (tools/hostshape.test.mjs checks that).
 import {
-  SCROLLBACK_LIMIT, RAW_CAPTURE_CAP, REMOTE_URL_RE,
   IDLE_PING_MS,
   LIMIT_SWEEP_MS,
-  TMUX_SERVER, TMUX_PREFIX,
 } from "./sessions/knobs.js";
 // After knobs, which tmux.ts also imports: knobs is still evaluated first.
 import { adoptOrPark, armOrphanSweep, deleteLive, exitReport, hasLiveTmux, liveTmuxIds, loadLive, persistLive, reattach, reclaimStaleLive, retryParked, settleParked, spawnBackend } from "./sessions/tmux.js";
@@ -36,14 +31,11 @@ import { ResumeSlice } from "./sessions/resume.js";
 import * as turn from "./sessions/turn.js"; import * as askwatch from "./sessions/askwatch.js"; import * as agentpoll from "./sessions/agentpoll.js"; import * as loopwatch from "./sessions/loopwatch.js"; import * as idle from "./sessions/idlewatch.js";
 import * as boxes from "./sessions/boxes.js"; import * as boxread from "./sessions/boxread.js";
 import * as drive from "./sessions/drive.js";
-import * as record from "./sessions/record.js";
+import * as record from "./sessions/record.js"; import { handlePtyData } from "./sessions/ptydata.js"; import { rediscover } from "./sessions/rediscover.js";
 import { endSession } from "./sessions/endsession.js";
 import * as links from "./sessions/links.js"; import * as mode from "./sessions/livemode.js"; import * as halt from "./sessions/haltall.js"; import { finishLaunch } from "./launchfiles.js"; import { repoInstructions, withHostApi } from "./reposkill.js";
 import type { Clock } from "./waitclock.js";
 import { env } from "./env.js"; import { answerTermQueries, lateQueryLog } from "./termqueries.js"; import { hostTermColors } from "./themeoverlay.js";
-/** Matches DECSET/DECRST private-mode sequences, e.g. `\x1b[?1049h`, `\x1b[?1000;1006h`. */
-const PRIVATE_MODE_RE = /\x1b\[\?([0-9;]+)([hl])/g;
-
 /**
  * Owns every live `claude` PTY. Emits:
  *  - 'data'   (id, chunk, seq)      seq = cumulative output offset after this chunk
@@ -346,73 +338,7 @@ export class SessionManager extends EventEmitter {
     if (!info.backendSessionId && namesStoreReader(backend)) this.watchBackendId(session);
 
     // The tmux client's terminal queries: answered, and STRIPPED before any consumer below (`termqueries.ts`).
-    const queries = answerTermQueries(proc, (chunk) => {
-      session.scrollback = (session.scrollback + chunk).slice(-SCROLLBACK_LIMIT);
-      // What was SHOWN, written down as it happens. It cannot be read back
-      // later: the CLI draws in the alternate screen, which keeps no
-      // scrollback, so a replay of the ring is one screen however long the
-      // session has run (`screenlog.ts` carries the measurement). Cheap — the
-      // bytes are parsed once, incrementally, and the grid is read on a
-      // debounce.
-      session.screenLog?.write(chunk);
-      session.seq += chunk.length; // monotonic output offset for resumable replay
-      session.lastDataAt = Date.now();
-      session.sawData = true;
-      // Track DECSET private modes so we can reconstruct terminal state on replay.
-      PRIVATE_MODE_RE.lastIndex = 0;
-      for (let mm = PRIVATE_MODE_RE.exec(chunk); mm; mm = PRIVATE_MODE_RE.exec(chunk)) {
-        const on = mm[2] === "h";
-        for (const part of (mm[1] ?? "").split(";")) {
-          const num = Number(part);
-          if (!num) continue;
-          if (on) session.privateModes.add(num); else session.privateModes.delete(num);
-        }
-      }
-      // While a prompt's turn is in flight, buffer raw output to clean on idle.
-      if (session.capturing) session.captureBuf = (session.captureBuf + chunk).slice(-RAW_CAPTURE_CAP);
-      // Capture the claude.ai session URL once it appears (remote-control sessions).
-      if (session.info.remoteControlled && !session.info.remoteUrl) {
-        const m = REMOTE_URL_RE.exec(session.scrollback);
-        if (m) { session.info.remoteUrl = m[0]; this.emit("updated", session.info); }
-      }
-      // New output does NOT retire a prompt: a choice box
-      // sits on screen with the TUI's working line animating under it, so
-      // clearing here and re-detecting only after 600 ms of quiet made a LIVE
-      // dialog blink in and out about once a second — visible for a fraction of
-      // a second at a time, impossible to read and impossible to tap. Only the
-      // verifier (checkPrompt → applyPrompt, strict, against the rendered
-      // screen) may clear a prompt, and scheduleChecks guarantees it still runs
-      // under a repaint storm.
-      // A numbered-choice suggestion belongs to the box, so it lives exactly as
-      // long as the box does (cleared in applyPrompt); a free-text REPLY
-      // suggestion survives cosmetic redraws and is cleared on real input
-      // instead (see input()/write()).
-      const sug = session.info.suggestion;
-      const replySug = sug && sug.choice == null && sug.reply != null;
-      const staleChoiceSug = !!sug && !replySug && !session.info.prompt;
-      if (staleChoiceSug) {
-        session.info.suggestion = null;
-        this.emit("updated", session.info);
-      }
-      // Nor does output alone end idle: a redraw is not work (`sessions/idlewatch.ts`).
-      idle.noteOutput(this.core, session, session.seq - chunk.length);
-      // The CLI prints its own "Update available!" nag when npm is ahead of the
-      // installed binary — surface it so the in-app update button appears even
-      // while the Homebrew cask lags. Scan only FRESH output (a short rolling
-      // tail carries splits across chunks); a stale nag in scrollback won't
-      // re-fire. Forward once per distinct version.
-      session.updateTail = ((session.updateTail || "") + chunk).slice(-400);
-      const ban = detectUpdateBanner(stripAnsi(session.updateTail));
-      if (ban.available) {
-        const key = ban.latest ?? "";
-        if (session.updateBannerSeen !== key) {
-          session.updateBannerSeen = key;
-          this.emit("updateBanner", ban.latest);
-        }
-      }
-      this.emit("data", id, chunk, session.seq);
-      this.scheduleChecks(session);
-    }, { colors: hostTermColors }, lateQueryLog(id, info.title)); // a fork's terminal colours (`themeoverlay.ts`), else TERM_COLORS.dark
+    const queries = answerTermQueries(proc, (chunk) => handlePtyData(this.core, id, session, chunk, idle.noteOutput), { colors: hostTermColors }, lateQueryLog(id, info.title)); // a fork's terminal colours (`themeoverlay.ts`), else TERM_COLORS.dark
     proc.onExit(({ exitCode, signal }) => { this.channel.detach(session); queries.dispose(); // the side channel goes with the PTY, detached or ended
       // Detach (close-keep-alive): our tmux CLIENT died but the session lives on
       // in the tmux server. Don't announce it as closed/exited — it isn't.
@@ -439,8 +365,6 @@ export class SessionManager extends EventEmitter {
   // `register` and `rediscover` below; slices reach them through `core`.
   private spawnBackend(id: string, cwd: string, cols: number, rows: number, args: string[], backend: BackendDescriptor, launchEnv?: Readonly<Record<string, string>>, dropEnv?: readonly string[]): IPty { return spawnBackend(this.core, id, cwd, cols, rows, args, backend, launchEnv, dropEnv); }
   private persistLive(m: LiveMeta): void { persistLive(this.core, m); }
-  private loadLive(id: string): LiveMeta | null { return loadLive(this.core, id); }
-  private armOrphanSweep(): void { armOrphanSweep(this.core); }
 
   // ── conversation ids and the running model (sessions/convid.ts): one-line
   // delegations for `register`; slices reach them through `core`.
@@ -454,35 +378,11 @@ export class SessionManager extends EventEmitter {
    * pane is provably gone onto *Recently closed* (`reclaimStaleLive` — past a `tmux ls` that SUCCEEDED,
    * or, when it failed, only those last written before this machine booted).
    */
-  rediscover(): void {
-    // The orphan sweep is armed from HERE, not from `main.ts`, because its whole correctness rests
-    // on being asked after this has run: an id is alive if it is in the session map OR in `live/`,
-    // and both are settled below. The timer is deferred and unref'd, so boot never waits on it.
-    this.armOrphanSweep();
-    let out = "";
-    try { out = execFileSync("tmux", ["-L", TMUX_SERVER, "ls", "-F", "#{session_name}"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
-    catch { reclaimStaleLive(this.core, null); return; } // no server ⇒ nothing to re-attach; after a reboot this is the usual answer
-    const names = new Set(out.split("\n").map((s) => s.trim()).filter(Boolean)); for (const name of names) {
-      if (!name.startsWith(TMUX_PREFIX)) continue;
-      const id = name.slice(TMUX_PREFIX.length);
-      if (this.sessions.has(id)) continue;
-      // Only adopt a session we have a persisted live-record for under THIS root.
-      // Every session we spawn writes one immediately (persistLive), so a real
-      // session always has it; a `waterplane_*` pane with no record is not ours (a
-      // leaked/foreign session sharing the socket) — skip it rather than
-      // synthesizing metadata and adopting (and thereby persisting) it, which is
-      // how test-stub sessions used to naturalize into the real UI.
-      const meta = this.loadLive(id);
-      if (!meta) continue;
-      try { adoptOrPark(this.core, meta); } catch { /* skip a session we can't attach */ } // unknown backend ⇒ parked: `parked()`
-    }
-    reclaimStaleLive(this.core, names); // a failed `ls` is never read as empty (above: null); after adoption, so map + parked are the `keep`
-  }
+  rediscover(): void { rediscover(this.core, (meta) => adoptOrPark(this.core, meta), (names) => reclaimStaleLive(this.core, names)); } // `sessions/rediscover.ts`: the orphan sweep is armed first, from there
   parked(who?: (backendId: string) => string | null): void { if (who) { settleParked(this.core, who); this.channel.sweep(); } else retryParked(this.core); } // `tmux.ts`: no `who` = backends changed, adopt; `who` = plugins settled, close what is left naming its plugin — and reap what a GONE session left behind (`sidechannel.ts`'s `sweep`)
 
   // ── boxes (sessions/boxes.ts): the choice box — when to look, reading and publishing it, the
   // answer walks. The private delegation is for `register`.
-  private scheduleChecks(s: Session): void { boxread.scheduleChecks(this.core, s); }
   answerBox(id: string, choice: number, opts?: { walk?: boolean; byPerson?: boolean; text?: string }): Promise<{ ok: boolean; reason?: string }> { return boxes.answerBox(this.core, id, choice, opts); }
 
   // ── turn (sessions/turn.ts): the turn flag and the hook lifecycle (the turn watch and the

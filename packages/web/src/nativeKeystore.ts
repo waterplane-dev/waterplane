@@ -4,12 +4,14 @@
  * knows nothing about what they are for.
  *
  * The key is AES-256-GCM inside the Android Keystore (StrongBox when there is
- * one), in one of two kinds. The default (`auth: "biometric"`, and every key an
+ * one), or on iOS derived inside the Secure Enclave from an Enclave P-256 key
+ * (`ShellKeystorePlugin.swift` says why), in one of two kinds. The default (`auth: "biometric"`, and every key an
  * older shell made) is bound per use to a STRONG biometric and invalidated when
  * a new fingerprint is enrolled. `generate({auth: "any"})` is opened by a
  * fingerprint OR the phone's PIN, pattern or password: it needs a screen lock,
  * not a finger, a new fingerprint leaves it alone, and removing or changing the
- * screen lock destroys it. Either way every `wrap` / `unwrap` shows the system's
+ * screen lock destroys it (iOS: Face ID/Touch ID for the default kind, the
+ * passcode too for `any`). Either way every `wrap` / `unwrap` shows the system's
  * sheet; nothing here can use the key without one.
  *
  * Reached off the global Capacitor injects (`nativePlugin("Keystore")` ⇒
@@ -25,6 +27,7 @@
 import { PLAIN_ROUTE_NO_FINGERPRINT } from "@waterplane/shared";
 import { plainHostRoute } from "./hostUrl.ts";
 import { nativePlugin } from "./shellBridge.ts";
+import { createStore, useStore } from "./sdk/store.ts";
 
 /** The refusal words. All but `unavailable` come from the shell. */
 export const KEYSTORE_CODES = [
@@ -53,8 +56,12 @@ export interface KeystoreStatus {
   hardware: boolean;
   /** …and at least one strong biometric is enrolled. */
   enrolled: boolean;
-  /** The phone advertises a StrongBox keystore. */
+  /** The phone advertises a StrongBox keystore (iOS: a Secure Enclave). */
   strongBox: boolean;
+  /** What the phone calls its sensor; only a shell that knows says (iOS). Read by `lockNouns.ts`. */
+  biometry?: "faceID" | "touchID" | "opticID" | "none";
+  /** What the phone calls its lock secret; only a shell that knows says (iOS: `passcode`). */
+  credential?: "passcode";
 }
 
 /** What a fingerprint sheet says. `title` defaults natively to "Confirm it's you". */
@@ -73,6 +80,8 @@ export interface KeystoreLockStatus {
   enrolled: boolean;
   /** The phone has a PIN, pattern or password. */
   screenLock: boolean;
+  biometry?: KeystoreStatus["biometry"];
+  credential?: KeystoreStatus["credential"];
 }
 
 /** How the sheet was passed. Said for the record; nothing may branch on it. */
@@ -96,9 +105,20 @@ type Plugin = {
   lockStatus?(): Promise<KeystoreLockStatus>;
 };
 
+let nounsAsked = false;
+
 function plugin(): Plugin | null {
   const p = nativePlugin<Plugin>("Keystore");
-  return p && typeof p.wrap === "function" ? p : null;
+  if (!p || typeof p.wrap !== "function") return null;
+  if (!nounsAsked) {
+    // Once, no sheet: what this phone calls its sensor, before a sentence needs it.
+    nounsAsked = true;
+    try {
+      const read = typeof p.lockStatus === "function" ? p.lockStatus() : typeof p.status === "function" ? p.status() : null;
+      if (read) void Promise.resolve(read).then(learnLockNouns, () => {});
+    } catch { /* no reading: the default words stay */ }
+  }
+  return p;
 }
 
 /**
@@ -153,7 +173,11 @@ export const nativeKeystore = {
   },
   /** Sensor, enrolment and StrongBox — no fingerprint asked. */
   status(): Promise<KeystoreStatus> {
-    return call((p) => p.status());
+    return call(async (p) => {
+      const r = await p.status();
+      learnLockNouns(r);
+      return r;
+    });
   },
   has(o: { alias: string }): Promise<{ exists: boolean }> {
     return call(async (p) => ({ exists: !!(await p.has({ alias: o.alias }))?.exists }));
@@ -199,8 +223,122 @@ export const nativeKeystore = {
   lockStatus(): Promise<KeystoreLockStatus> {
     return call(async (p) => {
       if (!p.lockStatus) throw UNAVAILABLE;
-      return p.lockStatus();
+      const r = await p.lockStatus();
+      learnLockNouns(r);
+      return r;
     });
   },
 };
 export type NativeKeystore = typeof nativeKeystore;
+
+/**
+ * What this phone calls its sensor and its lock secret, for the app lock's and
+ * the sealed sign-ins' sentences. A capability the shell reports, never a
+ * platform name: `status()` / `lockStatus()` from a shell that knows answer
+ * `biometry` (`faceID` | `touchID` | `opticID` | `none`) and `credential`
+ * (`passcode`); a shell that sends neither (every Android one) keeps the
+ * fingerprint-and-PIN words the sentences have always had.
+ *
+ * A plain latch, not a store: the words are read when a sentence is built, and
+ * the first keystore reading (asked once, no sheet, when `plugin()` first finds the shell) sets them.
+ */
+
+export interface LockNouns {
+  /** "Unlock with ___": `your fingerprint` | `Face ID`. */
+  your: string;
+  /** Before sheet/prompt/key/sensor: `fingerprint` | `Face ID`. */
+  bio: string;
+  /** "the phone has paused ___": `fingerprints` | `Face ID`. */
+  paused: string;
+  /** The lock secret: `PIN` | `passcode`. */
+  pin: string;
+  /** Where enrolment happens: `Android settings` | `Settings`. */
+  settings: string;
+  /** "___ on this phone, so …": `A fingerprint was added or removed` | `Face ID was changed`. */
+  changedWas: string;
+  /** "___ on this phone resets/loses …": `A fingerprint added or removed` | `A change to Face ID`. */
+  change: string;
+  /** "___ on this phone right now": `No fingerprint is enrolled` | `Face ID is not set up`. */
+  noneSet: string;
+  /** "___ first": `add a fingerprint in Android settings` | `set up Face ID in Settings`. */
+  addOne: string;
+  /** "update the ___": `Android app` | `app`. */
+  shellApp: string;
+}
+
+export const FINGERPRINT_NOUNS: LockNouns = {
+  your: "your fingerprint",
+  bio: "fingerprint",
+  paused: "fingerprints",
+  pin: "PIN",
+  settings: "Android settings",
+  changedWas: "A fingerprint was added or removed",
+  change: "A fingerprint added or removed",
+  noneSet: "No fingerprint is enrolled",
+  addOne: "add a fingerprint in Android settings",
+  shellApp: "Android app",
+};
+
+const SENSOR_NAMES: Record<string, string> = { faceID: "Face ID", touchID: "Touch ID", opticID: "Optic ID", none: "Face ID or Touch ID" };
+
+/** The nouns for one reading's `biometry`/`credential`; anything unrecognised keeps the defaults. */
+export function nounsFor(r: { biometry?: unknown; credential?: unknown } | null | undefined): LockNouns {
+  const name = typeof r?.biometry === "string" ? SENSOR_NAMES[r.biometry] : undefined;
+  const pin = r?.credential === "passcode" ? "passcode" : FINGERPRINT_NOUNS.pin;
+  if (!name) return pin === FINGERPRINT_NOUNS.pin ? FINGERPRINT_NOUNS : { ...FINGERPRINT_NOUNS, pin };
+  return {
+    your: name,
+    bio: name,
+    paused: name,
+    pin,
+    settings: "Settings",
+    changedWas: `${name} was changed`,
+    change: `A change to ${name}`,
+    noneSet: `${name} is not set up`,
+    addOne: `set up ${name} in Settings`,
+    shellApp: "app",
+  };
+}
+
+/** The words sentences use. ONE writer: `learnLockNouns`. A store, so a row that painted the
+ *  default (Android) words before the shell's reading landed re-renders with the right ones. */
+const nouns = createStore<LockNouns>(FINGERPRINT_NOUNS);
+
+/**
+ * Does this shell word its own lock, so it always honours `generate({auth: "any"})` and sends
+ * its alerts from the desktop (APNs), not through a sign-in kept in the app? Read off the same
+ * reading as the nouns; false in a browser, on a shell too old to say, and on every Android one.
+ */
+export async function shellMakesAnyKeys(): Promise<boolean> {
+  try {
+    if (nouns.get() === FINGERPRINT_NOUNS && nativeKeystore.available()) {
+      await nativeKeystore.lockStatus().catch(() => nativeKeystore.status());
+    }
+  } catch { /* no reading: not known */ }
+  return nouns.get() !== FINGERPRINT_NOUNS; // a reading carried `biometry`/`credential`: the shell words its own lock
+}
+
+/** The words sentences use now. */
+export function lockNouns(): LockNouns {
+  return nouns.get();
+}
+
+/** `lockNouns()` for a component: re-renders when the shell's reading changes the words. A row
+ *  whose sentences call `lockNouns()` (directly or through `tokenSealWords.ts`) calls this once. */
+export function useLockNouns(): LockNouns {
+  return useStore(nouns);
+}
+
+/**
+ * Ask the shell for its lock words at boot (no sheet), so the first sentence a lock or seal row
+ * builds already has them. Nothing in a browser or a shell without the keystore.
+ */
+export function primeLockNouns(): void {
+  plugin();
+}
+
+/** Take the words from a keystore reading. Only `nativeKeystore` calls this. A reading without the fields changes nothing. */
+export function learnLockNouns(r: { biometry?: unknown; credential?: unknown } | null | undefined): void {
+  if (!r || (r.biometry === undefined && r.credential === undefined)) return;
+  nouns.set(nounsFor(r));
+}

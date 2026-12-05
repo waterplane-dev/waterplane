@@ -193,6 +193,15 @@ export function askConfirmRemember(opts: {
 }
 
 /**
+ * A one-time explanation with ONE answer (*got it*): nothing to decline, so no
+ * cancel button. Resolves when it is gone, however it went.
+ */
+export function askNotice(opts: { title: string; lines?: string[]; okLabel?: string }): Promise<void> {
+  return askConfirm({ title: opts.title, lines: opts.lines, confirmLabel: opts.okLabel ?? "got it", cancelLabel: "", tone: "info" })
+    .then(() => undefined);
+}
+
+/**
  * A choice between two ANSWERS, neither of which is "cancel" — so a dismissal
  * (backdrop, a second ask) is its own result, `null`, and never read as the
  * second button. With a "don't ask again" box when `rememberLabel` is given,
@@ -257,7 +266,7 @@ export function ConfirmHost() {
         )}
         <div className="bl-modal-actions">
           <button className={`send confirm-go${ask.tone === "info" ? " info" : ""}`} onClick={() => answer(true, remember)}>{ask.confirmLabel}</button>
-          <Button onClick={() => answer(false, remember)}>{ask.cancelLabel}</Button>
+          {ask.cancelLabel && <Button onClick={() => answer(false, remember)}>{ask.cancelLabel}</Button>}
           {ask.altLabel && <Button onClick={() => answer(false, remember, false, true)}>{ask.altLabel}</Button>}
         </div>
       </div>

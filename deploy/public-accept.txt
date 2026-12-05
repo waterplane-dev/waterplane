@@ -218,3 +218,6 @@ packages/host/test/rebind.test.mjs:f1a0f0c942  # made-up tailnet name in a fixtu
 packages/web/src/certExpiry.test.mjs:7d082ea32f  # made-up tailnet name in a fixture (not this tailnet)
 packages/web/src/core/compose/composeShortcut.test.mjs:f4f4678361  # a keyboard event fixture (key: "Enter", keyCode: 13), no key at all
 docs/requirements/images.md:64231ecada  # a short session prefix in a requirement's source line, as images.md:74
+packages/host/test/apnspush.test.mjs:4f157980b6  # a fake PEM wrapping the word "secretbytes", to show it never reaches an error message
+packages/host/test/passive.test.mjs:1deaa971a3  # the made-up test peer of passive.test.mjs:5813271df0, line moved
+docs/requirements/images.md:3009af988a  # a short session prefix in a requirement's source line, as images.md:74

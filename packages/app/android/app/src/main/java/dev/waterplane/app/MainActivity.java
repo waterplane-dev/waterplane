@@ -16,11 +16,13 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -30,6 +32,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -108,6 +111,33 @@ public class MainActivity extends BridgeActivity {
      */
     private static volatile MainActivity live;
 
+    /**
+     * **No bridge on a WebView without {@code WEB_MESSAGE_LISTENER} (applock-sealed-2).** Capacitor's
+     * bridge falls back to {@code addJavascriptInterface("androidBridge")} on such a WebView, and
+     * Android injects that into EVERY frame, including the gallery's sandboxed artifact iframe, which
+     * could then call every native plugin, the Keystore and the seal included. Capacitor's own
+     * {@code minWebViewVersion} cannot stop it: with no {@code server.errorPath} it only logs and
+     * loads the app anyway. So the bridge is not built at all; {@code getBridge()} stays null, which
+     * every other method here already tolerates, and the window says why.
+     */
+    @Override
+    protected void load() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            Log.e(TAG, "System WebView has no WEB_MESSAGE_LISTENER: the app is not started");
+            TextView why = new TextView(this);
+            why.setText("This phone's Android System WebView is too old for waterplane. "
+                    + "Update \"Android System WebView\" (and Chrome) in the Play Store, then open the app again.");
+            why.setTextColor(Color.WHITE);
+            why.setTextSize(18);
+            why.setGravity(Gravity.CENTER);
+            why.setPadding(64, 64, 64, 64);
+            why.setBackgroundColor(Color.BLACK);
+            setContentView(why);
+            return;
+        }
+        super.load();
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Before the bridge: it reads the persisted bundle path during startup,
@@ -130,6 +160,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         live = this;
+        ShellNoServiceWorkers.refuse();
         rememberOpenRequest(getIntent());
         rememberInstall(getIntent());
         rememberPairLink(getIntent());
@@ -786,7 +817,7 @@ public class MainActivity extends BridgeActivity {
              *
              * For Play's scanner and its reviewer: this is CONDITIONAL, never unconditional.
              * `proceed()` runs only when the leaf's SPKI hash equals a pin this phone was given
-             * by a sealed pairing. Any other key, and a certificate that cannot be parsed, is
+             * by a sealed pairing AND the address is one that desktop's pin was given for. Any other key, and a certificate that cannot be parsed, is
              * `cancel()`. With no pin held, this is the platform's default, which also cancels.
              */
             @Override
@@ -797,7 +828,9 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 String seen = ShellTlsPins.spkiOf(error.getCertificate());
-                String hostId = pins.hostIdOf(seen);
+                // The key must be the one of the desktop that owns THIS address: another paired
+                // desktop's key at this origin is a refusal (lantls-cpace-1).
+                String hostId = pins.hostIdAt(seen, error.getUrl());
                 if (hostId != null) {
                     String origin = ShellRoute.originOf(error.getUrl());
                     if (origin != null) pinnedOrigins.put(origin, hostId);

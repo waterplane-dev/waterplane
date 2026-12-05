@@ -13,7 +13,9 @@
  */
 import { nativePlugin } from "../shellBridge.ts";
 
-export interface TlsPin { hostId: string; spki: string }
+/** `origins` are the `https` addresses this key may speak for; the shell's WebView proceeds on a
+ *  pinned key only at one of them, so another paired desktop's key at this address is refused. */
+export interface TlsPin { hostId: string; spki: string; origins?: string[] }
 
 /** The last certificate this shell refused. Every field absent when it has refused none. */
 export interface TlsRefusal { host?: string; spki?: string; at?: number }

@@ -99,6 +99,9 @@ const TRUST_PROMPT_RE = /trustthisfolder|createdoroneyoutrust|doyoutrust/;
 const PERMISSION_MODES: readonly PermissionMode[] =
   ["default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions"];
 
+/** What a `--model` value may be: no whitespace, quote, `%`, `&`, `^`, `|`, `<`, `>`, `;`, `$` or backtick. */
+export const SAFE_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/@+\[\]-]{0,119}$/;
+
 /**
  * argv for one launch — moved verbatim out of `SessionManager.create()`. Synchronous
  * (`BackendDescriptor.prepare`): the create spawns before its first `await`.
@@ -135,6 +138,12 @@ function prepare(req: LaunchRequest): LaunchPlan {
   // account's built-in default, read past that file. Effort has no such
   // spelling (`--effort` takes a level only), so an unset effort still follows
   // the CLI's saved per-model level.
+  // The model comes off the phone. Belt-and-braces: today claude.cmd is NOT run through cmd.exe
+  // (argv goes straight to the spawn), so this is not a live injection fix. It stays so that a future
+  // `.cmd` spawn path, or a phone-chosen value reaching cmd.exe (`%` `&` `^` `"` are metacharacters
+  // there), meets a refusal first. Every real model id (aliases, `claude-…-4-5[1m]`, `ollama/x:8b`)
+  // fits this narrow set; anything else is refused here, before any spawn.
+  if (launch.model && !SAFE_MODEL_RE.test(launch.model)) throw new Error("That model name has characters a model id never has — pick it from the list.");
   args.push("--model", launch.model || "default");
   if (launch.effort) args.push("--effort", launch.effort);
   if (launch.permissionMode) args.push("--permission-mode", launch.permissionMode);

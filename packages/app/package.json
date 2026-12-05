@@ -6,10 +6,10 @@
   "type": "module",
   "scripts": {
     "sync": "node ./scripts/build-web.mjs && cap sync android",
-    "apk": "npm run sync && cd android && ./gradlew assembleDevDebug",
+    "apk": "node ./scripts/debug-apk-warning.mjs && npm run sync && cd android && ./gradlew assembleDevDebug",
     "apk:dev-release": "npm run sync && cd android && ./gradlew assembleDevRelease",
     "aab:play": "npm run sync && cd android && ./gradlew bundlePlayRelease",
-    "apk:play-debug": "npm run sync && cd android && ./gradlew assemblePlayDebug",
+    "apk:play-debug": "node ./scripts/debug-apk-warning.mjs && npm run sync && cd android && ./gradlew assemblePlayDebug",
     "install-apk": "npm run apk && adb install -r android/app/build/outputs/apk/dev/debug/app-dev-debug.apk",
     "open": "cap open android",
     "doctor": "cap doctor",

@@ -77,8 +77,9 @@ export function desktopRows(d: SetupDeps): ComplianceCheck[] {
       rows.push(row("desktop-helper", "Live desktop helper", "warn", "wp-desktop is being built now (about a minute)."));
       break;
     case "stale":
-      rows.push(row("desktop-helper", "Live desktop helper", "warn",
-        "wp-desktop's source changed since it was built. It is rebuilt when the desktop view next opens, and macOS then forgets its Screen Recording and Accessibility grants: grant both again afterwards.", FIX_BUILD));
+      rows.push(row("desktop-helper", "Live desktop helper", "warn", st.keepsGrants
+        ? "wp-desktop's source changed since it was built. It is rebuilt when the desktop view next opens; it is signed with this Mac's own certificate, so its Screen Recording and Accessibility grants stay."
+        : "wp-desktop's source changed since it was built. It is rebuilt when the desktop view next opens, and macOS then forgets its Screen Recording and Accessibility grants: grant both again afterwards.", FIX_BUILD));
       break;
     case "no-toolchain":
       rows.push(row("desktop-helper", "Live desktop helper", "fail", NO_TOOLCHAIN));

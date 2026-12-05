@@ -25,7 +25,7 @@ import { useLayoutEffect, type RefObject } from "react";
 /** Dropped first, in this order: news and keys the on-screen keyboard has
  *  replaced, then the cost line. Anything else in the stack goes after these,
  *  nearest the terminal first. */
-export const DROP_FIRST = [".newimg-strip", ".newimg-pill", ".keys", ".tcs"] as const;
+export const DROP_FIRST = [".newimg-strip", ".keys", ".tcs"] as const;
 
 const NOFIT = "data-nofit";
 const SQUEEZED = "data-squeezed";

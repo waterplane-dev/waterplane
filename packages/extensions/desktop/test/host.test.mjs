@@ -207,6 +207,35 @@ test("helper build: one build for concurrent callers, rebuilt only on a changed 
   assert.ok(logs.some((l) => /source changed.*granted again/.test(l)), "and said in the log");
 });
 
+test("helper build: a rebuild signed with the same local certificate keeps the grants; ad-hoc or a new certificate does not", async () => {
+  const state = join(WORK, "certbin");
+  let hash = "aaaa"; let signing = "cert 11AA";
+  const logs = [];
+  const r = fakeRunner(async (_f, args) => {
+    if (args[1] === "--hash") return { code: 0, stdout: hash + "\n", stderr: "" };
+    mkdirSync(join(state, "bin"), { recursive: true });
+    writeFileSync(args[1], "#!/bin/sh\n"); writeFileSync(args[1] + ".srchash", hash + "\n"); writeFileSync(args[1] + ".signing", signing + "\n");
+    return { code: 0, stdout: "", stderr: "" };
+  });
+  let now = 0;
+  const bin = new HelperBin({ stateDir: state, sourceDir: WORK, log: (m) => logs.push(m), run: r.run, now: () => now });
+  await bin.ensure();
+  assert.equal(bin.state().keepsGrants, true);
+  hash = "bbbb"; now += 20_000;
+  assert.equal((await bin.check()).keepsGrants, true, "the stale row can say the grants stay");
+  await bin.ensure();
+  assert.equal(bin.state().rebuiltAt, undefined, "same certificate: nothing to grant again");
+  assert.ok(!logs.some((l) => /granted again|grant .* again/.test(l)), logs.join("\n"));
+  hash = "cccc"; signing = "cert 22BB"; now += 20_000;
+  await bin.ensure();
+  assert.ok(bin.state().rebuiltAt, "a new certificate is a new requirement");
+  const at = bin.state().rebuiltAt;
+  hash = "dddd"; signing = "adhoc"; now += 20_000;
+  await bin.ensure();
+  assert.ok(bin.state().rebuiltAt && bin.state().rebuiltAt !== at, "an ad-hoc fallback loses them too");
+  assert.equal(bin.state().keepsGrants, undefined);
+});
+
 test("helper build: the identity build.sh signs with comes from the brand table, and is part of the hash", async () => {
   const id = helperIdentity();
   assert.equal(id.WP_DESKTOP_ID, "dev.waterplane.wp-desktop", "stable: macOS keys the grant on it");
@@ -633,6 +662,25 @@ test("still: a refused, dying, missing or unbuilt helper is a sentence, and noth
   unbuilt.bin.build = () => { throw new Error("must not build"); };
   assert.match((await unbuilt.still()).note, /not built and current/);
   assert.equal((await createDesktop({ ...base, platform: "linux", prebuilt: null }).still()).note, K.NOT_MAC);
+});
+
+test("still: a helper that dies says its last stderr line", async () => {
+  const r = await rig(fakeHelper("still-err", { FAKE_MODE: "stderrdie" })).desk.still();
+  assert.match(r.note, /ended without a picture \(exit 5\): boom: capture failed\./);
+});
+
+test("helper build: the Mac target follows the machine, and the arch is in the hash", () => {
+  const sh = fileURLToPath(new URL("../helper/build.sh", import.meta.url));
+  const src = readFileSync(sh, "utf8");
+  assert.ok(!/-target arm64/.test(src), "no hard-coded arm64");
+  const h = (arch) => execFileSync("/bin/bash", [sh, "--hash"], { encoding: "utf8", env: { ...process.env, WP_DESKTOP_ARCH: arch } }).trim();
+  assert.notEqual(h("x86_64"), h("arm64"));
+});
+
+test("helper-win build: the temp dir is unpredictable (mktemp -d)", () => {
+  const src = readFileSync(fileURLToPath(new URL("../helper-win/build.sh", import.meta.url)), "utf8");
+  assert.match(src, /mktemp -d/);
+  assert.ok(!/wp-desktop-build\.\$\$/.test(src));
 });
 
 test("summary: the open log line's params", () => {

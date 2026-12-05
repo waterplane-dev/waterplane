@@ -14,13 +14,14 @@
  * header's one-line strip it stretched the row and squeezed its notes sideways.
  */
 import { BRAND } from "@waterplane/shared";
-import { Bot, Play, Puzzle, ToggleLeft, ToggleRight } from "lucide-react";
+import { Bot, Puzzle, ToggleLeft, ToggleRight } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PluginBadge, SessionInfo } from "@waterplane/shared";
 import { useStore } from "../../sdk";
 import { runPluginAction, setSessionAnswer, setSessionToggle } from "./actions";
 import { actionKey, nextToggleValue, sessionBadges, sessionControls, sessionRuleGroups } from "./logic";
 import { plugins, results } from "./store";
+import { actionIcon } from "./ActionIcon";
 import { Button, Tag } from "../../kit";
 
 const ICON = 16;
@@ -77,10 +78,11 @@ export function PluginsToolbar({ active, label, dismiss, openMenu }: {
           )}
           {g.actions.map((a) => {
             const r = res[actionKey(g.id, a.id, active.id)];
+            const ActionIcon = actionIcon(a);
             return (
               <Button key={a.id} title={a.note}
                 onClick={() => { dismiss(); runPluginAction(g.id, a.id, active.id); }}>
-                <Play size={ICON} /> {a.label}{r?.pending ? " …" : ""}
+                <ActionIcon size={ICON} /> {a.label}{r?.pending ? " …" : ""}
               </Button>
             );
           })}

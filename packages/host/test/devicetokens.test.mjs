@@ -260,9 +260,9 @@ test("name sign-in: its token counts under such a name only, and stands behind n
 
 test("name sign-in: a socket that closed before the daemon read its address is not a name", () => {
   const h = { host: "192.168.1.5:8770" };
-  assert.equal(requestPeerKind(undefined, h), "unknown");
-  assert.equal(unprovenName(undefined, h), null);
-  assert.equal(unprovenName("127.0.0.1", { host: "desk.local:8770" }), "desk.local");
+  assert.equal(requestPeerKind(undefined, h, undefined), "unknown");
+  assert.equal(unprovenName(undefined, h, undefined), null);
+  assert.equal(unprovenName("127.0.0.1", { host: "desk.local:8770" }, "127.0.0.1"), "desk.local");
 });
 
 test("name sign-in: the cookie ends with the token; others keep 30 days; none names a Domain", () => {

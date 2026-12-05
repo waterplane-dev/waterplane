@@ -67,7 +67,7 @@ export function AvailableRowView({ r }: { r: AvailableRow }) {
         {r.untagged && <RowSub>{r.untagged}</RowSub>}
         <MaturityTag m={r.maturity} />
         {r.action.kind === "install" && (
-          <Button title={`install ${r.name} from ${r.fromOrg ? ORG : r.url}`} onClick={() => installFromOrg(r.repo, r.name, r.ref, { fromOrg: r.fromOrg, url: r.url })}>
+          <Button title={`install ${r.name} from ${r.fromOrg ? ORG : r.url}`} onClick={() => installFromOrg(r.repo, r.name, r.ref, r.commit, { fromOrg: r.fromOrg, url: r.url })}>
             <Download size={14} /> install
           </Button>
         )}
@@ -141,7 +141,7 @@ export function SelfRow({ status }: { status: UpdatesStatus }) {
         {/* Notes are the NEXT version's text; What's new is THIS version's new things, with their state here. */}
         <Button title="this version's new things and a way to each" onClick={() => core().nav.open("whatsnew")}>what's new</Button>
         {v.showUpdate && v.to && <Button variant="primary" onClick={() => updateSelf(s.current, v.to!, s.mode)}><Download size={14} /> update</Button>}
-        {v.showRollback && s.rollbackTo && <Button title={`go back to ${s.rollbackTo}`} onClick={() => rollbackSelf(s.current, s.rollbackTo!)}><RotateCcw size={14} /> roll back</Button>}
+        {v.showRollback && s.rollbackTo && <Button title={`go back to ${s.rollbackTo}`} onClick={() => rollbackSelf(s.current, s.rollbackTo!, s.rollbackStateAt)}><RotateCcw size={14} /> roll back</Button>}
       </div>
       {notes && v.notes && <pre className="update-log">{v.notes}</pre>}
       {v.why && <SetNote>{v.why}</SetNote>}

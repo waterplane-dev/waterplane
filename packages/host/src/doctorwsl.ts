@@ -154,20 +154,20 @@ export function wslChecks(f: WslFacts): Check[] {
   const out: Check[] = [];
 
   const interopOff = f.interop === "off";
-  // The IP is read off the interfaces, which interop does not touch; the Windows `tailscale.exe`
-  // (MagicDNS name, serve URL) is EXECUTED, which it does. With interop off the row says so instead
-  // of sending a person to edit a .wslconfig that may well be right.
+  // The IP is what `tailscale ip -4` says (net.ts `tailscaleIp`), and under mirrored networking that CLI is the
+  // Windows `tailscale.exe`, which is EXECUTED, so interop off means no IP either (the host binds it once interop is
+  // back, without a restart). With interop off the row says so instead of sending a person to edit a .wslconfig
+  // that may well be right. An IP with interop off can only come from a Tailscale installed inside this distro.
   out.push(f.tailscaleIp
     ? {
         id: "wsl-tailscale", status: "ok",
-        detail: `Tailscale IP ${f.tailscaleIp} is visible inside WSL`
-          + (interopOff ? " — but the Windows tailscale.exe cannot be run with interop off, so its MagicDNS name and serve link are unknown here (wsl-interop)" : ""),
+        detail: `Tailscale IP ${f.tailscaleIp} is visible inside WSL`,
       }
     : interopOff
       ? {
           id: "wsl-tailscale",
           status: "warn",
-          detail: "no Tailscale IP is visible inside WSL, and WSL interop is off (wsl-interop) — the phone cannot reach this host",
+          detail: "no Tailscale IP is visible inside WSL, and WSL interop is off (wsl-interop): the IP comes from the Windows tailscale.exe, which cannot run — the phone cannot reach this host until interop is back (the host then binds the IP by itself within ten minutes)",
           fix: "Fix interop first: `wsl --shutdown` in Windows also re-reads %UserProfile%\\.wslconfig. Run the doctor again then; only an IP still missing after that is a networking setting.",
         }
       : {

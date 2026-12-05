@@ -14,7 +14,7 @@
 import { createServer } from "node:net";
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { tailscaleBin, serveFrontDoors, lanIps } from "./net.js";
+import { tailscaleBin, serveFrontDoors, lanIps, untrustedCgnatInterface, rawTcpForwardWarnings } from "./net.js";
 import { dictateStatusLive } from "./dictate.js";
 import { builtinDoctorChecks, externalDoctorChecks } from "./plugins/builtin.js";
 import { hostSecretDir } from "./secrets.js";
@@ -398,7 +398,8 @@ function checkReachability(i: DoctorInput): Check {
   return {
     id: "reachable",
     status: "warn",
-    detail: "no Tailscale IP — binding loopback only, so your phone cannot reach this host",
+    detail: "no Tailscale IP — binding loopback only, so your phone cannot reach this host" +
+      (untrustedCgnatInterface() ? `. ${untrustedCgnatInterface()} is in 100.64/10 but tailscaled does not answer for it (carrier-grade NAT and other VPNs use that range), so it is not trusted as a tailnet address` : ""),
     fix: "Install Tailscale and sign in on both this machine and the phone (same tailnet). Everything else works; only remote access is missing.",
   };
 }
@@ -578,6 +579,12 @@ async function checkSecureContext(i: DoctorInput): Promise<Check> {
   };
 }
 
+/** A raw TCP forward of the serve config to our port: the same sentence boot logs. No row when there is none (or the CLI cannot be read). */
+export async function checkRawTcpForwards(i: Pick<DoctorInput, "port">): Promise<Check | null> {
+  const [warning] = await rawTcpForwardWarnings(i.port);
+  return warning ? { id: "serve-raw-tcp", status: "warn", detail: warning, fix: `Replace it: \`tailscale serve --bg --https=443 http://127.0.0.1:${i.port}\` (check \`tailscale serve status\` for the forward to remove).` } : null;
+}
+
 /** What answers `/api/health` on the port: a host (with the code root it reports, when it does), or null. */
 async function hostOn(port: number): Promise<{ root: string | null } | null> {
   try {
@@ -709,7 +716,7 @@ export async function runChecks(i: DoctorInput, skipPort = false, skipNetwork = 
   const native = nativeWindowsCheck(process.platform);
   if (native) return [native];
   const mac = process.platform === "darwin" ? await probeMac() : null;
-  const [node, ptyc, ptycap, claude, builtins, curl, git, tmux, dictate, tskey, secure, port, wsl, selfUpdate] = await Promise.all([
+  const [node, ptyc, ptycap, claude, builtins, curl, git, tmux, dictate, tskey, secure, rawTcp, port, wsl, selfUpdate] = await Promise.all([
     checkNode(),
     checkPty(),
     checkPtyCapacity(),
@@ -721,6 +728,7 @@ export async function runChecks(i: DoctorInput, skipPort = false, skipNetwork = 
     checkDictate(),
     checkTailscaleKey(i),
     checkSecureContext(i),
+    checkRawTcpForwards(i),
     skipPort ? Promise.resolve(null) : checkPort(i.port, i.tailscaleIp, i.root),
     checkWsl(i),
     skipNetwork ? Promise.resolve(null) : checkSelfUpdate(),
@@ -747,6 +755,7 @@ export async function runChecks(i: DoctorInput, skipPort = false, skipNetwork = 
     ...[checkLanBrowser(i)].filter((c): c is Check => c !== null),
     ...(tskey ? [tskey] : []),
     secure,
+    ...(rawTcp ? [rawTcp] : []),
     ...(port ? [port] : []),
     ...wsl,
     ...androidChecks(),

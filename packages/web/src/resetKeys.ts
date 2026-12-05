@@ -61,7 +61,7 @@ export const RESET_KEEP_PREFIXES: readonly string[] = [
   LS.hosts, LS.hostActive, LS.hostSwitch, LS.hostsGone, HOST_PARK_PREFIX,
   // The sealed sign-ins: with the mode on the blob is the ONLY copy of every parked token, which
   // this reset has always kept in plain form under `HOST_PARK_PREFIX`. Its switch goes with it.
-  LS.tokenSeal, LS.tokenSealOn, LS.tokenSealDead, LS.tokenSealAuth,
+  LS.tokenSeal, LS.tokenSealOn, LS.tokenSealDead, LS.tokenSealAuth, LS.tokenSealTry,
   // The app lock. A crash screen can sit in front of the lock card, and a reset that dropped these
   // would be a way to switch the lock off with nobody at the sensor.
   LS.appLock, LS.appLockBlob,

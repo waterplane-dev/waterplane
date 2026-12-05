@@ -4,6 +4,93 @@ import { useDialogStep } from "./backStep";
 import { Button } from "./kit/Button";
 import { coveringKey, sharesFact, stow, stowVersion, subscribeStow, trayAdd, trayEntries, unstow } from "./stow";
 import { track } from "./usage";
+import { askNotice } from "./Confirm";
+import { LS, lsBool, lsSetBool } from "./storage";
+
+/**
+ * The hide, made visible: a ghost of the strip flies from where it stood into
+ * the hidden-strips button in the terminal's corner group (`StowCorner`), and
+ * that button pulses as it lands. A hidden strip that just vanished read as
+ * gone; watching it go somewhere says where to get it back (owner, 2026-12-03).
+ *
+ * DOM only, and nothing here decides anything: with no corner button on screen
+ * (covered, or another screen) there is no flight, and the fold has happened
+ * either way. Reduced motion keeps the pulse and drops the flight.
+ */
+
+/** The strip a hide button sits in. On the session screen every strip is a
+ *  child of the screen (`data-whole-bars`, `useWholeBars.ts`); elsewhere, the
+ *  last ancestor that is still strip-sized. */
+export function stripRectOf(btn: HTMLElement): DOMRect {
+  const cap = window.innerHeight * 0.45;
+  let el: HTMLElement = btn;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (p.hasAttribute("data-whole-bars")) break;
+    const r = p.getBoundingClientRect();
+    if (r.height > cap || r.width > window.innerWidth + 1) break;
+    el = p;
+  }
+  return el.getBoundingClientRect();
+}
+
+const FLIGHT_MS = 520;
+const PULSE_MS = 1400;
+
+function pulse(target: HTMLElement): void {
+  target.classList.remove("stow-landed");
+  void target.offsetWidth; // restart the animation on a second hide in a row
+  target.classList.add("stow-landed");
+  window.setTimeout(() => target.classList.remove("stow-landed"), PULSE_MS);
+}
+
+/** Resolves once the ghost has landed and the button has pulsed (a dialog after
+ *  it would cover the button it names), at once when there is nowhere to fly. */
+export function flyToCorner(from: DOMRect): Promise<void> {
+  return new Promise((done) => {
+    // Two frames: the fold re-renders, and the corner button appears on the first hide.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>('[data-hint="term.folded"]');
+      if (!target || !target.getClientRects().length) { done(); return; }
+      const landed = () => { pulse(target); window.setTimeout(done, PULSE_MS); };
+      const to = target.getBoundingClientRect();
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (still || !from.width || !from.height || typeof document.body.animate !== "function") { landed(); return; }
+      const ghost = document.createElement("div");
+      ghost.className = "stow-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+      document.body.appendChild(ghost);
+      const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+      const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+      const sx = to.width / from.width;
+      const sy = to.height / from.height;
+      const anim = ghost.animate([
+        { transform: "translate(0, 0) scale(1, 1)", opacity: 0.85 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.4 },
+      ], { duration: FLIGHT_MS, easing: "cubic-bezier(.5, 0, .2, 1)" });
+      const land = () => { ghost.remove(); landed(); };
+      anim.onfinish = land;
+      anim.oncancel = land;
+    }));
+  });
+}
+
+
+/** The first hide on this phone explains, once, where hidden strips go — after
+ *  the strip has been SEEN flying there, so the words point at something just
+ *  watched. Later hides are told by the flight alone. */
+function explainStowOnce(): void {
+  if (lsBool(LS.stowExplained)) return;
+  lsSetBool(LS.stowExplained, true);
+  void askNotice({
+    title: "Hidden strips wait in the corner",
+    lines: [
+      "It went into the button that just pulsed, at the start of the terminal's corner group, with a count of hidden strips.",
+      "Tap that button to bring it back. A strip also comes back by itself when it has something new.",
+    ],
+    okLabel: "got it",
+  });
+}
 
 /**
  * A strip that can be folded away and brought back — one wrapper for every card
@@ -29,7 +116,7 @@ import { track } from "./usage";
  * new, so new content comes back up unasked — and stays up: the fold it broke
  * is dropped, never re-applied when the old content returns.
  */
-const FoldCtx = createContext<(() => void) | null>(null);
+const FoldCtx = createContext<((from: HTMLElement) => void) | null>(null);
 const HomeCtx = createContext(false);
 
 /** The screen that carries `StowCorner` — strips inside it may fold. */
@@ -50,7 +137,13 @@ export function Stowable({ slot, stowKey, label, detail, icon, children }: {
   const home = useContext(HomeCtx);
   const foldedAs = home ? coveringKey(slot, stowKey) : null;
   const folded = foldedAs != null;
-  const fold = useCallback(() => { track(`action:stow.${slot}`); stow(slot, stowKey); }, [slot, stowKey]);
+  const fold = useCallback((from: HTMLElement) => {
+    track(`action:stow.${slot}`);
+    // Measured BEFORE the fold: once stowed the strip is not rendered.
+    const was = stripRectOf(from);
+    stow(slot, stowKey);
+    void flyToCorner(was).then(explainStowOnce);
+  }, [slot, stowKey]);
   const heldBy = useRef<string | null>(null);
   useEffect(() => {
     if (foldedAs != null) { heldBy.current = foldedAs; return; }
@@ -77,7 +170,7 @@ export function StowButton() {
   return (
     // raw: `onPointerDown` keeps the compose box focused (kit Button would too, but its
     // `.key` face is the header's 44px fingertip, too tall for a strip's head)
-    <button className="stow-btn" onPointerDown={(e) => e.preventDefault()} onClick={fold}
+    <button className="stow-btn" onPointerDown={(e) => e.preventDefault()} onClick={(e) => fold(e.currentTarget)}
       title="hide this strip — it waits behind the hidden-strips button in the terminal's corner"
       aria-label="hide strip">
       <ArrowDownToLine size={14} /> hide

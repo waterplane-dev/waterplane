@@ -601,8 +601,8 @@ and the queue fetches `GET /api/plugin-file/<id>/<token>` instead of a repo arti
 **Why.** The only way bytes reached the phone was a repo's transport dir, and some files must never sit
 in a repo — an extension's encrypted backup file is the first. **Rules** (`pluginfiles.ts`): the file's realpath
 lies inside the realpath of `dataDir`, the path is not a symlink, the name is a plain file name; the
-token is 24 random bytes; the core DELETES the file once one response delivered its last byte (a
-resumed range that ends at the last byte counts), at its TTL (10 min default, 1 h at most), on
+token is 24 random bytes; the core DELETES the file once the delivered bytes run unbroken from 0 to the last byte (every
+response reports what it got out, a drop-cut one included, so a resumed download counts), at its TTL (10 min default, 1 h at most), on
 `withdraw`, or when the plugin stops — `onGone` says which. Its own `/api/plugin-file/` prefix, so no
 plugin route can shadow it; behind the same origin/Host and token gates as every `/api` route and
 NOT in `OPAQUE_READ_ROUTES`. Memory only: a restart forgets the offers and the plugin sweeps its own

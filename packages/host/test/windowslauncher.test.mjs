@@ -6,6 +6,7 @@
  * `stopScript` itself RUNS, under bash, against a fake `/proc` with `kill` shadowed.
  */
 import { after, test } from "node:test";
+import { homedir } from "node:os";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -393,6 +394,12 @@ test("run update (npm): stops, installs, then starts through a FRESH `<slug> sta
   const startAt = at((c) => c.cmd === `${BRAND.slug} start`);
   assert.ok(stopAt >= 0 && installAt > stopAt && startAt > installAt, JSON.stringify(w.calls.map((c) => c.cmd)));
   assert.ok(!w.calls.some((c) => (c.args.at(-1) ?? "").startsWith("Start-Process")), "this process holds the OLD launcher: it starts nothing itself");
+  // windows-spawn-1: cmd.exe must not resolve npm / <slug> from the caller's current directory.
+  for (const c of w.calls.filter((x) => x.opts?.shell)) {
+    assert.equal(c.opts.cwd, homedir(), `${c.cmd} runs from a trusted directory, not the caller's cwd`);
+    assert.equal(c.opts.env.NoDefaultCurrentDirectoryInExePath, "1", `${c.cmd} keeps the cwd out of the exe search`);
+  }
+  assert.ok(w.calls.filter((x) => x.opts?.shell).length >= 2);
 });
 
 test("run restart (checkout): `justBuilt` from the wrapper skips the second build; without it, restart builds", async () => {

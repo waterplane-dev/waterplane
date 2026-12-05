@@ -263,13 +263,27 @@ Source: `--from <dir-or-url>` > `<ENV_PREFIX>RELEASE_URL` > `github.com/<org>/<s
   install, else the CLI's. **No snapshot ⇒ no switch.** A pruned version's snapshot goes with it.
   Why: a newer host may convert its stores on first boot, and the older code facing them is at best
   read-only (`intents.json` with a newer `schema`).
+  **Never put back** (`NEVER_RESTORE`): `auth.json`, `devices.json`, `update-key.json`, `lan-tls.json`,
+  `lan-identity.json`, `acks.json`, `intents.json`, `intents-archive.jsonl`, `sent.json`,
+  `deliveries.json`, `peer-jobs.json`, `peers.json`, `passive-pin.json`, `push-subs.json`, `vapid.json`,
+  `followup-launched.json`, `halt.json`, `askrules.json` (and `.bak` twins). The snapshot can be weeks old,
+  and a rollback must not bring back a revoked phone or peer, an old LAN password or kids' PIN, a rotated
+  key, work already delivered, or lift a halt. They are not copied into a new snapshot, and a restore
+  neither moves nor replaces them. `rollback()` also scrubs them out of an EXISTING snapshot (`scrubSnapshot`). The CLI
+  branches without a service (no unit, `--no-restart`, stop failed) cannot restore while the host runs, and the
+  rolled-back version's own `--restore-state` has no list (it moves every store aside that the snapshot
+  lacks), so they print the command of the version just LEFT (`<node> versions/<left>/bin/<slug>.mjs update --restore-state`),
+  to run once the host is stopped; no stale copy is padded into the snapshot, so nothing from rollback day comes back later,
+  and a missing entry refuses the rollback before anything is switched. `intents.json` is the one schema-gated store: if the newer host
+  converted it, the rolled-back host holds it read-only; the snapshot records the older schema and the
+  restore line says so (`newerSchema`) instead of putting the old queue back. The phone's confirm says the date of the state put back.
 - `update --rollback`: `current` → the newest installed version BELOW it, and that version's Node
   if it is still under `runtime/` (else the current runtime is kept, and the line says so). With a
   snapshot and a service: **stop** the service (`launchctl bootout` / `systemctl --user stop` — a
   running host flushes its stores on exit, over any restore), flip, restore, **start**. A restore
   never deletes: what it replaces is moved to `<state dir>/.before-rollback-<ts>/`. No service, or
   `--no-restart`: the flip happens and the line says to stop the host and run
-  `update --restore-state` (restores the snapshot of the version `current` points at).
+  the printed command (the version just left's `update --restore-state`, restoring the snapshot of the version `current` points at), never the plain one.
 - Restart: only a service definition that **names this data dir** (or names `~/.local/bin/<slug>`
   whose text does) counts — launchd `~/Library/LaunchAgents/<launchdLabel>.plist` ⇒
   `launchctl kickstart -k gui/<uid>/<label>`; systemd `~/.config/systemd/user/<slug>.service` ⇒

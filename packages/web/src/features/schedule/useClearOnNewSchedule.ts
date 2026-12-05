@@ -29,7 +29,7 @@ export function useClearOnNewSchedule(
     if (!prev || total <= prev) return;
     const r = hiding ? showNewRow<string>("cut", "schedule") : { line: null };
     if (r.line) { clearRef.current(); setOwn(r.line); } else setOwn(null);
-  }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [total]); // eslint-disable-line react-hooks/exhaustive-deps -- fires when the total changes only; `hiding` is read as of that render and `clear` goes through a ref
   // The tap that opened the sheet cleared its cut before it mounted: the search text, which only the
   // sheet holds, goes with it.
   useEffect(() => { if (external) clearRef.current(); }, [external]);

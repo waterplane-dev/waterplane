@@ -43,9 +43,27 @@ class ShellViewController: CAPBridgeViewController {
 
     /// The page's resolved theme, "dark" or "light", as last reported.
     private var pageTheme = "dark"
+    /// True while the page shows its full-screen media viewer (`<html data-viewer>`):
+    /// a near-black scrim in both themes, so the clock stays light over it.
+    private var viewerOpen = false
+
+    /// The launch check of an over-the-air bundle (`ShellUpdatePlugin.swift`), run before
+    /// Capacitor reads the stored path: a download that does not verify against the pinned
+    /// keys, a new binary, or three launches that never reached `markHealthy` all start on
+    /// the bundle inside the app.
+    override func instanceDescriptor() -> InstanceDescriptor {
+        let verified = ShellUpdateBoot.launchCheck()
+        return ShellUpdateBoot.settle(super.instanceDescriptor(), verified: verified)
+    }
 
     override func capacitorDidLoad() {
+        gateBridgeToMainFrame()
         bridge?.registerPluginInstance(ShellSavePlugin())
+        bridge?.registerPluginInstance(ShellKeystorePlugin())
+        bridge?.registerPluginInstance(ShellNetPlugin())
+        bridge?.registerPluginInstance(ShellPullPlugin())
+        bridge?.registerPluginInstance(ShellUpdatePlugin())
+        bridge?.registerPluginInstance(ShellPushPlugin())
 
         webView?.isOpaque = false
         paint(Self.background)
@@ -60,6 +78,20 @@ class ShellViewController: CAPBridgeViewController {
                        name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
+    // MARK: - Who may call a plugin
+
+    /// WKWebView exposes `webkit.messageHandlers.bridge` to every frame, and Capacitor's
+    /// handler never asks which one posted. A sandboxed artifact in the gallery
+    /// (`<iframe sandbox="allow-scripts">`) could then drive every Shell* plugin, as
+    /// ShellUpdate's `applyNow`. Android's origin rules keep that frame out; here the
+    /// handler is wrapped so a message from any frame but the main one is dropped.
+    private func gateBridgeToMainFrame() {
+        guard let handler = (bridge as? CapacitorBridge)?.webViewDelegationHandler,
+              let ucc = webView?.configuration.userContentController else { return }
+        ucc.removeScriptMessageHandler(forName: "bridge")
+        ucc.add(MainFrameGate(handler), name: "bridge")
+    }
+
     // MARK: - Theme
 
     /// The status bar's icons follow the PAGE's theme, not the phone's: the
@@ -69,7 +101,7 @@ class ShellViewController: CAPBridgeViewController {
     /// facts `theme.ts` already writes — `<html data-theme>` and
     /// `<meta name="theme-color">` — so no web contract is added or faked.
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        pageTheme == "light" ? .darkContent : .lightContent
+        pageTheme == "light" && !viewerOpen ? .darkContent : .lightContent
     }
 
     private static let themeScript = """
@@ -78,11 +110,12 @@ class ShellViewController: CAPBridgeViewController {
         var m = document.querySelector('meta[name="theme-color"]');
         window.webkit.messageHandlers.shellTheme.postMessage({
           theme: document.documentElement.getAttribute('data-theme') || '',
+          viewer: document.documentElement.hasAttribute('data-viewer'),
           bg: m ? m.getAttribute('content') || '' : ''
         });
       };
       new MutationObserver(post).observe(document.documentElement,
-        { attributes: true, attributeFilter: ['data-theme'], subtree: false });
+        { attributes: true, attributeFilter: ['data-theme', 'data-viewer'], subtree: false });
       post();
     })();
     """
@@ -93,7 +126,11 @@ class ShellViewController: CAPBridgeViewController {
         ucc.addUserScript(WKUserScript(source: Self.themeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
 
-    fileprivate func pageThemeChanged(theme: String, bg: String) {
+    fileprivate func pageThemeChanged(theme: String, bg: String, viewer: Bool) {
+        if viewer != viewerOpen {
+            viewerOpen = viewer
+            setNeedsStatusBarAppearanceUpdate()
+        }
         if theme == "light" || theme == "dark", theme != pageTheme {
             pageTheme = theme
             setNeedsStatusBarAppearanceUpdate()
@@ -156,6 +193,28 @@ class ShellViewController: CAPBridgeViewController {
 
     @objc private func didBecomeActive() {
         callWindow("shellNudge", arg: "resume")
+        takeShares()
+    }
+
+    /// Everything the share extension left in the app group — from a
+    /// `waterplane://share?id=…` link or just from coming to the front (the
+    /// extension may not be allowed to open the app). Each share goes to the
+    /// page as `window.shellShare(json)`, retried like the pair link.
+    func takeShares() {
+        ShellShare.sweep()
+        for id in ShellShare.pendingIds() {
+            guard let json = ShellShare.take(id: id, bridge: bridge) else { continue }
+            openShare(json)
+        }
+    }
+
+    private func openShare(_ json: String, attempt: Int = 0) {
+        callWindow("shellShare", arg: json) { took in
+            guard !took, attempt < 40 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.openShare(json, attempt: attempt + 1)
+            }
+        }
     }
 
     /// A `waterplane://pair?…` link, from a cold start or while running.
@@ -181,6 +240,17 @@ class ShellViewController: CAPBridgeViewController {
     }
 }
 
+/// Forwards a script message to Capacitor's handler only when the main frame sent it.
+private final class MainFrameGate: NSObject, WKScriptMessageHandler {
+    private let inner: WKScriptMessageHandler
+    init(_ inner: WKScriptMessageHandler) { self.inner = inner }
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }
+        inner.userContentController(ucc, didReceive: message)
+    }
+}
+
 /// `WKUserContentController` retains its handlers; this weak hop keeps it from
 /// retaining the view controller too.
 private final class ThemeListener: NSObject, WKScriptMessageHandler {
@@ -188,7 +258,7 @@ private final class ThemeListener: NSObject, WKScriptMessageHandler {
     init(_ owner: ShellViewController) { self.owner = owner }
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any] else { return }
-        owner?.pageThemeChanged(theme: body["theme"] as? String ?? "", bg: body["bg"] as? String ?? "")
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+        owner?.pageThemeChanged(theme: body["theme"] as? String ?? "", bg: body["bg"] as? String ?? "", viewer: body["viewer"] as? Bool ?? false)
     }
 }

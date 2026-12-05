@@ -128,6 +128,9 @@ export interface NativeUpdateInfo {
   shell: BuildStamp | null;
   /** The native pin store; null from an APK with no native verification, which is how one is told. */
   updateKeys: NativePin[] | null;
+  /** The shell refuses every update until a key is pinned (iOS); Android's legacy rule takes an
+   *  unsigned one while none is. Reported by the shell, never guessed from the platform. */
+  requiresPin: boolean;
 }
 
 type Listener = (s: UpdateStatus) => void;
@@ -210,6 +213,7 @@ const trust = createUpdateTrust({
   activeRow: activeHost,
   shell: () => plugin() as unknown as PinShell | null,
   shellKeys: async () => (await nativeInfo())?.updateKeys ?? null,
+  requirePin: async () => (await nativeInfo())?.requiresPin === true,
   visible: () => document.visibilityState === "visible",
   hasSocket: () => !cachedPassive(),
   confirm: (o) => askConfirm({ ...o, tone: "warn" }),
@@ -685,6 +689,7 @@ export async function nativeInfo(): Promise<NativeUpdateInfo | null> {
       lastRecoveryAt: typeof r.lastRecoveryAt === "number" ? r.lastRecoveryAt : 0,
       shell: shellStampOf(r),
       updateKeys: Array.isArray(r.updateKeys) ? r.updateKeys : null,
+      requiresPin: r.requiresPin === true,
     };
   } catch {
     return null;

@@ -118,6 +118,16 @@ test("a desktop the phone cannot read leans on the gated one's sentence rather t
   assert.equal(tradeoffLines(f, { anyKey: true, memory: true })[2], "If studio needs its sign-in on the tailnet, the same goes for its alerts. This phone can only tell for the desktop it is connected to.");
 });
 
+test("a shell whose desktop sends the alerts promises none lost, and no PIN refusal", () => {
+  const f = facts(active(WORK), [WORK], GATED);
+  const lines = tradeoffLines(f, { anyKey: true, memory: false, hostAlerts: true });
+  assert.doesNotMatch(lines.join(" "), /does not open|alerts from work-mini stop/);
+  assert.match(lines[0], /or the phone's PIN before it connects\.$/);
+  assert.match(lines[1], /^Alerts are not affected/);
+  assert.equal(tail(f, "work-mini", false, false).includes("alerts need the app open"), true);
+  assert.equal(perDesktopTail(f.desktops.find((d) => d.name === "work-mini"), false, false, true), "needed on the tailnet too");
+});
+
 test("the row names what opens the key", () => {
   assert.match(sealRowNote("biometric"), /sealed under your fingerprint; opening/);
   assert.match(sealRowNote("any"), /sealed under your fingerprint or PIN; opening/);

@@ -15,6 +15,7 @@
  */
 import type { PakeSealedReply, SavedHost } from "@waterplane/shared";
 import { hasShellTls, shellTls } from "./sdk/shellTls.ts";
+import { pinOriginsOf } from "./lanRoute.ts";
 import { nativePlugin } from "./shellBridge.ts";
 
 interface UpdatePlugin { pinUpdateKey?(o: { hostId: string; name: string; key: string }): Promise<{ pinned?: boolean }> }
@@ -24,7 +25,7 @@ interface UpdatePlugin { pinUpdateKey?(o: { hostId: string; name: string; key: s
 export async function pinSealed(host: SavedHost, reply: PakeSealedReply): Promise<void> {
   if (hasShellTls()) {
     try {
-      if (host.tls) await shellTls.setPin({ hostId: host.id, spki: host.tls.spki });
+      if (host.tls) await shellTls.setPin({ hostId: host.id, spki: host.tls.spki, origins: pinOriginsOf(host, host.tls) });
       else await shellTls.removePin(host.id);
     } catch { /* see above */ }
   }

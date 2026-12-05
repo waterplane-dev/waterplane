@@ -14,6 +14,7 @@ import { core } from "../../sdk";
 import { SetAction, SetCustom, SetNote, SetSwitch, SetWarn } from "../../SettingsKit";
 import { copyText } from "../../api";
 import { requestShellBatteryExemption, shellLinkSupported } from "../../shellLink";
+import { shellPushPresent } from "../../push";
 import { linkErrorWord, linkStateWord, linksStateText } from "../../shellLinkSet";
 import { usePhoneSetup } from "../../usePhoneSetup";
 import { setupSummary } from "../../phoneSetup";
@@ -23,7 +24,7 @@ import { AppUpdateSection } from "./AppUpdate";
 import { showToast } from "../../toast";
 import { refreshShellLink, togglePush, toggleShellLink, useShellLinkPoll } from "./actions";
 import { NO_BACKGROUND_ALERTS, endpoints, serveCmd } from "./logic";
-import { useHostPush, useShellLink } from "./store";
+import { useHostPush, useHostPushSilent, useShellLink } from "./store";
 import { Button } from "../../kit";
 
 const ICON = 16;
@@ -64,6 +65,7 @@ export function HostNotifySettings() {
   // as it is drawn (Settings unmounts under every other sheet).
   useShellLinkPoll(true);
   const push = useHostPush();
+  const silent = useHostPushSilent();
   const shellLink = useShellLink();
   const cmd = serveCmd(core().conn.info);
   return (
@@ -84,9 +86,10 @@ export function HostNotifySettings() {
           </SetNote>
         </SetCustom>
       ) : push === "native" && !shellLinkSupported() ? (
-        /* A shell with no background link — the iOS shell. No push either
-           (that needs a paid Apple account and APNs), so alerts exist only
-           while the app is on screen, and the row says exactly that. */
+        /* A shell with no background link and no push of its own — an iOS
+           shell older than `ShellPush`. Alerts exist only while the app is on
+           screen, and the row says exactly that. (With `ShellPush` the status
+           is on/off/denied and the switch below drives APNs.) */
         <SetCustom id="notif-push" label="Notifications on this phone" icon={BellOff} note={NO_BACKGROUND_ALERTS} />
       ) : push === "native" ? (
         /* The shell has no Web Push (no service worker in the APK, by
@@ -116,10 +119,10 @@ export function HostNotifySettings() {
         <SetSwitch
           id="notif-push" label="Notifications on this phone" icon={push === "denied" ? BellOff : Bell}
           on={push === "on"}
-          state={push === "on" ? "on" : push === "denied" ? "blocked in browser" : "off"}
+          state={push === "on" ? (silent ? "on, this desktop sends none" : "on") : push === "denied" ? (shellPushPresent() ? "blocked in Settings" : "blocked in browser") : "off"}
           tone={push === "denied" ? "danger" : undefined}
           onChange={togglePush}
-          note="OS-level push on top of the in-app feed."
+          note={push === "on" && silent ? silent : "OS-level push on top of the in-app feed."}
         />
       )}
 

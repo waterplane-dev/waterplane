@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.15.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.17.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -62,6 +62,8 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`PluginValue`](#pluginvalue) — type
 - [`PluginField`](#pluginfield) — type
 - [`PluginActionDef`](#pluginactiondef) — interface
+- [`PLUGIN_ACTION_ICONS`](#plugin_action_icons) — const
+- [`PluginActionIcon`](#pluginactionicon) — type
 - [`PLUGIN_ACTION_CONFIRM_MAX`](#plugin_action_confirm_max) — const
 - [`PluginToggleDef`](#plugintoggledef) — interface
 - [`PLUGIN_MANIFEST`](#plugin_manifest) — const
@@ -229,9 +231,15 @@ three, so a 2.13 plugin may offer them without declaring 2.14. 2.13 plugins load
 session they run under to the phone as `PluginTileAnswer.usedBy`, never to the plugin) and
 `PluginActionDef.confirm` (a two-tap confirm on a shut-down or close button). A 2.14 host ignores
 both, so a 2.14 plugin may carry them without declaring 2.15. 2.14 plugins load as-is.
+**2.16** (additive): `PluginActionDef.icon` — which of `PLUGIN_ACTION_ICONS` the core draws beside an
+action's label (`power` for a shut-down, not the play triangle every action had). A 2.15 host ignores
+it, so a 2.15 plugin may carry it without declaring 2.16. 2.15 plugins load as-is.
+**2.17** (additive): `HostPluginApi.devicePaired(id)` — an IN-REPO extension asks whether a paired device's
+ledger row still counts (the android-apps install log hands a device id's rows on only once the paired
+device that wrote them is gone); an external plugin's call throws. 2.16 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.15.0";
+export const PLUGIN_API_VERSION = "2.17.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -441,6 +449,25 @@ export interface PluginActionDef { … }
 | `note` | `note?: string` |  |
 | `scope` | `scope: "global" \| "session"` |  |
 | `confirm` | `confirm?: string` | Since 2.15: the question a second tap answers ("Shut down this emulator?"). Present = the button needs two taps: the first arms it and shows this sentence, the second runs the action; it disarms by itself after a few seconds. For an action that ends or destroys something — a shut-down or a close. A non-empty line of at most `PLUGIN_ACTION_CONFIRM_MAX` characters, else the manifest is refused. Drawn for a `scope: "global"` action (Settings and the tile's enlarged view, where it also names the session using what the tile shows); a 2.14 host ignores it, so there the button runs on one tap. |
+| `icon` | `icon?: PluginActionIcon` | Since 2.16: which picture the core draws beside the label, one of `PLUGIN_ACTION_ICONS` (a plugin cannot ship its own icon). Absent or a name this host does not know = `"run"`, a play triangle, so an older host and a newer name both still draw a button. Pick the one that says what the tap DOES: `power` to shut something down, `close` to close a window, `stop` to end running work. |
+
+## PLUGIN_ACTION_ICONS
+
+*const*
+
+The pictures a manifest action may name (since 2.16); the phone maps each to one icon.
+
+```ts
+export const PLUGIN_ACTION_ICONS = ["run", "power", "close", "force-close", "stop", "pause", "timer", "add-time", "refresh"] as const;
+```
+
+## PluginActionIcon
+
+*type*
+
+```ts
+export type PluginActionIcon = typeof PLUGIN_ACTION_ICONS[number];
+```
 
 ## PLUGIN_ACTION_CONFIRM_MAX
 
@@ -864,7 +891,7 @@ export interface HostPluginApi { … }
 | `onSettings` | `onSettings(fn: (values: Record<string, PluginValue>) => void): () => void` | Called after the person changes a setting. Returns an unsubscribe. |
 | `seedSettings` | `seedSettings(values: Record<string, PluginValue>): void` | Seed settings once (e.g. migrated from an older store). Keys not declared in the manifest are ignored. Never overwrites a value the person set. |
 | `setStatus` | `setStatus(s: PluginStatus \| null): void` |  |
-| `env` | `env(name: string): string \| undefined` | Declared env names only; anything else reads undefined. Read live, so a secret set from the phone applies without a restart. |
+| `env` | `env(name: string): string \| undefined` | Declared env names only; anything else reads undefined. Read live, so a secret set from the phone applies without a restart. This is a courtesy, NOT a sandbox: a plugin runs in the daemon's process and can read `process.env` directly, so keep tokens an outside plugin must not see out of the daemon's environment. |
 | `on` | `on(event: "prompt", fn: (e: PluginPromptEvent) => void \| Promise<void>): () => void` |  |
 | `on` | `on(event: "question", fn: (e: PluginQuestionEvent) => void \| Promise<void>): () => void` |  |
 | `on` | `on(event: "action", fn: (e: { action: string; sessionId?: string; }) => { ok: boolean; message: string; } \| Promise<{ ok: boolean; message: string; }>): () => void` | A declared action was tapped. The returned message is shown on the phone. |
@@ -897,7 +924,7 @@ export interface HostPluginApi { … }
 | `optIn` | `optIn(id: string, fn: (repo: SetupSubject) => OptInAnswer \| Promise<OptInAnswer>): () => void` | (since 2.11) Answer one offer of core's opt-in catalog (`OPT_INS`) that is about THIS plugin: is it already on in that repo. Asked when a person opens the repo's Opt-ins, so read files, never the network. A throw reads as `unknown` and becomes the plugin's status line; an id core has no offer for is never asked. Returns an unregister. |
 | `handle` | `handle(method: string, fn: (args: unknown, caller: PluginCaller) => unknown \| Promise<unknown>): () => void` | Answer `method` when the phone (or core) calls this plugin — the registry's `call(pluginId, method, args)`. One handler per method; a second replaces the first. The second argument (since 1.8) says who asked: the socket's trust tier and, when it presented a paired device's token, that device's id and name. A handler that ignores it is unchanged. A throw is the caller's `{ ok:false, error }`, and only that: it is how a method refuses, so it never becomes the plugin's status line. Returns an unregister. |
 | `push` | `push(event: string, data?: unknown): string \| null` | Broadcast `event` as `plugin.push` (the web half's `pushes`) to every phone except a passive (kids') device, even an unlocked one (since 2.9; a push carries no caller). Returns null when sent, or a refusal in words (bad event name, not JSON, over PLUGIN_PUSH_MAX, this plugin not running). |
-| `handToAgent` | `handToAgent(repoId: string, prompt: string, opts?: { label?: string; key?: string; fire?: boolean; }): Promise<HandToAgentResult>` | Put `prompt` in that repo's backlog for its agent — the SAME path the phone's and an agent's backlog adds take (`addClientBacklogItem`), so it is contained, persisted, at-most-once by `key`, and fired by the intent ladder. It waits for a person's tap unless `fire` is set, and even then it runs only when the ladder lets it. Never types into a session directly. |
+| `handToAgent` | `handToAgent(repoId: string, prompt: string, opts?: { label?: string; key?: string; fire?: boolean; }): Promise<HandToAgentResult>` | Put `prompt` in that repo's backlog for its agent — the SAME path the phone's and an agent's backlog adds take (`addClientBacklogItem`), so it is contained, persisted, at-most-once by `key`, and fired by the intent ladder. It waits for a person's tap unless `fire` is set (honoured for in-repo extensions only; an outside plugin always leaves a row for a tap), and even then it runs only when the ladder lets it. Never types into a session directly. |
 | `backend` | `backend(def: PluginBackendDef): () => void` | Register a backend (a CLI the launcher may spawn). THROWS a sentence — and the plugin is listed broken when that escapes `activate()` — when the id is not in the manifest's `backends`, is already taken, or `facts` names a reader this host does not have (or one not allowed for that fact). Unregistered when the plugin is switched off; the returned function unregisters it earlier. |
 | `screenReader` | `screenReader(name: string, reader: PluginScreenReader): () => void` | Contribute a SCREEN reader under `name` (since 1.1): the reader for a TUI whose choice dialog has no numbers and is answered by walking a selection (`PluginScreenReader`). A backend this plugin registers may then name it as a `{screen}` provider in `facts.dialogs` — so register it FIRST. THROWS a sentence when the name is not a short lowercase word or is already taken (core's own `claude-numbered` among them). Unregistered with the plugin; the returned function earlier. A reader is measured against ONE binary's screen and pinned by the plugin's own fixtures. |
 | `storeReader` | `storeReader(name: string, reader: PluginStoreReader): () => void` | Contribute a STORE reader under `name` (since 1.1): the reader of a CLI's own conversation record — a database or files on disk it writes (`PluginStoreReader`). A backend may then name it as a `{store}` provider in `facts.transcript`, and the core asks it for the reader view, the context graph, the tool details, which conversation a session is in, and the backend's ledger. Same rules as `screenReader`: register it before the backend; a taken name (`claude-jsonl`) throws. |
@@ -912,6 +939,7 @@ export interface HostPluginApi { … }
 | `offerFile` | `offerFile(file: string, opts: import("../pluginfile.js").PluginFileOfferOpts): import("../pluginfile.js").PluginFileOffer` | Since 1.5: ONE `dataDir` file to the phone's download path, deleted once fetched or at its TTL (`pluginfile.ts`). |
 | `repoApps` | `repoApps(): Promise<AppRepoFacts[]>` | Since 2.5: facts about each Android app module in every PRIMARY checkout on this desktop (read-only, bounded async walks, one repo at a time): package, targetSdk, key kind, the outbox APK, the build rows, the auto-download rule and whether it would take the newest APK. [] when the desktop has none. Core's readiness facts (`appready.ts`); rejects in words on a host that cannot read them, or once this plugin is switched off. Concurrent calls share one walk. Any plugin may call it: the facts are paths and names, not secrets (`docs/notes/plugins.md`, "Which apps a repo builds"). |
 | `revokeDevice` | `revokeDevice(deviceId: string): { revoked: boolean; closedSockets: number; }` | Since 2.8, IN-REPO EXTENSIONS ONLY (`packages/extensions/<id>/`; an external plugin's call THROWS): revoke ONE paired device's waterplane token by its ledger id (`PluginCaller.deviceId`) — the row is deleted and that device's open sockets closed, exactly what Settings → Devices' revoke does. Nothing else: no list, no mint, no other device. `revoked: false` = no such device (already revoked, or the password changed since). THROWS a sentence for a malformed id, on a host that cannot revoke, and once the extension is switched off. |
+| `devicePaired` | `devicePaired(deviceId: string): boolean` | Since 2.17, IN-REPO EXTENSIONS ONLY (an external plugin's call THROWS): whether a paired device's ledger row (`PluginCaller.deviceId`) still counts — `false` once it was revoked, replaced by a re-pair, ended (a sign-in under a name) or wiped by a password change, and for a malformed id. Read-only: no list, no name, no token. Lets a plugin that remembers which device wrote what hand that record on only when its writer can no longer call. THROWS a sentence on a host that cannot tell, and once the extension is switched off. |
 
 ## PluginHttpMethod
 

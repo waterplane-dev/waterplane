@@ -166,7 +166,12 @@ machine or a user's desktop. Each line is a check, not a promise:
   a stripped hash fails the suite.
 - **`npm run audit`** runs in the pre-push hook and `ci.yml`: any advisory in what ships
   (`audit:prod`), **high+ in dev tooling too**, and high+ in `packages/app`'s own lockfile (the
-  Capacitor shell, outside the workspaces). Dev deps used to be exempt; that let 8 advisories (one
+  Capacitor shell, outside the workspaces) and in `packages/vscode`'s (a minimatch advisory slipped
+  through that gap). Every pre-push mode, docs-only included, also runs `audit:signatures`
+  (`npm audit signatures`, all three lockfiles), `scan:secrets` (gitleaks over the tracked tree at HEAD)
+  and `scan:semgrep` (node/typescript/child_process rules), all in `scripts/security-scans.mjs`; a
+  scanner that is not installed prints `SKIPPED ... Install: ...`, and a finding is ADVISORY until
+  `WP_SCAN_ENFORCE=1` (first findings: `.claude/outbox/quality-proposal-2026-12-03/w2b/C1-findings.md`). Dev deps used to be exempt; that let 8 advisories (one
   critical, `shell-quote` under `concurrently`) and a critical in `@capacitor/android` — which
   ships inside the APK — sit unseen until a fresh `npm ci` printed them on a first install
   (2026-10-07). Dev tooling runs on the contributor's machine; it is not harmless.
@@ -477,7 +482,7 @@ the helpers below). What it does for this repo:
 - **Scoping**: the files `git diff --name-only <remote sha> <pushed sha>` lists. When every one is
   docs — `docs/**`, top-level `*.md`, `.claude/skills/**/*.md`, any `README*` — the run is
   `npm run build` (~15 s: `tools/hostrestpins.test.mjs` in `test:unit` imports `packages/host/dist`),
-  lint, `test:unit` and `test:host`: no audit, no e2e. `test:host`
+  lint, `test:unit` and `test:host` plus the audit and scans: no e2e. `test:host`
   stays because `packages/host/test/nodepin.test.mjs` reads README/CONTRIBUTING/SECURITY/
   `docs/guide.md`; `tools/claudemd.test.mjs` (CLAUDE.md and the skills) and the diagram/brand/
   release tests are in `test:unit`. Skills count as docs because nothing builds or ships them and

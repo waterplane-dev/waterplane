@@ -79,4 +79,5 @@ export { plainHostRoute, plainShellRoute } from "../hostUrl.ts";
 export { pqKem, type PqKem, type PqKemPair } from "../pqKem.ts";
 export { nativeKeystore, isKeystoreError, KEYSTORE_CODES, type KeystoreCode, type KeystoreError, type KeystoreStatus, type NativeKeystore, type PromptText } from "../nativeKeystore.ts";
 export { hasShellTls, shellTls, shellTlsRefusal } from "./shellTls.ts";
+export { useViewerFlag } from "./useViewerFlag.ts";
 export { SDK_VERSION } from "./version.ts";

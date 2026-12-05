@@ -290,6 +290,8 @@ export interface AvailableRow {
   description: string;
   maturity: { level: string; label: string; meaning: string };
   ref: string | null;
+  /** The commit the host's list holds for `ref`; sent back with the install so a version that moved since is refused. */
+  commit: string | null;
   /** The host's verdict (URL host + org), never the `repo` label. */
   fromOrg: boolean;
   url: string;
@@ -302,7 +304,7 @@ export interface AvailableRow {
 export function availableRows(status: UpdatesStatus | null): AvailableRow[] {
   return (status?.catalog ?? []).filter((e) => !e.installed).map((e) => ({
     repo: e.repo, name: e.name, description: e.description, fromOrg: e.fromOrg === true, url: e.url, untagged: untaggedWords(e.latest), maturity: pluginMaturity({ maturity: e.maturity }),
-    ref: e.latest?.ref ?? null,
+    ref: e.latest?.ref ?? null, commit: e.latest?.commit ?? null,
     action: e.problems.length > 0 || !e.latest
       ? { kind: "problems" as const, words: e.problems.length > 0 ? e.problems : ["Nothing installable was found in it."] }
       : { kind: "install" as const },
@@ -403,9 +405,15 @@ function origin(o: { fromOrg?: boolean; url?: string }): { from: string; not: st
   return o.fromOrg === true ? { from: ORG, not: "" } : { from: o.url ?? "outside " + ORG, not: ` Not from ${ORG}.` };
 }
 
-export function installConfirm(o: { name: string; ref: string | null; desktop: string; fromOrg?: boolean; url?: string }): string {
+/** The commit the list showed, shortened the way git shows it; null when the list held none. */
+export function shortCommit(commit: string | null | undefined): string | null {
+  return commit ? commit.slice(0, 7) : null;
+}
+
+export function installConfirm(o: { name: string; ref: string | null; commit?: string | null; desktop: string; fromOrg?: boolean; url?: string }): string {
   const w = origin(o);
-  return `Install ${[o.name, o.ref].filter(Boolean).join(" ")} from ${w.from} on ${o.desktop}?${w.not} ${FULL_ACCESS}`;
+  const c = shortCommit(o.commit);
+  return `Install ${[o.name, o.ref].filter(Boolean).join(" ")}${c ? ` (commit ${c})` : ""} from ${w.from} on ${o.desktop}?${w.not} ${FULL_ACCESS}`;
 }
 
 export function updatePluginConfirm(o: { name: string; from: string | undefined; to: string; desktop: string; fromOrg?: boolean; url?: string }): string {
@@ -423,8 +431,11 @@ export function selfConfirm(o: { desktop: string; current: string; to: string; m
   return `Update ${o.desktop} from ${o.current} to ${o.to}${via}? The desktop restarts; sessions keep running.`;
 }
 
-export function rollbackConfirm(o: { desktop: string; current: string; to: string }): string {
-  return `Roll ${o.desktop} back from ${o.current} to ${o.to}? The desktop restarts; sessions keep running.`;
+export function rollbackConfirm(o: { desktop: string; current: string; to: string; stateAt?: number }): string {
+  const state = o.stateAt
+    ? ` Its settings and caches from ${new Date(o.stateAt).toLocaleDateString()} are put back as they were then; sign-ins, paired phones, keys, the halt and queued work stay as they are now.`
+    : "";
+  return `Roll ${o.desktop} back from ${o.current} to ${o.to}?${state} The desktop restarts; sessions keep running.`;
 }
 
 /** What "Add by URL" accepts: an https GitHub-style repo address, nothing else. The host re-checks. */

@@ -37,7 +37,7 @@ test("wiring: both readers pass the repo list's read time, never its length alon
 });
 
 test("sdk: a feature reads the repo list WITH its read time, and the same listRead", () => {
-  const types = readFileSync(new URL("./sdk/types.ts", import.meta.url), "utf8");
+  const types = readFileSync(new URL("./sdk/coreapi.ts", import.meta.url), "utf8");
   assert.match(types, /readonly repos: RepoTarget\[\];\n(\s+\/\*\*[^\n]*\n(\s+\*[^\n]*\n)*)?\s+readonly reposAt: number;/);
   const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
   assert.match(app, /world: \{\n\s+sessions, repos, reposAt, /);

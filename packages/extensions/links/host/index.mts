@@ -7,7 +7,7 @@
  */
 import { access, constants } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BRAND, handleAll, makeEnvReader, type HostPluginApi } from "@waterplane/shared";
 import { PUSH_CHANGED, type LinksMethods } from "../shared/wire.mjs";
@@ -24,9 +24,13 @@ async function firstExe(places: string[]): Promise<string | null> {
   return null;
 }
 
-/** `PATH` first (the launchd plist sets one), then the usual install places. */
+/**
+ * `PATH` first (the launchd plist sets one), then the usual install places. Discovery (lsof, gcloud,
+ * tailscale) is macOS/Linux/WSL: a native Windows desktop has no lsof and its `.cmd` shims are not
+ * probed, so it degrades to notes. Never add `shell:true` to make it work there.
+ */
 async function findBin(name: string, extra: string[]): Promise<string | null> {
-  const path = (process.env.PATH || "").split(":").filter(Boolean).map((d) => join(d, name));
+  const path = (process.env.PATH || "").split(delimiter).filter(Boolean).map((d) => join(d, name));
   return firstExe([...path, ...extra]);
 }
 

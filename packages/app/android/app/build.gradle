@@ -158,6 +158,9 @@ android {
     }
     buildTypes {
         release {
+            // Never debuggable: a debuggable build lets adb past the app lock and the seal
+            // (SECURITY.md, App lock). `tools/apkdebug.test.mjs` pins this line.
+            debuggable false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -224,6 +227,8 @@ dependencies {
     implementation "androidx.work:work-runtime:$workManagerVersion"
     // ShellKeystorePlugin: BiometricPrompt with a CryptoObject (BIOMETRIC_STRONG).
     implementation "androidx.biometric:biometric:1.1.0"
+    // MainActivity.load: the WEB_MESSAGE_LISTENER gate (capacitor-android keeps this one to itself).
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

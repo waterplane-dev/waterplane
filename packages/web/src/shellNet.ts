@@ -19,7 +19,7 @@ import { defineShellGlobal, nativePlugin } from "./shellBridge.ts";
 import type { NetPermission, NetState, NetTransport } from "@waterplane/shared";
 
 /**
- * **The prominent disclosure shown BEFORE Android's location prompt** (a Google
+ * **The prominent disclosure shown BEFORE the system's location prompt** (a Google
  * Play requirement, and the honest order anyway): what is read, why, where it
  * goes, and what skipping costs — in the app's own words, then the system
  * dialog. `HostSetup` raises it through `askConfirm` (never `window.confirm`)
@@ -29,7 +29,7 @@ import type { NetPermission, NetState, NetTransport } from "@waterplane/shared";
 export const LOCATION_DISCLOSURE = {
   title: "Location, for the Wi-Fi name",
   lines: [
-    "What: Android shows an app the name of the Wi-Fi network it is on only with the location permission. " +
+    "What: the phone shows an app the name of the Wi-Fi network it is on only with the location permission. " +
       "That name is all this is used for — not where you are.",
     "Why: to switch to the desktop's home address automatically when you are on the Wi-Fi names you saved for it.",
     "The name is compared on this phone, with the names saved here, and is never sent anywhere — not to the desktop, not to anyone.",

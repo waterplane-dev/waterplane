@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { claudeCommand } from "./claudebin.mjs";
 import {
   REQUIREMENT_STATUSES, REQ_SKILL_REL, REQ_STATE_REL,
   promptSeen, requirementsSkillText, transcriptDirName, transcriptPrompt,
@@ -140,8 +141,10 @@ function loadAreas() {
 
 function claude({ model, system, prompt, schema, timeoutMs }) {
   return new Promise((ok, fail) => {
-    const p = spawn("claude", [
-      "-p", "--output-format", "json", "--model", model,
+    let bin;
+    try { bin = claudeCommand(); } catch (e) { return fail(e); }
+    const p = spawn(bin.cmd, [
+      ...bin.pre, "-p", "--output-format", "json", "--model", model,
       "--setting-sources", "user", "--tools", "", "--no-session-persistence",
       "--system-prompt", system, "--json-schema", JSON.stringify(schema),
     ], { cwd: tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
@@ -363,7 +366,7 @@ writeFileSync(statePath, JSON.stringify({
 }, null, 2) + "\n");
 if (!existsSync(skillPath)) {
   mkdirSync(dirname(skillPath), { recursive: true });
-  writeFileSync(skillPath, requirementsSkillText(`node ${self} .`));
+  writeFileSync(skillPath, requirementsSkillText(`node ${/[^A-Za-z0-9_./:@%+=,\\-]/.test(self) ? `"${self}"` : self} .`));
   console.log(`wrote ${skillPath}`);
 }
 console.log(`\nReview: git -C ${root} diff -- docs/requirements .claude/skills/requirements`);

@@ -14,9 +14,10 @@
  * ship an extension that can never be ready.
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { copyIfChanged } from "./copyIfChanged.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ext = join(here, "..");
@@ -47,8 +48,7 @@ for (const name of readdirSync(out)) if (!keep.has(name)) rmSync(join(out, name)
 const files = FILES.map(({ from, ...f }) => {
   const src = join(nm, from);
   const dst = join(out, f.file);
-  const s = statSync(src);
-  if (!existsSync(dst) || statSync(dst).size !== s.size || statSync(dst).mtimeMs < s.mtimeMs) copyFileSync(src, dst);
+  copyIfChanged(src, dst);
   const buf = readFileSync(dst);
   return { ...f, bytes: buf.length, sha256: createHash("sha256").update(buf).digest("hex") };
 });

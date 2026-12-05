@@ -125,17 +125,21 @@ export async function ensure(): Promise<void> {
       const blob = await pull(f, signal, (n) => { if (live()) ocrState.set({ k: "downloading", line: progressLine(i + 1, need.length, before + n, total) }); });
       if (blob.size !== f.bytes) throw new Error(`${f.file} arrived with ${blob.size} bytes instead of ${f.bytes} — not kept. Try again.`);
       if ((await sha256Hex(new Uint8Array(await blob.arrayBuffer()))) !== f.sha256) throw new Error(`${f.file} did not match the desktop's checksum — not kept. Try again.`);
+      if (!live()) return; // forget() or a newer ensure() ran while this file downloaded: write nothing
       if (!(await files.put(f.file, blob))) throw new Error("This device would not store the reader (out of space, or storage is blocked for this page).");
+      if (!live()) { await files.remove(f.file); return; } // cleared during the put: do not leave the file behind
       verified[f.file] = f.sha256;
       mem.write(VERIFIED, verified);
       before += f.bytes;
     }
+    if (!live()) return;
     if (fresh) await files.put(MANIFEST, fresh);
     // What this phone no longer needs: the other core build, a file the desktop dropped.
     const keep = new Set([MANIFEST, ...want.map((f) => f.file)]);
     for (const name of await files.list()) if (!keep.has(name)) { await files.remove(name); delete verified[name]; }
+    if (!live()) return;
     mem.write(VERIFIED, verified);
-    if (live()) ocrState.set({ k: "ready", bytes: totalBytes(want), line: readyLine(langNames(want), totalBytes(want)) });
+    ocrState.set({ k: "ready", bytes: totalBytes(want), line: readyLine(langNames(want), totalBytes(want)) });
   } catch (e) {
     if (live() && !signal.aborted) ocrState.set({ k: "error", error: (e as Error).message || "The reader could not be downloaded." });
   }
@@ -160,6 +164,8 @@ async function keptBytes(): Promise<number> {
 /** The off-offer, after the person confirmed: delete every downloaded file. */
 export async function forget(): Promise<boolean> {
   const mine = ++run;
+  ac?.abort(); // an in-flight ensure() stops before it can write a file after the clear
+  ac = null;
   const ok = await files.clear();
   mem.remove(VERIFIED);
   const kept = await keptBytes();

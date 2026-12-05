@@ -20,7 +20,7 @@
  * multiplier is counted as a request and left out of the premium sum, never guessed.
  */
 import { existsSync } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { localDayKey, type BackendTokensDoc } from "@waterplane/shared";
@@ -165,6 +165,9 @@ export function vscodeUserDirs(home: string = os.homedir(), platform: string = p
   return ["Code", "Code - Insiders"].map((n) => path.join(base, n, "User")).filter((d) => existsSync(d));
 }
 
+/** The largest session log read whole; a bigger one is skipped, not truncated into a wrong count. */
+export const MAX_LOG_BYTES = 64 * 1024 * 1024;
+
 async function sessionLogs(userDir: string): Promise<string[]> {
   const dirs: string[] = [path.join(userDir, "globalStorage", "emptyWindowChatSessions")];
   try {
@@ -193,7 +196,10 @@ export async function readSku(userDir: string): Promise<string | null> {
 export class CopilotLocalReader {
   private files = new Map<string, { size: number; mtime: number; reqs: CopilotRequest[] }>();
 
-  constructor(private userDir: string) {}
+  private dirs: string[];
+
+  /** One VS Code `User` dir, or several (stable + Insiders): their logs are counted together. */
+  constructor(userDir: string | readonly string[]) { this.dirs = typeof userDir === "string" ? [userDir] : [...userDir]; }
 
   /** The per-file cache, for a reader that lives one scan (the panel's worker) to keep across runs. */
   cached(): Record<string, { size: number; mtime: number; reqs: CopilotRequest[] }> {
@@ -211,7 +217,9 @@ export class CopilotLocalReader {
 
   async read(now: number = Date.now()): Promise<CopilotLocalDoc> {
     const { start, month } = monthStart(now);
-    const [sku, { logs, perFile }] = [await readSku(this.userDir), await this.scan(start)];
+    let sku: string | null = null;
+    for (const d of this.dirs) { sku = await readSku(d); if (sku) break; }
+    const { logs, perFile } = await this.scan(start);
     const t = tallyMonth(perFile.flat(), now);
     return {
       sku, plan: planWords(sku), ...t, month, logs: logs.length,
@@ -228,13 +236,15 @@ export class CopilotLocalReader {
 
   /** The requests of each log written to since `since` (one array per file); files that went are forgotten. */
   private async scan(since: number): Promise<{ logs: string[]; perFile: CopilotRequest[][] }> {
-    const logs = await sessionLogs(this.userDir);
+    const logs = (await Promise.all(this.dirs.map(sessionLogs))).flat();
     const perFile: CopilotRequest[][] = [];
     const seen = new Set<string>();
     for (const f of logs) {
       seen.add(f);
       let st;
-      try { st = await stat(f); } catch { continue; }
+      try { st = await lstat(f); } catch { continue; }
+      // A symlink is never followed and a log past the cap is never slurped whole: both read as no requests.
+      if (!st.isFile() || st.size > MAX_LOG_BYTES) { this.files.delete(f); continue; }
       if (st.mtimeMs < since) continue; // nothing appended since
       const hit = this.files.get(f);
       if (hit && hit.size === st.size && hit.mtime === st.mtimeMs) { perFile.push(hit.reqs); continue; }

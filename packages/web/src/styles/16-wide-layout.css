@@ -300,6 +300,18 @@ html[data-layout="wide"] { scrollbar-color: var(--line) transparent; }
   font: inherit; font-size: var(--fs-13); cursor: pointer;
 }
 .stow-corner { position: relative; display: inline-flex; }
+/* The hide, seen (`Stowable.tsx`, `flyToCorner`): a ghost of the strip flies into the corner
+   button, which pulses as it lands. */
+.stow-ghost {
+  position: fixed; z-index: 60; pointer-events: none; transform-origin: center;
+  border: 2px solid var(--accent); border-radius: var(--r-10);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.stow-landed { animation: stow-land 0.7s ease-out 2; }
+@keyframes stow-land {
+  0% { box-shadow: 0 0 0 0 var(--accent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
 .stow-pop {
   position: absolute; top: calc(100% + var(--sp-4)); left: 0; z-index: 6;
   min-width: 220px; max-width: min(320px, 80vw);

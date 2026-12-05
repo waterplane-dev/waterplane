@@ -12,7 +12,16 @@ import { useAppLock } from "./store";
 
 /** A hardware keyboard still reaches the app's document-level shortcuts past `inert`. */
 function swallowKey(e: KeyboardEvent): void {
-  if (!(e.target instanceof Element && e.target.closest(".app-lock"))) e.stopImmediatePropagation();
+  if (e.target instanceof Element && e.target.closest(".app-lock")) return;
+  e.stopImmediatePropagation();
+  // Tab keeps its default: everything but the card is inert, so it can only land on the card.
+  if (e.key === "Tab") return;
+  e.preventDefault(); // Enter on a focused control outside the card is a click: stop the default too
+}
+
+/** Everything in `body` but the card: `#root`, and the layers that live beside it (model wheel, receipts). */
+function outsideCard(): HTMLElement[] {
+  return Array.from(document.body.children).filter((el): el is HTMLElement => el instanceof HTMLElement && !el.querySelector(".app-lock") && !el.classList.contains("app-lock"));
 }
 
 /**
@@ -35,13 +44,13 @@ export function AppLockGate() {
   // Layout, not passive: nothing under the card may take a tap in its first frame.
   useLayoutEffect(() => {
     if (!isLocked) return;
-    const root = document.getElementById("root");
+    const held = outsideCard().filter((el) => !el.hasAttribute("inert"));
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // the keyboard goes with it
-    root?.toggleAttribute("inert", true);
+    for (const el of held) el.toggleAttribute("inert", true);
     holdBack(true);
     window.addEventListener("keydown", swallowKey, true);
     return () => {
-      root?.toggleAttribute("inert", false);
+      for (const el of held) el.toggleAttribute("inert", false);
       holdBack(false);
       window.removeEventListener("keydown", swallowKey, true);
     };

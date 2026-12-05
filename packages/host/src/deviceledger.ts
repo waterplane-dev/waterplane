@@ -38,6 +38,7 @@ export function hashToken(tok: string): string {
 export class DeviceLedger {
   readonly file: string;
   private rows: StoredRow[] = [];
+  private removedListeners: Array<(ids: string[]) => void> = [];
 
   constructor(root: string) {
     this.file = join(hostStateDir(root), "devices.json");
@@ -128,20 +129,31 @@ export class DeviceLedger {
     }));
   }
 
+  /** Be told which device ids were deleted (revoke, sign-out, password change) — what was bound
+   *  to them (an APNs registration) goes with them. A listener that throws is ignored. */
+  onRemoved(fn: (ids: string[]) => void): void { this.removedListeners.push(fn); }
+
+  private removed(ids: string[]): void {
+    for (const fn of this.removedListeners) { try { fn(ids); } catch { /* the revoke stands */ } }
+  }
+
   /** Delete a device's row; its token is dead at once. `false` ⇒ no such row. */
   revoke(id: string): boolean {
     const n = this.rows.length;
     this.rows = this.rows.filter((r) => r.id !== id);
     if (this.rows.length === n) return false;
     this.persist();
+    this.removed([id]);
     return true;
   }
 
   /** Delete every row (password set/changed/cleared). */
   clear(): void {
     if (!this.rows.length) return;
+    const ids = this.rows.map((r) => r.id);
     this.rows = [];
     this.persist();
+    this.removed(ids);
   }
 
   get size(): number { return this.rows.length; }

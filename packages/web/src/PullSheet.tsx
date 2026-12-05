@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { BRAND, DEFAULT_AUTOPULL, type AutoPullConfig, type RepoTarget } from "@waterplane/shared";
 import { autoPull, pulls, setAutoPull, type PullRecord } from "./pull";
+import { noApkHere } from "./pull/pullConsts";
 import { saveNow } from "./download";
 import { browserPullAsk, deleteAllLines, downloadAction, downloadStatus, pullGone, stripRows } from "./downloadState";
 import { fmtSize } from "./format";
@@ -721,7 +722,7 @@ export function PullBar({ records, onOpen, onRemove }: {
    *  is not a standing bar until someone finds the sheet's row. */
   onRemove?: (rows: PullRecord[]) => void;
 }) {
-  const active = stripRows(records, autoPull());
+  const active = stripRows(records, autoPull(), { noApk: noApkHere() });
   const now = useTick(active.length > 0);
   if (!active.length) return null;
   const running = active.find((r) => r.state === "downloading");

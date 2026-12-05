@@ -136,7 +136,7 @@ const rootInfo: ApiHandler = async ({ req, res }, ctx) => {
     pending: chosen && chosen !== ctx.root ? chosen : null,
     choicePath: rootChoicePath(),
     envName: envName("ROOT"),
-    canChange: !!ctx.canManage?.(requestPeerKind(req.socket.remoteAddress, req.headers)),
+    canChange: !!ctx.canManage?.(requestPeerKind(req.socket.remoteAddress, req.headers, req.socket.localAddress)),
     restart: hostSupervisor() ? "auto" : "manual",
     candidates,
   };
@@ -146,7 +146,7 @@ const rootInfo: ApiHandler = async ({ req, res }, ctx) => {
 
 const rootPost: ApiHandler = async ({ req, res }, ctx) => {
   const reply = (r: RootPostReply, status = 200): true => (json(res, r, status), true);
-  if (!ctx.canManage?.(requestPeerKind(req.socket.remoteAddress, req.headers))) {
+  if (!ctx.canManage?.(requestPeerKind(req.socket.remoteAddress, req.headers, req.socket.localAddress))) {
     return reply({ ok: false, error: "The code folder can only be changed from this desktop or over Tailscale." }, 403);
   }
   const body = await readJson(req);
