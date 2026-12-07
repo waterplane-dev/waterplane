@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CONTROL_SETTING_PATH, CONTROL_SWITCH, PRESETS, TEXT_MAX, cleanDesktopInput } from "../shared/wire.mts";
 import { SETTING_GROUPS, SETTING_ROWS } from "../../../web/src/settingsIndex.ts";
-import { ROW_KEYS, cleanDraft, keyboardEvent, pressKey,rowKeyEvent, textEvents, toggleMod } from "./keys.ts";
-import { DEFAULT_CHOICE, FORCED_JPEG_FPS, cleanChoice, connectionType, fmtKbps, paramsFor, presetLine, startPreset } from "./quality.ts";
+import { CHORD_DIGITS, ROW_KEYS, chordFromTyped, cleanDraft, keyboardEvent, pressKey,rowKeyEvent, textEvents, toggleMod } from "./keys.ts";
+import { DEFAULT_CHOICE, FORCED_JPEG_FPS, OVERVIEW_FPS, OVERVIEW_KBPS, cleanChoice, overviewParams, connectionType, fmtKbps, paramsFor, presetLine, startPreset } from "./quality.ts";
 import { addFrame, addInputs, addLatency, chipText, detailLines, latencyMs, newMeter, overCap, totalBytes } from "./stats.ts";
 import { ASK_ACCESS, GRANT_SCREEN, NOT_SERVING, REPLACED_LINE, TAKE_BACK, TURN_ON, availability, entryAvailability, controlBlock, controlSteps, stepsHead, noVideoSentence, partialSendLine, reopensBySelf, sentReceipt, shotReceipt, clipShotReceipt, CLIP_SHOT, CLIP_SHOT_TITLE, SHOT, SHOT_NO_REPO, SHOT_TITLE, streamLine, captureStopped, goneDisplay } from "./words.ts";
 
@@ -25,6 +25,16 @@ test("sticky modifiers apply to the next key, in a fixed order, then clear", () 
   const r = pressKey(held, "s");
   assert.deepEqual(r.ev, { k: "key", key: "s", mods: ["cmd", "shift"] });
   assert.deepEqual(r.held, []);
+});
+
+test("a held chord ends on a digit or the one-key box's last character (⌘⇧5, ⌘⇧S)", () => {
+  assert.deepEqual(pressKey(["cmd", "shift"], CHORD_DIGITS[4]).ev, { k: "key", key: "5", mods: ["cmd", "shift"] });
+  assert.deepEqual(chordFromTyped(["cmd", "shift"], "5"), { k: "key", key: "5", mods: ["cmd", "shift"] });
+  assert.deepEqual(chordFromTyped(["cmd"], "S"), { k: "key", key: "s", mods: ["cmd"] });
+  assert.deepEqual(chordFromTyped(["ctrl"], "ab"), { k: "key", key: "b", mods: ["ctrl"] });
+  assert.equal(chordFromTyped(["cmd"], ""), null);
+  assert.equal(chordFromTyped(["cmd"], "\n"), null);
+  for (const d of CHORD_DIGITS) assert.ok(cleanDesktopInput(pressKey(["cmd"], d).ev), d);
 });
 
 test("the key row's ^C is Control-C, and a held modifier adds to it", () => {
@@ -324,4 +334,35 @@ test("a saved display the desktop no longer lists is named gone; unknown is not 
   assert.equal(goneDisplay({ kind: "display", id: 4 }, ok([])), null, "no list ⇒ unknown, not gone");
   assert.equal(goneDisplay({ kind: "display", id: 4 }, { k: "unknown" }), null);
   assert.equal(goneDisplay({ kind: "front" }, ok([3])), null);
+});
+
+test("Load around the view: a wider crop streams that much wider, and old choices get the defaults", () => {
+  const crop = { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+  const base = paramsFor({ ...DEFAULT_CHOICE, preset: "sharp" }, { phonePx: 1000, crop, forceJpeg: false });
+  const wide = paramsFor({ ...DEFAULT_CHOICE, preset: "sharp" }, { phonePx: 1000, crop, cropScale: 1.5, forceJpeg: false });
+  assert.equal(wide.maxWidth, Math.round(base.maxWidth * 1.5));
+  const old = cleanChoice({ preset: "auto", cropToView: true });
+  assert.equal(old.preload, true);
+  assert.equal(old.markOld, true);
+  assert.equal(cleanChoice({ preload: false, markOld: false }).preload, false);
+  assert.equal(cleanChoice({ preload: false, markOld: false }).markOld, false);
+});
+
+test("Keep the whole desktop live: off by default; its stream is all of the view's source, small and slow", () => {
+  assert.equal(DEFAULT_CHOICE.keepWhole, false);
+  assert.equal(cleanChoice({}).keepWhole, false);
+  assert.equal(cleanChoice({ keepWhole: true }).keepWhole, true);
+  const source = { kind: "window", id: 42 };
+  const p = overviewParams({ ...DEFAULT_CHOICE, source }, 1170, false);
+  assert.deepEqual(p.source, source);
+  assert.equal(p.crop, undefined, "never a crop: the point is all of it");
+  assert.equal(p.codec, "h264");
+  assert.equal(p.fps, OVERVIEW_FPS);
+  assert.equal(p.bitrateKbps, OVERVIEW_KBPS);
+  assert.equal(p.auto, false);
+  assert.equal(p.maxWidth, 1755);
+  assert.equal(overviewParams(DEFAULT_CHOICE, 4000, false).maxWidth, 2560, "never wider than the backdrop");
+  const j = overviewParams(DEFAULT_CHOICE, 1170, true);
+  assert.equal(j.codec, "jpeg");
+  assert.equal(j.fps, 1);
 });

@@ -8,6 +8,9 @@ import type { Finding, FindingScope, NotChecked, PassedCheck } from "@waterplane
 import type { SetupCheckResponse } from "../../setupCheckTypes";
 import { CLAUDE_MD_KEY, DESC_KEY } from "../../repoHealthPlot.ts";
 
+/** The rows the bulk "hand all to the agent" button takes: those whose answer is a prompt (`agent`), in screen order. */
+export const agentRowsOf = <F extends { remedy: { kind: string } }>(rows: readonly F[]): F[] => rows.filter((f) => f.remedy.kind === "agent");
+
 /** The chips: the all-repos overview beside the three scopes. */
 export type SetupCheckView = FindingScope | "all";
 

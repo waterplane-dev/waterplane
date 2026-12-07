@@ -75,7 +75,7 @@ const CURRENT_NAME_ALLOWED = [
   // generator yet like brand-android.mjs: until there is one, these are the rename checklist.
   (p) => p === "packages/app/ios/App/App.xcodeproj/project.pbxproj",
   (p) => /^packages\/app\/ios\/App\/(App|ShareExtension)\/[^/]+\.(plist|swift|entitlements)$/.test(p),
-  (p) => /^packages\/app\/scripts\/ios-[a-z]+\.sh$/.test(p), // ios-sim.sh, ios-testflight.sh
+  (p) => /^packages\/app\/scripts\/ios-[a-z-]+\.sh$/.test(p), // ios-sim.sh, ios-testflight.sh, ios-demo-flow.sh
   // The Play Store listing: plain text release:play uploads verbatim as the store page.
   (p) => p.startsWith("packages/app/play/listings/"),
   (p) => p.startsWith(".github/"),

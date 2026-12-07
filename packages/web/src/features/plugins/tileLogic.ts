@@ -3,7 +3,8 @@
  * No timers and no DOM here; `tileStore.ts` runs them. Rules (owner 2026-11-30): ONE refresh button, ONE
  * setting "auto-update every 2 s" (off by default, per phone), nothing else asks the desktop.
  */
-import type { PluginTileAnswer, PluginTileChoice, PluginTileLine, PluginTileUsedBy } from "@waterplane/shared";
+import type { PluginTileAnswer, PluginTileChoice, PluginTileLine, PluginTileUsedBy, RepoTarget } from "@waterplane/shared";
+import { repoLabel } from "@waterplane/shared";
 
 /** The auto-update period, measured from the previous answer landing. */
 export const TILE_AUTO_MS = 2000;
@@ -110,9 +111,10 @@ export function errorWords(s: TileState, now: number, ago: (ts: number, now?: nu
   return `Could not refresh: ${s.error} Showing ${s.src ? "the picture" : "the last reading"} from ${ago(t, now)}.`;
 }
 
-/** Poll ONLY while the switch is on AND the page is visible AND a tile or the enlarged view is mounted. */
-export function shouldPoll(x: { auto: boolean; visible: boolean; mounted: number }): boolean {
-  return x.auto && x.visible && x.mounted > 0;
+/** Poll ONLY while the switch is on AND the page is visible AND a tile or the enlarged view is mounted, and never
+ *  while the person looks back through the tile's past (R-plugins-068: a reading must not replace what they scrubbed to). */
+export function shouldPoll(x: { auto: boolean; visible: boolean; mounted: number; lookingBack?: boolean }): boolean {
+  return x.auto && x.visible && x.mounted > 0 && !x.lookingBack;
 }
 
 /** The first showing reads once per app run, and never while a read is out. */
@@ -166,4 +168,45 @@ export function actionConfirmWords(confirm: string, users: readonly string[]): s
 /** The CSS class for a line's tone (existing tokens). */
 export function toneClass(t: PluginTileLine["tone"]): string {
   return t ? `tile-line tile-${t}` : "tile-line";
+}
+
+/** Up to two capitals naming a tile when only its icon fits (a header tab past two): "Garmin simulator" → "GS",
+ *  "Android emulator" → "AE", "Xcode" → "X". Empty title → "". */
+export function tileInitials(title: string): string {
+  return title.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+}
+
+/**
+ * The marks for the tiles shown side by side, in order: each title's initials, except where two would read the
+ * same ("Garmin simulator Edge", "Garmin simulator Fenix" are both "GS"). Those take the first two letters of
+ * the first word the colliding titles do not all share ("Ed", "Fe"), and a mark still taken gets its position.
+ */
+export function tileMarks(titles: readonly string[]): string[] {
+  const words = titles.map((t) => t.trim().split(/\s+/).filter(Boolean));
+  const out = titles.map(tileInitials);
+  for (const m of new Set(out)) {
+    const at = out.flatMap((x, i) => (x === m ? [i] : []));
+    if (at.length < 2) continue;
+    for (const i of at) {
+      const own = words[i]!.find((w) => !at.every((j) => words[j]!.some((v) => v.toLowerCase() === w.toLowerCase())));
+      if (own) out[i] = own[0]!.toUpperCase() + own.slice(1, 2).toLowerCase();
+    }
+  }
+  const seen = new Map<string, number>();
+  for (const m of out) seen.set(m, (seen.get(m) ?? 0) + 1);
+  const n = new Map<string, number>();
+  return out.map((m) => {
+    if ((seen.get(m) ?? 0) < 2) return m;
+    const k = (n.get(m) ?? 0) + 1;
+    n.set(m, k);
+    return `${m}${k}`;
+  });
+}
+
+/** The clone's main worktree, where a tile is switched on (`tile.repos`), for a session in any of its worktrees. */
+export function tileRepoPath(repos: readonly RepoTarget[], here: RepoTarget | null): string | null {
+  if (!here) return null;
+  if (here.isPrimary) return here.worktreePath;
+  const key = repoLabel(here);
+  return repos.find((r) => r.isPrimary && repoLabel(r) === key)?.worktreePath ?? null;
 }

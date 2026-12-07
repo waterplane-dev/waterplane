@@ -351,9 +351,11 @@ export interface HostPluginApi {
   /**
    * Put a PICTURE TILE on the phone's main view (since 2.13): a title, the latest picture, a few
    * status lines and buttons for the named global actions, all drawn by the core (`PluginTileDef`).
-   * One tile per plugin; a second call replaces the first. `read()` runs only when a phone asks
-   * (a refresh tap, the tile's first showing, or that phone's opt-in 2 s auto-update); concurrent asks
-   * share one call. THROWS a sentence for a missing title or `read`, or an action id that is not one
+   * One tile per plugin; a second call replaces the first. `read()` runs when a phone asks (a
+   * refresh tap, the tile's first showing, or that phone's opt-in 2 s auto-update) and, since 2.18, on
+   * the core's own timer while the tile is on for a repo, phone or not; concurrent asks share one call.
+   * Since 2.18 the core keeps the pictures in a history on disk (with `history()`'s own frames),
+   * deleted when the tile is switched off on its last repo. THROWS a sentence for a missing title or `read`, or an action id that is not one
    * of this manifest's global actions. Gone when the plugin is switched off; the returned function
    * removes it earlier.
    */

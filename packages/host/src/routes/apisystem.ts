@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { PLUGIN_ROUTE_BODY_MAX, PROTOCOL_VERSION, summarizeWaiting } from "@waterplane/shared";
+import { PLUGIN_ROUTE_BODY_MAX, PLUGIN_TILE_HISTORY_ENTRY_RE, PROTOCOL_VERSION, summarizeWaiting } from "@waterplane/shared";
 import { realpathSync } from "node:fs";
 import { discoverTargets, findTarget, targetId } from "../repos.js";
 import { checkRepoCompliance } from "../compliance.js";
@@ -248,7 +248,9 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
     const reply = (data: unknown, status: number): void => sendBody(req, res, status, Buffer.from(JSON.stringify(data), "utf8"), { "content-type": "application/json", "cache-control": "no-store" });
     if (typeof body.repo !== "string" || !body.repo.trim()) { reply({ error: "repo must be the path of a repo this desktop lists" }, 400); return true; }
     if (typeof body.on !== "boolean") { reply({ error: "on must be true or false" }, 400); return true; }
-    const dir = await ctx.containRepoDir(body.repo);
+    // Off only removes a member of the kept list, so a path no longer listed (folder renamed or deleted)
+    // may still be taken off by its exact string; without that its history and recorder could never end.
+    const dir = await ctx.containRepoDir(body.repo) ?? (body.on === false ? body.repo : null);
     if (!dir) { reply({ error: "that repo is not one this desktop lists" }, 400); return true; }
     const r = await ctx.pluginTileRepo(params.id!, dir, body.on);
     if (r === null) { reply({ error: "no such plugin" }, 404); return true; }
@@ -265,6 +267,23 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
     if (typeof body?.choice !== "string" || !body.choice) { reply({ error: "choice must be the id of one of the tile's choices" }, 400); return true; }
     const r = await ctx.pluginTileChoose(params.id!, body.choice);
     reply(r.body, r.status);
+    return true;
+  }),
+  // The tile's HISTORY on disk (2.18, `tilehistory.ts`): the list, newest first, and whether the core
+  // records on its own. GET, read-only. NOT in `passive.ts` and NOT an OPAQUE_READ_ROUTE.
+  route("GET", "/api/plugin-tile/:id/history", ({ req, res, params }, ctx) => {
+    if (!PLUGIN_HOOK_ID.test(params.id!) || !ctx.pluginTileHistory) return false;
+    const r = ctx.pluginTileHistory(params.id!);
+    sendBody(req, res, r.status, Buffer.from(JSON.stringify(r.body), "utf8"), { "content-type": "application/json", "cache-control": "no-store" });
+    return true;
+  }),
+  // One picture of it: the id is checked against `PLUGIN_TILE_HISTORY_ENTRY_RE` and looked up in the
+  // tile's index — never a path from the request. `no-store`: a past screen of the desktop is never kept in a cache on the phone's disk.
+  route("GET", "/api/plugin-tile/:id/history/:entryId", ({ req, res, params }, ctx) => {
+    if (!PLUGIN_HOOK_ID.test(params.id!) || !ctx.pluginTileHistoryFrame) return false;
+    const f = PLUGIN_TILE_HISTORY_ENTRY_RE.test(params.entryId!) ? ctx.pluginTileHistoryFrame(params.id!, params.entryId!) : null;
+    if (!f) { sendBody(req, res, 404, Buffer.from(JSON.stringify({ error: "no such picture in that tile's history" }), "utf8"), { "content-type": "application/json", "cache-control": "no-store" }); return true; }
+    sendBody(req, res, 200, f.bytes, { "content-type": f.mime, "cache-control": "no-store" });
     return true;
   }),
   // ── a plugin's static ASSETS (`manifest.assets`) ─────────────────────

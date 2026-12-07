@@ -67,6 +67,9 @@ export function helperSourceDir(from: string = import.meta.url, dir: string = HE
 
 /** Open subscriptions (each its own helper process) this host serves at once, over every socket. */
 export const MAX_STREAMS = 2;
+/** The same for the `overview` stream (the small whole-desktop picture beside a zoomed view): its own
+ *  cap, so opening one never replaces a view. */
+export const MAX_OVERVIEW_STREAMS = 2;
 
 export const NOT_MAC = "Live desktop needs a macOS desktop, or a Windows one with the host running in WSL, for now.";
 export const NO_TOOLCHAIN = "Install Xcode command line tools (xcode-select --install) on the desktop.";

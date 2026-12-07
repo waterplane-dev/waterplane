@@ -233,7 +233,7 @@ export function ComposeBar(p: ComposeBarProps) {
             you cannot tell which is which without sending them. Checked behind a
             debounce, because the alternative is a repo listing per keystroke. */}
         {active && (
-          <AttachStrip compact debounceMs={700} text={compose}
+          <AttachStrip compact debounceMs={700} text={compose} markOnTap
             repoId={repoForCwd(active.cwd)?.id ?? null}
             outbox={outbox} online={online}
             onRemove={(rel) => setCompose((c) => dropFileRef(c, rel))} />

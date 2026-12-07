@@ -593,6 +593,28 @@ test("stream: a third view replaces the OLDEST (cause replaced, in words), never
   assert.ok([c.sub, d.sub].every((s) => typeof s.ended === "string"), "each view is told why it ended");
 });
 
+test("overview stream: its own cap (two views stay open beside it), never any input, stopped with the rest", async () => {
+  const h = fakeHelper("overview", { FAKE_AX: "1" });
+  const { desk, open, logs, setControl } = rig(h);
+  setControl(true);
+  const a = await open({});
+  const b = await open({});
+  const o = fakeSub(desk.overview);
+  assert.equal(await desk.overview.open(o, { maxWidth: 1200, fps: 2 }), undefined);
+  for (const pid of desk.pids()) opened.add(pid);
+  assert.equal(desk.openCount(), 3);
+  assert.equal(a.sub.ended, null, "an overview never replaces a view");
+  assert.equal(b.sub.ended, null);
+  assert.ok(await until(() => o.frames.length >= 2), "frames arrive on the overview");
+  assert.ok(logs.some((l) => /^overview open id=desktop:\d+ codec=h264 source=display maxWidth=1200 fps=2/.test(l)), logs.join("\n"));
+  desk.overview.input(o, { k: "click", b: "l", x: 0.5, y: 0.5, n: 1 });
+  await sleep(150);
+  assert.equal(h.lines().filter((l) => l.t === "input").length, 0, "a click on the overview never reaches the desktop, control on or not");
+  desk.stopAll();
+  assert.ok(await until(() => desk.pids().length === 0), "deactivate stops the overview's helper too");
+  assert.equal(typeof o.ended, "string");
+});
+
 test("stream: with both slots still OPENING there is nothing to hand over — refused in words", async () => {
   const h = fakeHelper("opening", {});
   const desk = createDesktop({

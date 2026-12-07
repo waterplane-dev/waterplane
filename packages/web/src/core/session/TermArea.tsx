@@ -78,7 +78,7 @@ export interface TermAreaProps {
   term: Pick<TermFeed, "termRef" | "geomRef" | "buffers" | "lastPtyAt" | "ptyTail" | "exitedRef" | "staleAt" | "writeSeq"
     | "termNonce" | "readMode" | "setView" | "readerCmd" | "outlineJump" | "transcriptNonce">;
   q: Pick<QueueApi, "entries" | "pendingEntry" | "answerPrompt" | "retryPendingCreate" | "submitInput" | "blocked">;
-  compose: Pick<ComposeApi, "chord" | "tapChordMod" | "cliMode" | "sendInput" | "focusPipe" | "toggleCliMode" | "noteCursorLine" | "runHeaderCmd">;
+  compose: Pick<ComposeApi, "chord" | "tapChordMod" | "cliMode" | "sendInput" | "focusPipe" | "seedDraft" | "toggleCliMode" | "noteCursorLine" | "runHeaderCmd">;
   launch: Pick<Launch, "sessionCan" | "openCwd" | "runForkRequest" | "relaunch">;
   chrome: SessionChrome;
   backends: BackendInfo[] | null;
@@ -562,11 +562,11 @@ export function TermArea(p: TermAreaProps): ReactNode {
 
       {/* The CLI's own proposal for the next prompt — Tab at the desk, a tap
           here. Under a plugin's reply card when there is one: that card is an
-          answer to a question, this is only what to do next. */}
+          answer to a question, this is only what to do next. A tap only puts it in the box (R-input-022). */}
       {cliSuggestionShown(active, hiddenSuggestion, dismissedReply) && (
         <CliSuggestion
           text={active.cliSuggestion}
-          onSend={(t) => { submitInput(active.id, active.cwd, t, "prompt"); setHiddenSuggestion(t); }}
+          onTake={(t) => { compose.seedDraft(active.id, t, { ownLine: true }); setHiddenSuggestion(t); requestAnimationFrame(() => focusPipe()); }}
           onDismiss={() => setHiddenSuggestion(active.cliSuggestion!)}
           ev="term"
         />

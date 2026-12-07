@@ -22,13 +22,14 @@ function save(next: LastAsks): void {
   lastAsks.set(next);
 }
 
-/** Remember where `key`'s send went: a session id, or a new session's create ackId. */
-export function noteAsk(key: string, a: Omit<LastAsk, "at">): void {
+/** Remember where `key`'s send went (every key, for a list): a session id, or a new session's create ackId. */
+export function noteAsk(key: string | readonly string[], a: Omit<LastAsk, "at">): void {
   // A send aimed at a session still being created names it by its pending screen: keep the ack.
   const ack = a.sid ? parsePendingId(a.sid) : null;
   if (isPendingId(a.sid) && !ack) return; // `+ later`: no session stands behind it
   const rec: Omit<LastAsk, "at"> = ack ? { ack, cwd: a.cwd } : a;
-  save(recordAsk(load(), key, { ...rec, at: Date.now() }));
+  const at = Date.now();
+  save((typeof key === "string" ? [key] : key).reduce((m, k) => recordAsk(m, k, { ...rec, at }), load()));
 }
 
 /** A create became a session: fill it in on every record waiting on that ack. */

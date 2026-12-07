@@ -14,7 +14,8 @@ import {
   Sigma, Sparkles, SquareTerminal, Unplug, X,
 } from "lucide-react";
 import { repoBranchLabel, shownTitleOf, withShownName, trimDefaultBranch, usageChip, usageText, weekShareText } from "@waterplane/shared";
-import type { BackendInfo, ClientMessage, RepoTarget, SessionInfo } from "@waterplane/shared";
+import type { BackendInfo, ClientMessage, PluginView, RepoTarget, SessionInfo } from "@waterplane/shared";
+import type { ContributedEntry } from "../featureRun";
 import type { HeaderCmd } from "../../headerCmds";
 import type { Overlay } from "../../routing";
 import type { OutboxEntry } from "../../outbox";
@@ -48,6 +49,8 @@ import { openSessionBudget } from "../../features/sessionBudget";
 import { openShellsFor } from "../../features/shells";
 import { setToolbarOpen, useToolbarOpen, useUsedOrder } from "../../features/toolbarCfg";
 import { HostNameTag } from "../../features/hosts";
+import { SessionTileTab, tileMarks, tileRepoPath, useSessionTiles } from "../../features/plugins";
+import { core } from "../../sdk";
 import { PeerSessionFacts } from "../../features/peers";
 import { ToolbarMenu, renderToolbarItem, type ToolbarCtx } from "./ToolbarMenu";
 import type { SessionChrome } from "./useSessionChrome";
@@ -136,6 +139,56 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
   // running low still reads as low once the pill is gone. Null when the
   // session is not running, exactly as the pill was absent then.
   const ctxWarm = contextPill(active)?.cls ?? null;
+  // The view switch and the name buttons: beside/under the title on its own line, or — when
+  // the screen is short (`16-short-phone.css`) — the first thing in the second row, so that row
+  // scrolls as one strip. A pending screen keeps it where it was (its row2 holds only the ×).
+  const viewEl = (
+    <div className="hdr-view">
+    <PairTabsSeg active={active} sessions={sessions} pending={pending} backends={backends} repoForCwd={repoForCwd} />
+    {/* A pending screen (no session yet) draws none of the pins, chips or the menu: each acts on a
+        live session, and the owner's 11-18 screenshot showed Images & documents and Run /usage over a
+        session that did not exist. What stays works before it does: Home, the title, the bell, the
+        `?`, and the × that drops the queued open. */}
+    {!pending && pinnedToolbarItems(toolbar.toolbarCfg).filter((t) => TITLE_PINS.has(t.id)).map((t) => (
+      <span key={t.id} className="hdr-pin">{renderToolbarItem(toolbar, t, true)}</span>
+    ))}
+    {/* Name this conversation, now.
+
+        The desktop names a session ONCE, off the first summary that lands,
+        because a tab that renames itself is a tab whose position cannot be
+        learned (`sessions.ts` `nameTab`). Two hours later that name is
+        often about the thing this session opened on and not the thing it is
+        doing, and there was no way to ask for a better one. This is that
+        ask: a person's tap, at a moment they choose.
+
+        It sits on the title row, beside the name it rewrites, rather than
+        in the control group below — that group is this session's verbs, and
+        this one is about the words six pixels to its left. It SPENDS, so it says so in its title and its
+        receipt is the toast `liveSend` writes. */}
+    {!pending && (
+      <Button className="hdr-name-btn"
+        title={active.tabTitle
+          ? "write this session a new name — one cheap call on the desktop"
+          : "name this session — one cheap call on the desktop"}
+        aria-label="name this session"
+        onClick={() => {
+          track("action:session.name");
+          liveSend({ t: "session.name", id: active.id }, "writing a name for this session…");
+        }}>
+        <Sparkles size={ICON} />
+      </Button>
+    )}
+    {/* …or type one. The desktop's name and a person's land in the same
+        field (`record.ts` `renameTab`), so the line above shows either. */}
+    {!pending && (
+      <Button className="hdr-name-btn" title="type a name for this session" aria-label="rename this session"
+        onClick={() => { void renameSession(active, liveSend); }}>
+        <Pencil size={ICON} />
+      </Button>
+    )}
+    </div>
+  );
+
   return (
     <ChromeFrame off={chromeHidden || toolbarOpen || typingPeeking} hidden={chromeHidden}>
       {/* `sess-top` on top of `topbar`: the launcher wears the same class and its
@@ -164,50 +217,7 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             onto a line of its own, whole, and fills it (`.hdr-view`). With a
             third tab (Desktop) it used to stay beside the title and squeeze it
             into a 120px column, six lines tall. */}
-        <div className="hdr-view">
-        <PairTabsSeg active={active} sessions={sessions} pending={pending} backends={backends} />
-        {/* A pending screen (no session yet) draws none of the pins, chips or the menu: each acts on a
-            live session, and the owner's 11-18 screenshot showed Images & documents and Run /usage over a
-            session that did not exist. What stays works before it does: Home, the title, the bell, the
-            `?`, and the × that drops the queued open. */}
-        {!pending && pinnedToolbarItems(toolbar.toolbarCfg).filter((t) => TITLE_PINS.has(t.id)).map((t) => (
-          <span key={t.id} className="hdr-pin">{renderToolbarItem(toolbar, t, true)}</span>
-        ))}
-        {/* Name this conversation, now.
-
-            The desktop names a session ONCE, off the first summary that lands,
-            because a tab that renames itself is a tab whose position cannot be
-            learned (`sessions.ts` `nameTab`). Two hours later that name is
-            often about the thing this session opened on and not the thing it is
-            doing, and there was no way to ask for a better one. This is that
-            ask: a person's tap, at a moment they choose.
-
-            It sits on the title row, beside the name it rewrites, rather than
-            in the control group below — that group is this session's verbs, and
-            this one is about the words six pixels to its left. It SPENDS, so it says so in its title and its
-            receipt is the toast `liveSend` writes. */}
-        {!pending && (
-          <Button className="hdr-name-btn"
-            title={active.tabTitle
-              ? "write this session a new name — one cheap call on the desktop"
-              : "name this session — one cheap call on the desktop"}
-            aria-label="name this session"
-            onClick={() => {
-              track("action:session.name");
-              liveSend({ t: "session.name", id: active.id }, "writing a name for this session…");
-            }}>
-            <Sparkles size={ICON} />
-          </Button>
-        )}
-        {/* …or type one. The desktop's name and a person's land in the same
-            field (`record.ts` `renameTab`), so the line above shows either. */}
-        {!pending && (
-          <Button className="hdr-name-btn" title="type a name for this session" aria-label="rename this session"
-            onClick={() => { void renameSession(active, liveSend); }}>
-            <Pencil size={ICON} />
-          </Button>
-        )}
-        </div>
+        {pending && viewEl}
         {/* User-configured one-tap commands. They live HERE rather than in the
             terminal toolbar because the header is the one bar that survives a
             collapse — a command you fire every few minutes should not cost an
@@ -219,6 +229,7 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             over the output — title, derived name, chips, and the five icon
             buttons that could not fit beside the chips. */}
         <div className="hdr-row2">
+        {!pending && viewEl}
         {!pending && <div className="hdr-cmds">
           {/* The reader's own three (outline, find, refresh) are pins like any
               other now, and read as the READER's verbs while it is up — see
@@ -576,40 +587,57 @@ function CtxFree({ pct, warm }: { pct: number; warm: string | null }): ReactNode
  * context — and hidden with the rest of the chrome in typing room and full
  * screen.
  */
-function PairTabsSeg({ active, sessions, pending, backends }: {
+/** One contributed segment beside the session's own tabs: a ☰-opened view, or a plugin tile (a simulator). */
+type HeaderSeg = { type: "view"; e: ContributedEntry } | { type: "tile"; p: PluginView; mark: string };
+
+function PairTabsSeg({ active, sessions, pending, backends, repoForCwd }: {
   active: SessionInfo;
   sessions: readonly SessionInfo[];
   pending: boolean;
   backends: BackendInfo[] | null;
+  repoForCwd(cwd: string): RepoTarget | null;
 }): ReactNode {
   // A pending screen's id is synthetic: no view is asked about it (`sessionSegs` draws nothing there).
   // Only the views opened from the ☰ menu have a tab (`headerViews.ts`); the × takes one down.
   const pinned = useHeaderViews();
-  const views = pending ? [] : sessionViews(active.id).filter((v) => pinned.includes(v.key));
+  // The simulators on for this session's repo and open on this phone's repo card (features/plugins
+  // `SessionTileTabs`): a tab each, the tap opens the same enlarged view as the picture on Home.
+  const tileAt = pending ? null : tileRepoPath(core().world.repos, repoForCwd(active.cwd));
+  const tileList = useSessionTiles(tileAt);
+  const marks = tileMarks(tileList.map((p) => p.tile?.title ?? p.manifest.name));
+  const views: HeaderSeg[] = pending ? [] : [
+    ...sessionViews(active.id).filter((v) => pinned.includes(v.key)).map((e) => ({ type: "view" as const, e })),
+    ...tileList.map((p, i) => ({ type: "tile" as const, p, mark: marks[i] ?? "" })),
+  ];
   const segs = sessionSegs(active, sessions, { pending, shell: isShellBackend(backends, active.backend) }, views);
   if (!segs) return null;
+  // Past two tabs the words go (the owner's ask, 2026-12-05): each tab is its icon, and the full name moves to
+  // its label and title. The icons tell the tabs apart: Bot, terminal, monitor, and a simulator's own picture.
+  const compact = segs.length > 2;
   let agent = active;
   for (const g of segs) if (g.kind === "cli" && !g.on) agent = g.target;
   const agentName = agentTabLabel(backends, agent.backend);
-  const cliTab = <><Bot size={14} aria-hidden="true" /> {agentName}</>;
-  const shellTab = <><SquareTerminal size={14} aria-hidden="true" /> Shell</>;
+  const cliTab = <><Bot size={14} aria-hidden="true" />{compact ? null : <> {agentName}</>}</>;
+  const shellTab = <><SquareTerminal size={14} aria-hidden="true" />{compact ? null : " Shell"}</>;
   return (
-    <div className="pair-tabs" role="tablist" aria-label={views.length ? "session, its shell or a view of it" : "session or its shell"} data-hint="hdr.pair">
+    <div className={`pair-tabs${compact ? " compact" : ""}`} role="tablist" aria-label={views.length ? "session, its shell or a view of it" : "session or its shell"} data-hint="hdr.pair">
       {segs.map((g) => {
         if (g.kind === "view") {
-          const v = g.view;
+          const hv = g.view;
+          if (hv.type === "tile") return <SessionTileTab key={`tile:${hv.p.manifest.id}`} p={hv.p} compact={compact} mark={hv.mark} onPointerDown={keepFocus} />;
+          const v = hv.e;
           const Icon = v.icon;
           return (
             <span key={v.key} className="pair-view">
               <button className="pair-tab" role="tab" aria-selected="false" onPointerDown={keepFocus}
-                title={v.unavailable ?? `open ${v.label}`}
+                title={v.unavailable ?? `open ${v.label}`} aria-label={compact ? `open ${v.label}` : undefined}
                 onClick={() => {
                   track(`action:view.${v.key}`);
                   // Unavailable is a SENTENCE on the tap, never a grey segment (CLAUDE.md).
                   if (v.unavailable) showToast(v.unavailable);
                   else v.open();
                 }}>
-                <Icon size={14} aria-hidden="true" /> {v.label}
+                <Icon size={14} aria-hidden="true" />{compact ? null : <> {v.label}</>}
               </button>
               {/* Takes the tab down; the ☰ menu's line brings it back. */}
               <button className="pair-tab pair-view-x" onPointerDown={keepFocus}
@@ -621,18 +649,20 @@ function PairTabsSeg({ active, sessions, pending, backends }: {
           );
         }
         const tab = g.kind === "cli" ? cliTab : shellTab;
-        if (g.on) return <span key={g.kind} className="pair-tab on" role="tab" aria-selected="true">{tab}</span>;
+        // Icon-only: the word is still the tab's name, for a screen reader and a long press.
+        const named = compact ? (g.kind === "cli" ? agentName : "Shell") : undefined;
+        if (g.on) return <span key={g.kind} className="pair-tab on" role="tab" aria-selected="true" aria-label={named} title={named}>{tab}</span>;
         const target = g.target;
         return g.kind === "cli"
           ? (
-            <button key="cli" className="pair-tab" role="tab" aria-selected="false" onPointerDown={keepFocus}
+            <button key="cli" className="pair-tab" role="tab" aria-selected="false" onPointerDown={keepFocus} aria-label={named}
               title="back to the CLI session this shell belongs to"
               onClick={() => { track("action:companion.to.cli"); askTabAttach(target.id); }}>
               {tab}
             </button>
           )
           : (
-            <button key="shell" className="pair-tab" role="tab" aria-selected="false" onPointerDown={keepFocus}
+            <button key="shell" className="pair-tab" role="tab" aria-selected="false" onPointerDown={keepFocus} aria-label={named}
               title="switch to this session's companion shell"
               onClick={() => { track("action:companion.to.shell"); askTabAttach(target.id); }}>
               {tab}

@@ -5,6 +5,27 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.43
+
+### New
+
+- **A simulator tile can scrub back through its past pictures.** The enlarged tile has a slider and older/newer steps, says when each picture was on screen and offers a way back to live. Pictures are kept on the computer, even while no phone is watching. Switching the tile off on its last repo deletes them.
+- **Simulator tiles are now tabs in the session header.** A tap opens the enlarged tile. Past two tabs they show icons only, with the latest picture where there is one.
+- **A wide window can put the header and compose box beside the terminal.** The terminal and reader then run the full window height. It is experimental and off by default, under Settings › Look and feel. The column's edge drags to resize it.
+- **Live desktop takes your own shortcuts.** Save chords under ★ and send them with one tap from the key row. While you hold a modifier, the row also offers digits and a one-key box to finish the chord.
+- **A zoomed live desktop no longer goes black when you pan.** The last picture seen stays behind the live one, with options to mark old parts and load around the view. Another option, off by default, keeps a low-resolution picture of the whole desktop live.
+- **Setup check can hand all its findings to one agent.** With two or more findings an agent can answer, one button sends them to a single session instead of one session each.
+- **Tapping a picture in the draft opens the annotator on it.** Before, marking it was one tap further, behind the viewer.
+
+### Fixed
+
+- **Tapping Claude's proposal no longer sends it.** The words go into the message box, below anything you have typed, so you can edit them first.
+- **The session screen leaves more room for the terminal on a short phone.** The header, status line, attachment and bars take less height, and some rows now scroll sideways.
+- **Mark & send no longer squeezes the picture away on a short phone.** The tool rail is also a single column that scrolls.
+- **A busy repo card on a phone no longer stacks its chips in one tall column.** They fill the room beside and under New session, aligned to the right.
+- **Reopening the live desktop after a dropped link no longer silently loses the whole-desktop picture.**
+- **Links chips come back after a failed read.** It is retried every 10 seconds instead of hiding every repo's chip until the next reconnect.
+
 ## 0.1.42
 
 ### New

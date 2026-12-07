@@ -41,6 +41,9 @@ export function readState(): Promise<void> {
   return (reading ??= client.read("state", {}).then(take).finally(() => { reading = null; }));
 }
 
+/** How soon a failed read is tried again (`readIfStale`, and the repo chips' retry timer). */
+export const RETRY_MS = 10_000;
+
 let askedLook = false;
 /**
  * For the repo chips: read once when nothing has been read, or the last read is a minute old. When
@@ -50,7 +53,9 @@ let askedLook = false;
  */
 export function readIfStale(): void {
   const v = links.get();
-  if (v.at && Date.now() - v.at <= 60_000) return;
+  // A failed read (the plugin still starting after a host restart, a call lost while the phone slept)
+  // goes stale sooner than a good one, so the chips do not stay missing until the next reconnect.
+  if (v.at && Date.now() - v.at <= (v.res?.ok ? 60_000 : RETRY_MS)) return;
   void readState().then(() => {
     const r = links.get().res;
     if (askedLook || !r?.ok || r.result.localAt != null || r.result.cloudAt != null) return;

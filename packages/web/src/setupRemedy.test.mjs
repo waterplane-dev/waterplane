@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { ADVISORY_CHECKS, isSetupConsider, isSetupFinding, sharedRel } from "@waterplane/shared";
 import { HEALTH_ENTRY_MEASURE } from "./healthIndexWords.ts";
 import {
-  agentFindings, agentVerb, offersAgent, engineAdoptPrompt, bulkLabel, bulkNote, findingsCutWords, fixConfirmWords, fixNeedsConfirm, fixTitle, fixVerb,
+  agentFindings, agentVerb, bulkRemedyPrompt, offersAgent, engineAdoptPrompt, bulkLabel, bulkNote, findingsCutWords, fixConfirmWords, fixNeedsConfirm, fixTitle, fixVerb,
   patchFindings, patchIds,
   healthAskContextOf, healthIndexRemedyPrompt, healthQualityRunPrompt, healthTrendRemedyPrompt, remedyPrompt, setupRowLookup, seriesAbsenceWords, seriesAllRemedyPrompt, seriesRemedyPrompt,
 } from "./setupRemedy.ts";
@@ -819,4 +819,17 @@ test("every gated fix an opt-in runs has an armed label, and its card sends the 
   const src = readFileSync(new URL("./OptInRegion.tsx", import.meta.url), "utf8");
   assert.match(src, /api\.complianceFix\(repoId, \[fix\], tokens\.current\?\.\[fix\]\)/);
   assert.match(src, /if \(fixNeedsConfirm\(a\.fix\)\) \{\s*return \(\s*<ConfirmButton/);
+});
+
+test("bulkRemedyPrompt: one kind is that kind's own prompt; mixed kinds keep each part's rules", () => {
+  const exp = (k) => check({ id: `exposure:B1:${k}`, label: `adv ${k}`, detail: `detail ${k}` });
+  const one = [exp("a"), exp("b")];
+  assert.equal(bulkRemedyPrompt(one, "r"), remedyPrompt(one, "r"));
+  const env = check({ id: "env-gitignored", label: "Secrets", detail: "Tracked: .env.nas" });
+  const mixed = bulkRemedyPrompt([exp("a"), env, exp("b")], "r");
+  assert.match(mixed, /^3 findings .* in 2 parts/);
+  assert.match(mixed, /## Part 1 of 2[\s\S]*change nothing until I ask[\s\S]*## Part 2 of 2[\s\S]*Close it\./);
+  // Every finding's own detail is quoted, none dropped.
+  for (const d of ["detail a", "detail b", ".env.nas"]) assert.ok(mixed.includes(d), d);
+  assert.equal(bulkRemedyPrompt([], "r"), "");
 });

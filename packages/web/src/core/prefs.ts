@@ -115,6 +115,11 @@ export interface DevicePrefs {
   localRtBar: LocalRtMode;
   /** Unfolding a launcher repo scrolls to its last row. Default ON, per device. */
   unfoldToEnd: boolean;
+  /** Wide layout: header and compose box in a column beside the terminal (`core/layout/sideColumn.ts`).
+   *  Experimental: `off` (default) · `auto` · `on` · `stacked`. Synced. */
+  sideColumn: "off" | "auto" | "on" | "stacked";
+  /** That column's dragged width, CSS px (`SideColGrip.tsx`). Default 420, synced. */
+  sideColWidth: number;
   /** The launcher's repo order (`core/launcher/model.ts`). Default by name, per device. */
   repoSort: RepoOrder;
   /** Repos pinned to the top of the launcher, in their placed order. Synced, per host. */
@@ -266,6 +271,18 @@ export const prefs = createPrefs<DevicePrefs>({
   netPulseWhen: { load: pulseWhenMode, save: setPulseWhen },
   localRtBar: { load: localRtMode, save: setLocalRtMode },
   unfoldToEnd: flag(LS.unfoldToEnd, onUnlessZero),
+  // `sideColumn.ts`'s `sideColumnMode`, inline: that module reads this one. The default is never written.
+  sideColumn: {
+    load: () => { const v = lsGet(LS.sideColumn); return v === "auto" || v === "on" || v === "stacked" ? v : "off"; },
+    save: (v) => { if (v === "off") lsDel(LS.sideColumn); else lsSet(LS.sideColumn, v); },
+    keys: [LS.sideColumn],
+  },
+  // 320..800 and 420 by default, `sideColumn.ts`'s numbers inline for the same reason. Never written at the default.
+  sideColWidth: {
+    load: () => { const n = Number(lsGet(LS.sideColWidth)); return lsGet(LS.sideColWidth) && Number.isFinite(n) ? Math.round(Math.min(800, Math.max(320, n))) : 420; },
+    save: (v) => { if (v === 420) lsDel(LS.sideColWidth); else lsSet(LS.sideColWidth, String(v)); },
+    keys: [LS.sideColWidth],
+  },
   repoSort: { load: () => lsGet(LS.repoSort) === "name" ? "name" : "sessions", save: (v) => { if (v === "name") lsSet(LS.repoSort, v); else lsDel(LS.repoSort); } },
   pinnedRepos: {
     load: () => { const v = lsJson<unknown>(LS.pinnedRepos, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; },

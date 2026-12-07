@@ -38,7 +38,9 @@ export function OpenQuestionsSheet() {
       onAnswer={c.queue.answerPrompt}
       onOpen={(id) => { const s = sessions.find((x) => x.id === id); if (s) c.nav.attach(s); else c.nav.close("questions"); }}
       onAck={ackAsking}
-      onSendSuggestion={(s, t) => c.queue.submitInput(s.id, s.cwd, t, "prompt")}
+      // Into the opened session's draft (`seedDraft`, an append), never sent:
+      // the person edits it in the box and sends it there (R-input-022).
+      onTakeSuggestion={(s, t) => { const live = sessions.find((x) => x.id === s.id); if (!live) { c.nav.close("questions"); return; } c.nav.attach(live); c.compose.seedDraft(live.id, t, { ownLine: true }); }}
       onClose={() => c.nav.close("questions")}
     />
   );

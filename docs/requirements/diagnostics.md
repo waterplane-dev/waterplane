@@ -123,3 +123,8 @@ The CLI health board reports the conversation-log reader as healthy when it read
 - asked: 2026-12-01
 - shipped: 33657912c
 
+
+### R-diagnostics-026 · shipped
+When the Setup check shows two or more findings whose answer is a prompt for the agent, one button above them hands all of them to ONE session as one prompt (the Send sheet opens; nothing is sent), so a person need not start a session per finding. It counts exactly the findings on screen and says which ones it leaves out.
+- asked: 2026-12-07 (phone screenshot of the exposure-watch findings)
+- shipped: fb78f4d27

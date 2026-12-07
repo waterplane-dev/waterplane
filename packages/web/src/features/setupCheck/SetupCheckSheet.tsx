@@ -18,11 +18,11 @@ import { AskRulesHere } from "../../AskRulesHere";
 import { fixNeedsConfirm } from "../../setupRemedy";
 import { useSlowJob } from "../../slowJobs";
 import {
-  NO_REPO_WORDS, PENDING_WORDS, SCOPE_EXPLAIN, SCOPE_WORDS, absentWords, cutBarWords, installHead, notCheckedHead, passedHead, ruleCutWords, screenCutWords, waivedHead,
+  NO_REPO_WORDS, PENDING_WORDS, SCOPE_EXPLAIN, SCOPE_WORDS, absentWords, allToAgentLabel, allToAgentNote, cutBarWords, installHead, notCheckedHead, passedHead, ruleCutWords, screenCutWords, waivedHead,
 } from "./setupCheckWords";
-import { clearCut, setRepo, setScope, stepBack, waive } from "./actions";
+import { agentRemedyAll, clearCut, setRepo, setScope, stepBack, waive } from "./actions";
 import { AllRepos } from "./AllRepos";
-import { chipCountOf, headCounts, scopeChips, viewOf } from "./logic";
+import { agentRowsOf, chipCountOf, headCounts, scopeChips, viewOf } from "./logic";
 import { FindingCard, Fold, NotCheckedRows, PassedRows } from "./SetupCheckRows";
 import { setupCheckAim } from "./store";
 import { EmbeddedBody } from "../../SetupHealthSheet";
@@ -91,6 +91,9 @@ export function SetupCheckSheet({ embedded, tab }: { embedded?: boolean; tab?: H
   const counts = view ? headCounts(view) : null;
   // A cut's bar (the spend screen, one rule, the badge) says `n of N findings`; the head line then leaves the findings count to it.
   const cutBar = !!view && (!!aim.screen || (scope === "repo" && !!(aim.rule || aim.weight)));
+  // Two or more findings that are prompts: one tap hands them all to ONE session instead of one each.
+  const agentRows = view ? agentRowsOf(view.rows) : [];
+  const [allNote, setAllNote] = useState<string | null>(null);
 
   const content = (
       <div className="sheet-scroll sc-scroll">
@@ -131,6 +134,16 @@ export function SetupCheckSheet({ embedded, tab }: { embedded?: boolean; tab?: H
             </div>
             {again?.line && again.key === againKey && <div className="hint" role="status">{again.line}</div>}
             {scope === "repo" && !repoId && <Hint>{NO_REPO_WORDS}</Hint>}
+            {agentRows.length >= 2 && (
+              <div>
+                <div className="sc-acts">
+                  <Button title="opens the Send sheet with every one of these findings in one prompt for one session; nothing is sent"
+                    onClick={() => { const a = agentRemedyAll(view.rows, repoId); setAllNote(a.ok ? null : a.why); }}>{allToAgentLabel(agentRows.length)}</Button>
+                </div>
+                {allToAgentNote(agentRows.length, view.rows.length) && <Hint>{allToAgentNote(agentRows.length, view.rows.length)}</Hint>}
+                {allNote && <Hint>{allNote}</Hint>}
+              </div>
+            )}
             {view.rows.map((f) => <FindingCard key={f.id} f={f} ctx={ctx} />)}
             {counts.findings === 0 && <div className="empty empty-msg">Nothing to fix here. What was checked is listed below.</div>}
             {view.install.length > 0 && (

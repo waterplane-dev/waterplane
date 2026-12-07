@@ -141,3 +141,19 @@ The live desktop's screenshot button works whenever the live view does: when mac
 ### R-desktop-023 · shipped
 Beside the live desktop view's camera button, in the toolbar and in fullscreen, a second button takes the same full-resolution screenshot of the whole desktop into the desktop's own clipboard, never the watching device's. A line says it is there, or why not. R-desktop-020 (one place to take a screenshot, this view) still holds.
 - asked: 2026-11-24 (owner, a screenshot of the view)
+
+### R-desktop-024 · shipped
+Zoomed into the live desktop, a pan or zoom never shows black where the picture has not arrived yet: every part shows the last picture seen there, and with "Mark old parts" (on by default) those parts are tinted until they are live again. "Load around the view" (on by default, under Crop to view) streams a margin around the screen, so a short pan shows live pixels at once and does not re-aim the stream.
+- asked: 2026-12-06 (owner, screenshot of a zoomed view with black around the streamed crop)
+
+### R-desktop-025 · shipped
+"Keep the whole desktop live" (Quality, under Crop to view, OFF by default): while zoomed in, a second small stream of the whole desktop (about 1.5× the phone's width, two pictures a second, a few hundred kbit/s) keeps every part of the picture fresh, so a pan anywhere shows a current picture at once that then sharpens. It runs as its own helper with its own limit, so it never ends a view, and it never takes a click or key.
+- asked: 2026-12-06 (owner, after R-desktop-024: "do the low res stream as option that is defaulting off")
+
+### R-desktop-026 · shipped
+A shortcut made of held modifiers and a digit or letter (⌘⇧5, ⌘⇧S) can be sent from the live desktop's key row alone. While any of ⌘ ⌥ ⌃ ⇧ is held, the row shows, right after the modifiers, the digits 1–0 (one tap sends the chord) and a one-key box whose next typed character sends it; letting go of the modifiers takes them away.
+- asked: 2026-12-07 (owner, screenshot: "I can combine the special keys … but I'm not able to in addition then select the number")
+
+### R-desktop-027 · shipped
+A person keeps their own saved shortcuts for the live desktop: each is a one-tap button at the start of the key row (right after type and ★), drawn as its chord (⌘⇧5) or its name with the chord. ★ opens a panel to add one (the modifiers, a key — one character or a name like Esc, Space, F5 — and an optional name), to save the last chord sent in this view with one tap, and to remove any. They stay on this phone, per desktop; nothing is saved without a tap.
+- asked: 2026-12-07 (owner: "a selection of such favorite shortcuts easily accessible that a user can define as he needs them")

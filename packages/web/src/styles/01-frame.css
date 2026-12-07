@@ -197,7 +197,10 @@ padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pu
 /* The second row: the command chips and the icon buttons, together. A 100%
    basis is what makes it a ROW rather than something that fits beside the title
    when the title is short and does not when it is long. */
-.hdr-row2 { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: var(--sp-6); }
+.hdr-row2 { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); }
+/* The view switch is the row's first child (it was the header's own): a 100% basis keeps it on a line
+   of its own, exactly where it broke before. A short phone folds the two into one strip (`16-short-phone.css`). */
+.hdr-row2 > .hdr-view { flex: 1 0 100%; }
 /* A queued open keeps one control (drop the open): it rides on the title row, not a row of its own. */
 .sess-top.pending .hdr-row2 { flex: 0 0 auto; margin-left: auto; }
 /* The icon buttons, as ONE flex child of that row, pushed to its end — grouped
@@ -594,3 +597,24 @@ padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pu
 
 .toolbar-group-head { flex: 1 1 100%; font-size: calc(var(--fs-12) * var(--ui-font, 1)); opacity: .7; padding: var(--sp-6) var(--sp-8) 0; }
 .toolbar-group { display: contents; }
+/* Past two tabs (`PairTabsSeg` `compact`): icons only, each a square segment that hugs its icon (never
+   stretched into a wide empty pill), so the strip stays small beside the title. A simulator's tab
+   (features/plugins `SessionTileTabs`) wears its latest picture, round with a hairline ring, else a badge
+   with its mark — two simulators never look the same. The picture is also the icon beside a worded tab. */
+.hdr-view > .pair-tabs.compact { flex: 0 0 auto; }
+.hdr-view .pair-tabs.compact .pair-tab { flex: 0 0 auto; min-width: 36px; padding: 0 var(--sp-6); justify-content: center; }
+.hdr-view .pair-tabs.compact .pair-tab.pair-view-x { min-width: 0; }
+.pair-tile-pic {
+  width: 20px; height: 20px; flex: 0 0 auto; display: block; object-fit: cover; border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line); background: var(--raise);
+}
+.pair-tabs.compact .pair-tile-pic { width: 24px; height: 24px; }
+.pair-tile-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 var(--sp-4);
+  border-radius: var(--r-6); background: var(--accent-tint); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-edge);
+  font-size: calc(var(--fs-10) * var(--ui-font, 1)); font-weight: var(--fw-bold); letter-spacing: .04em; line-height: 1;
+}
+.pair-tile:hover .pair-tile-badge, .pair-tile:focus-visible .pair-tile-badge { background: var(--accent-tint-hi); }
+/* A tile tab with its words: a long simulator name is cut, never pushes the header's buttons off the row. */
+.hdr-view .pair-tab.pair-tile:not(.compact) { flex: 0 1 auto; max-width: 12.5em; min-width: 0; }
+.pair-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

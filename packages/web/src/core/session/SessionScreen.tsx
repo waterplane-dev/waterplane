@@ -17,6 +17,8 @@
 import { StowHome } from "../../Stowable";
 import { useRef, type ReactNode } from "react";
 import { useWholeBars } from "./useWholeBars";
+import { useSideColumn } from "../layout/useSideColumn.ts";
+import { SideColGrip } from "../layout/SideColGrip.tsx";
 import type { BackendInfo, BacklogItem, Intent, RepoTarget, SessionInfo, UpdateInfo } from "@waterplane/shared";
 import { repoShown } from "@waterplane/shared";
 import type { Overlay } from "../../routing";
@@ -119,6 +121,8 @@ export function SessionScreen(p: SessionScreenProps): ReactNode {
   // The bars under the terminal: whole or not drawn, never squeezed (`useWholeBars.ts`).
   const screenRef = useRef<HTMLDivElement>(null);
   useWholeBars(screenRef);
+  // A big wide pane: header and compose in a column beside the terminal (`sideColumn.ts`).
+  const sideCol = useSideColumn(screenRef);
   return (
     <StowHome>
     <div ref={screenRef} className={`screen${chromeHidden ? " typing" : ""}${fullMode ? " fullscreen" : ""}${readerShown ? " reading" : ""}`}>
@@ -153,6 +157,7 @@ export function SessionScreen(p: SessionScreenProps): ReactNode {
         activeRepoId={activeRepoId} pickImageFor={pickImageFor} pickFileFor={pickFileFor}
         visibleBacklogItems={visibleBacklogItems} setOverlay={setOverlay} />
 
+      {sideCol.shown && <SideColGrip width={sideCol.width} />}
       <NetActivity />
     </div>
     </StowHome>

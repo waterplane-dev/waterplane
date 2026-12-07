@@ -152,6 +152,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "text-size", group: "appearance", label: "text size", keywords: "font bigger smaller larger zoom readable accessibility scale" },
   { id: "icon-size", group: "appearance", label: "icon size", keywords: "glyph bigger smaller tap target thumb scale" },
   { id: "terminal-zoom", group: "appearance", label: "terminal size", keywords: "console font columns rows grid pty wrap diff cli zoom" },
+  { id: "side-column", group: "appearance", label: "header beside the terminal", keywords: "wide desktop big screen monitor layout column sidebar right compose vertical height room tall" },
   { id: "repo-colours", group: "appearance", label: "repo colours", keywords: "color hue ring pin per repo tab stripe colour blind cvd" },
   { id: "date-format", group: "appearance", label: "date format", keywords: "dates day month year yyyy mm dd iso calendar locale pattern" },
   { id: "tabs", group: "appearance", label: "session tabs", keywords: "strip open sessions switch between bar top" },

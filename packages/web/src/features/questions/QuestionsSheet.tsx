@@ -46,7 +46,8 @@ interface Props {
   onAck: (session: SessionInfo) => void;
   /** Send the CLI's own proposal (`SessionInfo.cliSuggestion`) as that
    *  session's next prompt — the durable compose path, queued offline. */
-  onSendSuggestion: (session: SessionInfo, text: string) => void;
+  /** Opens the session with the proposal in its message box, unsent (R-input-022). */
+  onTakeSuggestion: (session: SessionInfo, text: string) => void;
   onClose: () => void;
 }
 
@@ -87,7 +88,7 @@ function QuestionHead({ s, onOpen }: { s: SessionInfo; onOpen: (sessionId: strin
  * only difference offline is the age of what it is showing, which is said out
  * loud rather than left to be inferred from stale-looking text.
  */
-export function QuestionsSheet({ sessions, cut, outbox, online, seenAt, onAnswer, onOpen, onAck, onSendSuggestion, onClose }: Props) {
+export function QuestionsSheet({ sessions, cut, outbox, online, seenAt, onAnswer, onOpen, onAck, onTakeSuggestion, onClose }: Props) {
   // A PARTITION of what was handed in, never a filter: every session lands in
   // exactly one group, so the cards drawn are the sessions the chip counted.
   // Parsed questions first (they are answerable here), then the dialogs
@@ -222,11 +223,12 @@ export function QuestionsSheet({ sessions, cut, outbox, online, seenAt, onAnswer
                 : <span className="approve-hint">no link — “handled” needs the host, it is not queued</span>}
             </div>
             {/* What the CLI itself proposes typing next — often the answer to
-                the question above ("push it"). Queued like any prompt, so it
-                works with no link, and it is the words, not a summary. */}
+                the question above ("push it"). A tap opens the session with
+                the words in its box to edit, never sent from here. The
+                "queued" line is for a proposal sent before taps stopped sending. */}
             {s.cliSuggestion && (outbox.some((e) => e.sessionId === s.id && e.text === s.cliSuggestion && e.status !== "failed")
               ? <div className="approve-hint">queued: “{s.cliSuggestion}” — sent when the link is back</div>
-              : <CliSuggestion text={s.cliSuggestion} onSend={(t) => onSendSuggestion(s, t)} ev="questions" />)}
+              : <CliSuggestion text={s.cliSuggestion} onTake={(t) => onTakeSuggestion(s, t)} ev="questions" />)}
           </div>
         ))}
       </div>

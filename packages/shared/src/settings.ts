@@ -81,6 +81,14 @@ export const SYNCED_SETTING_KEYS = [
    */
   lsKey("launchAsk"),
   /**
+   * The experimental side column (web `core/layout/sideColumn.ts`): off, when
+   * there is room, always, or held off for now. Opting into an experiment is
+   * the person's choice, and "when there is room" already decides per screen.
+   */
+  lsKey("sideColumn"),
+  /** That column's width as dragged by its left edge, CSS px (the default 420 is never written). */
+  lsKey("sideColWidth"),
+  /**
    * The spend warnings' thresholds (`spendwarn.ts`): orange and red as a share
    * of the week, and in dollars where no week is calibrated. How much one
    * session may spend before it is worth a mark is the person's budget, not a

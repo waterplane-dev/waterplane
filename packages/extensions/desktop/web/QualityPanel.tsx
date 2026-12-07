@@ -131,6 +131,15 @@ export function QualityPanel({ ctl, ui, onClose }: { ctl: DesktopController; ui:
         <Toggle label="Crop to view" on={c.cropToView}
           hint="Zoomed in, stream only what is on screen, at this device's own resolution — small text stays sharp for a fraction of the bytes."
           onFlip={() => setChoice({ cropToView: !c.cropToView })} />
+        {c.cropToView && <Toggle label="Load around the view" on={c.preload}
+          hint="Zoomed in, also stream a margin around the screen, so a short pan shows live pixels at once. More bytes."
+          onFlip={() => setChoice({ preload: !c.preload })} />}
+        <Toggle label="Mark old parts" on={c.markOld}
+          hint="Zoomed in, parts not streamed right now show the last picture seen there, tinted blue until they are live again."
+          onFlip={() => setChoice({ markOld: !c.markOld })} />
+        {c.cropToView && <Toggle label="Keep the whole desktop live" on={c.keepWhole}
+          hint="Zoomed in, also stream all of the desktop small, twice a second, so wherever you pan shows a fresh picture at once and only sharpens. A second capture on the desktop and a few hundred kbit/s more."
+          onFlip={() => setChoice({ keepWhole: !c.keepWhole })} />}
         <Toggle label="Data saver on cellular" on={c.cellularSaver}
           hint="Start in Data saver when this device is on a cellular connection, and say so."
           onFlip={() => setChoice({ cellularSaver: !c.cellularSaver })} />

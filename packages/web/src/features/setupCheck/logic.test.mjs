@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLAUDE_MD_KEY, DESC_KEY } from "../../repoHealthPlot.ts";
-import { backendLabels, doorRepoId, notCheckedSentences, weightClocksOf, fixRoute, blockLines, chipCountOf, evidenceDoorOf, headCounts, landingScope, menuAim, scopeChips, viewOf, waiveBody, checkAgainWords, scopesOfTab, tabOfScope } from "./logic.ts";
+import { agentRowsOf, backendLabels, doorRepoId, notCheckedSentences, weightClocksOf, fixRoute, blockLines, chipCountOf, evidenceDoorOf, headCounts, landingScope, menuAim, scopeChips, viewOf, waiveBody, checkAgainWords, scopesOfTab, tabOfScope } from "./logic.ts";
 
 const be = { understood: ["claude"], unread: [] };
 const f = (id, scope, over = {}) => ({
@@ -186,4 +186,9 @@ test("Setup & health's tabs split the scopes: This repo has repo and all repos, 
   assert.deepEqual(scopesOfTab("repo"), ["repo", "all"]);
   assert.deepEqual(scopesOfTab("desktop"), ["machine", "account"]);
   for (const s of ["repo", "all", "machine", "account"]) assert.ok(scopesOfTab(tabOfScope(s)).includes(s));
+});
+
+test("agentRowsOf: only the rows whose answer is a prompt, in screen order", () => {
+  const rows = [f("a", "repo", { remedy: { kind: "agent" } }), f("b", "repo"), f("c", "repo", { remedy: { kind: "agent" } })];
+  assert.deepEqual(agentRowsOf(rows).map((r) => r.id), ["a", "c"]);
 });

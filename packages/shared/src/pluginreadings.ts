@@ -88,6 +88,90 @@ export const PLUGIN_TILE_USERS_MAX = 16;
 /** One process the plugin believes is using what its tile shows (since 2.15): an OS process id. */
 export interface PluginTileUser { pid: number }
 
+// ── the tile's history on disk (since 2.18) ─────────────────────────────────
+
+/**
+ * Most entries one tile's history keeps; the oldest (by `capturedAt`) goes first. Sized for a plugin
+ * that hands over EVERY frame (owner 2026-12-05: ciqkit keeps each job capture, ~4.6 a second while
+ * recording): about five minutes of that, or a day of 10 s readings that change.
+ */
+export const PLUGIN_TILE_HISTORY_MAX_ENTRIES = 1500;
+/** Most bytes of DISTINCT picture files one tile's history keeps (a repeat shares its file). */
+export const PLUGIN_TILE_HISTORY_MAX_BYTES = 250_000_000;
+/** An entry not seen for this long (by `lastSeenAt`) is dropped. */
+export const PLUGIN_TILE_HISTORY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Most frames kept from one call of a tile's `history()` (the oldest first; the next call picks up after them). */
+export const PLUGIN_TILE_HISTORY_BATCH_MAX = 30;
+/** Most `history()` calls in one pull: a full batch asks again from its newest frame, so a backlog drains in one tick. */
+export const PLUGIN_TILE_HISTORY_PAGES_MAX = 20;
+/** A history frame's `label` is trimmed and cut to this many characters. */
+export const PLUGIN_TILE_HISTORY_LABEL_MAX = 80;
+/** How often the core reads a tile on its own when `WATERPLANE_TILE_RECORD_MS` is not set. */
+export const PLUGIN_TILE_RECORD_DEFAULT_MS = 10_000;
+/** The shortest background reading interval the core accepts; a smaller setting is raised to it. */
+export const PLUGIN_TILE_RECORD_MIN_MS = 2_000;
+/** After a reading with no picture, the core waits this long before reading on its own again. */
+export const PLUGIN_TILE_RECORD_IDLE_MS = 30_000;
+/** An entry id: `<capturedAt>-<first 12 hex of the picture's sha256>`. Anything else is refused. */
+export const PLUGIN_TILE_HISTORY_ENTRY_RE = /^\d{10,16}-[0-9a-f]{12}$/;
+
+/**
+ * One picture a plugin captured ITSELF (since 2.18), handed to the core by `PluginTileDef.history`:
+ * a screen no tile reading sampled (each step of a test job). Cleaned like a tile frame — PNG or
+ * JPEG by signature, at most `PLUGIN_TILE_FRAME_MAX` bytes — plus `capturedAt` (ms since the epoch,
+ * required, not in the future) and an optional `label` (trimmed, no control characters, cut to
+ * `PLUGIN_TILE_HISTORY_LABEL_MAX`; "step 3: settings"). A frame that fails is dropped, never thrown.
+ */
+export interface PluginTileHistoryFrame {
+  mime: "image/png" | "image/jpeg";
+  bytes: Uint8Array;
+  capturedAt: number;
+  label?: string;
+}
+
+/**
+ * One picture in a tile's history, as `GET /api/plugin-tile/:id/history` lists it (since 2.18).
+ * Fetch its bytes at `GET /api/plugin-tile/:id/history/:entryId`. The same picture seen on several
+ * readings in a row is ONE entry whose `lastSeenAt` moves; a picture that comes back after another
+ * one is a new entry.
+ */
+export interface PluginTileHistoryEntry {
+  /** `<capturedAt>-<12 hex>` (`PLUGIN_TILE_HISTORY_ENTRY_RE`); stable for the entry's life. */
+  id: string;
+  mime: "image/png" | "image/jpeg";
+  /** The picture's size in bytes. */
+  bytes: number;
+  /** When the picture was taken (ms since the epoch). */
+  capturedAt: number;
+  /** The last time a reading still showed exactly this picture (ms since the epoch); ≥ `capturedAt`. */
+  lastSeenAt: number;
+  /** A plugin history frame's own label ("step 3: settings"). Absent on frames from tile readings. */
+  label?: string;
+  /** Which of the tile's choices the picture shows (the chosen emulator's label). Absent = the reading named none. */
+  shows?: string;
+}
+
+/**
+ * What `GET /api/plugin-tile/:id/history` answers (since 2.18). Kept by the core on disk
+ * (`<state dir>/tile-history/<id>/`), at most `PLUGIN_TILE_HISTORY_MAX_ENTRIES` entries,
+ * `PLUGIN_TILE_HISTORY_MAX_BYTES` of files and `PLUGIN_TILE_HISTORY_MAX_AGE_MS` old; deleted when the
+ * tile is switched off on its last repo. `ok:false` is a sentence (no such plugin).
+ */
+export type PluginTileHistoryAnswer =
+  | {
+    ok: true;
+    /** Newest first. Empty = nothing recorded (yet, or any more). */
+    entries: PluginTileHistoryEntry[];
+    /**
+     * How often the core reads this tile on its own (`everyMs`, ms; it waits
+     * `PLUGIN_TILE_RECORD_IDLE_MS` after a reading with no picture). null = it does not: background
+     * recording is off on this desktop (`WATERPLANE_TILE_RECORD_MS=0`), the tile is on no repo, or the
+     * plugin is not running or has no tile now — then only what is already here is listed.
+     */
+    recording: { everyMs: number } | null;
+  }
+  | { ok: false; error: string };
+
 /**
  * A waterplane session using what a tile shows (since 2.15), as the PHONE is told it: the session's id
  * and the name its tab wears. Never sent to the plugin.
@@ -111,8 +195,10 @@ export interface PluginTileFrame {
 
 /**
  * What a tile's `read()` answers: its status lines, the latest picture or null when there is none,
- * and an optional note saying why there is no picture ("No emulator is running"). The core keeps
- * NOTHING of it after answering the phone — no history, no file, no outbox.
+ * and an optional note saying why there is no picture ("No emulator is running"). Since 2.18 the core
+ * KEEPS each picture it accepted in the tile's history on disk (`PluginTileHistoryAnswer`: the cleaned
+ * bytes, with the chosen choice's label as `shows`) while the tile is on for at least one repo; the
+ * lines, the note and the users are kept nowhere. Never the outbox.
  */
 export interface PluginTileReading {
   lines: PluginTileLine[];
@@ -140,9 +226,12 @@ export interface PluginTileReading {
 /**
  * A picture tile on the phone's main view (`api.tile`, since 2.13). The core draws it — the plugin
  * ships no UI: the title, the picture (a tap enlarges it), the lines, a refresh button and the
- * phone's own "auto-update every 2 s" switch (off by default, per phone). `read()` runs ONLY when a
- * phone asks: a person's refresh tap, the tile's first showing in an app run, or that switch while on
- * and the tile is on screen. Never on a timer of the core's own.
+ * phone's own "auto-update every 2 s" switch (off by default, per phone). `read()` runs when a phone
+ * asks (a person's refresh tap, the tile's first showing in an app run, or that switch while on and the
+ * tile is on screen) AND, since 2.18, on the core's own timer while the tile is on for at least one
+ * repo, whether or not any phone watches (`WATERPLANE_TILE_RECORD_MS`, default
+ * `PLUGIN_TILE_RECORD_DEFAULT_MS`; `PLUGIN_TILE_RECORD_IDLE_MS` after a reading with no picture), so
+ * its pictures land in the tile's history. Concurrent asks still share one call.
  */
 export interface PluginTileDef {
   /** The tile's name ("Garmin simulator"). Cut to `PLUGIN_TILE_TITLE_MAX`. */
@@ -160,6 +249,17 @@ export interface PluginTileDef {
    * calls it — never an agent, a tool or the core on its own. Absent = no choices are drawn.
    */
   choose?(id: string): Promise<void>;
+  /**
+   * Since 2.18: pictures the plugin captured ITSELF strictly after `since` (ms since the epoch; 0 the
+   * first time), oldest first — screens no reading sampled, e.g. each step of a test job. The core
+   * asks after each of its own readings and after a phone's, with the newest `capturedAt` it already
+   * took from this method, keeps at most `PLUGIN_TILE_HISTORY_BATCH_MAX` per call (the oldest; the
+   * next call continues after them) and files them in the tile's history by `capturedAt`, cleaned
+   * like a tile frame (`PluginTileHistoryFrame`). A throw, or no answer within
+   * `PLUGIN_TILE_TIMEOUT_MS`, is skipped: nothing kept, no status line. Absent = no such pictures.
+   * A 2.17 host never calls it.
+   */
+  history?(since: number): Promise<PluginTileHistoryFrame[]>;
 }
 
 /** What `PluginView.tile` says about a running plugin's tile. */

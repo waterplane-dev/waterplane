@@ -18,6 +18,9 @@
 
 export const PLUGIN_ID = "desktop";
 export const STREAM_NAME = "screen";
+/** The second stream: the whole source, small and slow, opened only beside a zoomed view when the
+ *  person turned on "Keep the whole desktop live" (R-desktop-025). It never takes input. */
+export const OVERVIEW_STREAM = "overview";
 
 /** The `control` switch's label, as the manifest declares it and the phone draws it. */
 export const CONTROL_SWITCH = "Let the phone control this desktop";

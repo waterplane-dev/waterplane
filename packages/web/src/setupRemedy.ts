@@ -324,6 +324,24 @@ ${items.join("\n\n")}
 Rules for this pass: change only what a finding names, delete no file, and commit nothing. A finding you decide is WRONG about this repo is an answer, not a failure — say which and why, and leave it alone. Finish with a short list of what you changed and what you left.`;
 }
 
+/**
+ * Several findings as ONE prompt for one session, so a person need not start a session per finding.
+ * The findings fall into up to three kinds with different postures — crash groups are handled and
+ * marked, other exposure rows are explained and NOT changed, checklist rows are closed — and
+ * `remedyPrompt` words one kind per call. One kind is that prompt as is; mixed kinds are its parts,
+ * each keeping its own rules, under one line saying the parts differ.
+ */
+export function bulkRemedyPrompt(findings: ComplianceCheck[], repoName: string, rows: SetupRowLookup = NO_ROWS): string {
+  const crashes = findings.filter((c) => isCrashId(c.id));
+  const exposures = findings.filter((c) => isExposureId(c.id) && !isCrashId(c.id));
+  const others = findings.filter((c) => !isExposureId(c.id));
+  const parts = [crashes, exposures, others].filter((g) => g.length > 0).map((g) => remedyPrompt(g, repoName, rows));
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${findings.length} findings from ${BRAND.displayName}'s checks in ${repoName}, in ${parts.length} parts. Each part has its own rules for what you may change; keep to each part's rules.
+
+${parts.map((p, i) => `## Part ${i + 1} of ${parts.length}\n\n${p}`).join("\n\n")}`;
+}
+
 /** What the bulk button says, given what it is about to do. */
 export function bulkLabel(patch: number, agent: number): string {
   if (patch && agent) return `Fix all (${patch + agent})`;

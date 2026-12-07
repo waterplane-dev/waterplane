@@ -121,3 +121,18 @@ The camera button takes a photo and adds it to the message.
 The new-files strip has no question on hide: its hide button folds it into the counted hidden-strips button in the terminal's corner group like every other strip, a ghost of the strip visibly flies there and the button pulses, the first hide on a phone explains once in a dialog where hidden strips go and how they come back, and a new file brings the strip back by itself. Hides set under R-images-021 stay honoured and Settings still undoes them.
 - asked: 2026-12-03 (session 380a2665: "replace this options dialogue with a new default that always happens and should have a visualization to see where it goes and a one time information dialogue for this")
 - shipped: the commit naming R-images-025
+
+### R-images-026 · shipped
+On a short phone screen (about 640 px or less, also at the largest text size) the "Mark & send image" sheet always shows the picture: its box keeps at least 40% of the screen height and half its width, the tool rail never takes more than 40% of the width, the one-line hint steps aside, and whatever still does not fit scrolls under the picture. Tall and wide layouts are unchanged.
+- asked: 2026-12-05 (owner's screenshot, iPhone mini in Safari: tools in a column, no picture, send buttons below)
+- shipped: the commit naming R-images-026; journey `annot-small`
+
+### R-images-027 · shipped
+When the "Mark & send image" tools run down the left of the picture they are one column, never two, and when there are more tools than fit the screen's height that column scrolls up and down on its own, beside the picture.
+- asked: 2026-12-07 (owner's screenshot of the annotator: "why do I have 2 columns for the tools here, when it would fit into 1. Also make it vertically scrollable")
+- shipped: the commit naming R-images-027; journey `annot-small`
+
+### R-images-028 · shipped
+Tapping a picture's thumbnail above a session's compose box opens "Mark & send image" on that picture straight away, so a picture already in the draft, or one that came back with an old prompt, can be marked again in one tap. The marked copy is added to the draft like any other marked picture. A picture that only exists on this phone (an upload still waiting, or one kept after it failed) opens the same way. Elsewhere (queue rows, notes, the send sheet) a tap still opens the viewer.
+- asked: 2026-12-07 (owner: "if I in a conversation do tap an already added or old image from the history list it [should go] to the annotation feature again so I can annotate it still or again"; picked "tap opens the annotator directly")
+- shipped: the commit naming R-images-028; journey `attach-mark`

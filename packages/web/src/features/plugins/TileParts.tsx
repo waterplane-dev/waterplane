@@ -16,12 +16,13 @@ function noteWords(s: TileState): string {
 }
 
 /** The latest picture, or the note (or the honest "nothing yet") in its place. `onTap` enlarges. */
-export function TilePicture({ s, onTap, large }: { s: TileState; onTap?: () => void; large?: boolean }) {
+export function TilePicture({ s, onTap, large, alt, short }: { s: TileState; onTap?: () => void; large?: boolean; alt?: string; short?: boolean }) {
   const inner = s.src
-    ? <img src={s.src} alt="the plugin's latest picture" draggable={false} />
+    ? <img src={s.src} alt={alt ?? "the plugin's latest picture"} draggable={false} />
     : <span className="tile-note">{noteWords(s)}</span>;
   // While a switch to another one is under way, the old picture is dimmed: it is no longer what was asked for.
-  const cls = `tile-pic${large ? " large" : ""}${s.choosing ? " choosing" : ""}`;
+  // `short`: the enlarged picture leaves room under it for the scrub row and "back to live" (R-plugins-068).
+  const cls = `tile-pic${large ? " large" : ""}${short ? " short" : ""}${s.choosing ? " choosing" : ""}`;
   // A raw button, not the kit's `.key`: this is a picture-sized tap target, not a key (its title says what it does).
   return onTap
     ? <button className={cls} title="enlarge the picture" onClick={onTap}>{inner}</button>
@@ -76,9 +77,10 @@ export function TileAge({ s, now, brief }: { s: TileState; now: number; brief?: 
   );
 }
 
-export function TileRefresh({ p, s }: { p: PluginView; s: TileState }) {
+/** `onTap`: runs first on a tap (the enlarged view leaves a past picture so the reading it asked for is seen). */
+export function TileRefresh({ p, s, onTap }: { p: PluginView; s: TileState; onTap?: () => void }) {
   return (
-    <Button title={`refresh ${p.tile?.title ?? p.manifest.name}`} aria-label="refresh" onClick={() => void refreshTile(p.manifest.id)}>
+    <Button title={`refresh ${p.tile?.title ?? p.manifest.name}`} aria-label="refresh" onClick={() => { onTap?.(); void refreshTile(p.manifest.id); }}>
       <RotateCw size={14} className={s.inflight ? "spin" : undefined} />
     </Button>
   );
@@ -89,7 +91,7 @@ export function TileRefresh({ p, s }: { p: PluginView; s: TileState }) {
  * shown one marked with the pick fill (`.seg.on`), never a solid accent. A tap asks the desktop; a
  * refusal is the sentence under the row. Nothing for fewer than two.
  */
-export function TileChoices({ p, s }: { p: PluginView; s: TileState }) {
+export function TileChoices({ p, s, onTap }: { p: PluginView; s: TileState; onTap?: () => void }) {
   if (s.choices.length < 2) return null;
   const marked = markedChoice(s);
   const id = p.manifest.id;
@@ -101,7 +103,7 @@ export function TileChoices({ p, s }: { p: PluginView; s: TileState }) {
           const on = c.id === marked;
           return (
             <button key={c.id} className={`seg${on ? " on" : ""}`} aria-pressed={on} aria-busy={s.choosing === c.id}
-              title={on ? `showing ${c.label}` : `show ${c.label} here`} onClick={() => { if (!on) void chooseTile(id, c.id); }}>
+              title={on ? `showing ${c.label}` : `show ${c.label} here`} onClick={() => { if (!on) { onTap?.(); void chooseTile(id, c.id); } }}>
               <span className="tile-choice-label">{c.label}</span>
             </button>
           );

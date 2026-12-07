@@ -30,6 +30,20 @@ export function pressKey(held: readonly Modifier[], key: string): { ev: DesktopI
   return { ev: { k: "key", key, mods: MOD_ORDER.filter((m) => held.includes(m)) }, held: [] };
 }
 
+/** The digits a chord can end on in one tap (⌘⇧3/4/5, ⌘1 for a tab), shown in the key row only
+ *  while a modifier is held — the row has no other way to finish one. */
+export const CHORD_DIGITS: readonly string[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+
+/** What a phone keyboard put in the key row's one-key box → the chord that ends the held set, or
+ *  null (nothing typed, or only a line break). Read from the INPUT's value, never `keydown`: an
+ *  Android soft keyboard reports every key as "Unidentified". The last character typed counts,
+ *  and a letter goes lower case, as a hardware keyboard's chord does (`keyboardEvent`). */
+export function chordFromTyped(held: readonly Modifier[], typed: string): DesktopInput | null {
+  const c = [...typed.replace(/[\r\n]/g, "")].pop();
+  if (!c) return null;
+  return pressKey(held, /^[A-Z]$/.test(c) ? c.toLowerCase() : c).ev;
+}
+
 /** Typed words → events: text chunks of at most `max` code points, a `Return` key per line break.
  *  With modifiers held and exactly one character typed, it is that KEY with them (⌘ + s). */
 export function textEvents(s: string, held: readonly Modifier[] = [], max = TEXT_MAX): DesktopInput[] {

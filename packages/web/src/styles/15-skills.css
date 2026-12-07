@@ -92,6 +92,18 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .repo-setup [data-group="repo-simulators"] > :not(.section) { margin-left: var(--gutter); margin-right: var(--gutter); }
 .tile-pic.large { display: flex; width: 100%; max-height: none; height: auto; min-height: 120px; margin-bottom: var(--sp-8); }
 .tile-pic.large img { height: auto; max-height: 70svh; }
+.tile-pic.large.short img { max-height: 55svh; }
+/* Time travel under the enlarged picture (TileHistory.tsx, R-plugins-068): steps either side of a slider whose thumb fits a thumb. */
+.tile-scrub { display: flex; align-items: center; gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.tile-scrub .tile-range { flex: 1 1 auto; min-width: 0; height: 44px; }
+.tile-range { -webkit-appearance: none; appearance: none; background: transparent; }
+.tile-range::-webkit-slider-runnable-track { height: 6px; border-radius: var(--r-4); background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.tile-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: var(--accent); }
+.tile-range::-moz-range-track { height: 6px; border-radius: var(--r-4); background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.tile-range::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--accent); }
+.tile-scrub-end { flex: none; min-width: 46px; text-align: center; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
+.tile-scrub .tile-step { flex: none; }
+.tile-live { margin: var(--sp-6) 0; display: inline-flex; align-items: center; gap: var(--sp-4); }
 .tile-note { padding: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); text-align: center; }
 .tile-body { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
 .tile-head { display: flex; align-items: center; gap: var(--sp-6); }

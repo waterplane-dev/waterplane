@@ -102,3 +102,8 @@ Wrong suggestions never appear on screen at all, rather than showing and then di
 With a physical keyboard, Alt+G (⌥G on a Mac) switches the session's full screen on and off, like the corner button: a key neither the browser nor claude uses. The button's tooltip and the hold-Alt card name it.
 - asked: 2026-11-25
 - shipped: dcf155af4
+
+### R-input-022 · shipped
+Tapping the proposal Claude makes for the next prompt ("Claude proposes", under the terminal and on a Questions card) puts its words into the message box to edit before sending; it never sends them. Words already in the box stay, and the proposal goes on a new line after them.
+- asked: 2026-12-07
+- shipped: 707a72d26

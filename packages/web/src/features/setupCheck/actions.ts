@@ -10,8 +10,8 @@ import { api } from "../../api";
 import type { SendSeed } from "../../sendIntent";
 import { aimEvidence, armStep, core, featureSheetId, isExtensionEnabled } from "../../sdk";
 import { REMEDY_NEEDS_REPO } from "./setupCheckWords";
-import { remedyPrompt as checkRemedyPrompt, setupRows } from "../../setupRemedy";
-import { doorRepoId, landingScope, menuAim, tabOfScope, waiveBody, type SetupCheckAim, type SetupCheckView } from "./logic";
+import { bulkRemedyPrompt, remedyPrompt as checkRemedyPrompt, setupRows } from "../../setupRemedy";
+import { agentRowsOf, doorRepoId, landingScope, menuAim, tabOfScope, waiveBody, type SetupCheckAim, type SetupCheckView } from "./logic";
 import { setupCheckAim } from "./store";
 import { leaveHealth, placeHealth, type HealthPlace } from "../../setupHealth";
 
@@ -197,6 +197,33 @@ export function agentRemedy(f: Finding, repoId: string | null): { ok: true } | {
     repoId: repo.id,
     origin: `From Setup & health — ${f.what.slice(0, 60)}`,
     askKey: findingAskKey(f, repoId),
+  });
+  return { ok: true };
+}
+
+/**
+ * Every `agent` finding on screen as ONE prompt for ONE session (`bulkRemedyPrompt`), typed into the
+ * Send sheet. Sends nothing. The rows are the cut on screen, so the count on the button is what goes.
+ */
+export function agentRemedyAll(rows: readonly Finding[], repoId: string | null): { ok: true } | { ok: false; why: string } {
+  const picked = agentRowsOf(rows);
+  if (picked.length === 0) return { ok: false, why: "no prompt" };
+  const c = core();
+  const repo = repoOf(repoId) ?? c.world.activeRepo ?? c.world.repos.find((r) => r.isPrimary) ?? null;
+  if (!repo) return { ok: false, why: REMEDY_NEEDS_REPO };
+  const checks = picked.map((f) => {
+    const r = f.remedy as Extract<Finding["remedy"], { kind: "agent" }>;
+    return { id: r.checkId, label: r.label, detail: r.detail, status: "warn" as const, fix: null };
+  });
+  c.say.track("action:setupcheck.remedyAll");
+  c.nav.openSend({
+    prompts: [bulkRemedyPrompt(checks, repo.repoName, setupRows())],
+    target: { kind: "repo", cwd: repo.worktreePath },
+    cwdHint: repo.worktreePath,
+    repoId: repo.id,
+    origin: `From Setup & health — ${picked.length} findings in one session`,
+    // Each card's "asked in …" line names the session this one send reaches.
+    askKey: picked.map((f) => findingAskKey(f, repoId)),
   });
   return { ok: true };
 }

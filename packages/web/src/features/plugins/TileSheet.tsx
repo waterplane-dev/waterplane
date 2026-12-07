@@ -3,7 +3,9 @@
  * the "Used by" line (2.15: the sessions using what it shows, each a tap that opens it), refresh, this phone's
  * "auto-update every 2 s" switch with its cost warning, and the tile's declared actions (the same `plugin.action` as in
  * Settings, answered the same way). An action with `confirm` (2.15) takes two taps, and its armed sentence also
- * names who is using what it would shut down. Reached by tapping the picture on the main view; Back closes it.
+ * names who is using what it would shut down. Under the picture, time travel through its past pictures (R-plugins-068,
+ * `TileHistory.tsx`): looking back shows a past picture and pauses the auto loop; the lines and buttons stay live.
+ * Reached by tapping the picture on the main view; Back closes it.
  */
 import { Radio } from "lucide-react";
 import { actionIcon } from "./ActionIcon";
@@ -19,6 +21,8 @@ import { allPlugins, autoOn, enlarged, results, tiles } from "./store";
 import { TileAge, TileChooseError, TileChoices, TileLines, TilePicture, TileRefresh, TileUsedBy } from "./TileParts";
 import { AUTO_WARNING, EMPTY_TILE, actionConfirmWords, usedByNames } from "./tileLogic";
 import { closeTile, mountTile, setTileAuto, tabNameOf } from "./tileActions";
+import { TileLookBack, TileScrub, useTileHistory } from "./TileHistory";
+import { canScrub } from "./tileHistoryLogic";
 
 export function TileSheet() {
   const id = useStore(enlarged);
@@ -29,23 +33,30 @@ export function TileSheet() {
   const res = useStore(results);
   const now = useNow(1000);
   useEffect(() => (id ? mountTile(id) : undefined), [id]);
+  const h = useTileHistory(id ?? "", s.at, s.src);
+  // A tap on refresh or a pick means "show me that": the sheet leaves the past picture so the new reading is seen.
+  const leavePast = h.viewing ? h.live : undefined;
   const title = p?.tile?.title ?? p?.manifest.name ?? "Tile";
   return (
     <div className="sheet">
       <SheetHead title={title} onClose={closeTile}>
-        {p?.tile && <TileRefresh p={p} s={s} />}
+        {p?.tile && <TileRefresh p={p} s={s} onTap={leavePast} />}
       </SheetHead>
       {!p?.tile || !id ? (
         <Hint tone="warn">This tile is gone: the plugin is not running on the desktop right now.</Hint>
       ) : (
         <div className="form tile-sheet">
           <div className="tile-sheet-top">
-            <TileChoices p={p} s={s} />
-            <TilePicture s={s} large />
+            <TileChoices p={p} s={s} onTap={leavePast} />
+            {/* Looking back: the last fetched past picture (the live one until the first lands); never dimmed by a pick. */}
+            <TilePicture s={h.viewing ? { ...s, src: h.src ?? s.src, choosing: null } : s} large
+              alt={h.viewing ? "a past picture of the tile" : undefined} short={canScrub(h.hist)} />
+            <TileScrub v={h} />
+            <TileLookBack v={h} auto={auto} now={now} />
             <TileChooseError s={s} />
             <TileLines s={s} />
             <TileUsedBy s={s} />
-            <TileAge s={s} now={now} />
+            {!h.viewing && <TileAge s={s} now={now} />}
           </div>
           <SetSwitch label="auto-update every 2 s" icon={Radio} on={auto} onChange={() => setTileAuto(id, !auto)}
             note="Off by default, and only on this phone.">

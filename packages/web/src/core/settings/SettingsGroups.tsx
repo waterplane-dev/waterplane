@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { HOME_FACTS, ROW_FACTS, ROW_FACT_LABEL } from "../../rowFacts.ts";
 import { DateFormatRow } from "./DateFormatRow.tsx";
+import { SideColumnRow } from "./SideColumnRow.tsx";
 import {
   DICTATE_AUTO, DICTATE_TERMS_MAX, dictateLangChoices, dictateLangOffered, dictateLangTitle, dictateTermsDropped,
   parseDictateTerms,
@@ -146,6 +147,8 @@ export function AppearanceRows() {
         note="Terminal only, on top of the text size above — a smaller console font is a BIGGER grid."
         more={<p>So the CLI gets more columns and rows to draw in and a wide diff stops wrapping. The desktop is told the new size the moment you tap. The same two buttons float in the terminal's top-right corner, which is where they are worth using: you can see what you are changing while you change it.</p>}
       />
+
+      <SideColumnRow />
 
       {/* Which colour each repo is. Its own sheet: it is a list as long
           as the repo list, and a swatch grid per row. */}

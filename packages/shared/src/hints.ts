@@ -190,6 +190,7 @@ export const HINTS: Record<string, HintDef> = {
   "toolbar:remote": { title: "Remote control", what: "Runs the CLI's /remote-control command in this session." },
   "toolbar:tasks": { title: "Tasks", what: "Runs the CLI's /tasks command in this session." },
   "toolbar:outline": { title: "Outline", what: "A table of contents for this conversation: one row per prompt, with what it did and which files it touched. Tapping a row jumps there in the reader." },
+  "toolbar:sidecol": { title: "Header beside terminal", what: "On a computer-sized window: the header and the compose box move into a column on the right, so the terminal and the reader get the whole height. Experimental: here once it is turned on in Settings › Look and feel, which also sets when it shows by itself." },
   "toolbar:sent": {
     title: "Sent commands",
     what: "Everything this app typed into this session, when, whether the app or you decided it, and whether delivery actually worked.",

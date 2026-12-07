@@ -43,6 +43,14 @@ export interface QualityChoice {
   custom: CustomKnobs;
   source: DesktopSource;
   cropToView: boolean;
+  /** With Crop to view: stream a margin around the visible part too, so a short pan shows live pixels. */
+  preload: boolean;
+  /** Tint the parts of the picture that are not live (kept from an earlier frame), so old is never
+   *  mistaken for now. */
+  markOld: boolean;
+  /** Zoomed in, a second small, slow stream of the whole source keeps every part of the backdrop
+   *  fresh (R-desktop-025). Off by default: it is a second helper on the desktop and more bytes. */
+  keepWhole: boolean;
   /** Start in Data saver on a cellular connection (and say so). */
   cellularSaver: boolean;
   /** Pause after this many MB in one view; 0 = no cap. */
@@ -55,7 +63,7 @@ const DEFAULT_CUSTOM: CustomKnobs = {
 };
 
 export const DEFAULT_CHOICE: QualityChoice = {
-  preset: "auto", custom: DEFAULT_CUSTOM, source: { kind: "display" }, cropToView: true, cellularSaver: true, capMb: 0, mode: "touch",
+  preset: "auto", custom: DEFAULT_CUSTOM, source: { kind: "display" }, cropToView: true, preload: true, markOld: true, keepWhole: false, cellularSaver: true, capMb: 0, mode: "touch",
 };
 
 const PRESET_IDS = new Set<string>(PRESETS.map((p) => p.id));
@@ -83,6 +91,9 @@ export function cleanChoice(raw: unknown): QualityChoice {
     },
     source,
     cropToView: typeof r.cropToView === "boolean" ? r.cropToView : d.cropToView,
+    preload: typeof r.preload === "boolean" ? r.preload : d.preload,
+    markOld: typeof r.markOld === "boolean" ? r.markOld : d.markOld,
+    keepWhole: typeof r.keepWhole === "boolean" ? r.keepWhole : d.keepWhole,
     cellularSaver: typeof r.cellularSaver === "boolean" ? r.cellularSaver : d.cellularSaver,
     capMb: num(r.capMb, 0, 100_000, d.capMb),
     mode: pick(r.mode, ["touch", "trackpad", "view"] as const, d.mode),
@@ -98,6 +109,9 @@ export interface Moment {
   phonePx: number;
   /** The visible part of the source, when Crop to view is on and the view is zoomed in. */
   crop: NormRect | null;
+  /** How much wider than the visible part the crop is (the preload margin): its stream is that much
+   *  wider in pixels too, so what is on screen stays at the phone's own resolution. Default 1. */
+  cropScale?: number;
   /** This connection cannot decode video: JPEG whatever the choice says. */
   forceJpeg: boolean;
   /** Start-of-view override (cellular): this preset instead of the remembered one. */
@@ -128,9 +142,25 @@ export function paramsFor(choice: QualityChoice, m: Moment): DesktopParams {
   if (choice.cropToView && m.crop) {
     // A crop is streamed at the phone's own size: the point is that small text stays sharp, at a
     // fraction of what the whole 5K screen costs.
-    p = cleanDesktopParams({ ...p, crop: m.crop, maxWidth: Math.round(clampPx(m.phonePx) * (factor > 0 ? factor : 1)) });
+    p = cleanDesktopParams({ ...p, crop: m.crop, maxWidth: Math.round(clampPx(m.phonePx * (m.cropScale && m.cropScale > 1 ? m.cropScale : 1)) * (factor > 0 ? factor : 1)) });
   }
   return p;
+}
+
+/** The overview stream's params (Keep the whole desktop live): the same source as the view, all of
+ *  it, about the phone's width (at most the backdrop's), two pictures a second at a low bitrate.
+ *  A desktop that is still costs almost nothing in H.264; JPEG (no video decoder) is one still a
+ *  second, smaller and grayer. */
+export const OVERVIEW_FPS = 2;
+export const OVERVIEW_KBPS = 300;
+export function overviewParams(choice: QualityChoice, phonePx: number, forceJpeg: boolean): DesktopParams {
+  const maxWidth = Math.min(2560, Math.round(clampPx(phonePx) * 1.5));
+  return cleanDesktopParams({
+    ...DEFAULT_PARAMS, source: choice.source, maxWidth, auto: false, cursor: false, keyframeEverySec: 0,
+    ...(forceJpeg
+      ? { codec: "jpeg", fps: 1, jpegQuality: 35, grayscale: false }
+      : { codec: "h264", fps: OVERVIEW_FPS, bitrateKbps: OVERVIEW_KBPS }),
+  });
 }
 
 const clampPx = (px: number) => Math.min(4096, Math.max(320, Number.isFinite(px) && px > 0 ? px : 1280));

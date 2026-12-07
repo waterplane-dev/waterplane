@@ -45,6 +45,20 @@ export function writeJsonAtomic(path: string, value: unknown, opts: WriteJsonOpt
 
 /** The same tmp + fsync + rename for a body the caller already rendered (a JSONL ledger, an opaque state blob). */
 export function writeTextAtomic(path: string, body: string, opts: Pick<WriteJsonOpts, "mode"> = {}): void {
+  writeBodyAtomic(path, body, opts);
+}
+
+/** The same for BYTES (a picture in a tile's history, `plugins/tilehistory.ts`). */
+export function writeBytesAtomic(path: string, body: Uint8Array, opts: Pick<WriteJsonOpts, "mode"> = {}): void {
+  writeBodyAtomic(path, body, opts);
+}
+
+/** Whether a directory entry's name is a leftover of an interrupted atomic write here (`.<name>.<pid>.<stamp>.tmp`). */
+export function isAtomicTmpLeftover(name: string): boolean {
+  return /^\..+\.\d+\.[0-9a-z]+\.tmp$/.test(name);
+}
+
+function writeBodyAtomic(path: string, body: string | Uint8Array, opts: Pick<WriteJsonOpts, "mode">): void {
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, `.${basename(path)}.${process.pid}.${Date.now().toString(36)}.tmp`);

@@ -605,11 +605,13 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
         if (typeof a !== "string" || !globals.has(a)) throw new Error(`${who}: api.tile action "${String(a)}" is not a global action in its manifest`);
       }
       if (def.choose !== undefined && typeof def.choose !== "function") throw new Error(`${who}: api.tile choose must be a function`);
+      if (def.history !== undefined && typeof def.history !== "function") throw new Error(`${who}: api.tile history must be a function`);
       const mine = { ...def, title, actions: def.actions ? [...def.actions] : [] };
       e.tile = mine;
       e.tileRead = undefined; e.tileChoices = undefined;
+      reg.tileChanged();
       reg.deps.changed();
-      return () => { if (e.tile === mine) { e.tile = undefined; e.tileRead = undefined; e.tileChoices = undefined; reg.deps.changed(); } };
+      return () => { if (e.tile === mine) { e.tile = undefined; e.tileRead = undefined; e.tileChoices = undefined; reg.tileChanged(); reg.deps.changed(); } };
     },
     // One account's quota beside claude's (`usagesources.ts`); unregistered with this activation
     // like the readers, and a probe asked after a switch-off answers nothing.

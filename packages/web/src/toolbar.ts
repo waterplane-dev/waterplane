@@ -14,7 +14,7 @@
  * reason in reverse — a stale pin from an older build must not render an empty
  * slot in the header.
  */
-import { AtSign, BookKey, Bookmark, Brain, Camera, CircleDollarSign, ClipboardPaste, Copy, Cpu, FileDiff, Flag, FolderTree, GalleryVerticalEnd, Gauge, GitBranch, GitFork, Hammer, History, Hourglass, Images, List, ListChecks, ListTodo, MessageSquare, MessageSquareReply, Paperclip, Puzzle, Radio, RotateCw, ScrollText, Search, Slash, SquareTerminal, Star, Waypoints, type LucideIcon } from "lucide-react";
+import { AtSign, BookKey, Bookmark, Brain, Camera, CircleDollarSign, ClipboardPaste, Copy, Cpu, FileDiff, Flag, FolderTree, GalleryVerticalEnd, Gauge, GitBranch, GitFork, Hammer, History, Hourglass, Images, List, ListChecks, ListTodo, MessageSquare, MessageSquareReply, Paperclip, PanelRight, Puzzle, Radio, RotateCw, ScrollText, Search, Slash, SquareTerminal, Star, Waypoints, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { usageCount } from "./usage";
 import { LS, lsGet, lsSetJson } from "./storage";
@@ -120,6 +120,9 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
   { id: "sent", name: "Sent commands", Icon: MessageSquare },
   { id: "find", name: "Search", Icon: Search },
   { id: "refresh", name: "Refresh reader", Icon: RotateCw },
+  // Wide layout only (ToolbarMenu draws it for nothing else): header and compose
+  // box beside the terminal, flipped for this device (`core/layout/sideColumn.ts`).
+  { id: "sidecol", name: "Header beside terminal", Icon: PanelRight },
   { id: "scrollback", name: "Scrollback", Icon: ScrollText },
   { id: "fork", name: "Fork", Icon: GitFork },
   // A temporary shell in this session's folder, closed WITH the session (host
@@ -138,7 +141,7 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
 export const TOOLBAR_GROUPS = ["Read", "Send", "Files", "Session"] as const;
 export type ToolbarGroup = (typeof TOOLBAR_GROUPS)[number];
 const GROUP_OF: Record<string, ToolbarGroup> = {
-  outline: "Read", history: "Read", scrollback: "Read", find: "Read", refresh: "Read",
+  outline: "Read", sidecol: "Read", history: "Read", scrollback: "Read", find: "Read", refresh: "Read",
   cmd: "Send", model: "Send", decide: "Send", image: "Send", file: "Send",
   files: "Files", browse: "Files", diff: "Files", untracked: "Files", inbox: "Files", build: "Files", clip: "Files", select: "Files", copyref: "Files",
 };

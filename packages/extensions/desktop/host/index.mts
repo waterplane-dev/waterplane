@@ -4,6 +4,8 @@
  *
  * Contributes, through the same `HostPluginApi` an external plugin gets:
  * - the stream `screen` (`api.stream`): one `wp-desktop serve` per open view, at most two;
+ * - the stream `overview`: the whole desktop small and slow beside a zoomed view, its own helpers
+ *   and cap, never any input;
  * - the screenshot's second way (`api.screenCapture`, `still.mts`), for when macOS refuses node;
  * - `probe`, `windows` and `grant` (`plugin.call`; `grant` is the view's button for a missing
  *   grant, the same fix the checklist row runs);
@@ -17,7 +19,7 @@
  */
 import { spawn } from "node:child_process";
 import type { HostPluginApi } from "@waterplane/shared";
-import { STREAM_NAME, type DesktopMethods } from "../shared/wire.mjs";
+import { OVERVIEW_STREAM, STREAM_NAME, type DesktopMethods } from "../shared/wire.mjs";
 import { createDesktop, type Desktop } from "./desktop.mjs";
 import { HELPER, detectDesktopOs, helperSourceDir, prebuiltHelper, syntheticMode } from "./knobs.mjs";
 import { FIX_ACCESSIBILITY, FIX_SCREEN, desktopFixes, desktopRows } from "./setup.mjs";
@@ -48,6 +50,7 @@ export function activate(api: HostPluginApi): void {
   });
   const offs: (() => void)[] = [];
   offs.push(api.stream(STREAM_NAME, desktop.handlers));
+  offs.push(api.stream(OVERVIEW_STREAM, desktop.overview));
   // The screenshot button when node itself is refused the screen: wp-desktop holds its own grant.
   offs.push(api.screenCapture("wp-desktop", { still: () => desktop.still() }));
   // `DesktopMethods` is an interface (no index signature), so each method is registered by name.

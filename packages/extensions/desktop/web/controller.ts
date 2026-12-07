@@ -13,17 +13,18 @@
 import { core, createStore, openStream, type StreamHandle, type StreamState, type StreamStopCause } from "@waterplane/sdk";
 import { STREAM_FLAG_KEY, type StreamFrame } from "@waterplane/shared";
 import {
-  FRAME_JPEG, PLUGIN_ID, SCROLL_MAX, STREAM_NAME,
+  FRAME_JPEG, OVERVIEW_STREAM, PLUGIN_ID, SCROLL_MAX, STREAM_NAME,
   type DesktopInput, type DesktopParams, type DesktopStatus, type Modifier, type NormRect, type PresetId,
 } from "../shared/wire.mts";
 import { createCoalescer, createGestures, type GestureOut, type InputMode } from "./gestures.ts";
-import { keyboardEvent, rowKeyEvent, textEvents, toggleMod, type KeyPress, type RowKey } from "./keys.ts";
+import { favEvent, lastChord, type Fav } from "./favs.ts";
+import { MOD_ORDER, chordFromTyped, keyboardEvent, pressKey, rowKeyEvent, textEvents, toggleMod, type KeyPress, type RowKey } from "./keys.ts";
 import { Player, videoSupported } from "./player.ts";
-import { connectionType, paramsFor, startPreset } from "./quality.ts";
+import { connectionType, overviewParams, paramsFor, startPreset } from "./quality.ts";
 import { choice } from "./state.ts";
 import { addFrame, addInputs, addLatency, newMeter, overCap, totalBytes, type Meter } from "./stats.ts";
 import {
-  FULL, aspectOf, clampView, fitWidth, isPanButton, keepInView, overviewDrag, overviewGrab, overviewPoint, overviewRect, overviewSize, panBy,
+  FULL, PRELOAD_MARGIN, aspectOf, centreOn, clampView, cropStillServes, fitWidth, growCrop, isPanButton, keepInView, overviewDrag, overviewGrab, overviewPoint, overviewRect, overviewSize, panBy,
   regionOnFrame, regionOnStatus, regionRect, regionStart, sameCrop, scaleOf, screenToSource, sourceToScreen,
   visibleRect, zoomAt, type Box, type Pt, type RegionTrack, type View,
 } from "./view.ts";
@@ -42,6 +43,8 @@ export interface Ui {
   meter: Meter;
   mode: InputMode;
   held: Modifier[];
+  /** The last chord (a key with a modifier) sent in this view: the shortcuts panel offers to save it. */
+  lastChord: { mods: Modifier[]; key: string } | null;
   /** The cellular start note, while this view runs on the override. */
   note: string | null;
   override: PresetId | undefined;
@@ -63,6 +66,14 @@ const CROP_SETTLE_MS = 300;
 const OVERVIEW_SNAP_MS = 1000;
 /** The overview's kept picture, source-shaped, this wide in canvas px (a 160 px map at 2x). */
 const SNAP_W = 320;
+/** The backdrop: every picture drawn is also painted, at its place, into one source-shaped canvas at
+ *  most this wide, which sits under the live picture. A pan or a zoom then shows the last pixels seen
+ *  there (marked as old) instead of black while the new crop's keyframe is on its way. */
+const BACKDROP_MAX_W = 2560;
+/** A region's newest picture is copied into the backdrop at most this often (always at a new region). */
+const BACKDROP_EVERY_MS = 250;
+/** The overview stream counts as live this long after its last picture: the tint stays off meanwhile. */
+const OVERVIEW_LIVE_MS = 2500;
 
 function asStatus(data: unknown): DesktopStatus | null {
   if (!data || typeof data !== "object") return null;
@@ -73,7 +84,7 @@ function asStatus(data: unknown): DesktopStatus | null {
 
 export class DesktopController {
   readonly ui = createStore<Ui>({
-    phase: "checking", status: null, kbps: 0, fps: 0, meter: newMeter(), mode: choice.get().mode, held: [],
+    phase: "checking", status: null, kbps: 0, fps: 0, meter: newMeter(), mode: choice.get().mode, held: [], lastChord: null,
     note: null, override: undefined, noVideo: null, drawn: false, auto: false, zoomed: false, map: null,
   });
 
@@ -82,10 +93,32 @@ export class DesktopController {
   private wrap: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private dot: HTMLElement | null = null;
+  /** The backdrop canvas and the tint over it (`BACKDROP_MAX_W`); whether it holds anything yet,
+   *  when and from which region it was last painted, and the source it was painted from. */
+  private backdrop: HTMLCanvasElement | null = null;
+  private tint: HTMLElement | null = null;
+  private backdropHas = false;
+  private backdropAt = 0;
+  private backdropTag: NormRect | null = null;
+  private backdropSource = "";
+  /** Keep the whole desktop live: the second stream, its player and the offscreen canvas it draws
+   *  into, the params it was opened with, and when its last picture landed. */
+  private over: StreamHandle | null = null;
+  private overPlayer: Player<null> | null = null;
+  private overCanvas: HTMLCanvasElement | null = null;
+  private overSent = "";
+  private overAt = 0;
+  /** The overview's decoder could not play its video: it streams stills from then on. */
+  private overJpeg = false;
   private box: Box = { w: 0, h: 0 };
   private view: View = { zoom: 1, ox: 0, oy: 0 };
   /** The person has zoomed or panned: a resize keeps their view instead of re-fitting. */
   private touched = false;
+  /** The last place a press or click went to on the desktop (normalised): almost always the text
+   *  field about to be typed into. While `holding` (the typing box is open) every resize — the
+   *  phone's keyboard coming up and the chrome going away — keeps it in the middle of the box. */
+  private pointed: Pt | null = null;
+  private holding = false;
   private pic: { w: number; h: number } | null = null;
   /** The overview: its canvas and rectangle while drawn, the last picture of the WHOLE source (kept
    *  even while it is hidden — with Crop to view on, a zoomed view's frames are only the crop), and
@@ -126,8 +159,10 @@ export class DesktopController {
 
   // ── wiring ──────────────────────────────────────────────────────────────
 
-  attach(wrap: HTMLElement, canvas: HTMLCanvasElement, dot: HTMLElement): void {
+  attach(wrap: HTMLElement, canvas: HTMLCanvasElement, dot: HTMLElement, backdrop?: HTMLCanvasElement | null, tint?: HTMLElement | null): void {
     this.wrap = wrap; this.canvas = canvas; this.dot = dot;
+    this.backdrop = backdrop ?? null; this.tint = tint ?? null;
+    this.backdropSource = JSON.stringify(choice.get().source);
     this.player = new Player<NormRect>(canvas, {
       onDrawn: (lat, w, h, tag) => this.drawn(lat, w, h, tag),
       onNeedKey: () => this.handle?.keyframe(),
@@ -153,6 +188,7 @@ export class DesktopController {
     if (box.w === this.box.w && box.h === this.box.h) return;
     this.box = box;
     this.view = this.touched ? clampView(box, this.aspect(), this.view) : fitWidth(box, this.aspect());
+    if (this.holding && this.pointed) this.view = centreOn(box, this.aspect(), this.view, this.pointed);
     this.remap();
     this.layout();
     this.applyParams();
@@ -185,12 +221,14 @@ export class DesktopController {
         this.track = regionStart(this.sent?.crop);
         this.handle?.keyframe();
         this.patch({ phase: "open" });
+        this.syncOverview();
       },
       onEnded: (cause, reason) => {
         this.handle = null;
         this.started = false;
         this.heldOff = !reopensBySelf(cause);
         this.player?.reset();
+        this.closeOverview();
         this.patch({ phase: cause === "refused" ? "refused" : "ended", reason, cause });
       },
     });
@@ -198,6 +236,7 @@ export class DesktopController {
 
   stop(): void {
     this.started = false;
+    this.closeOverview();
     this.handle?.close();
     this.handle = null;
     this.player?.reset();
@@ -245,6 +284,7 @@ export class DesktopController {
     this.drawnRegion = tag;
     this.pic = { w, h };
     this.snapshot(tag);
+    if (tag !== this.backdropTag || performance.now() - this.backdropAt >= BACKDROP_EVERY_MS) this.paintBackdrop(tag);
     if (Math.abs(this.aspect() - before) > 1e-4) this.reaspect();
     else if (moved) this.layout();
     if (!this.ui.get().drawn) this.patch({ drawn: true });
@@ -269,10 +309,17 @@ export class DesktopController {
 
   private params(): DesktopParams {
     const c = choice.get();
-    const crop = c.cropToView ? visibleRect(this.box, this.aspect(), this.view) : null;
+    const visible = c.cropToView ? visibleRect(this.box, this.aspect(), this.view) : null;
+    // Load around the view: the crop reaches a margin past the screen, and is kept while the screen
+    // stays inside it at about the same zoom — a short pan costs neither a keyframe nor a wait.
+    let crop = c.preload ? growCrop(visible, PRELOAD_MARGIN) : visible;
+    if (c.preload && cropStillServes(this.sent?.crop, crop, visible)) crop = this.sent?.crop ?? crop;
     const dpr = globalThis.devicePixelRatio || 1;
     const phonePx = Math.round((this.box.w || globalThis.innerWidth || 390) * dpr);
-    return paramsFor(c, { phonePx, crop, forceJpeg: this.forceJpeg, presetOverride: this.ui.get().override });
+    // One fixed scale, not the crop's own ratio to the screen (that moves with every pan at an edge
+    // and would re-size the stream for nothing).
+    const cropScale = c.preload && crop ? 1 + 2 * PRELOAD_MARGIN : 1;
+    return paramsFor(c, { phonePx, crop, cropScale, forceJpeg: this.forceJpeg, presetOverride: this.ui.get().override });
   }
 
   private applyParams(): void {
@@ -287,17 +334,21 @@ export class DesktopController {
     // Which key that is, the host's status says (`regionOnStatus`), not this ask.
     if (cropMoved) this.handle.keyframe();
     this.patch({ auto: p.auto && p.codec === "h264" });
+    this.syncOverview();
   }
 
   private choiceChanged(): void {
     const c = choice.get();
+    const source = JSON.stringify(c.source);
+    if (source !== this.backdropSource) { this.backdropSource = source; this.clearBackdrop(); }
     if (c.mode !== this.gestures.mode) {
       this.send(this.gestures.setMode(c.mode));
       if (c.mode === "trackpad") this.gestures.setCursor(screenToSource(this.box, this.aspect(), this.view, { x: this.box.w / 2, y: this.box.h / 2 }));
       this.patch({ mode: c.mode });
-      this.layout();
     }
+    this.layout();
     this.applyParams();
+    this.syncOverview();
   }
 
   /** The person picked a preset (or anything) on the Quality sheet: the cellular override is over. */
@@ -352,7 +403,111 @@ export class DesktopController {
         this.dot.style.transform = `translate(${p.x}px, ${p.y}px)`;
       }
     }
+    this.layoutBackdrop();
     this.layoutMap();
+  }
+
+  // ── the backdrop ────────────────────────────────────────────────────────
+
+  /** Copy the live picture (which covers `tag`) into the backdrop at its place in the source. */
+  private paintBackdrop(tag: NormRect): void {
+    const b = this.backdrop, c = this.canvas;
+    if (!b || !c || c.width === 0 || c.height === 0) return;
+    const src = this.srcWidth();
+    const w = Math.min(BACKDROP_MAX_W, src ?? BACKDROP_MAX_W);
+    const h = Math.max(1, Math.round(w * this.aspect()));
+    if (b.width !== w || b.height !== h) { b.width = w; b.height = h; this.backdropHas = false; } // a resize clears it
+    try { b.getContext("2d")?.drawImage(c, tag.x * w, tag.y * h, tag.w * w, tag.h * h); } catch { return; }
+    this.backdropAt = performance.now();
+    this.backdropTag = tag;
+    if (!this.backdropHas) { this.backdropHas = true; this.layoutBackdrop(); }
+  }
+
+  // ── keep the whole desktop live (the overview stream) ───────────────────
+
+  /** Open the overview stream while it is wanted — the switch on, the view streaming a crop — and
+   *  close it otherwise; re-steer it when its params move (another source, a rotated phone). */
+  private syncOverview(): void {
+    const c = choice.get();
+    const want = c.keepWhole && c.cropToView && this.started && !!this.handle && !!this.sent?.crop && this.ui.get().phase === "open";
+    if (!want) { this.closeOverview(); return; }
+    const dpr = globalThis.devicePixelRatio || 1;
+    const p = overviewParams(c, Math.round((this.box.w || globalThis.innerWidth || 390) * dpr), this.forceJpeg || this.overJpeg);
+    const key = JSON.stringify(p);
+    if (this.over) {
+      if (key !== this.overSent && this.over.setParams(p)) this.overSent = key;
+      return;
+    }
+    const canvas = this.overCanvas ??= document.createElement("canvas");
+    this.overPlayer = new Player<null>(canvas, {
+      onDrawn: () => this.overviewDrawn(),
+      onNeedKey: () => this.over?.keyframe(),
+      onUnsupported: () => { this.overJpeg = true; this.closeOverview(); this.syncOverview(); },
+    });
+    this.overSent = key;
+    this.over = openStream(PLUGIN_ID, OVERVIEW_STREAM, p, {
+      onFrame: (f) => {
+        this.meter = addFrame(this.meter, f.payload.byteLength, false);
+        this.overPlayer?.push(f.kind, f.payload, performance.now(), null);
+        if (overCap(this.meter, choice.get().capMb, this.capFrom)) this.pause();
+      },
+      onOpened: () => { this.overPlayer?.reset(); this.over?.keyframe(); },
+      // An overview that ends (replaced, refused, the desktop's helper gone) just stops: the view
+      // keeps working without it, and the backdrop goes back to "last seen".
+      onEnded: () => { this.over = null; this.overPlayer?.close(); this.overPlayer = null; this.layoutBackdrop(); },
+    });
+  }
+
+  private closeOverview(): void {
+    if (!this.over && !this.overPlayer) return;
+    this.over?.close();
+    this.over = null;
+    this.overPlayer?.close();
+    this.overPlayer = null;
+    this.overSent = "";
+    this.layoutBackdrop();
+  }
+
+  /** An overview picture: the whole source, painted over the whole backdrop (the live crop lies on
+   *  top of its own part), and the minimap's picture from it too. */
+  private overviewDrawn(): void {
+    const b = this.backdrop, c = this.overCanvas;
+    if (!b || !c || c.width === 0) return;
+    const src = this.srcWidth();
+    const w = Math.min(BACKDROP_MAX_W, src ?? BACKDROP_MAX_W);
+    const h = Math.max(1, Math.round(w * this.aspect()));
+    if (b.width !== w || b.height !== h) { b.width = w; b.height = h; }
+    try { b.getContext("2d")?.drawImage(c, 0, 0, w, h); } catch { return; }
+    this.overAt = performance.now();
+    const was = this.backdropHas;
+    this.backdropHas = true;
+    this.snapshotFrom(c);
+    if (!was || !this.tint || this.tint.style.display !== "none") this.layoutBackdrop();
+  }
+
+  /** Another source: what the backdrop holds is of something else, so it goes. */
+  private clearBackdrop(): void {
+    const b = this.backdrop;
+    if (b) b.getContext("2d")?.clearRect(0, 0, b.width, b.height);
+    this.backdropHas = false;
+    this.backdropTag = null;
+    this.layoutBackdrop();
+  }
+
+  private layoutBackdrop(): void {
+    const b = this.backdrop, t = this.tint;
+    if (!b) return;
+    const r = regionRect(this.box, this.aspect(), this.view, FULL);
+    const d = this.drawnRegion;
+    // Live too while the overview stream keeps the whole backdrop fresh.
+    const live = (d.x <= 0.005 && d.y <= 0.005 && d.w >= 0.995 && d.h >= 0.995) || (!!this.over && performance.now() - this.overAt < OVERVIEW_LIVE_MS);
+    for (const el of t ? [b, t] : [b]) {
+      const st = el.style;
+      st.left = `${r.left}px`; st.top = `${r.top}px`; st.width = `${r.width}px`; st.height = `${r.height}px`;
+    }
+    b.style.display = this.backdropHas ? "block" : "none";
+    // The live picture lies over its own part, so the tint shows only where the backdrop does.
+    if (t) t.style.display = this.backdropHas && !live && choice.get().markOld ? "block" : "none";
   }
 
   // ── the overview ────────────────────────────────────────────────────────
@@ -376,6 +531,10 @@ export class DesktopController {
   /** Keep a small copy of a picture of the whole source, at most once a second. */
   private snapshot(tag: NormRect): void {
     if (!this.canvas || tag.x > 0.005 || tag.y > 0.005 || tag.w < 0.995 || tag.h < 0.995) return;
+    this.snapshotFrom(this.canvas);
+  }
+
+  private snapshotFrom(from: HTMLCanvasElement): void {
     const now = performance.now();
     if (this.snap && now - this.snapAt < OVERVIEW_SNAP_MS) return;
     this.snapAt = now;
@@ -383,7 +542,7 @@ export class DesktopController {
     const w = SNAP_W, h = Math.max(1, Math.round(SNAP_W * this.aspect()));
     if (snap.width !== w) snap.width = w;
     if (snap.height !== h) snap.height = h;
-    try { snap.getContext("2d")?.drawImage(this.canvas, 0, 0, w, h); } catch { return; }
+    try { snap.getContext("2d")?.drawImage(from, 0, 0, w, h); } catch { return; }
     this.paintMap();
   }
 
@@ -421,10 +580,25 @@ export class DesktopController {
 
   private viewMoved(): void {
     this.touched = true;
+    // Keep the newest pixels of the region being left before the next crop overwrites them.
+    if (this.ui.get().drawn && performance.now() - this.backdropAt > 100) this.paintBackdrop(this.drawnRegion);
     if (!this.ui.get().zoomed) this.patch({ zoomed: true });
     this.layout();
     if (this.cropTimer) clearTimeout(this.cropTimer);
     this.cropTimer = setTimeout(() => { this.cropTimer = null; this.applyParams(); }, CROP_SETTLE_MS);
+  }
+
+  /** The typing box opened (true) or closed: while open, keep the last place pointed at in the middle
+   *  of the view — now, and through every resize the keyboard causes. The zoom stays the person's. */
+  holdPointed(on: boolean): void {
+    this.holding = on;
+    if (!on || !this.pointed || this.box.w <= 0) return;
+    const next = centreOn(this.box, this.aspect(), this.view, this.pointed);
+    if (next.ox === this.view.ox && next.oy === this.view.oy) return;
+    this.view = next;
+    this.remap();
+    this.layout();
+    this.applyParams();
   }
 
   /** Back to fit width (the toolbar's button), which also drops the crop. */
@@ -519,6 +693,7 @@ export class DesktopController {
 
   private queue(ev: DesktopInput): void {
     if (this.blocked()) return; // the line under the toolbar already says why
+    if (ev.k === "click" || ev.k === "down") this.pointed = { x: ev.x, y: ev.y };
     this.coalesce.push(ev);
     if (!this.flushRaf) this.flushRaf = requestAnimationFrame(() => { this.flushRaf = 0; this.flush(); });
   }
@@ -539,13 +714,39 @@ export class DesktopController {
     for (const ev of evs) { if (!this.handle?.input(ev)) break; n++; }
     this.meter = addInputs(this.meter, n);
     if (n < evs.length) core().say.toast(partialSendLine(n, evs.length));
+    this.noteChord(evs.slice(0, n));
     return n === evs.length;
+  }
+
+  private noteChord(sent: readonly DesktopInput[]): void {
+    const c = lastChord(sent);
+    if (c) this.patch({ lastChord: c });
+  }
+
+  /** A saved shortcut's one tap: its chord, with anything held added; the held set then clears. */
+  pressFav(f: Fav): boolean {
+    const ev = favEvent(f);
+    if (ev.k === "key") ev.mods = MOD_ORDER.filter((m) => ev.mods.includes(m) || this.ui.get().held.includes(m));
+    const ok = this.sendNow([ev]);
+    if (ok) this.patch({ held: [] });
+    return ok;
   }
 
   toggleMod(m: Modifier): void { this.patch({ held: toggleMod(this.ui.get().held, m) }); }
 
   pressRowKey(k: RowKey): void {
     if (this.sendNow([rowKeyEvent(this.ui.get().held, k)])) this.patch({ held: [] });
+  }
+
+  /** The key that ends a held chord, from the key row (a digit, or what the one-key box got):
+   *  true when it went; the held set then clears, as for any other key. */
+  pressChord(key: string, typed = false): boolean {
+    const held = this.ui.get().held;
+    const ev = typed ? chordFromTyped(held, key) : pressKey(held, key).ev;
+    if (!ev) return false;
+    const ok = this.sendNow([ev]);
+    if (ok) this.patch({ held: [] });
+    return ok;
   }
 
   /** Typed words for the desktop: true when all of it went (the caller then clears the box). */
@@ -568,6 +769,7 @@ export class DesktopController {
     this.flush();
     if (!this.handle?.input(ev)) return false;
     this.meter = addInputs(this.meter, 1);
+    this.noteChord([ev]);
     if (this.ui.get().held.length) this.patch({ held: [] });
     return true;
   }

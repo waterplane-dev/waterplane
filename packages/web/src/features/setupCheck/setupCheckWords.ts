@@ -96,3 +96,12 @@ export const unreadHead = (n: number): string => `not checked · ${n} repo${n ==
 export const hiddenReposWords = (n: number): string => `${n} hidden repo${n === 1 ? " is" : "s are"} not listed`;
 export const ALL_EMPTY = (n: number): string => `Nothing to fix in any of the ${n} repo${n === 1 ? "" : "s"} checked.`;
 export const allPendingWords = (done: number, total: number): string => `Checking every repo is still running: ${done} of ${total} repos checked so far. What is in so far is listed.`;
+
+/** The bulk button: every finding on screen that is a prompt, in ONE session. */
+export const allToAgentLabel = (n: number): string => `ask one agent about all ${n}`;
+/** Under the bulk button only when it takes fewer than the findings on screen: says which ones it leaves. */
+export function allToAgentNote(taken: number, shown: number): string | null {
+  if (taken >= shown) return null;
+  const left = shown - taken;
+  return `${taken} of the ${shown} findings shown go into one prompt; the other ${left} ${left === 1 ? "has its own button" : "have their own button"} on ${left === 1 ? "its card" : "their cards"}.`;
+}

@@ -29,7 +29,7 @@ const sheet = (s) => renderToStaticMarkup(createElement(QuestionsSheet, {
   sessions: [{ id: "s1", cwd: "/r/myapp", title: "myapp", tabTitle: "Vault card fill", running: true, ...s }],
   cut: { words: null, showingAll: false, total: 1, onToggleAll: noop },
   outbox: [], online: true, seenAt: null,
-  onAnswer: noop, onOpen: noop, onAck: noop, onSendSuggestion: noop, onClose: noop,
+  onAnswer: noop, onOpen: noop, onAck: noop, onTakeSuggestion: noop, onClose: noop,
 }));
 
 const shapes = {

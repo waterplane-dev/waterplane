@@ -474,6 +474,8 @@ export function createHttp(ctx: ServerCtx) {
           return ctx.plugins.setTileRepo(id, named, on);
         },
         pluginTileChoose: (id, choice) => ctx.plugins.chooseTile(id, choice),
+        pluginTileHistory: (id) => ctx.plugins.tileHistoryAnswer(id),
+        pluginTileHistoryFrame: (id, entryId) => ctx.plugins.tileHistoryFrame(id, entryId),
         pluginFile: (id, token) => ctx.plugins.offeredFile(id, token),
         peers: ctx.peers, canManage: (k) => ctx.auth.canManage(k),
         // Bound to THIS request's identity — what the token gate above admitted.

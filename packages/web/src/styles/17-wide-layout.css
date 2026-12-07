@@ -1,4 +1,4 @@
-/* 16-wide-layout.css: html[data-layout=wide] phases 1-3 (must stay LAST: it overrides everything above). */
+/* 17-wide-layout.css: html[data-layout=wide] phases 1-3 (must stay LAST: it overrides everything above). */
 /* ── Desktop workspace, phase 1 (P1c): wide layout ─────────────────────
    Everything here sits under `html[data-layout="wide"]`; phone never matches.
    DOM contract: Workspace.tsx. `#root` (already fixed, bound to the viewport
@@ -164,11 +164,13 @@ html[data-layout="wide"] .ws-beside { container: beside / inline-size; }
 @container beside (max-width: 760px) {
   .annot-body.place-auto { flex-direction: row; }
   .annot-body.place-auto > .annot-tools {
-    display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 44px); grid-auto-columns: 44px;
-    justify-items: center; align-content: start; overflow: hidden;
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+    contain: size; width: calc(45px + 2 * var(--sp-6)); /* + the 1px border */
     padding: var(--sp-6); gap: var(--sp-6); border-bottom: 0; border-right: 1px solid var(--line); flex: 0 0 auto;
   }
   .annot-body.place-auto > .annot-tools > .key { padding: 0; width: 44px; }
+  .annot-body.place-auto > .annot-tools > * { flex-shrink: 0; }
 }
 
 /* The launcher in a 320px column. Its rows were drawn for a phone and clip at
@@ -394,6 +396,7 @@ html[data-layout="wide"] { scrollbar-color: var(--line) transparent; }
 .sess-tabs, .crumbs, .collage-strip, .ts-seg-chips,
 .ts-global .ts-filter { --xcue-bg: var(--bg); }
 .compose-scroll, .collage-strip, .newimg-strip { --xcue-gap: 8px; }
+.newimg-strip { --xcue-pad: var(--gutter); }
 .sess-tabs, .ts-seg-chips, .ts-global .ts-filter { --xcue-gap: 4px; }
 .crumbs { --xcue-gap: 2px; }
 .hdr-cmds, .compose-scroll { --xcue-pad: 0px; }
@@ -464,3 +467,47 @@ html[data-layout="wide"] { scrollbar-color: var(--line) transparent; }
 html[data-layout="wide"] .fileref-img:not(.fileref-wide) img { max-width: min(420px, 100%); max-height: 320px; }
 html[data-layout="wide"] .fileref-img:not(.fileref-wide) .fileref-name { max-width: 420px; }
 html[data-layout="wide"] .fileref-img:hover { border-color: var(--accent); }
+
+/* ── The side column (R-layout-041, `core/layout/sideColumn.ts`) ─────────
+   A big wide pane: the session's flex column WRAPS. The terminal is ordered
+   first at the full height, so the header, the banners, the bars and the
+   compose box flow into a second line beside it, `--sess-col` wide. No element
+   moves, so the xterm is never remounted. The header takes the column's free
+   height (basis 1px — never 0, which would let it share the terminal's
+   line — and grows) and scrolls inside it when there is too little, so
+   the column never wraps a third time; the bars and the compose box sit at its
+   foot. The header's height grip has nothing to give back here: hidden, and
+   its cap ignored. The absolutely placed corner group is not a flex item and
+   keeps its place over the terminal. */
+html[data-layout="wide"] .screen[data-side-col] {
+  /* The person's width (`SideColGrip.tsx` writes `--sess-col-w` on <html>),
+     never leaving the terminal less than 480px (`SIDE_COL_TERM_FLOOR_PX`).
+     The 100% resolves where it is USED: against the screen, for the column's
+     children, the terminal and the grip alike. */
+  --sess-col: clamp(320px, min(var(--sess-col-w, 420px), 100% - 480px), 800px);
+  position: relative;
+  flex-flow: column wrap;
+  align-content: stretch;
+}
+html[data-layout="wide"] .screen[data-side-col] > .term-area {
+  order: -1;
+  flex: 0 0 100%;
+  width: calc(100% - var(--sess-col));
+  border-right: 1px solid var(--line);
+}
+html[data-layout="wide"] .screen[data-side-col] > :not(.term-area, .term-zoom, .sess-col-grip) { width: var(--sess-col); }
+/* The column's left edge as a handle: `.ws-side-grip`'s look, on the border
+   between the terminal and the column, from the screen's top strip offset down. */
+html[data-layout="wide"] .screen[data-side-col] > .sess-col-grip {
+  position: absolute; top: 0; bottom: 0; right: calc(var(--sess-col) - 4px); width: 7px; z-index: 5;
+  cursor: col-resize; touch-action: none; outline: none;
+}
+html[data-layout="wide"] .sess-col-grip::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent;
+}
+html[data-layout="wide"] .sess-col-grip:is(:hover, :focus-visible)::after,
+html.ws-resizing .sess-col-grip::after { background: var(--accent); }
+html[data-layout="wide"] .screen[data-side-col] > .sess-chrome {
+  flex: 1 1 1px; max-height: none !important; overflow-y: auto; overscroll-behavior: contain;
+}
+html[data-layout="wide"] .screen[data-side-col] > .sess-chrome-grip { display: none; }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { repoCutWords, repoRowWords, cutBarWords, doorOffered, evidenceLabel, installHead, notCheckedHead, passedHead, savingLine, waivedHead, writePlanWords } from "./setupCheckWords.ts";
+import { allToAgentLabel, allToAgentNote, repoCutWords, repoRowWords, cutBarWords, doorOffered, evidenceLabel, installHead, notCheckedHead, passedHead, savingLine, waivedHead, writePlanWords } from "./setupCheckWords.ts";
 
 test("the saving line says what it rests on and labels an estimate", () => {
   const s = { usd: 4.1, tokens: 1_200_000, per: "week", basis: "estimate", errs: "low", sessions: 31, repos: 4 };
@@ -41,4 +41,11 @@ test("the all-repos bar reads as a sentence and says plainly when it hides nothi
   assert.equal(repoRowWords("", 1), "");
   assert.equal(repoRowWords("", 4), "4 findings");
   assert.equal(repoRowWords("5k tokens a week", 4), "5k tokens a week");
+});
+
+test("the bulk agent button counts what it takes, and says what it leaves only when it leaves some", () => {
+  assert.equal(allToAgentLabel(11), "ask one agent about all 11");
+  assert.equal(allToAgentNote(11, 11), null);
+  assert.match(allToAgentNote(9, 11), /9 of the 11 .* other 2 have their own button/);
+  assert.match(allToAgentNote(3, 4), /other 1 has its own button on its card/);
 });

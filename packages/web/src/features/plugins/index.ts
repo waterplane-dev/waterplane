@@ -27,6 +27,7 @@ export { openPluginSettings } from "../../settingsFocus";
  *  bound into the SDK's `isExtensionEnabled` by core. */
 export { pluginsLive, pluginsOn } from "./store";
 export { RepoTiles, useRepoTileCount } from "./PluginTiles";
+export { SessionTileTab, tileMarks, tileRepoPath, useSessionTiles } from "./SessionTileTabs";
 export { openUpdates } from "./updatesActions";
 export { UpdatesTopDoor } from "./UpdatesSettings";
 export { useUpdatesStatus } from "./store";

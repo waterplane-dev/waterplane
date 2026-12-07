@@ -25,6 +25,8 @@ const out = new Map<string, Promise<void>>();
 const readThisRun = new Set<string>();
 const mounted = new Map<string, number>();
 const timers = new Map<string, number>();
+/** Tiles whose enlarged view shows a PAST picture (R-plugins-068): the 2 s loop waits for them. A latch nobody watches. */
+const lookingBack = new Set<string>();
 
 function put(id: string, f: (prev: TileState | undefined) => TileState): void {
   const cur = tiles.get();
@@ -54,7 +56,7 @@ const visible = (): boolean => typeof document === "undefined" || document.visib
 /** Start or stop the 2 s loop for one plugin from the one decision (`shouldPoll`). The next ask is
  *  scheduled when the previous answer has landed, so two never overlap. */
 function syncPoll(id: string): void {
-  const want = shouldPoll({ auto: !!autoOn.get()[id], visible: visible(), mounted: mounted.get(id) ?? 0 });
+  const want = shouldPoll({ auto: !!autoOn.get()[id], visible: visible(), mounted: mounted.get(id) ?? 0, lookingBack: lookingBack.has(id) });
   const t = timers.get(id);
   if (!want) {
     if (t !== undefined) { clearTimeout(t); timers.delete(id); }
@@ -81,6 +83,12 @@ export function mountTile(id: string): () => void {
     if (n <= 0) mounted.delete(id); else mounted.set(id, n);
     syncPoll(id);
   };
+}
+
+/** The enlarged view went back in time (true) or back to live (false): the auto loop pauses or resumes, nothing is read. */
+export function setTileLookingBack(id: string, on: boolean): void {
+  if (on) lookingBack.add(id); else lookingBack.delete(id);
+  syncPoll(id);
 }
 
 export function setTileAuto(id: string, on: boolean): void {

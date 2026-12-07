@@ -1,6 +1,8 @@
 /**
  * The pure half of `api.tile` (plugin API 2.13): what a plugin's `read()` answered, cleaned into
- * what the phone is sent. Nothing is kept: no cache, no file. The picture is trusted only by its
+ * what the phone is sent. Since 2.18 the cleaned picture (never one refused here) is also kept in the
+ * tile's history on disk (`tilehistory.ts`), and `cleanTileHistoryFrames` cleans what a tile's
+ * `history()` hands over the same way; lines, notes and users are kept nowhere. The picture is trusted only by its
  * SIGNATURE (PNG or JPEG), never by the mime the plugin claimed. Since 2.14 a reading may offer
  * `choices` (which one the tile shows); a bad one is DROPPED, never thrown, and they reach the phone
  * only with 2 or more left and a tile that can `choose`. Since 2.15 a reading may name `users` (pids):
@@ -9,7 +11,7 @@
  */
 import {
   PLUGIN_TILE_CHOICE_ID_MAX, PLUGIN_TILE_CHOICE_LABEL_MAX, PLUGIN_TILE_CHOICES_MAX,
-  PLUGIN_TILE_FRAME_MAX, PLUGIN_TILE_LINES_MAX, PLUGIN_TILE_LINE_MAX, PLUGIN_TILE_USERS_MAX, trimDefaultBranch,
+  PLUGIN_TILE_FRAME_MAX, PLUGIN_TILE_HISTORY_BATCH_MAX, PLUGIN_TILE_HISTORY_LABEL_MAX, PLUGIN_TILE_LINES_MAX, PLUGIN_TILE_LINE_MAX, PLUGIN_TILE_USERS_MAX, trimDefaultBranch,
   type PluginTileAnswer, type PluginTileChoice, type PluginTileLine, type PluginTileUsedBy, type SessionInfo,
 } from "@waterplane/shared";
 import { walkToPane, type SessionOfPane } from "./plugintoolkit/sessionof.js";
@@ -148,4 +150,43 @@ export function tileUsedBy(
     out.push({ sessionId: s.id, title: tileSessionTitle(s) });
   }
   return out;
+}
+
+/** A history frame cleaned for the store (2.18): the bytes the signature vouched for and the mime it proves. */
+export interface CleanHistoryFrame { mime: "image/png" | "image/jpeg"; bytes: Buffer; capturedAt: number; label?: string }
+
+/**
+ * What a tile's `history(since)` answered (2.18), cleaned: an array, each frame PNG/JPEG by signature,
+ * at most `PLUGIN_TILE_FRAME_MAX` bytes, `capturedAt` a finite number strictly after `since` and not in
+ * the future (the same slack as a reading), `label` trimmed, without control characters, cut to
+ * `PLUGIN_TILE_HISTORY_LABEL_MAX` (absent when empty or unusable). Sorted oldest first; at most
+ * `PLUGIN_TILE_HISTORY_BATCH_MAX` — the OLDEST, so the next call (asked after the newest kept) picks up
+ * the rest. Anything else is dropped, never thrown.
+ */
+export function cleanTileHistoryFrames(raw: unknown, since: number, now: number): CleanHistoryFrame[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CleanHistoryFrame[] = [];
+  for (const f of raw) {
+    if (!f || typeof f !== "object") continue;
+    const bytes = (f as { bytes?: unknown }).bytes;
+    if (!(bytes instanceof Uint8Array) || bytes.length > PLUGIN_TILE_FRAME_MAX) continue;
+    const mime = frameMime(bytes);
+    if (!mime) continue;
+    const at = (f as { capturedAt?: unknown }).capturedAt;
+    if (typeof at !== "number" || !Number.isFinite(at) || at <= since || at > now + FUTURE_SLACK_MS) continue;
+    const rawLabel = (f as { label?: unknown }).label;
+    const label = typeof rawLabel === "string" && !CONTROL.test(rawLabel) ? cut(rawLabel.trim(), PLUGIN_TILE_HISTORY_LABEL_MAX) : "";
+    // A copy: the plugin may reuse its buffer after answering.
+    out.push({ mime, bytes: Buffer.from(bytes), capturedAt: Math.floor(at), ...(label ? { label } : {}) });
+  }
+  out.sort((a, b) => a.capturedAt - b.capturedAt);
+  return out.slice(0, PLUGIN_TILE_HISTORY_BATCH_MAX);
+}
+
+/** Which choice a reading says it shows (2.18 `shows`): the chosen choice's cleaned label, else absent. Independent of `choose`. */
+export function tileShows(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as { choices?: unknown; chosen?: unknown };
+  const picks = cleanTileChoices(r.choices, r.chosen);
+  return picks?.chosen ? picks.choices.find((c) => c.id === picks.chosen)?.label : undefined;
 }

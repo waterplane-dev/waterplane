@@ -10,6 +10,7 @@
 import { core, createStore, desktopScreenshot, desktopScreenshotToClipboard, extStorage, featureSheetId, pluginClient } from "@waterplane/sdk";
 import { PLUGIN_ID, type DesktopMethods } from "../shared/wire.mts";
 import { cleanDraft } from "./keys.ts";
+import { cleanFavs, type Fav } from "./favs.ts";
 import { cleanChoice, type QualityChoice } from "./quality.ts";
 import { CLIP_SHOT_BUSY, SHOT_BUSY, SHOT_NO_REPO, SHOT_OFFLINE, clipShotReceipt, entryAvailability, shotReceipt, type ProbeState } from "./words.ts";
 
@@ -118,6 +119,16 @@ export function takeReopen(): boolean {
 /** What was typed for the desktop and not sent yet. Kept outside the panel so closing it (or the
  *  view) never throws away somebody's words, and in `extStorage` so a reload or an app kill does
  *  not either (per host, like the Quality choice); cleared only by a send that went out. */
+/** The saved shortcuts (`favs.ts`), on this phone per host. Written only by a person's tap on the panel. */
+export const favs = createStore<Fav[]>(cleanFavs(store.read("favs", null)));
+
+/** The saved shortcuts' one writer: the store and its stored copy move together. */
+export function setFavs(next: Fav[]): void {
+  favs.set(next);
+  if (next.length) store.write("favs", next);
+  else store.remove("favs");
+}
+
 export const draft = createStore<string[]>(cleanDraft(store.read("draft", null)));
 
 /** The draft's one writer: the store and its stored copy move together. An empty box is removed. */

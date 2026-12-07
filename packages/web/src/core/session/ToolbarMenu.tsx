@@ -9,7 +9,7 @@
  * (`featureToolbarItem` — `plugins` is one), and the generic labelled button.
  */
 import { Fragment, type ReactNode } from "react";
-import { FileDiff, RotateCw, Settings, Smartphone, Star } from "lucide-react";
+import { FileDiff, PanelRight, RotateCw, Settings, Smartphone, Star } from "lucide-react";
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
 import type { Overlay } from "../../routing";
 import type { PendingStars } from "../../localState";
@@ -35,6 +35,10 @@ import type { Connection } from "../conn/useConnection";
 import { gitPending, gitSyncText, gitTitle } from "../../gitCounts";
 import { openToolbarGit } from "../../gitLanding";
 import { Button } from "../../kit/Button";
+import { setPref, usePref } from "../prefs";
+import { useWide } from "../layout/layout.ts";
+import { sideColumnFlip, sideColumnLine } from "../layout/sideColumn.ts";
+import { useSideColumnShown } from "../layout/useSideColumn.ts";
 
 const ICON = 16;
 
@@ -127,6 +131,10 @@ export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false
       if (!active || pending) return null;
       return <SessionBookmark key="bookmark" active={active} repo={activeRepo} online={status === "open"} compact={compact} dismiss={dismiss} />;
     }
+    // Header beside the terminal: its state drawn, wide layout only (a phone
+    // never gets the column, so the line would be a switch that does nothing).
+    case "sidecol":
+      return <SideColumnLine key="sidecol" compact={compact} dismiss={dismiss} />;
     default: {
       // An extension's own line (`MenuItemDef`): its words and its open, under the catalog's
       // order/hide/pin like any other. Unavailable is the sentence on the tap, never a grey line.
@@ -165,6 +173,36 @@ export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false
       );
     }
   }
+}
+
+/**
+ * The side column's line (`core/layout/sideColumn.ts`): drawn only once the
+ * experiment is opted into in Settings; says what is on screen and flips it,
+ * storing `on` or `stacked` (never `off`, which would take this line away) —
+ * `auto` is chosen back in Settings, and the line says when the screen is
+ * following it. Its own component because the state is three hooks.
+ */
+function SideColumnLine({ compact, dismiss }: { compact: boolean; dismiss(): void }) {
+  const wide = useWide();
+  const shown = useSideColumnShown();
+  const mode = usePref("sideColumn");
+  if (!sideColumnLine(mode, wide)) return null;
+  const next = sideColumnFlip(shown);
+  return (
+    <Button className={shown ? "active" : undefined} aria-pressed={shown} data-hint="toolbar:sidecol"
+      aria-label={compact ? "Header beside terminal" : undefined}
+      title={shown ? "put the header back above the terminal and the compose box under it" : "move the header and compose box into a column beside the terminal"}
+      onClick={() => {
+        dismiss();
+        track(`action:sidecolumn.menu.${next}`);
+        setPref("sideColumn", next);
+        showToast(next === "on"
+          ? "header beside the terminal — Settings › Look and feel sets when it shows"
+          : "header above the terminal for now — this line brings the column back");
+      }}>
+      <PanelRight size={ICON} />{!compact && <> Header beside terminal: {shown ? "on" : "off"}{mode === "auto" ? " (auto)" : ""}</>}
+    </Button>
+  );
 }
 
 /**

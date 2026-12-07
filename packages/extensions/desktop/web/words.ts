@@ -178,3 +178,5 @@ export function goneDisplay(source: DesktopSource, p: ProbeState): string | null
 
 /** Said once per entry into fullscreen: where the controls went, and that the handle moves. */
 export const FULL_ENTERED = "Controls are behind the ⋯ button — tap it to show them, drag it out of the way.";
+/** Said once per open view, the first time the typing box opens (DesktopSheet). */
+export const TYPING_ROOM = "Header and toolbar hidden while you type, your last tap kept in the middle — close the box or go Back to get them back.";

@@ -160,14 +160,25 @@ export async function localPreview(
   state: AttachStatus["state"],
   outbox: OutboxEntry[],
 ): Promise<string | null> {
+  const blob = await localBytes(relPath, state, outbox);
+  return blob ? URL.createObjectURL(blob) : null;
+}
+
+/** This phone's own bytes for a named file, if it holds any — `localPreview`'s
+ *  source, and what the annotator opens when the host has no copy. */
+export async function localBytes(
+  relPath: string,
+  state: AttachStatus["state"],
+  outbox: OutboxEntry[],
+): Promise<Blob | null> {
   if (state === "sending") {
     const e = outbox.find((x) => x.mode === "upload" && x.upload?.relPath === relPath);
     const blob = e ? await idbGet<Blob>("uploads", e.ackId) : null;
-    if (blob) return URL.createObjectURL(blob);
+    if (blob) return blob;
   }
   if (state === "sending" || state === "kept" || state === "dead" || state === "missing" || state === "unknown") {
     const blob = await keptBytes(relPath);
-    if (blob) return URL.createObjectURL(blob);
+    if (blob) return blob;
   }
   return null;
 }
@@ -194,6 +205,8 @@ export interface AttachOpenDetail {
    *  can answer, since there is no repo to ask. */
   repoId: string | null;
   state: AttachStatus["state"];
+  /** Open the ANNOTATOR on the picture instead of the viewer (`markOnTap`). */
+  mark?: boolean;
 }
 export function requestAttachOpen(d: AttachOpenDetail): void {
   try { window.dispatchEvent(new CustomEvent(ATTACH_OPEN_EVENT, { detail: d })); } catch { /* no DOM */ }

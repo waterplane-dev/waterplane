@@ -11,7 +11,7 @@
 import type { PluginScreenStill, PluginStreamHandlers, PluginStreamSub, StreamEndCause } from "@waterplane/shared";
 import type { DesktopParams } from "../shared/wire.mjs";
 import { HelperBin, type Runner } from "./helperbin.mjs";
-import { BUILDING, MAX_STREAMS, NOT_MAC, REPLACED, TOO_MANY, osOf, type DesktopOs } from "./knobs.mjs";
+import { BUILDING, MAX_OVERVIEW_STREAMS, MAX_STREAMS, NOT_MAC, REPLACED, TOO_MANY, osOf, type DesktopOs } from "./knobs.mjs";
 import { Prober } from "./probe.mjs";
 import { HelperSession } from "./session.mjs";
 import { takeStill } from "./still.mjs";
@@ -42,6 +42,9 @@ export interface Desktop {
   bin: HelperBin;
   prober: Prober;
   handlers: PluginStreamHandlers;
+  /** The `overview` stream: the whole source, small and slow, beside a zoomed view (R-desktop-025).
+   *  Its own helpers and its own cap, so it never replaces a view; it takes no input at all. */
+  overview: PluginStreamHandlers;
   /** One JPEG of the whole main display, or why not (`still.mts`). */
   still(): Promise<PluginScreenStill>;
   /** The control setting moved: every open view hears it, and the log says it once. */
@@ -64,9 +67,6 @@ export function createDesktop(d: DesktopDeps): Desktop {
   const os = osOf(d);
   const bin = new HelperBin({ stateDir: d.stateDir, sourceDir: d.sourceDir, prebuilt: d.prebuilt, log: d.log, os: os ?? "mac", run: d.run, now: d.now });
   const prober = new Prober({ platform: d.platform, os, bin, noCapture: d.synthetic, control: d.control, run: d.run, now: d.now });
-  const sessions = new Map<string, HelperSession>();
-  let reserved = 0;
-  const live = (): number => [...sessions.values()].filter((s) => !s.isClosing).length;
   const args = d.synthetic ? ["--source", "synthetic", "--no-capture", "--dry-input"] : [];
 
   /** Source pixels per point for these params, off the last probe: the chosen display, else the main
@@ -89,64 +89,76 @@ export function createDesktop(d: DesktopDeps): Desktop {
     try { return await Promise.race([bin.ensure(), late]); } finally { clearTimeout(timer); }
   }
 
-  const handlers: PluginStreamHandlers = {
-    async open(sub: PluginStreamSub, params: unknown) {
-      if (os === null) return NOT_MAC;
-      if (live() + reserved >= MAX_STREAMS) {
-        // The cap is hit: the OLDEST open view goes, never the newest. A tunnel that dropped leaves
-        // subs on sockets nobody has noticed are dead yet (ping 20 s × 2), and refusing the person
-        // opening the view NOW for those would lock the phone out of its own desktop.
-        const oldest = [...sessions.values()].find((s) => !s.isClosing);
-        if (!oldest) return TOO_MANY; // every slot is an open still in flight
-        d.log(`stream replace id=${oldest.sub.key}: a newer view (id=${sub.key}) is opening and the cap is ${MAX_STREAMS}`);
-        oldest.sub.end(REPLACED, "replaced"); // the core calls close(sub, "replaced"), which stops its helper
-        oldest.close();
-      }
-      reserved++;
-      let s: HelperSession;
-      try {
-        const ready = await waitReady();
-        if (!ready.ok) return ready.reason;
-        s = new HelperSession(sub, params, {
-          bin: ready.path, args, log: d.log, control: d.control, scale, now: d.now, termMs: d.termMs, killMs: d.killMs, tickMs: d.tickMs,
-          gone: (x) => { if (sessions.get(x.sub.key) === x) sessions.delete(x.sub.key); },
-        });
-        sessions.set(sub.key, s);
-      } finally {
-        reserved--;
-      }
-      const refusal = await s.start();
-      if (refusal) { sessions.delete(sub.key); return refusal; }
-      d.log(`stream open id=${sub.key} ${summary(s.params)} control=${d.control() ? "on" : "off"}${d.synthetic ? " (synthetic, dry input)" : ""} pid=${s.pid ?? "?"}`);
-      return undefined;
-    },
-    params(sub, p) { sessions.get(sub.key)?.setParams(p); },
-    input(sub, ev) { sessions.get(sub.key)?.input(ev); },
-    keyframe(sub) { sessions.get(sub.key)?.keyframe(); },
-    ack(sub) { sessions.get(sub.key)?.ack(); },
-    close(sub, cause: StreamEndCause) {
-      const s = sessions.get(sub.key);
-      if (!s) return;
-      d.log(`stream close id=${sub.key} cause=${cause} after ${(s.ageMs / 1000).toFixed(1)} s, ${(sub.sentBytes / 1e6).toFixed(2)} MB sent`);
-      s.close();
-    },
-  };
+  /** One stream's open views: its own helpers and cap. `tag` starts its log lines; `input` false
+   *  drops every input event before the session sees it. */
+  function group(tag: string, cap: number, input: boolean) {
+    const sessions = new Map<string, HelperSession>();
+    let reserved = 0;
+    const live = (): number => [...sessions.values()].filter((s) => !s.isClosing).length;
+    const handlers: PluginStreamHandlers = {
+      async open(sub: PluginStreamSub, params: unknown) {
+        if (os === null) return NOT_MAC;
+        if (live() + reserved >= cap) {
+          // The cap is hit: the OLDEST open view goes, never the newest. A tunnel that dropped leaves
+          // subs on sockets nobody has noticed are dead yet (ping 20 s × 2), and refusing the person
+          // opening the view NOW for those would lock the phone out of its own desktop.
+          const oldest = [...sessions.values()].find((s) => !s.isClosing);
+          if (!oldest) return TOO_MANY; // every slot is an open still in flight
+          d.log(`${tag} replace id=${oldest.sub.key}: a newer view (id=${sub.key}) is opening and the cap is ${cap}`);
+          oldest.sub.end(REPLACED, "replaced"); // the core calls close(sub, "replaced"), which stops its helper
+          oldest.close();
+        }
+        reserved++;
+        let s: HelperSession;
+        try {
+          const ready = await waitReady();
+          if (!ready.ok) return ready.reason;
+          s = new HelperSession(sub, params, {
+            bin: ready.path, args, log: d.log, control: d.control, scale, now: d.now, termMs: d.termMs, killMs: d.killMs, tickMs: d.tickMs,
+            gone: (x) => { if (sessions.get(x.sub.key) === x) sessions.delete(x.sub.key); },
+          });
+          sessions.set(sub.key, s);
+        } finally {
+          reserved--;
+        }
+        const refusal = await s.start();
+        if (refusal) { sessions.delete(sub.key); return refusal; }
+        d.log(`${tag} open id=${sub.key} ${summary(s.params)} control=${d.control() ? "on" : "off"}${d.synthetic ? " (synthetic, dry input)" : ""} pid=${s.pid ?? "?"}`);
+        return undefined;
+      },
+      params(sub, p) { sessions.get(sub.key)?.setParams(p); },
+      input(sub, ev) { if (input) sessions.get(sub.key)?.input(ev); },
+      keyframe(sub) { sessions.get(sub.key)?.keyframe(); },
+      ack(sub) { sessions.get(sub.key)?.ack(); },
+      close(sub, cause: StreamEndCause) {
+        const s = sessions.get(sub.key);
+        if (!s) return;
+        d.log(`${tag} close id=${sub.key} cause=${cause} after ${(s.ageMs / 1000).toFixed(1)} s, ${(sub.sentBytes / 1e6).toFixed(2)} MB sent`);
+        s.close();
+      },
+    };
+    return { sessions, handlers, live };
+  }
+
+  const views = group("stream", MAX_STREAMS, true);
+  const over = group("overview", MAX_OVERVIEW_STREAMS, false);
+  const all = (): HelperSession[] => [...views.sessions.values(), ...over.sessions.values()];
 
   return {
-    bin, prober, handlers,
+    bin, prober, handlers: views.handlers, overview: over.handlers,
     still: async () => (os === null ? { note: NOT_MAC } : takeStill({ bin, args })),
     controlChanged(on) {
       d.log(on ? "control enabled: clicks and keys from the phone now reach this desktop" : "control disabled: the phone can only watch this desktop");
-      for (const s of sessions.values()) s.controlChanged();
+      for (const s of views.sessions.values()) s.controlChanged();
     },
     stopAll() {
-      for (const s of sessions.values()) {
+      for (const s of all()) {
         if (s.isClosing) continue;
         s.sub.end("The live desktop was switched off on the desktop.");
         s.close();
       }
     },
-    openCount: live,
-    pids: () => [...sessions.values()].map((s) => s.pid).filter((p): p is number => typeof p === "number"),
+    openCount: () => views.live() + over.live(),
+    pids: () => all().map((s) => s.pid).filter((p): p is number => typeof p === "number"),
   };
 }

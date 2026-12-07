@@ -167,3 +167,17 @@ On a list pane too narrow for both columns, a repo card's count chips go under N
 In the VS Code version of waterplane each tab opens as an editor window, and the left-side tab is its own window element, like the explorer.
 - asked: 2026-11-25
 
+### R-layout-039 · shipped
+On a phone-wide card, a repo with four or more count chips fills the room beside New session and its lines first, then wraps the rest across the whole width under them, two or three to a line, each line right-aligned, never a one-chip-a-line column beside it and never an empty half beside it.
+- asked: 2026-12-05 (owner, iPhone screenshot: "This can be organized better"); 2026-12-06 (owner, marked screenshot: "use this space dynamically for the pills"; then "I think we should right align it")
+- shipped: 2026-12-05, flow beside the column 2026-12-06; test: scripts/ui/journey-desktop-workspace.mjs
+
+### R-layout-040 · shipped
+On a short phone (width up to 520 px and height up to 700 px, e.g. an iPhone mini with a large UI font), the session screen keeps the terminal usable: at least 25% of a 375x640 viewport (20% of 360x600) and 8 rows with an attachment and a 3-line draft. The header's view switch, pins, command chips and controls are one scrolling strip with the three controls pinned at its right edge, the status line is one scrolling line, the attachment under the compose box is a one-line chip (a bad state still prints its words), and the bars under the terminal lose their air. Every function stays; a strip that scrolls shows an arrow and fade at the edge where more is hidden. Tall and wide screens are unchanged.
+- asked: 2026-12-05 (owner, iPhone mini screenshot: "the terminal gets about 3 lines")
+- shipped: 2026-12-05; test: scripts/ui/journey-short-phone-session.mjs
+
+### R-layout-041 · shipped
+On a big wide window the session's header (title, pins, toolbar row, status line) and the bars and compose box under the terminal move into one column on the right, so the terminal and the reader run the whole height of the window. It starts when the session pane is at least 1180 px wide (a 420 px column plus 760 px, about 95 terminal columns, left to the terminal) — with the default sidebar a window of 1500 CSS px and up — and stops below that, on the same session with nothing reloaded. It is EXPERIMENTAL and OFF by default: a setting that follows the person (Settings › Look and feel › header beside the terminal · experimental: off · when there is room · always · not now). Once it is not off, the session's ☰ menu has a line that says whether the column is on (and whether by itself) and flips it between always and not now; with it off there is no ☰ line. The column's left edge is a handle: dragging it (or arrow keys on it) sets the column's width between 320 and 800 px, never leaving the terminal less than 480 px; a double-click puts back 420; the width follows the person, and "when there is room" counts from it. The phone layout never gets it, whatever the setting.
+- asked: 2026-12-07 (owner, marked desktop screenshot: "the marked things need their own vertical column so the cli and the read mode have more vertical space"; then: "make it a user setting and put a manual toggle to the menu of the session as well"; then: "please disable it by default and mark as experimental and off by default"; then: "Yes make it drag able")
+- shipped: 2026-12-07; test: scripts/ui/journey-side-column.mjs, packages/web/src/core/layout/sideColumn.test.mjs

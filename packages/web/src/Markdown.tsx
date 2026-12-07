@@ -77,7 +77,7 @@ export interface FileRefCtx {
 /** CSS width of a mentioned image: big enough that you can tell WHICH
  *  screenshot it is without opening it. On the wide layout there is room to
  *  read it in place — 132px of a 2624px screenshot on a desktop was a smudge.
- *  Keep in step with `.fileref-img img` (07-reader.css, 16-wide-layout.css). */
+ *  Keep in step with `.fileref-img img` (07-reader.css, 17-wide-layout.css). */
 const THUMB_CSS = 132;
 const THUMB_CSS_WIDE = 420;
 

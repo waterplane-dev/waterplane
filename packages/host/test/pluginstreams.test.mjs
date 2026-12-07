@@ -175,13 +175,13 @@ test("open: ids are minted per socket, non-zero; the per-socket cap refuses in w
   const a = fakeWs(), b = fakeWs();
   const ids = [];
   for (let i = 0; i < STREAM_MAX_PER_SOCKET; i++) ids.push(await opened(streams, a, "cam", { n: i }, `a${i}`));
-  assert.deepEqual(ids, [1, 2]);
+  assert.deepEqual(ids, Array.from({ length: STREAM_MAX_PER_SOCKET }, (_, i) => i + 1));
   assert.equal(await opened(streams, b, "cam", null, "b0"), 1, "another socket starts at 1 too");
   await streams.open(a, { reqId: "a9", plugin: "p", name: "cam" });
   assert.deepEqual(a.json.at(-1), { t: "stream.refused", reqId: "a9", reason: `this connection already has ${STREAM_MAX_PER_SOCKET} streams open; close one first` });
-  assert.deepEqual(ev.opens, [{ n: 0 }, { n: 1 }, null]);
+  assert.deepEqual(ev.opens, [...Array.from({ length: STREAM_MAX_PER_SOCKET }, (_, n) => ({ n })), null]);
   streams.close(a, 1);
-  assert.equal(await opened(streams, a, "cam", null, "a10"), 3, "a freed id is not reused at once");
+  assert.equal(await opened(streams, a, "cam", null, "a10"), STREAM_MAX_PER_SOCKET + 1, "a freed id is not reused at once");
 });
 
 test("open: the socket dies while the plugin is still opening ⇒ no opened, close('socket') once it says yes", async () => {

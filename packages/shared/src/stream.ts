@@ -47,8 +47,10 @@ export const STREAM_INPUT_MAX = 4 * 1024;
 export const STREAM_STATUS_MAX = 8 * 1024;
 /** A payload past this is refused by `sub.send`. It is a WS frame, not a file transfer. */
 export const STREAM_PAYLOAD_MAX = 4 * 1024 * 1024;
-/** Open streams per socket. A second view of the same desktop is a bug, not a feature. */
-export const STREAM_MAX_PER_SOCKET = 2;
+/** Open streams per socket: one live view, its whole-desktop overview (the live desktop's
+ *  "Keep the whole desktop live"), and room for one still closing while its reopen starts (a
+ *  dropped link). A plugin caps its own kinds on top (the live desktop: two views, two overviews). */
+export const STREAM_MAX_PER_SOCKET = 3;
 /** How often the client reports what it has received (`stream.ack`). */
 export const STREAM_ACK_EVERY_MS = 250;
 

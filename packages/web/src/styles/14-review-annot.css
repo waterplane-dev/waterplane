@@ -79,27 +79,51 @@
 .annot-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .annot-body > .annot-canvas-wrap { flex: 1; min-height: 0; min-width: 0; }
 .annot-style { display: inline-flex; align-items: center; justify-content: center; font-weight: var(--fw-bold); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
-/* The bar never scrolls (owner's ask): a row WRAPS onto a second line, a rail
-   onto a second column (a column-flow grid — flex column-wrap does not widen
-   its box in Chromium). The scroll cue's ‹ › pseudos would be grid items in
-   a rail, so they are dropped there; a wrapped row never scrolls to show them. */
+/* A row on top WRAPS onto a second line. A rail down the left is ONE column
+   that scrolls vertically (owner, 2026-12-07: the old column-flow grid split
+   the rail into two columns even when every key fit in one — its `auto-fill`
+   rows could not see the height the rail is stretched to). The scroll cue's
+   ‹ › pseudos are dropped: they would be items in the rail. `contain: size`
+   with a set width keeps the rail's full key column out of the box's height,
+   so on a short phone it scrolls beside the picture instead of pushing the
+   picture box down (R-images-026). */
 .annot-body > .annot-tools { flex-wrap: wrap; overflow-x: visible; }
 .annot-body > .annot-tools::before, .annot-body > .annot-tools::after { content: none; }
 .annot-body.place-left { flex-direction: row; }
 .annot-body.place-left > .annot-tools {
-  display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 44px); grid-auto-columns: 44px;
-  justify-items: center; align-content: start; overflow: hidden;
+  display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  contain: size; width: calc(45px + 2 * var(--sp-6)); /* + the 1px border */
   padding: var(--sp-6); gap: var(--sp-6); border-bottom: 0; border-right: 1px solid var(--line); flex: 0 0 auto;
 }
 .annot-body.place-left > .annot-tools > .key { padding: 0; width: 44px; }
+.annot-body.place-left > .annot-tools > * { flex-shrink: 0; }
 @media (max-width: 600px), (max-height: 500px) {
   .annot-body.place-auto { flex-direction: row; }
   .annot-body.place-auto > .annot-tools {
-    display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 44px); grid-auto-columns: 44px;
-    justify-items: center; align-content: start; overflow: hidden;
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+    contain: size; width: calc(45px + 2 * var(--sp-6)); /* + the 1px border */
     padding: var(--sp-6); gap: var(--sp-6); border-bottom: 0; border-right: 1px solid var(--line); flex: 0 0 auto;
   }
   .annot-body.place-auto > .annot-tools > .key { padding: 0; width: 44px; }
+  .annot-body.place-auto > .annot-tools > * { flex-shrink: 0; }
+}
+/* The rail is capped at 40% and the picture box keeps the rest (R-images-026); a one-column rail stays far
+   under it, the cap is the backstop. */
+.annot-body.place-left > .annot-tools { max-width: 40%; }
+.annot-body.place-left > .annot-canvas-wrap { min-width: 60%; }
+@media (max-width: 600px), (max-height: 500px) {
+  .annot-body.place-auto > .annot-tools { max-width: 40%; }
+  .annot-body.place-auto > .annot-canvas-wrap { min-width: 60%; }
+}
+/* A short phone (an iPhone mini at the largest text size is ~640 px of screen): the head, the send rows and the
+   hint took every pixel and the picture box shrank to nothing, a bare rail beside a blank. The picture is the
+   biggest thing on this sheet, so its box keeps 42% of the screen, the hint (one line of advice, and its own key
+   hides it for good) steps aside, and whatever still does not fit scrolls under it (`.sheet` scrolls). */
+@media (max-height: 700px) {
+  .annot-body { flex: 1 0 auto; min-height: 42dvh; }
+  .annot-hint-x { display: none; }
 }
 /* The config panel lies over the picture, under the bar it edits, so each
    change is judged against the live bar beside it. */

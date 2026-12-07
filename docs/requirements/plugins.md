@@ -304,3 +304,33 @@ The Garmin simulator tile shows the complete watch, not only its round display.
 A plugin button's icon says what the tap does: shutting down a simulator or emulator shows a power symbol, never the play triangle. A manifest action names its picture (`icon`, one of `PLUGIN_ACTION_ICONS`); absent or unknown draws the play triangle.
 - asked: 2026-12-03
 - shipped: a316eabd7
+
+### R-plugins-063 · shipped
+A simulator tile that is on for a session's repo (and open on this phone's repo card) is also a tab in that session's header, beside the session's own tab and Remote desktop; the tap opens the same enlarged view as tapping the tile's picture on Home. With more than two tabs in that strip every tab shows only its icon, and two simulators still look different: a simulator's tab wears its latest picture when this phone has one, else the initials of its title. Folding the tile on the repo card takes its tab down.
+- asked: 2026-12-05
+- shipped: 0d2be1e6d
+
+### R-plugins-064 · shipped
+The desktop keeps a history of each simulator tile's pictures on disk, so a person can go back in time on its screen: the same picture seen several readings in a row is one entry, at most 1500 pictures, 250 MB and 24 hours (since last seen) per tile (sized so a plugin that hands over every frame, as ciqkit does for a test job, keeps about five minutes of it; owner 2026-12-05: keep every frame), oldest out first. The phone can list them newest first and fetch each picture.
+- asked: 2026-12-05
+- shipped: 5c01dc83d
+
+### R-plugins-065 · shipped
+A tile's history is recorded also when no phone is watching: while the tile is on for at least one repo the desktop reads it on its own every 10 seconds (`WATERPLANE_TILE_RECORD_MS`, 0 = off), every 30 seconds while there is no picture, and never while the desktop is halted.
+- asked: 2026-12-05
+- shipped: 5c01dc83d
+
+### R-plugins-066 · shipped
+Switching a tile off on its last repo deletes its whole history from the desktop.
+- asked: 2026-12-05
+- shipped: 5c01dc83d
+
+### R-plugins-067 · shipped
+A plugin can hand the tile's history pictures it captured itself (each screen of a test job no reading sampled), with a time and a short label; they are filed among the readings by when they were taken.
+- asked: 2026-12-05
+- shipped: 5c01dc83d
+
+### R-plugins-068 · shipped
+In a simulator tile's enlarged view a person can go back in time through its past pictures: a slider under the picture runs from the oldest kept picture to "now", with one-step older and newer buttons, and shows the picture where the finger rests. Looking back, a line says when that picture was on screen in the phone's time (a range when it stayed several readings), with its label and which emulator it shows when known (the weekday too past 20 hours), and a "back to live" button; the status lines and buttons below stay the live ones, and the 2-second auto-update pauses (a line says so when it was on) until "back to live". A tile with no past shows no slider; one that is also not recorded says why in one line.
+- asked: 2026-12-05 (owner: "time travel the last seen screens")
+- shipped: 2affd5b73

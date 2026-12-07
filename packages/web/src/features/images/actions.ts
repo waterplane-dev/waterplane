@@ -7,7 +7,7 @@
 import type { BacklogItem, RepoTarget } from "@waterplane/shared";
 import type { AnnDispatch, AnnSend, AnnSource } from "../../ImageAnnotator";
 import type { AttachOpenDetail } from "../../attachments";
-import { ATTACH_OPEN_EVENT } from "../../attachments";
+import { ATTACH_OPEN_EVENT, localBytes } from "../../attachments";
 import { api, copyText } from "../../api";
 import { isAnnotatable } from "../../media";
 import { effectiveMaxWidth, scaleForUpload } from "../../uploadScale";
@@ -560,6 +560,25 @@ export {
   openGalleryFor, openOutboxFor, openGalleryForSend, openArtifact, downloadArtifact, closeGallery, insertFromGallery, liveSessionsIn, continueImageInSession, remarksToChat, openSweep, sweepFromGallery, setSweepScope, closeSweep, afterSweep, browseFromGallery, openBrowseFor, openBrowseAt, openGalleryHere, inActiveRepo, openBrowseHere, closeBrowse,
 } from "./galleryActions";
 
+/**
+ * A picture in the session's compose box, tapped: the annotator on it, so it
+ * can be marked again (owner, 2026-12-07 — the viewer's `mark` was one tap
+ * further). The host's copy when it is there; else this phone's own bytes (a
+ * queued upload, or one kept after it died), as a File. What the annotator sends lands in the box
+ * as every compose attach does. No copy anywhere, or no repo to send into:
+ * the viewer, which says so itself.
+ */
+async function markAttachment(d: AttachOpenDetail): Promise<void> {
+  const name = d.relPath.split("/").pop() || d.relPath;
+  if (!d.repoId) { onAttachOpen(d); return; }
+  core().say.track("action:attach.mark");
+  if (d.state === "host") { annotateUrlForSession(api.artifactUrl(d.repoId, d.relPath), name, d.repoId); return; }
+  const blob = await localBytes(d.relPath, d.state, [...core().queue.entries]);
+  if (!blob) { onAttachOpen(d); return; }
+  flow.ret = "session";
+  openAnnotator({ source: new File([blob], name, { type: blob.type }), repoId: d.repoId });
+}
+
 // ── Boot ─────────────────────────────────────────────────────────────
 
 /** The pickers, the attach-open listener and the strip's write-through. */
@@ -567,7 +586,8 @@ export function bootImages(): () => void {
   const unmount = mountPickers();
   const on = (e: Event) => {
     const d = (e as CustomEvent<AttachOpenDetail>).detail;
-    if (d) onAttachOpen(d);
+    if (d?.mark) void markAttachment(d);
+    else if (d) onAttachOpen(d);
   };
   window.addEventListener(ATTACH_OPEN_EVENT, on);
   // Write-through on every change so the strip survives reloads.

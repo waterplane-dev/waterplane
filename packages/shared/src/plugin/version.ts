@@ -76,8 +76,12 @@
  * **2.17** (additive): `HostPluginApi.devicePaired(id)` — an IN-REPO extension asks whether a paired device's
  * ledger row still counts (the android-apps install log hands a device id's rows on only once the paired
  * device that wrote them is gone); an external plugin's call throws. 2.16 plugins load as-is.
+ * **2.18** (additive): `PluginTileDef.history(since)` — pictures a plugin captured itself (a test job's
+ * screens) handed to the tile's history, which the core now keeps ON DISK and records on its own timer
+ * whether or not a phone watches (`PluginTileHistoryAnswer`). A 2.17 host never calls it, so a 2.17
+ * plugin may carry it without declaring 2.18. 2.17 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.17.0";
+export const PLUGIN_API_VERSION = "2.18.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

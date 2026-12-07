@@ -118,6 +118,10 @@ export interface ApiCtx {
   pluginTile?(pluginId: string): Promise<{ status: number; body: import("@waterplane/shared").PluginTileAnswer }>;
   /** Switch a plugin's tile on/off for one repo (`PluginRegistry.setTileRepo`); `dir` is already contained and is turned into the path the repo listing names. */
   pluginTileRepo?(pluginId: string, dir: string, on: boolean): Promise<string[] | "full" | null>;
+  /** A tile's history on disk (`PluginRegistry.tileHistoryAnswer`, 2.18). */
+  pluginTileHistory?(pluginId: string): { status: number; body: import("@waterplane/shared").PluginTileHistoryAnswer };
+  /** One picture of a tile's history (`PluginRegistry.tileHistoryFrame`, 2.18); null = no such plugin or entry. */
+  pluginTileHistoryFrame?(pluginId: string, entryId: string): { mime: string; bytes: Buffer } | null;
   /** A person's tap on one of a tile's choices (`PluginRegistry.chooseTile`, 2.14). Never rejects. */
   pluginTileChoose?(pluginId: string, choice: string): Promise<{ status: number; body: { ok: true } | { error: string } }>;
   /** A file a plugin offered (`api.offerFile`, `PluginRegistry.offeredFile`); null when gone. */

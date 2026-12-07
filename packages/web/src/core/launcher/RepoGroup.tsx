@@ -226,6 +226,9 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
           collapse the group on the way past). The total focuses the repo
           and the worktree chip cuts to the worktree rows. */}
       <span className="repo-group-stats">
+      {/* `.repo-group-flow`: New session's column and the chips, one block — on a phone-wide busy
+          card the chips fill the room beside the column, then run full width under it (styles.css). */}
+      <span className="repo-group-flow">
         {/* **New session**: the one way a repo begins work, worded under its
             name (whole-app journey spec D3). It was a "+ now" / "+ later"
             pair; "later" (`enterLater`, words held for a new session when the
@@ -503,6 +506,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
           );
         })()}
         </span>
+      </span>
         {/* The plugins' picture tiles (the simulators) this repo switched on (features/plugins): a full-width strip under the chips — in the left column it pushed them down and cut its own refresh off — with a grip to shorten it (owner, 12-01). */}
         {main && <RepoTilesFrame worktreePath={main.worktreePath} />}
       </span>

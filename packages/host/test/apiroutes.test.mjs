@@ -37,6 +37,9 @@ const ROUTES = [
   "POST /api/plugin-tile/:id/repo",
   // A person's tap on one of the tile's choices (2.14): which one it shows. POST, not passive.
   "POST /api/plugin-tile/:id/choose",
+  // A tile's history on disk (2.18): the list, then one picture by an index-checked id. GET, not passive.
+  "GET /api/plugin-tile/:id/history",
+  "GET /api/plugin-tile/:id/history/:entryId",
   // A plugin's static assets (`manifest.assets`): GET|HEAD, flat names, streamed.
   "* /api/plugin/:id/asset/:file",
   // A plugin's own routes (`api.route`, plugin API 1.2) — added in the commit that added them.

@@ -126,3 +126,28 @@ test("R-plugins-055 an action's confirm is drawn as the kit's two-tap (ConfirmBu
   }
   assert.match(src("./TileSheet.tsx"), /actionConfirmWords\(/, "the sheet's armed sentence names who uses it");
 });
+
+test("R-plugins-063 a session's header tab finds the tile's repo and keeps two simulators apart", async () => {
+  const { tileInitials, tileRepoPath } = await import("./tileLogic.ts");
+  assert.equal(tileInitials("Garmin simulator"), "GS");
+  assert.equal(tileInitials("Android emulator"), "AE");
+  assert.notEqual(tileInitials("Garmin simulator"), tileInitials("Android emulator"));
+  assert.equal(tileInitials("  "), "");
+  const main = { id: "a", repoName: "garmin-monorepo", branch: "main", isPrimary: true, worktreePath: "/dev/g", outboxCount: 0 };
+  const wt = { ...main, id: "b", branch: "fix", isPrimary: false, worktreePath: "/dev/g-wt/fix" };
+  const twin = { ...main, id: "c", where: "other/", worktreePath: "/other/g" };
+  assert.equal(tileRepoPath([main, wt], main), "/dev/g");
+  assert.equal(tileRepoPath([twin, main, wt], wt), "/dev/g");
+  assert.equal(tileRepoPath([wt], wt), null);
+  assert.equal(tileRepoPath([main], null), null);
+});
+
+test("R-plugins-063 two simulators from one maker still get different marks", async () => {
+  const { tileMarks } = await import("./tileLogic.ts");
+  assert.deepEqual(tileMarks(["Garmin simulator", "Android emulator"]), ["GS", "AE"]);
+  assert.deepEqual(tileMarks(["Garmin Edge simulator", "Garmin Fenix simulator"]), ["GE", "GF"]);
+  assert.deepEqual(tileMarks(["Garmin simulator Edge", "Garmin simulator Fenix"]), ["Ed", "Fe"]);
+  assert.deepEqual(tileMarks(["Sim", "Sim"]), ["S1", "S2"]);
+  const m = tileMarks(["Garmin Edge simulator", "Garmin Fenix simulator", "Xcode simulator"]);
+  assert.equal(new Set(m).size, 3);
+});

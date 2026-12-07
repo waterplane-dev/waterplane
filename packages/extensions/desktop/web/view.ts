@@ -107,6 +107,34 @@ export function visibleRect(box: Box, aspect: number, v: View): NormRect | null 
   return { x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) };
 }
 
+/** How much past the visible part a crop reaches on each side when "Load around the view" is on,
+ *  as a share of the visible size: a pan of up to a quarter screen any way shows live pixels at once. */
+export const PRELOAD_MARGIN = 0.25;
+
+/** The visible rect grown by `margin` of its own size on every side, clamped to the source. Null
+ *  when that is (nearly) all of it — then the whole source is streamed instead. */
+export function growCrop(r: NormRect | null, margin: number): NormRect | null {
+  if (!r || margin <= 0) return r;
+  const x0 = Math.max(0, r.x - r.w * margin), x1 = Math.min(1, r.x + r.w * (1 + margin));
+  const y0 = Math.max(0, r.y - r.h * margin), y1 = Math.min(1, r.y + r.h * (1 + margin));
+  if (x0 <= 0.005 && y0 <= 0.005 && x1 >= 0.995 && y1 >= 0.995) return null;
+  const round = (n: number) => Math.round(n * 10000) / 10000;
+  return { x: round(x0), y: round(y0), w: round(x1 - x0), h: round(y1 - y0) };
+}
+
+/** Whether the crop already streaming still serves: it holds all of `visible`, and is about the size
+ *  of the crop the view would ask for now (`want`; a zoom changes that, and a crop far too big or too
+ *  small for the zoom is blurry or wasteful). Keeping it saves a keyframe on every small pan. */
+export function cropStillServes(sent: NormRect | null | undefined, want: NormRect | null, visible: NormRect | null): boolean {
+  if (!sent || !want || !visible) return false;
+  const e = 0.001;
+  const inside = visible.x >= sent.x - e && visible.y >= sent.y - e
+    && visible.x + visible.w <= sent.x + sent.w + e && visible.y + visible.h <= sent.y + sent.h + e;
+  const ratio = (a: number, b: number) => (b > 0 ? a / b : 0);
+  const fits = (a: number, b: number) => { const q = ratio(a, b); return q > 0.8 && q < 1.25; };
+  return inside && fits(sent.w, want.w) && fits(sent.h, want.h);
+}
+
 /** Two crops close enough that re-aiming the capture is not worth a keyframe. */
 export function sameCrop(a: NormRect | null | undefined, b: NormRect | null | undefined): boolean {
   if (!a || !b) return !a && !b;

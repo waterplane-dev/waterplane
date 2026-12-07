@@ -24,6 +24,12 @@
  * picture in the desktop's own clipboard (`Shot.tsx`). The receipt is a line in the
  * column, above the key row.
  *
+ * Typing (the key row's type) gives the room to the picture: the sheet's header and the toolbar row
+ * with its stats line go while the box is open, and the view keeps the last place a tap went on the
+ * desktop — almost always the field being typed into — in its middle, through the keyboard coming up
+ * (`holdPointed`). The first time per open view a toast says so and names the way back: the box's
+ * close, or Back.
+ *
  * The header's back arrow is one Back, like the gesture: with the Quality or typing panel open it
  * shuts the panel, else the view. Close (in the header, and behind the handle in fullscreen) takes the view down; the session's ☰
  * menu and the launcher's ☰ menu are the ways back in.
@@ -36,7 +42,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Minimize, Monitor, MonitorUp, MousePointerClick, RefreshCw, ShieldCheck, Shrink, SlidersHorizontal, X } from "lucide-react";
-import { shellImmersive, useBackStep, useConnStatus, useStore } from "@waterplane/sdk";
+import { core, shellImmersive, useBackStep, useConnStatus, useStore } from "@waterplane/sdk";
 import { Sheet, Button, RowSub } from "@waterplane/kit";
 import { DesktopController } from "./controller.ts";
 import { KeyRow } from "./KeyRow.tsx";
@@ -46,10 +52,11 @@ import { QualityPanel } from "./QualityPanel.tsx";
 import { ClipShotButton, ShotButton, ShotLine } from "./Shot.tsx";
 import { Toolbar } from "./Toolbar.tsx";
 import { TypePanel } from "./TypePanel.tsx";
+import { FavPanel } from "./FavPanel.tsx";
 import { askGrant, choice, closeDesktop, grantNote, probe, refreshProbe, setChoice, takeReopen } from "./state.ts";
 import { capSentence } from "./stats.ts";
 import type { DesktopSource } from "../shared/wire.mts";
-import { FULL_ENTERED, GRANT_SCREEN, TAKE_BACK, USE_MAIN, availability, captureStopped, goneDisplay, streamLine } from "./words.ts";
+import { FULL_ENTERED, GRANT_SCREEN, TAKE_BACK, TYPING_ROOM, USE_MAIN, availability, captureStopped, goneDisplay, streamLine } from "./words.ts";
 
 const COLUMN = { position: "absolute", inset: 0, display: "flex", flexDirection: "column" } as const;
 // Above every app layer (the highest in styles.css is 70), the status strips included: the person
@@ -69,6 +76,10 @@ const SHOT_BTN = { minHeight: FLOAT.minHeight, padding: FLOAT.padding, opacity: 
 const STAGE = { position: "relative", flex: "1 1 auto", minHeight: 0 } as const;
 const VIEWPORT = { position: "absolute", inset: 0, overflow: "hidden", touchAction: "none", background: "#000" } as const;
 const CANVAS = { position: "absolute", left: 0, top: 0, width: 0, height: 0, imageRendering: "auto" } as const;
+// Under the live picture: the last pixels seen everywhere else, and (Mark old parts) a tint that says
+// they are old. The controller places and shows both; pointer events go to the viewport as before.
+const BACKDROP = { ...CANVAS, display: "none", pointerEvents: "none" } as const;
+const TINT = { ...BACKDROP, background: "rgba(70, 130, 255, 0.22)" } as const;
 const DOT = {
   position: "absolute", left: -7, top: -7, width: 14, height: 14, borderRadius: 7, pointerEvents: "none", display: "none",
   background: "var(--accent)", border: "2px solid #fff", boxShadow: "0 0 3px #000",
@@ -98,7 +109,9 @@ export function DesktopSheet() {
   const p = useStore(probe);
   const asked = useStore(grantNote);
   const link = useConnStatus();
-  const [panel, setPanel] = useState<null | "quality" | "type">(() => (takeReopen() ? "type" : null));
+  const avail = availability(p);
+  const ready = avail === true;
+  const [panel, setPanel] = useState<null | "quality" | "type" | "favs">(() => (takeReopen() ? "type" : null));
   const [full, setFull] = useState(false);
   // Fullscreen's controls: hidden behind the handle until it is tapped. `entered` is the one-time line.
   const [controls, setControls] = useState(false);
@@ -111,7 +124,14 @@ export function DesktopSheet() {
     return () => clearTimeout(t);
   }, [full]);
   // Outside fullscreen the controls are simply there; the typing box keeps its row while open.
-  const shown = !full || controls || panel === "type";
+  const shown = !full || controls || panel === "type" || panel === "favs";
+  // Typing: header and toolbar make way for the picture; the last tap stays in the middle.
+  const typing = panel === "type" && ready;
+  const told = useRef(false);
+  useEffect(() => {
+    ctl.holdPointed(typing);
+    if (typing && !told.current) { told.current = true; core().say.toast(TYPING_ROOM); }
+  }, [ctl, typing]);
   // A panel over the stream: Back shuts it (typed words stay in TypePanel), not the whole desktop.
   useBackStep(panel !== null, () => setPanel(null));
   // The column always renders into `host`; fullscreen MOVES that node to <body> rather than
@@ -124,9 +144,9 @@ export function DesktopSheet() {
   useLayoutEffect(() => () => host.remove(), [host]);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const backdrop = useRef<HTMLCanvasElement>(null);
+  const tint = useRef<HTMLDivElement>(null);
   const dot = useRef<HTMLDivElement>(null);
-  const avail = availability(p);
-  const ready = avail === true;
 
   // Ask again on open and on every reconnect.
   useEffect(() => { if (link === "open") void refreshProbe(); }, [link]);
@@ -136,7 +156,7 @@ export function DesktopSheet() {
   useEffect(() => {
     const w = wrap.current, c = canvas.current, d = dot.current;
     if (!w || !c || !d) return;
-    ctl.attach(w, c, d);
+    ctl.attach(w, c, d, backdrop.current, tint.current);
     const ro = new ResizeObserver(() => ctl.resize({ w: w.clientWidth, h: w.clientHeight }));
     ro.observe(w);
     ctl.resize({ w: w.clientWidth, h: w.clientHeight });
@@ -230,7 +250,7 @@ export function DesktopSheet() {
   const waiting = ui.phase === "open" && !ui.drawn && !hostError ? "Waiting for the first picture…" : null;
 
   return (
-    <Sheet full title="Remote desktop" icon={<Monitor size={16} />}
+    <Sheet full className={typing ? "desk-typing" : undefined} title="Remote desktop" icon={<Monitor size={16} />}
       // The arrow lands where the Back gesture does: an open panel shuts first, then the view.
       onClose={panel !== null ? () => setPanel(null) : closeDesktop}
       actions={<>
@@ -241,11 +261,13 @@ export function DesktopSheet() {
           onClick={() => setPanel(panel === "quality" ? null : "quality")}><SlidersHorizontal size={16} /> quality</Button>
         <Button title="close the desktop view — open it again from the session's ☰ menu" onClick={closeDesktop}><X size={16} /> close</Button>
       </>}
-      head={ready ? <Toolbar ctl={ctl} ui={ui} onFull={() => setFull(true)} /> : undefined}>
+      head={ready && !typing ? <Toolbar ctl={ctl} ui={ui} onFull={() => setFull(true)} /> : undefined}>
       <div ref={slot} style={COLUMN} />
       {createPortal(<div style={full ? FULL_COLUMN : COLUMN}>
         <div style={STAGE}>
           <div ref={wrap} style={VIEWPORT}>
+            <canvas ref={backdrop} style={BACKDROP} aria-hidden="true" />
+            <div ref={tint} style={TINT} aria-hidden="true" />
             <canvas ref={canvas} style={CANVAS} />
             <div ref={dot} style={DOT} />
           </div>
@@ -301,8 +323,10 @@ export function DesktopSheet() {
           </div>
         )}
         {ready && <ShotLine />}
+        {panel === "favs" && ready && <FavPanel ctl={ctl} last={ui.lastChord} onClose={() => setPanel(null)} />}
         {panel === "type" && ready && <TypePanel ctl={ctl} onClose={() => setPanel(null)} />}
-        {ready && ui.mode !== "view" && shown && <KeyRow ctl={ctl} held={ui.held} typing={panel === "type"} onType={() => setPanel(panel === "type" ? null : "type")} />}
+        {ready && ui.mode !== "view" && shown && <KeyRow ctl={ctl} held={ui.held} typing={panel === "type"} onType={() => setPanel(panel === "type" ? null : "type")}
+          saving={panel === "favs"} onSaved={() => setPanel(panel === "favs" ? null : "favs")} />}
         {panel === "quality" && <QualityPanel ctl={ctl} ui={ui} onClose={() => setPanel(null)} />}
       </div>, host)}
     </Sheet>

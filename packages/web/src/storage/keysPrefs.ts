@@ -188,7 +188,7 @@ export const LS_PREFS = {
    * person. `always` by default so a new device sees the runner without hunting
    * for the row; one tap turns it off where it is noise.
    */
-  localRtBar: lsKey("localRtBar"), unfoldToEnd: lsKey("unfoldToEnd") /* launcher unfold → last row */, repoSort: lsKey("repoSort") /* launcher repo order */,
+  localRtBar: lsKey("localRtBar"), unfoldToEnd: lsKey("unfoldToEnd") /* launcher unfold → last row */, repoSort: lsKey("repoSort") /* launcher repo order */, sideColumn: lsKey("sideColumn") /* wide: header beside the terminal, auto/on/off */, sideColWidth: lsKey("sideColWidth") /* that column's dragged width, px */,
   /**
    * The SESSION-TAB strip: on or off, how many tabs fit the screen, and whether
    * the order is the sequence they were opened in or the ones opened most.

@@ -26,6 +26,9 @@
 		A1C0FFEE0000000000000041 /* ShellShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000040 /* ShellShare.swift */; };
 		A1C0FFEE0000000000000055 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000050 /* ShareViewController.swift */; };
 		A1C0FFEE0000000000000056 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000053 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1C0FFEE0000000000000071 /* DemoFlowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000070 /* DemoFlowUITests.swift */; };
+		B7E0F1A20000000000000002 /* PhoneBluetoothUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E0F1A20000000000000001 /* PhoneBluetoothUITests.swift */; };
+		B7E0F1A20000000000000004 /* HealthShotUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E0F1A20000000000000003 /* HealthShotUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +56,10 @@
 		A1C0FFEE0000000000000051 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000052 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000053 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1C0FFEE0000000000000070 /* DemoFlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFlowUITests.swift; sourceTree = "<group>"; };
+		B7E0F1A20000000000000001 /* PhoneBluetoothUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneBluetoothUITests.swift; sourceTree = "<group>"; };
+		B7E0F1A20000000000000003 /* HealthShotUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthShotUITests.swift; sourceTree = "<group>"; };
+		A1C0FFEE0000000000000072 /* AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -71,6 +78,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1C0FFEE0000000000000076 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -80,6 +94,7 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				A1C0FFEE0000000000000054 /* ShareExtension */,
+				A1C0FFEE0000000000000073 /* AppUITests */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -89,6 +104,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				A1C0FFEE0000000000000053 /* ShareExtension.appex */,
+				A1C0FFEE0000000000000072 /* AppUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -126,6 +142,16 @@
 				A1C0FFEE0000000000000052 /* ShareExtension.entitlements */,
 			);
 			path = ShareExtension;
+			sourceTree = "<group>";
+		};
+		A1C0FFEE0000000000000073 /* AppUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A1C0FFEE0000000000000070 /* DemoFlowUITests.swift */,
+				B7E0F1A20000000000000001 /* PhoneBluetoothUITests.swift */,
+				B7E0F1A20000000000000003 /* HealthShotUITests.swift */,
+			);
+			path = AppUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -170,6 +196,24 @@
 			productReference = A1C0FFEE0000000000000053 /* ShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A1C0FFEE0000000000000074 /* AppUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1C0FFEE000000000000007A /* Build configuration list for PBXNativeTarget "AppUITests" */;
+			buildPhases = (
+				A1C0FFEE0000000000000075 /* Sources */,
+				A1C0FFEE0000000000000076 /* Frameworks */,
+				A1C0FFEE0000000000000077 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1C0FFEE0000000000000079 /* PBXTargetDependency */,
+			);
+			name = AppUITests;
+			productName = AppUITests;
+			productReference = A1C0FFEE0000000000000072 /* AppUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXContainerItemProxy section */
@@ -179,6 +223,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A1C0FFEE0000000000000060;
 			remoteInfo = ShareExtension;
+		};
+		A1C0FFEE0000000000000078 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 504EC3031FED79650016851F;
+			remoteInfo = App;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -212,6 +263,11 @@
 						CreatedOnToolsVersion = 9.2;
 						ProvisioningStyle = Automatic;
 					};
+					A1C0FFEE0000000000000074 = {
+						CreatedOnToolsVersion = 15.0;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 504EC3031FED79650016851F;
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -232,6 +288,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				A1C0FFEE0000000000000060 /* ShareExtension */,
+				A1C0FFEE0000000000000074 /* AppUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -251,6 +308,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A1C0FFEE0000000000000063 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1C0FFEE0000000000000077 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -285,6 +349,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1C0FFEE0000000000000075 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1C0FFEE0000000000000071 /* DemoFlowUITests.swift in Sources */,
+				B7E0F1A20000000000000002 /* PhoneBluetoothUITests.swift in Sources */,
+				B7E0F1A20000000000000004 /* HealthShotUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -292,6 +366,11 @@
 			isa = PBXTargetDependency;
 			target = A1C0FFEE0000000000000060 /* ShareExtension */;
 			targetProxy = A1C0FFEE0000000000000068 /* PBXContainerItemProxy */;
+		};
+		A1C0FFEE0000000000000079 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 504EC3031FED79650016851F /* App */;
+			targetProxy = A1C0FFEE0000000000000078 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -517,6 +596,42 @@
 			};
 			name = Release;
 		};
+		A1C0FFEE000000000000007B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.waterplane.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = App;
+			};
+			name = Debug;
+		};
+		A1C0FFEE000000000000007C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.waterplane.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = App;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -543,6 +658,15 @@
 			buildConfigurations = (
 				A1C0FFEE0000000000000065 /* Debug */,
 				A1C0FFEE0000000000000066 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1C0FFEE000000000000007A /* Build configuration list for PBXNativeTarget "AppUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1C0FFEE000000000000007B /* Debug */,
+				A1C0FFEE000000000000007C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

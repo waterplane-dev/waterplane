@@ -13,7 +13,7 @@ import { featureSheetId, useConnStatus, useStore, type FeatureManifest } from "@
 import { PUSH_CHANGED } from "../shared/wire.mts";
 import { LinksSheet } from "./LinksSheet.tsx";
 import { repoChipCount, type RepoCut } from "./logic.ts";
-import { links, onChanged, openLinks, readIfStale } from "./state.ts";
+import { links, onChanged, openLinks, readIfStale, RETRY_MS } from "./state.ts";
 
 export const manifest: FeatureManifest = {
   id: "links",
@@ -32,7 +32,16 @@ export const manifest: FeatureManifest = {
     useCount(repo) {
       const v = useStore(links);
       const status = useConnStatus();
-      useEffect(() => { if (status === "open") readIfStale(); }, [status]);
+      const failed = v.res != null && !v.res.ok;
+      // Read on connect; after a failed read, again every RETRY_MS while the socket is open, so one
+      // bad answer never hides every repo's chip until the next reconnect.
+      useEffect(() => {
+        if (status !== "open") return;
+        readIfStale();
+        if (!failed) return;
+        const t = setTimeout(readIfStale, RETRY_MS + 100);
+        return () => clearTimeout(t);
+      }, [status, failed, v.at]);
       const c = v.res?.ok ? repoChipCount(v.res.result, repo.repoName) : null;
       const cut: RepoCut = { repo: repo.repoName };
       return c ? { ...c, filter: cut } : null;

@@ -95,6 +95,7 @@ const ALLOWED = {
     ["Math.round(ms / DAY_MS)", "ms -> display rounding of an elapsed age"],
     ["2 * DAY_MS", "a staleness threshold, elapsed"],
   ],
+  "packages/shared/src/pluginreadings.ts": [["PLUGIN_TILE_HISTORY_MAX_AGE_MS = 24 * 60 * 60 * 1000", "a retention age (24 h since last seen), elapsed"]],
   "packages/shared/src/healthindex/readings.ts": [["t - dow * 86_400_000", "UTC days have 24 h: t is a UTC midnight and the result is printed with toISOString"]],
   "packages/shared/src/healthindex/score.ts": [["/ DAY_MS", "UTC days have 24 h: both ends are `YYYY-MM-DDT00:00:00Z`"]],
   "packages/shared/src/healthindex/vs.ts": [

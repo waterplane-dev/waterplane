@@ -52,6 +52,11 @@ interface Props {
    * pad note, the resend editor between edits.
    */
   debounceMs?: number;
+  /** A tapped PICTURE opens the annotator on it rather than the viewer, so a
+   *  picture already in the draft (or recalled with an old prompt) can be
+   *  marked again in one tap (owner, 2026-12-07). The session's compose box
+   *  only: what the annotator sends lands in that box. */
+  markOnTap?: boolean;
 }
 
 const ICON: Record<AttachStatus["state"], typeof Paperclip> = {
@@ -82,8 +87,8 @@ const ICON: Record<AttachStatus["state"], typeof Paperclip> = {
  * viewer, and so does a host file with no thumbnail (a video, a document): the
  * verdict below already says what it is, the tap says what it holds.
  */
-function AttachThumb({ fref: r, state: s, repoId, localSrc }: {
-  fref: FileRef; state: AttachStatus; repoId: string | null; localSrc?: string;
+function AttachThumb({ fref: r, state: s, repoId, localSrc, mark }: {
+  fref: FileRef; state: AttachStatus; repoId: string | null; localSrc?: string; mark?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   // The repo only counts once the file is actually IN it: asking the host for
@@ -115,8 +120,9 @@ function AttachThumb({ fref: r, state: s, repoId, localSrc }: {
     <button
       type="button"
       className="attach-thumb tap"
-      title={`${r.relPath} — tap to open`}
-      onClick={() => requestAttachOpen({ relPath: r.relPath, repoId, state: s.state })}
+      title={`${r.relPath} — tap to ${mark ? "mark it" : "open"}`}
+      aria-label={mark ? `mark ${r.name}` : undefined}
+      onClick={() => requestAttachOpen({ relPath: r.relPath, repoId, state: s.state, mark })}
     >{body}</button>
   );
 }
@@ -135,7 +141,7 @@ function AttachThumb({ fref: r, state: s, repoId, localSrc }: {
  * The states come from `@waterplane/shared`'s pure decision (`packages/shared/test/attach.test.mjs` pins it);
  * everything here is presentation and the three buttons that change a verdict.
  */
-export function AttachStrip({ text, repoId, outbox, online, nonce, onStates, onReattach, onReplace, onForget, onRemove, compact, debounceMs = 0 }: Props) {
+export function AttachStrip({ text, repoId, outbox, online, nonce, onStates, onReattach, onReplace, onForget, onRemove, compact, debounceMs = 0, markOnTap }: Props) {
   // The text actually checked against. Settles behind the typed one so a compose
   // box does not turn every keystroke into an HTTP listing.
   const [settled, setSettled] = useState(text);
@@ -202,7 +208,7 @@ export function AttachStrip({ text, repoId, outbox, online, nonce, onStates, onR
         } : null;
         return (
           <div key={r.relPath} className={`attach-item ${s.state}`}>
-            <AttachThumb fref={r} state={s} repoId={repoId} localSrc={src} />
+            <AttachThumb fref={r} state={s} repoId={repoId} localSrc={src} mark={!!markOnTap && r.image} />
             <div className="attach-body">
               <span className="attach-name" title={r.relPath}>{r.name}</span>
               <span className="attach-state"><Icon size={11} /> {attachLabel(s)}</span>

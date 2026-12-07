@@ -62,6 +62,8 @@
     "POST /api/plugin-tile/:param": "not reachable in demo: no plugins installed, so no plugin has a tile; the phone says the desktop did not answer",
     "POST /api/plugin-tile/:param/repo": "not reachable in demo: no plugins installed, so no plugin has a tile and the set-up page draws no Simulators section",
     "POST /api/plugin-tile/:param/choose": "not reachable in demo: no plugins installed, so no tile offers a choice to tap",
+    "GET /api/plugin-tile/:param/history": "not reachable in demo: no plugins installed, so no tile has a past to scrub",
+    "GET /api/plugin-tile/:param/history/:param": "not reachable in demo: no plugins installed, so no tile has a past picture to fetch",
     "GET /api/plugin-readme/:param": "not reachable in demo: no plugins installed, so the Plugins screen has no card to open an About fold on",
     "GET /api/plugin/:param/asset/:param": "not reachable in demo: no plugins installed, so no extension is switched on to download its engine files",
     "GET /api/push/key": "not reachable in demo: web push needs a real host's VAPID key",

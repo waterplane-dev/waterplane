@@ -64,6 +64,21 @@ pick stays marked until that read lands, and a refusal is a sentence under the r
 under) is one `TileUsedBy` line on the open tile and in the sheet, "Used by <name>, <name>", each name a `link-btn` that
 opens that session (`openTileUser` → `core().nav.attach`, closing the sheet first; a session this phone no longer lists
 is a toast). The name is the tab's own (`tabLabel` via `tabNameOf`), else the desktop's `title`.
+**Time travel** (2.18, R-plugins-068, `TileHistory.tsx`): under the enlarged picture a slider runs from the oldest past
+picture the desktop keeps to "now", with older/newer steps (at either end the step gives way to "oldest"/"now"). The list is
+`GET /api/plugin-tile/:id/history` (silent `bgFetch`), re-read when the sheet opens, on each live reading while at "now" and when
+the person starts scrubbing; a picture is `GET …/history/:entryId` through `nfetch` (not an opaque-read route, so never an
+`<img src>`), turned into an object URL kept in a 40-picture in-memory LRU that revokes what it drops, the shown one's neighbours
+fetched ahead; while dragging only the picture where the finger rests 120 ms is fetched (`tileHistoryActions.ts`). Looking back
+shows when that picture was on screen, its label and `shows`, and "back to live"; the lines and buttons below stay live, the
+picture is capped lower so that row stays on screen, a list landing mid-drag waits for the finger's release, and the 2 s loop
+waits meanwhile (`setTileLookingBack` → `shouldPoll`; "Auto-update paused." when it was on). No past = no slider; no past and not recorded = one line why.
+Mapping, words and the LRU are `tileHistoryLogic.ts`, node-tested.
 **Two-tap actions** (2.15, R-plugins-055): a manifest action with `confirm` is drawn as `SetAction confirm=…`, the
 settings row's `ConfirmButton` (first tap arms it red with the sentence, second runs it, it disarms by itself) in
 Settings and beside the enlarged picture, where the armed sentence also says "In use by <names>." (`actionConfirmWords`).
+**In a session's header** (R-plugins-063, `SessionTileTabs.tsx`): a tile on for the session's repo (its clone's main
+worktree, `tileRepoPath`) and not folded on this phone is a tab in `core/session/SessionHeader.tsx`'s `PairTabsSeg`,
+beside the session's own tab and the ☰-opened views; the tap is `openTile`, the same sheet as the picture on Home. Past
+two tabs the strip is icons only, and a tile's icon is its latest picture (read by the card, never fetched by the header),
+else its title's initials (`tileInitials`). No ×: the tile's own switches take the tab down.

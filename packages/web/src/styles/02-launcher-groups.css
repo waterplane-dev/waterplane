@@ -166,6 +166,7 @@
    LEFT, the count chips wrapping in their own block on the right. One wrapping
    row would have put every chip after the tall left column on a line BELOW it. */
 .repo-group-stats { order: 2; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-8) var(--sp-6); container-type: inline-size; }
+.repo-group-flow { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-8) var(--sp-6); }
 /* The chips go UNDER New session when less than a wide chip's room is left beside it (their basis, or all of
    them in one line if that is less); drawn beside it regardless, they covered it (owner's screenshot,
    2026-11-25). Left-aligned in a pane that narrow. */
@@ -186,13 +187,20 @@
    rather than as separate full-height row cells: the files button is ALWAYS
    there, the number only appears when there is one. */
 .repo-group .focus-btn.count { min-width: 40px; padding: 0 var(--sp-8); gap: var(--sp-4); font-size: calc(var(--fs-14) * var(--ui-font, 1)); color: var(--fg); opacity: 1; }
-/* "+ now" / "+ later": the pair that starts work in a repo, first on the chip row
-   so it sits right under the name, LEFT, while the counts stay right-aligned
-   (`margin-right: auto` splits the row). Worded, not icons: it is the verb a
-   person opens the launcher for. Outlined in the repo accent like the chips, so
-   it reads as part of the header, not as a second toolbar. */
+/* New session and what waits under it: the left column, right under the name. Worded, not an icon:
+   it is the verb a person opens the launcher for; outlined like the chips, part of the header. */
 .repo-start { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); flex: 1 0 auto; }
 @container (max-width: 19em) { .repo-group-chips { justify-content: flex-start; } }
+/* Phone, 4+ chips: beside New session they stood one a line (owner, 12-05); all under it, they left
+   its right half empty (owner, 12-06). So the column FLOATS and the chips flow inline around it, then
+   full width under it — flex cannot wrap around a taller sibling. Gaps become margins. */
+@container (max-width: 30em) {
+  .repo-group-flow:has(> .repo-group-chips > :nth-child(4)) { display: flow-root; }
+  .repo-group-flow:has(> .repo-group-chips > :nth-child(4)) > .repo-start { float: left; margin: 0 0 var(--sp-6) 0; }
+  /* Right-aligned like the chips of a quiet card (owner, 12-06): each line ends at the card's right edge. */
+  .repo-group-chips:has(> :nth-child(4)) { display: block; max-width: none; text-align: right; margin: 0 0 calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6)); }
+  .repo-group-chips:has(> :nth-child(4)) > * { display: inline-flex; vertical-align: top; margin: 0 0 var(--sp-6) var(--sp-6); }
+}
 /* "8 modified files" / "17 to commit" / "86 to push": one fact per line under New
    session, each a tap into its screen. Quiet text, not pills: they are what the
    repo holds, the pills on the right are filters over the rows below. */
@@ -387,7 +395,7 @@
 .key-hint-verb { min-width: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* New-image strip (agent-produced images this turn) */
-.newimg-strip { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--sp-8); overflow-x: auto; background: var(--panel); border-top: 1px solid var(--accent); }
+.newimg-strip { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--gutter); overflow-x: auto; background: var(--panel); border-top: 1px solid var(--accent); }
 .newimg-ctl { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); }
 .newimg-label { flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-4); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--accent); }
 .newimg { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--sp-2); align-items: stretch; }

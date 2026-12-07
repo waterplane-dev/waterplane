@@ -1,5 +1,6 @@
-import type { PluginTileAnswer, PluginTileChoose, PluginTileRepoSet } from "@waterplane/shared";
-import { nfetch } from "./webapiFetch";
+import type { PluginTileAnswer, PluginTileChoose, PluginTileHistoryAnswer, PluginTileRepoSet } from "@waterplane/shared";
+import { bgFetch, nfetch } from "./webapiFetch";
+import { readBodyFused } from "./webapiBody";
 
 /** Plugins' routes: README, asset files, the main-view tile. One slice of `api` (see api.ts). */
 export const pluginsApi = {
@@ -31,6 +32,24 @@ export const pluginsApi = {
     const b = await r.json().catch(() => null) as { ok?: unknown; repos?: unknown; error?: unknown } | null;
     if (r.ok && b && b.ok === true && Array.isArray(b.repos)) return { ok: true, repos: b.repos.filter((x): x is string => typeof x === "string") };
     return { error: typeof b?.error === "string" ? b.error : `the desktop did not answer (${r.status})` };
+  },
+  /** A tile's past pictures on the desktop (2.18, `PluginTileHistoryAnswer`, newest first). A 404 with no sentence is an
+   *  older desktop; every refusal is a sentence, never a throw from the host's answer. Silent (`bgFetch`): it follows every live
+   *  refresh, and a bar blinking every 2 s is noise. */
+  pluginTileHistory: async (id: string): Promise<PluginTileHistoryAnswer> => {
+    const r = await bgFetch(`/api/plugin-tile/${encodeURIComponent(id)}/history`, { cache: "no-store" }, 15_000);
+    const b = await r.json().catch(() => null) as { ok?: unknown; entries?: unknown; error?: unknown } | null;
+    if (r.ok && b && b.ok === true && Array.isArray(b.entries)) return b as unknown as PluginTileHistoryAnswer;
+    if (typeof b?.error === "string") return { ok: false, error: b.error };
+    return { ok: false, error: r.status === 404 ? "this desktop runs an older version" : `the desktop did not answer (${r.status})` };
+  },
+  /** One past picture's bytes (`GET /api/plugin-tile/:id/history/:entryId`): a Blob the caller turns into an object URL, or a sentence.
+   *  Not an opaque-read route, so never an `<img src>`: this call carries the same gates as every other. */
+  pluginTileHistoryFrame: async (id: string, entryId: string): Promise<Blob | { error: string }> => {
+    const r = await nfetch(`/api/plugin-tile/${encodeURIComponent(id)}/history/${encodeURIComponent(entryId)}`, { cache: "no-store" }, 20_000);
+    if (r.ok && /^image\//.test(r.headers.get("content-type") ?? "")) return await readBodyFused(r, 15_000);
+    const b = await r.json().catch(() => null) as { error?: unknown } | null;
+    return { error: typeof b?.error === "string" ? b.error : `the desktop did not send it (${r.status})` };
   },
   /** A person's tap on one of a tile's choices (`PluginTileChoose`, 2.14): which one it shows. A refusal is a sentence. */
   pluginTileChoose: async (id: string, choice: string): Promise<{ ok: true } | { error: string }> => {

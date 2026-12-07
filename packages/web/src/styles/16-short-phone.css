@@ -1,0 +1,64 @@
+/* A short phone (iPhone mini, 375x640 and a large UI font): the chrome around the terminal left it
+   three rows. Everything here keeps the function and only changes how much height it takes, and says
+   so on the screen: a strip that scrolls shows a cue at its edge, an attachment is one line.
+   Phone width AND short only (560-700px) — a wide phone or a tall one keeps every rule it had (R-layout-040). Below 560px the screen is a keyboard-up viewport: the compact bars would make the whole-bars drop logic (useWholeBars.ts) keep Claude's proposal where the tall layout drops it. */
+@media (max-width: 520px) and (min-height: 560px) and (max-height: 700px) {
+  /* The attachment under the compose box: a one-line chip, thumbnail 32px. A bad state still prints
+     its words — it wraps under the name instead of being clipped. */
+  .compose .attach-strip { padding-bottom: var(--sp-6); gap: var(--sp-4); }
+  .compose .attach-item { align-items: center; padding: 2px var(--sp-6); }
+  .compose .attach-thumb { width: 32px; height: 32px; }
+  .compose .attach-body { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-8); }
+  .compose .attach-name { flex: 1 1 4em; min-width: 0; max-width: 100%; }
+  .compose .attach-state { flex: 0 0 auto; }
+  .compose .attach-x { width: 36px; height: 36px; margin: -4px -4px -4px 0; align-self: center; }
+
+  /* The air between the bars under the terminal: 8px gaps and padding are rows of output on this screen. */
+  .compose { gap: var(--sp-4); padding: var(--sp-6) var(--sp-8); }
+  .screen > .keys { padding-block: var(--sp-4); }
+  .screen > .keys .key { min-height: 40px; }
+  .sess-chrome .sess-status { padding-block: var(--sp-4); }
+  .sess-top .hdr-name-btn, .sess-top .hdr-row2 .hdr-cmd { min-height: 40px; }
+
+  /* The status line: one line that scrolls sideways instead of three that wrap. */
+  .sess-chrome .sess-status { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; --xcue-bg: var(--panel); --xcue-gap: 8px; --xcue-pad: var(--gutter); }
+  .sess-chrome .sess-status::-webkit-scrollbar { display: none; }
+  .sess-chrome .sess-status > * { flex: 0 0 auto; white-space: nowrap; }
+
+  /* The header's second row: view switch, pins, command chips and the three controls on ONE strip.
+     The controls stay in view at its right edge; the rest scrolls under them. */
+  .sess-top:not(.pending) .hdr-row2 { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; --xcue-bg: var(--panel); --xcue-gap: 6px; --xcue-pad: 0px; }
+  .sess-top:not(.pending) .hdr-row2::-webkit-scrollbar { display: none; }
+  .sess-top:not(.pending) .hdr-row2 > .hdr-view { flex: 0 0 auto; }
+  .sess-top:not(.pending) .hdr-row2 > .hdr-view > .pair-tabs { flex: 0 0 auto; }
+  .sess-top:not(.pending) .hdr-row2 > .hdr-cmds { flex: 0 0 auto; overflow: visible; }
+  .sess-top:not(.pending) .hdr-row2 > .hdr-ctl { position: sticky; right: 0; z-index: 3; background: var(--panel); padding-left: var(--sp-6); }
+}
+
+/* The cue: a fade and an arrow at the edge where more is hidden, the same glyph and ramp as `.hdr-cmds`
+   and the key row (`17-wide-layout.css`, `xcue`). The status line gets both ends; the header strip's
+   right end is under its pinned controls, so that arrow rides on their left edge. */
+@media (max-width: 520px) and (min-height: 560px) and (max-height: 700px) {
+  @supports (animation-timeline: scroll()) {
+    .sess-chrome .sess-status, .sess-top:not(.pending) .hdr-row2 { animation: xcue linear both; animation-timeline: scroll(self x); }
+    .sess-chrome .sess-status::before, .sess-chrome .sess-status::after, .sess-top:not(.pending) .hdr-row2::before {
+      position: sticky; z-index: 2; box-sizing: border-box; flex: 0 0 40px; width: 40px; align-self: stretch;
+      display: flex; align-items: center; pointer-events: none;
+      font: 700 28px/1 system-ui, sans-serif; color: var(--accent);
+    }
+    .sess-chrome .sess-status::before, .sess-top:not(.pending) .hdr-row2::before {
+      content: "\2039"; order: -9999; left: calc(-1 * var(--xcue-pad)); justify-content: flex-start; padding-left: var(--sp-2);
+      margin-right: calc(-40px - var(--xcue-gap)); background: linear-gradient(to right, var(--xcue-bg) 50%, transparent); opacity: var(--xcue-l);
+    }
+    .sess-chrome .sess-status::after {
+      content: "\203A"; order: 9999; right: calc(-1 * var(--xcue-pad)); justify-content: flex-end; padding-right: var(--sp-2);
+      margin-left: calc(-40px - var(--xcue-gap)); background: linear-gradient(to left, var(--xcue-bg) 50%, transparent); opacity: var(--xcue-r);
+    }
+    .sess-top:not(.pending) .hdr-row2 > .hdr-ctl::before {
+      content: "\203A"; position: absolute; right: 100%; top: 0; bottom: 0; width: 28px; display: flex; align-items: center; justify-content: flex-end;
+      padding-right: var(--sp-2); box-sizing: border-box; pointer-events: none; font: 700 28px/1 system-ui, sans-serif; color: var(--accent);
+      background: linear-gradient(to left, var(--panel) 50%, transparent);
+      animation: xcue linear both; animation-timeline: scroll(nearest x); opacity: var(--xcue-r);
+    }
+  }
+}

@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FULL, aspectOf, clampView, fitWidth, keepInView, minZoom, onSource, panBy, regionOnFrame, regionOnStatus, regionRect, regionStart, sameCrop, screenToSource,
+  FULL, PRELOAD_MARGIN, aspectOf, clampView, cropStillServes, growCrop, fitWidth, keepInView, minZoom, onSource, panBy, regionOnFrame, regionOnStatus, regionRect, regionStart, sameCrop, screenToSource,
   sourceToScreen, visibleRect, zoomAt,
   centreOn, isPanButton, overviewDrag, overviewGrab, overviewPoint, overviewRect, overviewSize, OVERVIEW_MAX,
 } from "./view.ts";
@@ -221,4 +221,27 @@ test("only the mouse's middle button pans", () => {
   assert.equal(isPanButton({ pointerType: "mouse", button: 2 }), false);
   assert.equal(isPanButton({ pointerType: "touch", button: 1 }), false);
   assert.equal(isPanButton({ pointerType: "pen", button: 1 }), false);
+});
+
+test("Load around the view grows the crop by the margin on every side, clamped to the source", () => {
+  const r = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
+  const g = growCrop(r, PRELOAD_MARGIN);
+  near(g.x, 0.35); near(g.y, 0.35); near(g.w, 0.3); near(g.h, 0.3);
+  const edge = growCrop({ x: 0, y: 0.5, w: 0.4, h: 0.5 }, 0.25);
+  near(edge.x, 0); near(edge.w, 0.5); near(edge.y, 0.375); near(edge.h, 0.625);
+  assert.equal(growCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 }, 0.25), null, "grown to the whole source streams all of it");
+  assert.equal(growCrop(null, 0.25), null);
+  assert.deepEqual(growCrop(r, 0), r);
+});
+
+test("the streaming crop is kept while the screen stays inside it at about the same zoom", () => {
+  const sent = { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+  const pannedA = { x: 0.42, y: 0.4, w: 0.2, h: 0.2 };
+  assert.ok(cropStillServes(sent, growCrop(pannedA, 0.25), pannedA), "a short pan keeps it");
+  const out = { x: 0.5, y: 0.4, w: 0.2, h: 0.2 };
+  assert.ok(!cropStillServes(sent, growCrop(out, 0.25), out), "past its edge re-aims");
+  const zoomedIn = { x: 0.45, y: 0.45, w: 0.1, h: 0.1 };
+  assert.ok(!cropStillServes(sent, growCrop(zoomedIn, 0.25), zoomedIn), "a zoom re-aims at the new size");
+  assert.ok(!cropStillServes(null, sent, pannedA));
+  assert.ok(!cropStillServes(sent, null, null), "back to fit drops the crop");
 });
