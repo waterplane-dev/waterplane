@@ -11,26 +11,39 @@ export function pairLanOnly(m: Pick<PairMintResponse, "base" | "lanBase">): bool
   return !!m.lanBase && m.lanBase === m.base;
 }
 
-/** What the QR and the copy row hold. The deep link goes camera to app and never touches the network.
- *  `overLan`: the new phone has no Tailscale, so neither the landing URL nor the deep link's `u=`
- *  reaches anything. There is no landing URL for the LAN on purpose: a plain socket burns the code. */
-export function pairLinkOf(m: Pick<PairMintResponse, "base" | "lanBase" | "landingUrl" | "deepLink" | "lanDeepLink">, overLan = false): string {
-  if (overLan && m.lanDeepLink) return m.lanDeepLink;
+/** Which QR the sheet shows, named by what is on the new phone:
+ *  - `tailnetApp`: the app and Tailscale — the deep link, so the camera opens the app straight away
+ *    (Android and iPhone alike: an https link never opens the app, a `*.ts.net` name cannot be claimed).
+ *  - `lanApp`: the app, no Tailscale — the LAN deep link (`lanDeepLink`).
+ *  - `tailnet`: Tailscale, no app — the landing page: web version or the APK, and "Open in app".
+ *  - `lanWeb`: neither — the plain Wi-Fi address itself: no code in it (a plain socket burns one), the
+ *    browser signs in with the LAN password. */
+export type PairQrMode = "tailnetApp" | "lanApp" | "tailnet" | "lanWeb";
+
+/** What the QR and the copy row hold for `mode`. The deep links go camera to app and never touch the
+ *  network. There is no landing URL for the LAN on purpose: a plain socket burns the code, so a
+ *  desktop with no tailnet draws its deep link in every app-less mode too. */
+export function pairLinkOf(m: Pick<PairMintResponse, "base" | "lanBase" | "landingUrl" | "deepLink" | "lanDeepLink">, mode: PairQrMode = "tailnet"): string {
+  if (mode === "tailnetApp") return m.deepLink;
+  if (mode === "lanApp" && m.lanDeepLink) return m.lanDeepLink;
   return pairLanOnly(m) ? m.deepLink : m.landingUrl;
 }
 
-/** Which QR the sheet shows. `lanWeb` is the Wi-Fi address itself, for a phone with neither the app
- *  nor Tailscale: no code in it (a plain socket burns one), the browser signs in with the LAN password. */
-export type PairQrMode = "tailnet" | "lanApp" | "lanWeb";
-
-/** The QRs this mint can show, the first one being what the sheet opens on. */
+/** The QRs this mint can show, in the order the sheet asks about them; the first is where it opens.
+ *  The app ones lead: a code is only ever typed into the app, and the tailnet's web version needs none. */
 export function pairModes(m: Pick<PairMintResponse, "base" | "lanBase" | "lanDeepLink">): PairQrMode[] {
   const lanOnly = pairLanOnly(m);
   const out: PairQrMode[] = [];
-  if (!lanOnly) out.push("tailnet");
+  if (!lanOnly) out.push("tailnetApp");
   if (lanOnly || m.lanDeepLink) out.push("lanApp");
+  if (!lanOnly) out.push("tailnet");
   if (m.lanBase) out.push("lanWeb");
   return out;
+}
+
+/** The address typed with the code into the app's "pair with code": the one the mode's link carries. */
+export function pairTypedBase(m: Pick<PairMintResponse, "base" | "lanBase">, mode: PairQrMode): string {
+  return (mode === "lanApp" ? m.lanBase ?? m.base : m.base).replace(/^https?:\/\//, "");
 }
 
 /** What the browser QR holds: the plain LAN address, never a code. */
@@ -39,9 +52,9 @@ export function pairWebUrl(m: Pick<PairMintResponse, "lanBase">): string | null 
 }
 
 /** The share sheet's text: the link first (it carries the code), then the code. */
-export function pairShareText(m: Pick<PairMintResponse, "base" | "lanBase" | "landingUrl" | "deepLink" | "lanDeepLink" | "code">, hostName: string | null, overLan = false): string {
+export function pairShareText(m: Pick<PairMintResponse, "base" | "lanBase" | "landingUrl" | "deepLink" | "lanDeepLink" | "code">, hostName: string | null, mode: PairQrMode = "tailnet"): string {
   const who = hostName ? ` with ${hostName}` : "";
-  return `Pair${who}: ${pairLinkOf(m, overLan)}\nCode: ${formatPairCode(m.code)} (works once, 10 minutes)`;
+  return `Pair${who}: ${pairLinkOf(m, mode)}\nCode: ${formatPairCode(m.code)} (works once, 10 minutes)`;
 }
 
 /** Said under the copy buttons when the clipboard API is not there. */

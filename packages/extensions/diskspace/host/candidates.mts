@@ -15,11 +15,14 @@
  *   wtemp   wsl only: entries directly under the Windows %TEMP% untouched for a week (anchored at the Windows home)
  *   hf      ~/.cache/huggingface/hub/models--*
  *   ollama  a tag `ollama list` names (deleted by `ollama rm`, never by path)
+ *   docker  Docker's unused images and build cache, as `docker system df` reports them (deleted by
+ *           `docker image prune -a -f` + `docker builder prune -a -f`, never by path; stopped
+ *           containers and volumes are never touched — they can hold data nothing regenerates)
  * Show-only entries get ids too (`show:`/`nm:`), so the phone can key its rows — and no
  * `remove` accepts them (`CANDIDATE_ID_RE`).
  */
 import { createHash } from "node:crypto";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { DiskKind, DiskProfile, DiskSide } from "../shared/wire.mjs";
 import { run, pool, tick, type Runner } from "./run.mjs";
@@ -49,6 +52,8 @@ export interface Roots {
   /** `/private/tmp/claude-<uid>` on a Mac, `/tmp/claude-<uid>` on Linux. */
   tmpRoot: string;
   androidSdk: string;
+  /** Where the emulators (AVDs) live: ANDROID_AVD_HOME, else ~/.android/avd. Absent: ~/.android/avd. */
+  avdHome?: string;
   duBin: string;
   gitBin: string;
   findBin: string;
@@ -57,6 +62,8 @@ export interface Roots {
   mdfindBin?: string | null;
   /** null: no ollama on this desktop. */
   ollamaBin: string | null;
+  /** null/absent: no docker CLI on this desktop. */
+  dockerBin?: string | null;
   /** Tests: the disk list in place of `mount` / /proc/mounts (`volumes.mts`). */
   listVolumes?: () => Promise<import("../shared/wire.mjs").DiskVolume[]>;
   duTimeoutMs: number;
@@ -71,7 +78,7 @@ export interface Roots {
   now: () => number;
 }
 
-export type Category = "cache" | "build" | "tmp" | "hf" | "ollama" | "wcache" | "wtemp" | "show" | "nm";
+export type Category = "cache" | "build" | "tmp" | "hf" | "ollama" | "docker" | "wcache" | "wtemp" | "show" | "nm";
 
 export interface Candidate {
   id: string;
@@ -87,6 +94,8 @@ export interface Candidate {
   ollamaId?: string;
   /** ollama's own size text, kept for the row. */
   sizeText?: string;
+  /** docker: the reclaimable KiB `docker system df` reported (no path to `du`). */
+  reportedKb?: number;
   regen?: string;
   mtime?: number | null;
   note?: string;
@@ -529,6 +538,60 @@ export async function resolveOllama(r: Roots): Promise<{ list: Candidate[]; note
   return { list, note: null };
 }
 
+// ── docker: unused images and build cache ──────────────────────────────────
+
+const DECIMAL: Record<string, number> = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, PB: 1e15 };
+
+/** Docker's size text ("18.3GB (90%)", "233.5kB", "0B") → KiB, decimal units; null when it does not parse. */
+export function dockerSizeKb(text: string): number | null {
+  const m = /^([\d.]+)\s*([kKMGTP]?B)\b/.exec(text.trim());
+  if (!m) return null;
+  const n = Number(m[1]), u = DECIMAL[m[2]!.toUpperCase()];
+  return Number.isFinite(n) && u ? Math.round((n * u) / 1024) : null;
+}
+
+/** The types this row prunes. Containers and volumes are not among them, on purpose. */
+const DOCKER_PRUNED = new Set(["Images", "Build Cache"]);
+
+/**
+ * `docker system df --format '{{json .}}'`, one JSON object per line → the reclaimable KiB of the
+ * pruned types. null when no line of a pruned type parsed: never 0 for "could not read".
+ */
+export function parseDockerDf(out: string): number | null {
+  let kb = 0, seen = 0;
+  for (const line of out.split("\n")) {
+    let o: { Type?: unknown; Reclaimable?: unknown };
+    try { o = JSON.parse(line); } catch { continue; }
+    if (typeof o?.Type !== "string" || !DOCKER_PRUNED.has(o.Type) || typeof o.Reclaimable !== "string") continue;
+    const n = dockerSizeKb(o.Reclaimable);
+    if (n == null) return null;
+    kb += n; seen++;
+  }
+  return seen ? kb : null;
+}
+
+const DOCKER_KEY = "docker-unused";
+
+export async function resolveDocker(r: Roots): Promise<{ list: Candidate[]; note: string | null }> {
+  if (!r.dockerBin) return { list: [], note: null };
+  const res = await run(r.dockerBin, ["system", "df", "--format", "{{json .}}"], { timeoutMs: 30_000 });
+  if (res.code !== 0) {
+    const last = res.stderr.trim().split("\n").at(-1) ?? "";
+    const why = res.timedOut ? "it did not answer within 30 s" : /cannot connect|is the docker daemon running/i.test(last) ? "Docker is not running" : (last || res.error || `exit ${res.code}`);
+    return { list: [], note: `Docker's unused images are not listed: ${why}.` };
+  }
+  const kb = parseDockerDf(res.stdout);
+  if (kb == null) return { list: [], note: "Docker's unused images are not listed: `docker system df` answered in a shape this screen does not read." };
+  if (kb === 0) return { list: [], note: null };
+  return {
+    list: [{
+      id: idOf("docker", DOCKER_KEY), category: "docker", kind: "temp", ...sided(r, "Docker", "wsl"), label: "unused images and build cache", reportedKb: kb,
+      regen: "Pulled or built again the next time something needs them (a slow first build). Stopped containers and volumes are never touched.",
+    }],
+    note: null,
+  };
+}
+
 // ── show-only ──────────────────────────────────────────────────────────────
 
 /** wsl: the distros' virtual disks (`ext4.vhdx`), found in the two places WSL keeps them, bounded. */
@@ -564,9 +627,13 @@ export async function showOnly(r: Roots): Promise<Candidate[]> {
   const images = join(r.androidSdk, "system-images");
   try {
     const ents = (await readdir(images, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+    const users = ents.length ? await avdUsers(r.avdHome ?? join(r.home, ".android/avd")) : null;
     for (const n of ents) {
       const api = /^android-(.+)$/.exec(n)?.[1];
+      const before = out.length;
       await add(join(images, n), "Android system images", "Remove unused ones in Android Studio's SDK Manager (or `sdkmanager --uninstall`); an emulator using it stops booting.", api ? `API ${api} — ${tilde(join(images, n), r.home)}` : undefined);
+      const row = out.length > before ? out[out.length - 1] : undefined;
+      if (row && users) row.note = imageUsersNote(users.get(n) ?? []);
     }
   } catch { /* no SDK */ }
   if (prof === "mac") await add(join(r.home, "Library/Developer/CoreSimulator"), "Xcode", "`xcrun simctl delete unavailable` drops simulators of runtimes that are gone.");
@@ -592,6 +659,36 @@ export async function showOnly(r: Roots): Promise<Candidate[]> {
     await add(join(win, "Downloads"), "your files", "Your own Windows downloads: look through them in Explorer.", undefined, "windows");
   }
   return out;
+}
+
+/** Each emulator's system-image folder (`android-34`), read from `image.sysdir.1` in its config.ini.
+ *  null when the AVD folder cannot be read: the rows then say nothing, never "no emulator uses it". */
+export async function avdUsers(avdHome: string): Promise<Map<string, string[]> | null> {
+  let ents;
+  try { ents = await readdir(avdHome, { withFileTypes: true }); } catch { return null; }
+  const out = new Map<string, string[]>();
+  for (const e of ents.filter((x) => x.isDirectory() && x.name.endsWith(".avd")).sort((a, b) => a.name.localeCompare(b.name))) {
+    let ini: string;
+    try { ini = await readFile(join(avdHome, e.name, "config.ini"), "utf8"); } catch { continue; }
+    const dir = sysdirApi(ini);
+    if (!dir) continue;
+    const list = out.get(dir) ?? [];
+    list.push(e.name.slice(0, -".avd".length));
+    out.set(dir, list);
+  }
+  return out;
+}
+
+/** `image.sysdir.1 = system-images/android-34/google_apis/arm64-v8a/` → `android-34`. */
+export function sysdirApi(ini: string): string | null {
+  const line = ini.split(/\r?\n/).find((l) => l.trimStart().startsWith("image.sysdir.1"));
+  const val = line?.slice(line.indexOf("=") + 1).trim();
+  if (!line?.includes("=") || !val) return null;
+  return /(?:^|[\\/])system-images[\\/]([^\\/]+)/.exec(val)?.[1] ?? null;
+}
+
+export function imageUsersNote(names: string[]): string {
+  return names.length ? `used by ${names.join(", ")}` : "no emulator uses it";
 }
 
 async function readable(p: string): Promise<boolean> {

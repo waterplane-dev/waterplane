@@ -55,3 +55,7 @@ The file browser reopens in the folder last browsed in that repo, on this phone,
 - asked: 2026-11-23
 - shipped: 669d60874
 
+
+### R-files-013 · shipped
+A file of a repo can be marked a favourite from the file viewer, and unmarked there. While a repo has at least one favourite, that repo's session header shows a favourites button; it opens a drop-down listing them (name, then folder), and a tap on one opens it in the file viewer, from which Back returns to the session. Favourites are kept per desktop, on this phone.
+- asked: 2026-12-08

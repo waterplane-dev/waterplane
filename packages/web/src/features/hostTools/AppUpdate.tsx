@@ -9,6 +9,7 @@ import { Button } from "../../kit";
 import { SetNote, SetLine } from "../../SettingsKit";
 import { activeHost, listHosts } from "../../hosts";
 import { updatePinLine } from "./logic";
+import { isIosShell } from "../../hostUrl";
 
 /**
  * Settings → App version. Only where the shell has the update plugin (Android, iOS).
@@ -62,6 +63,20 @@ export function AppUpdateSection({ onToast, bare }: {
           {children}
         </section>
       );
+
+  // The iPhone's App Store build carries no update mechanism at all (ShellUpdatePlugin.swift is
+  // compiled only into Xcode and ad hoc builds): nothing to check, download or revert.
+  if (s.phase === "unsupported" && isIosShell()) {
+    return (
+      <Frame>
+        <SetNote>
+          This app updates through the App Store. It always runs the interface
+          built into the installed version.
+        </SetNote>
+        {web && <SetLine><SetNote as="span" style={{ flexBasis: "auto" }}>web bundle <code>{buildStampText(web)}</code></SetNote></SetLine>}
+      </Frame>
+    );
+  }
 
   return (
     <Frame>

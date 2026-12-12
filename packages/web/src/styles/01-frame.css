@@ -618,3 +618,7 @@ padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pu
 /* A tile tab with its words: a long simulator name is cut, never pushes the header's buttons off the row. */
 .hdr-view .pair-tab.pair-tile:not(.compact) { flex: 0 1 auto; max-width: 12.5em; min-width: 0; }
 .pair-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Favourite files, dropped down from the header's heart (`FavFilesButton.tsx`):
+   the burger menu's panel (`.toolbar`), each row the file's name then its folder. */
+.fav-menu .fav-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav-menu .fav-dir { flex: 1 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }

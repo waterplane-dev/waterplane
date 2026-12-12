@@ -2,12 +2,15 @@
 # Archive the iOS shell (Release, signed) and upload it to App Store Connect → TestFlight.
 #
 #   packages/app/scripts/ios-testflight.sh archive   # signed archive only
-#   packages/app/scripts/ios-testflight.sh upload    # archive + upload (build no. = UTC yymmddHHMM)
+#   packages/app/scripts/ios-testflight.sh upload    # archive + upload (build no. from tools/apple-build-number.sh)
 #
 # Paid team D3P82V7B55 (same as the Garmin watch apps; override with TEAM_ID). Auth is the
 # Apple Account signed in to Xcode, or ASC_KEY_PATH + ASC_KEY_ID + ASC_ISSUER_ID.
 # The App Store Connect record for dev.waterplane.app must exist before the first upload;
 # Apple's API cannot create it.
+#
+# No WP_OTA here: the store build carries no over-the-air updates (guideline 2.5.2); ios-adhoc.sh
+# builds the owner's own copy with them.
 #
 # Like ios-sim.sh, the web bundle goes to ios/App/build/web, NEVER packages/web/dist (live OTA).
 set -euo pipefail
@@ -21,7 +24,7 @@ export_dir="$build_dir/testflight-export"
 log="$build_dir/testflight.log"
 team="${TEAM_ID:-D3P82V7B55}"
 cmd="${1:-upload}"
-build_no="$(date -u +%y%m%d%H%M)"
+build_no="$("$root/tools/apple-build-number.sh")"
 sha="$(git -C "$root" rev-parse --short HEAD)"
 mkdir -p "$build_dir"
 say() { printf '[ios-testflight] %s\n' "$*"; }

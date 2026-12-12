@@ -309,6 +309,12 @@ curl -s -X POST ${base}/api/agent/intents -H 'content-type: application/json' \\
   blocks a release, fixes something broken a person relies on, or protects
   data; low = a nicety). The phone shows both in front of the row's title. Read
   enough of the code to estimate honestly; leave one out rather than invent it.
+- **Words for ANOTHER live session** (a go-ahead the person gave you to pass on, a
+  reply): this route, \`"session":"<id>"\` with \`{"kind":"now"}\`, and read the row's
+  state back before you say it arrived. Never type into another session over
+  ${N}'s socket: an ok there means keys were written, not that a prompt
+  started (a choice box on screen swallows them). When you tell the person about
+  another session, give what it is about and its id: the phone's search finds both.
 - \`GET ${base}/api/agent/intents\` lists what agents posted (both kinds); \`DELETE
   ${base}/api/agent/intents/<id>\` calls one off before it starts. Local only:
   it answers \`curl\` on this desktop, never a browser.

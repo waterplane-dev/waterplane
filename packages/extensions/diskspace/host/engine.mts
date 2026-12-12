@@ -12,7 +12,7 @@ import { lstat, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { CANDIDATE_ID_RE, PENDING_NOTE, type CodeWalk, type DiskDeleteResult, type DiskEntry, type DiskScan, type DiskSide, type DiskState, type DiskVolume, type LargeScan } from "../shared/wire.mjs";
 import {
-  buildCandidates, codeOnTap, driveForm, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveTmp, resolveWinCaches,
+  buildCandidates, codeOnTap, driveForm, resolveDocker, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveTmp, resolveWinCaches,
   resolveWinTemp, showOnly, sideOfPath, tilde, walkRoot, winHomeOf, type Candidate, type Category, type Roots,
 } from "./candidates.mjs";
 import { findLarge } from "./large.mjs";
@@ -65,6 +65,7 @@ async function measured(c: Candidate, r: Roots, pre?: Pre): Promise<DiskEntry> {
     const kb = c.sizeText ? ollamaSizeKb(c.sizeText) : null;
     return { ...base, sizeKb: kb, sizeNote: kb == null ? `size unknown — ollama said "${c.sizeText ?? ""}"` : "as ollama reports it, rounded" };
   }
+  if (c.category === "docker") return { ...base, sizeKb: c.reportedKb ?? null, sizeNote: "as docker reports it: images no container uses, and the build cache" };
   const paths = c.members ?? (c.path ? [c.path] : []);
   // A Windows-side row PowerShell could not size is measured with du as before — and says so.
   if (pre?.duNote && paths.some((p) => onWindowsDrive(r, p))) base.note = base.note ? `${base.note} · ${pre.duNote}` : pre.duNote;
@@ -85,7 +86,7 @@ async function measured(c: Candidate, r: Roots, pre?: Pre): Promise<DiskEntry> {
  * or answering nothing usable: du for those too, with the reason on each row.
  */
 async function windowsPre(list: readonly Candidate[], r: Roots): Promise<Pre | undefined> {
-  const win = [...new Set(list.filter((c) => c.category !== "ollama").flatMap((c) => c.members ?? (c.path ? [c.path] : [])).filter((p) => onWindowsDrive(r, p)))];
+  const win = [...new Set(list.filter((c) => c.category !== "ollama" && c.category !== "docker").flatMap((c) => c.members ?? (c.path ? [c.path] : [])).filter((p) => onWindowsDrive(r, p)))];
   if (!win.length) return undefined;
   const got = await measureWindows(win, { psBin: r.psBin, timeoutMs: r.psTimeoutMs ?? r.duTimeoutMs, run: r.psRun, winPath: r.winPath });
   return "byPath" in got ? { byPath: got.byPath, duNote: null } : { byPath: new Map(), duNote: `measured with du from inside WSL (slow): ${got.fallback}` };
@@ -230,6 +231,7 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
       case "wcache": return { list: await resolveWinCaches(r), notes: [] };
       case "wtemp": return { list: await resolveWinTemp(r), notes: [] };
       case "ollama": { const o = await resolveOllama(r); return { list: o.list, notes: o.note ? [o.note] : [] }; }
+      case "docker": { const o = await resolveDocker(r); return { list: o.list, notes: o.note ? [o.note] : [] }; }
       // "build" is never re-walked: a delete re-checks its one path (`recheckBuild`).
       default: return { list: [], notes: [] };
     }
@@ -239,7 +241,8 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
   async function vetted(list: Candidate[], notes: string[]): Promise<Candidate[]> {
     const ok: Candidate[] = [];
     for (const c of list) {
-      if (c.category === "ollama") { ok.push(c); continue; }
+      // Deleted by name through their own tool, never by path: nothing for the containment check.
+      if (c.category === "ollama" || c.category === "docker") { ok.push(c); continue; }
       const why = (await Promise.all((c.members ?? [c.path!]).map((p) => safeToRemove(c, r, p)))).find((w) => w != null);
       if (why) notes.push(`Not offered: ${why}.`); else ok.push(c);
     }
@@ -254,7 +257,9 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
     const volumes = await readVolumes(notes);
     const ollama = await resolveOllama(r);
     if (ollama.note) notes.push(ollama.note);
-    const temp = await vetted([...(await resolveCaches(r)), ...(await resolveTmp(r)), ...(await resolveWinCaches(r)), ...(await resolveWinTemp(r))], notes);
+    const docker = await resolveDocker(r);
+    if (docker.note) notes.push(docker.note);
+    const temp = await vetted([...(await resolveCaches(r)), ...(await resolveTmp(r)), ...docker.list, ...(await resolveWinCaches(r)), ...(await resolveWinTemp(r))], notes);
     const models = await vetted([...(await resolveHf(r)), ...ollama.list], notes);
     const show = await showOnly(r);
     // Every row is listed as soon as the scan knows it exists ("still being measured", or the last
@@ -405,6 +410,14 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
         if (!OLLAMA_NAME_RE.test(name) || !r.ollamaBin) throw new Error(`refusing to pass "${name}" to ollama`);
         const res = await run(r.ollamaBin, ["rm", name], { timeoutMs: 60_000 });
         if (res.code !== 0) throw new Error(`ollama rm failed: ${res.stderr.trim() || res.error || `exit ${res.code}`}`);
+      } else if (c.category === "docker") {
+        // Images no container uses (a stopped one keeps its image), then the build cache. Never
+        // `system prune`: that also removes stopped containers, whose writable layer can be data.
+        if (!r.dockerBin) throw new Error("no docker on this desktop");
+        for (const args of [["image", "prune", "-a", "-f"], ["builder", "prune", "-a", "-f"]]) {
+          const res = await run(r.dockerBin, args, { timeoutMs: 10 * 60_000 });
+          if (res.code !== 0) throw new Error(`docker ${args.slice(0, 2).join(" ")} failed: ${res.stderr.trim().split("\n").at(-1) || res.error || (res.timedOut ? "no answer within 10 min" : `exit ${res.code}`)}`);
+        }
       } else if (c.category === "wtemp") {
         // One entry at a time, each checked right before its own rm. A file Windows holds open is
         // SKIPPED and counted — never forced, never reported as freed.

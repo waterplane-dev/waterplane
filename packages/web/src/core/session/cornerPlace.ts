@@ -70,3 +70,14 @@ export function placeFor(at: Home, size: Size, home: Home, box: Box | null, scre
   const above = at.top - screen.top, below = screen.bottom - bottom;
   return { free: true, right: screen.right - at.right, edge: above <= below ? "top" : "bottom", gap: Math.min(above, below), ...fold };
 }
+
+/** How far the READER starts below its top so the group does not cover it: the group's
+ *  bottom plus a small gap, measured from `box`'s top. Only for a group in the top
+ *  third of the box (home, or nudged): one dropped lower or free on the screen was put
+ *  there on purpose, and a lane that deep would hide more than the group does. */
+export const LANE_GAP = 4;
+export function laneFor(free: boolean, top: number, height: number, box: Box): number {
+  if (free) return 0;
+  if (top >= box.top + (box.bottom - box.top) / 3) return 0;
+  return Math.max(0, Math.round(top + height - box.top + LANE_GAP));
+}

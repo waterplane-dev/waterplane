@@ -319,6 +319,9 @@ test("the list's filter: every typed word, anywhere the row says it, in the stri
   assert.deepEqual(ids("working"), ["b"], "the state in words");
   assert.deepEqual(ids("notes"), ["docs/notes/web.md"], "a pinned file's path");
   assert.deepEqual(ids("nothing"), []);
+  // An agent names another session by its id ("answer it in 124bae69"): that finds it too.
+  const byId = [{ kind: "session", tab: tab("124bae69", 3, { label: "TestFlight owner installs", repo: "garmin", status: "wait" }) }];
+  assert.deepEqual(filterStrip(byId, "124bae69", word).map((x) => x.tab.id), ["124bae69"], "the session id");
 });
 
 test("Ctrl+E opens the list; ⌘E, Alt, Shift and an IME pick do not", () => {

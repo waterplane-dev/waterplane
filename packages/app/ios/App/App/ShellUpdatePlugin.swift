@@ -7,6 +7,11 @@ import MachO
 import Capacitor
 #endif
 
+// Over-the-air updates exist only in builds the owner installs (Xcode: DEBUG; ad hoc:
+// `ios-adhoc.sh` adds WP_OTA). An App Store / TestFlight archive compiles none of this file,
+// so the build Apple reviews is the build people run (guideline 2.5.2; 5.6 rejection, 2026-12-11).
+#if DEBUG || WP_OTA
+
 /**
  * `ShellUpdate` on iOS — over-the-air updates for the web bundle, the native half.
  * Same contract and the same security properties as Android's `ShellUpdatePlugin.java`,
@@ -1316,3 +1321,5 @@ private final class BootListener: NSObject, WKScriptMessageHandler {
 }
 
 #endif
+
+#endif // DEBUG || WP_OTA

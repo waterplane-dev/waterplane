@@ -42,6 +42,7 @@ import { CountedKeys } from "../launcher/LauncherItems";
 import { unpinHeaderView, useHeaderViews } from "./headerViews";
 import { budgetTag, contextTag, costTag, limitTag, liveAgentTag, shellsTag, statusTags, tallyTitle, turnTally } from "../sessions/tags";
 import { BellButton } from "../../features/notifications";
+import { FavFilesButton, FavFilesMenu, setFavMenu, useFavMenuOpen } from "../../features/images";
 import { useUsageFace, useWeekUsdPerPct } from "../../features/tokens";
 import { useLimitAuto } from "../../features/limits";
 import { openContext } from "../../features/context";
@@ -121,6 +122,8 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
   // `closeToolbarMenu` writes the same key — a choice tapped here is the same
   // fact as a choice tapped on the burger.
   const toolbarOpen = useToolbarOpen();
+  const favOpen = useFavMenuOpen();
+  const favRepoId = pending ? null : repoForCwd(active.cwd)?.id ?? null;
   // Most-used-first toolbar order (cfg.sort === "used"). SNAPSHOTTED, not live
   // (`useUsedOrderSnapshot`, App's): re-ranking on every tap would move buttons
   // out from under the finger.
@@ -281,6 +284,8 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
         {/* Explain mode and the bell are the app's, not this session's: on a queued open they wait on
             Home (one tap back), so the one control left — the × that drops the open — sits on the
             title row and the line below keeps its room with the keyboard up. */}
+        {/* Favourite files: present only while this repo has one (`features/images/FavFiles.tsx`). */}
+        {!pending && <FavFilesButton repoId={favRepoId} size={ICON} onOpen={() => setToolbarOpen(false)} />}
         {!pending && <HintToggle compact />}
         {/* A ☰ line with something this session waits on (the vault's asks it made), lifted
             beside the bell while counted — the launcher's key, cut to this session. A pinned
@@ -308,7 +313,7 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
         {!pending && <Button className={`burger-btn${toolbarOpen ? " active" : ""}`}
           title={toolbarOpen ? "close the menu" : "menu — refresh, slash commands, files, and the rest"}
           aria-label="toolbar" aria-expanded={toolbarOpen}
-          onClick={() => setToolbarOpen(!toolbarOpen)}>
+          onClick={() => { if (!toolbarOpen) setFavMenu(false); setToolbarOpen(!toolbarOpen); }}>
           <Menu size={ICON} />
         </Button>}
         </>
@@ -384,6 +389,7 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             A tap is a menu CHOICE, so it closes the menu (`closeToolbarMenu`) —
             all but the few that mutate in place and are meant to be repeated,
             see `MENU_KEEP_OPEN`. */}
+        {favOpen && !toolbarOpen && !pending && <FavFilesMenu repoId={favRepoId} size={ICON} />}
         {toolbarOpen && !pending && (
           <ToolbarMenu c={toolbar} usedOrder={usedOrder} refreshTerminal={refreshTerminal} />
         )}

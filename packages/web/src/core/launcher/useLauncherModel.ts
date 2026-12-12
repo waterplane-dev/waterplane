@@ -33,6 +33,7 @@ import { autoPull } from "../../pull";
 import { noApkHere } from "../../pull/pullConsts";
 import { stripRows } from "../../downloadState";
 import type { LauncherProps } from "./types";
+import { installNavMenuKey } from "./navMenuKey";
 import {
   type StatusFilter, dragOrder, filterSessions, matchesText, nextSessionOrder, openCountByRepo, queuedKeysByRepo, rescuedKeysByRepo, activityOpenKeys, repoGroupsOf,
   repoOfCwd, rollupByRepo, rollupTotal, sessionRepoLabelIn, sessionRepoNameIn, sessionRepoShownIn, sessionRowBranchIn, sessionRowTitleIn,
@@ -107,6 +108,11 @@ export function useLauncherModel(p: LauncherProps) {
   const [external, setExternal] = useSlot(externalStore);
   const [repoMenu, setRepoMenu] = useSlot(repoMenuStore);
   const [navMenu, setNavMenu] = useSlot(navMenuStore);
+  // Alt+K (R-input-023): the same toggle as the ☰, live while the launcher is mounted.
+  useEffect(() => installNavMenuKey({
+    open: () => navMenuStore.get(),
+    toggle: () => { track("action:nav.menu.key"); navMenuStore.set((v) => !v); },
+  }), []);
   const [showHidden, setShowHidden] = useSlot(showHiddenStore);
   const [closeAllPick, setCloseAllPick] = useSlot(closeAllPickStore);
   const [closeKeepStar, setCloseKeepStar] = useSlot(closeKeepStarStore);
@@ -144,7 +150,7 @@ export function useLauncherModel(p: LauncherProps) {
   // and "garmin"), and "n of N" under it counts against the same unfiltered list.
   const shownSessions = useMemo(
     () => filterSessions(sortedSessions, statusFilter, (s, k) => k === "worktrees" ? repoForCwd(s.cwd)?.isPrimary === false : matchesFilterKind(s, k, p.backends), sessionRepoName)
-      .filter((s) => !textOn || matchesText(textQuery, [s.tabTitle, s.title, s.firstPrompt, s.lastPrompt, s.pinnedPrompt, sessionRepoName(s), sessionRepoShownIn(repos, s), sessionRowBranch(s)])),
+      .filter((s) => !textOn || matchesText(textQuery, [s.id, s.tabTitle, s.title, s.firstPrompt, s.lastPrompt, s.pinnedPrompt, sessionRepoName(s), sessionRepoShownIn(repos, s), sessionRowBranch(s)])),
     [sortedSessions, statusFilter, repos, textQuery, p.backends], // eslint-disable-line react-hooks/exhaustive-deps -- `repoForCwd`/`sessionRepoName`/`sessionRowBranch` are per-render closures over `repos`
   );
 

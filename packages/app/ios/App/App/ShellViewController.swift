@@ -51,9 +51,19 @@ class ShellViewController: CAPBridgeViewController {
     /// Capacitor reads the stored path: a download that does not verify against the pinned
     /// keys, a new binary, or three launches that never reached `markHealthy` all start on
     /// the bundle inside the app.
+    ///
+    /// An App Store build has no over-the-air updates (`ShellUpdatePlugin.swift` is compiled
+    /// only with DEBUG or WP_OTA): it always starts on the bundle inside the app, whatever
+    /// path Capacitor's own `WebView` plugin may have persisted.
     override func instanceDescriptor() -> InstanceDescriptor {
+        #if DEBUG || WP_OTA
         let verified = ShellUpdateBoot.launchCheck()
         return ShellUpdateBoot.settle(super.instanceDescriptor(), verified: verified)
+        #else
+        let d = super.instanceDescriptor()
+        d.appLocation = InstanceDescriptor().appLocation
+        return d
+        #endif
     }
 
     override func capacitorDidLoad() {
@@ -62,7 +72,9 @@ class ShellViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ShellKeystorePlugin())
         bridge?.registerPluginInstance(ShellNetPlugin())
         bridge?.registerPluginInstance(ShellPullPlugin())
+        #if DEBUG || WP_OTA
         bridge?.registerPluginInstance(ShellUpdatePlugin())
+        #endif
         bridge?.registerPluginInstance(ShellPushPlugin())
 
         webView?.isOpaque = false

@@ -101,6 +101,13 @@ export interface SecretFillerDef {
    * already held. A throw drops the button, said once.
    */
   labelFor?(ctx: SecretFillContext): string | null;
+  /**
+   * Several buttons from this one entry, each with its own words (the vault's named fill shortcuts), in place of
+   * the single button and `labelFor`; [] = none drawn for this ask. A tap runs `openNamed` with that button's id.
+   * Called on every render of the row, like `labelFor`: a cheap read of state already held.
+   */
+  namedFor?(ctx: SecretFillContext): readonly { id: string; label: string }[];
+  openNamed?(core: CoreApi, ctx: SecretFillContext, id: string): void;
   open(core: CoreApi, ctx: SecretFillContext): void;
 }
 

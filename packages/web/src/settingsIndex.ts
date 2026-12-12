@@ -207,7 +207,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "add-desktop", group: "connection", label: "Add a desktop", keywords: "new desktop host computer machine pc mac linux windows tailnet tailscale found discover scan add pair peer" },
   { id: "web-desktops", group: "connection", label: "Another desktop, in a browser", keywords: "browser web pwa no app without apk iphone ios pair second desktop another phone home screen address tailnet code" },
   { id: "demo", group: "connection", label: "try the demo", keywords: "demo sample example pretend fake tour first look leave play store reviewer" },
-  { id: "pair-phone", group: "connection", label: "Add another phone", keywords: "qr code pairing new phone add device scan invite tailscale" },
+  { id: "pair-phone", group: "connection", label: "Pair another phone", keywords: "qr code pairing new phone add device scan invite tailscale" },
   { id: "paired-devices", group: "connection", label: "Phones signed in", keywords: "revoke sign in token phones ledger last seen remove device" },
   { id: "app-version", group: "connection", label: "app version", keywords: "apk update build install shell android" },
   { id: "endpoints", group: "connection", label: "how you reach this host", keywords: "url address lan tailscale https tunnel origin reopen connection" },

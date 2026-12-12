@@ -48,6 +48,19 @@ export function isNativeShell(): boolean {
   }
 }
 
+/**
+ * The iPhone shell. Its App Store build has no over-the-air updates (Apple guideline 2.5.2:
+ * the reviewed build is the build people run), so the update screen words itself for that.
+ */
+export function isIosShell(): boolean {
+  const cap = (globalThis as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+  try {
+    return isNativeShell() && cap?.getPlatform?.() === "ios";
+  } catch {
+    return false;
+  }
+}
+
 let cached: string | null | undefined;
 /** The route override (`setRouteBase`): the same host reached another way. */
 let route: string | null = null;

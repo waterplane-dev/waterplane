@@ -5,6 +5,25 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.44
+
+### New
+
+- **Pair another phone now asks what is on the other phone first.** It then shows the one QR code that fits and says what the camera will open. The default is now a link that opens the app over Tailscale.
+- **Keep favourite files one tap away.** Star a file in the file viewer, and a heart in the session header drops down that repo's list.
+- **Claude's proposals can be sent as they are again.** A send button queues the words unchanged, and the pen still puts them in the message box for editing first.
+- **Disk space can clear Docker's unused images and build cache.** They show as one temporary row. Containers and volumes are left alone.
+- **Android system images in Disk space say which emulators use them,** or that none does.
+- **Alt+K opens and closes the launcher's menu.** On a Mac it is ⌥K.
+- **The launcher search and the open-tabs list find a session by its id.**
+
+### Fixed
+
+- **The floating buttons no longer hide tables in the reader.** When they sit near the top, the reader starts below them.
+- **The live desktop header stays on one row on a phone.** The title shortens, and close is now an X at the top right.
+- **The live desktop typing box is tidier on a phone.** Its buttons line up on the left, and close is on the first row.
+- **The demo no longer saves its sample files to your device on its own.** In the demo, a file is saved only when you tap.
+
 ## 0.1.43
 
 ### New

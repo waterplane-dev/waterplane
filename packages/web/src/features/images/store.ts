@@ -13,7 +13,8 @@ import type { AnnSource } from "../../ImageAnnotator";
 import type { RepoTarget } from "@waterplane/shared";
 import { createStore, useStore } from "../../sdk";
 import { LS, lsJson } from "../../storage";
-import type { GalleryCtx, ImageReturn, NewImages, NewImg, SwipeState, SweepFor } from "./logic";
+import type { FavFile, GalleryCtx, ImageReturn, NewImages, NewImg, SwipeState, SweepFor } from "./logic";
+import { cleanFavs, favsOf, isFav } from "./logic";
 
 /** The picture on the annotator. `rest`/`total`/`index` drive a multi-image
  *  batch through it one by one; `facts` is what the image IS rather than what
@@ -91,3 +92,11 @@ export function useNewImagesOf(sessionId: string): NewImg[] {
 }
 const EMPTY: NewImg[] = [];
 
+/** Favourite files, every repo's (`logic.ts` `FavFile`). Written only by `favActions.ts` `setFav`. */
+export const favFiles = createStore<FavFile[]>(cleanFavs(lsJson<unknown>(LS.favFiles, [])));
+/** One repo's favourites, in the order they were starred. */
+export function useFavsOf(repoId: string | null | undefined): FavFile[] { return favsOf(useStore(favFiles), repoId); }
+export function useIsFav(repoId: string, path: string): boolean { return isFav(useStore(favFiles), repoId, path); }
+/** Whether the header's favourites list is down. Written only by `favActions.ts` `setFavMenu`. */
+export const favMenu = createStore(false);
+export function useFavMenuOpen(): boolean { return useStore(favMenu); }

@@ -34,6 +34,7 @@ export const GUARDS = [
   // ── edit: pure file readers ────────────────────────────────────────────────
   { test: "claudemd", tier: "edit", paths: ["CLAUDE.md", ...SKILLS, "docs/notes/**", "tools/skillmap.mjs"] },
   { test: "androidappsboundary", tier: "edit", paths: [...WEB, ...HOST, "packages/shared/src/**"] },
+  { test: "xcodebuildnumber", tier: "edit", paths: ["packages/**/*.sh", "packages/**/*.mjs", "scripts/**", "tools/apple-build-number.sh", "tools/xcodebuildnumber.test.mjs"] },
   { test: "apkdebug", tier: "edit", paths: ["packages/app/package.json", "packages/app/capacitor.config.ts", "packages/app/android/app/build.gradle", "tools/apkdebug.test.mjs"] },
   { test: "webshape", tier: "edit", paths: [...WEB, ...EXT] },
   { test: "webshapesplits", tier: "edit", paths: [...WEB, ...EXT] },

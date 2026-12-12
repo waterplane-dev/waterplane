@@ -10,7 +10,9 @@
  * **protected** swaps the box for a masked field, like the compose bar's for a shell's `Password:`:
  * its words live in memory only (`secret` in `state.ts`), never the draft (which waits underneath),
  * never `extStorage`. Beside it the contributed fillers (`secretFillers`, e.g. a stored login): they
- * fill the masked field and never type — the person still taps type.
+ * fill the masked field and never type — the person still taps type. They are offered in the plain box too
+ * (a named vault shortcut, "work mail", is often what is about to be typed): a tap there switches to
+ * protected first, so the value lands masked and never in the draft.
  */
 import { useState } from "react";
 import { core, secretFillers, useStore, type SecretFillContext } from "@waterplane/sdk";
@@ -20,7 +22,7 @@ import { SECRET_ASK, clearSecret, draft, fillSecret, secret, setDraft, setSecret
 import { sentReceipt } from "./words.ts";
 import type { DesktopController } from "./controller.ts";
 
-const PANEL = { flex: "0 0 auto", maxHeight: "40%", overflowY: "auto", touchAction: "pan-y", background: "var(--panel)", borderTop: "1px solid var(--line)", padding: "8px 8px 0" } as const;
+const PANEL = { flex: "0 0 auto", maxHeight: "40%", overflowY: "auto", touchAction: "pan-y", background: "var(--panel)", borderTop: "1px solid var(--line)", padding: "8px" } as const;
 
 export function TypePanel({ ctl, onClose }: { ctl: DesktopController; onClose(): void }) {
   const prompts = useStore(draft);
@@ -43,12 +45,12 @@ export function TypePanel({ ctl, onClose }: { ctl: DesktopController; onClose():
   };
   // The ask a filler answers: read when its button is drawn, checked again when the value lands.
   const fillCtx: SecretFillContext = { sessionId: null, askLine: SECRET_ASK, fill: (v) => fillSecret(sec.seq, v) };
-  const fillers = sec.on ? secretFillers(fillCtx) : [];
+  const fillers = secretFillers(fillCtx);
   return (
-    <div style={PANEL}>
+    <div style={PANEL} className="type-panel">
       {sec.on ? (
         <>
-          <div className="secret-ask"><KeyRound size={12} />protected — typed straight in, never kept as a draft; the box's words wait underneath</div>
+          <div className="secret-ask"><KeyRound size={12} />protected — typed straight in, kept nowhere; your draft waits underneath</div>
           <div className="secret-row">
             {/* Raw on purpose: the masked field is an `<input type=password>` (the keyboard learns nothing), which the kit has no piece for. */}
             <input type={shown ? "text" : "password"} value={sec.value} autoFocus
@@ -64,21 +66,25 @@ export function TypePanel({ ctl, onClose }: { ctl: DesktopController; onClose():
         <PromptComposer inline plain rows={2} autoFocus prompts={prompts} onChange={(next) => setDraft(next[0] ?? "")}
           placeholder="Words for the desktop — typed where its cursor is" />
       )}
-      <div className="queue-row-acts">
+      <div className="type-acts">
         <Button title="type these words on the desktop" onClick={() => send(false)}><Type size={16} /> type</Button>
         <Button title="type these words, then press Return" onClick={() => send(true)}><CornerDownLeft size={16} /> type + Return</Button>
         <Button aria-pressed={sec.on} className={sec.on ? "active" : undefined}
           title={sec.on ? "back to the typing box — the masked words are dropped" : "protected: a masked field for a password, kept nowhere"}
           onClick={() => { setSecretOn(!sec.on); setShown(false); }}><LockKeyhole size={16} /> protected</Button>
-        {fillers.map((f) => (
-          <Button key={f.key} title={f.unavailable ?? f.label}
-            onClick={() => { if (f.unavailable) { core().say.toast(f.unavailable); return; } f.open(); }}>
-            <f.icon size={16} /> {f.label}
-          </Button>
-        ))}
         <span className="spacer" />
-        <Button title={sec.on ? "close — the masked words stay until the view closes" : "close — what you wrote stays for next time"} onClick={onClose}><X size={16} /></Button>
+        <Button aria-label="close" title={sec.on ? "close — the masked words stay until the view closes" : "close — what you wrote stays for next time"} onClick={onClose}><X size={16} /></Button>
       </div>
+      {fillers.length > 0 && (
+        <div className="type-fills">
+          {fillers.map((f) => (
+            <Button key={f.key} title={f.unavailable ?? f.label}
+              onClick={() => { if (f.unavailable) { core().say.toast(f.unavailable); return; } if (!sec.on) { setSecretOn(true); setShown(false); } f.open(); }}>
+              <f.icon size={16} /> {f.label}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

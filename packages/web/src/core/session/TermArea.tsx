@@ -562,13 +562,13 @@ export function TermArea(p: TermAreaProps): ReactNode {
 
       {/* The CLI's own proposal for the next prompt — Tab at the desk, a tap
           here. Under a plugin's reply card when there is one: that card is an
-          answer to a question, this is only what to do next. A tap only puts it in the box (R-input-022). */}
+          answer to a question, this is only what to do next. Pen: into the box; arrow: send (R-input-022). */}
       {cliSuggestionShown(active, hiddenSuggestion, dismissedReply) && (
         <CliSuggestion
           text={active.cliSuggestion}
           onTake={(t) => { compose.seedDraft(active.id, t, { ownLine: true }); setHiddenSuggestion(t); requestAnimationFrame(() => focusPipe()); }}
-          onDismiss={() => setHiddenSuggestion(active.cliSuggestion!)}
-          ev="term"
+          onSend={(t) => { submitInput(active.id, active.cwd, t, "prompt"); setHiddenSuggestion(t); }}
+          onDismiss={() => setHiddenSuggestion(active.cliSuggestion!)} ev="term"
         />
       )}
 

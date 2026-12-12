@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { drawnAt, HOME, keepIn, placeFor, readPlace } from "./cornerPlace.ts";
+import { drawnAt, HOME, keepIn, laneFor, LANE_GAP, placeFor, readPlace } from "./cornerPlace.ts";
 
 const screen = { left: 0, top: 40, right: 412, bottom: 900 };
 const box = { left: 0, top: 240, right: 412, bottom: 700 };
@@ -57,4 +57,14 @@ test("storage: an older build's offset still reads, anything else is home", () =
   const free = { free: true, right: 8, edge: "bottom", gap: 20 };
   assert.deepEqual(readPlace(free), free);
   for (const bad of [null, 3, {}, { x: "1", y: 2 }, { ...free, edge: "left" }, { ...free, gap: NaN }]) assert.deepEqual(readPlace(bad), HOME);
+});
+
+test("R-toolbar-014: the reader starts below a group at the top of it, never under it", () => {
+  // At home (6px into the box) the lane reaches past the group's bottom.
+  assert.equal(laneFor(false, box.top + 6, size.height, box), 6 + size.height + LANE_GAP);
+  // Nudged lower but still in the top third: the lane follows it.
+  assert.equal(laneFor(false, box.top + 100, size.height, box), 100 + size.height + LANE_GAP);
+  // Dropped in the lower two thirds, or free on the screen: placed on purpose, no lane.
+  assert.equal(laneFor(false, box.top + 200, size.height, box), 0);
+  assert.equal(laneFor(true, box.top + 6, size.height, box), 0);
 });

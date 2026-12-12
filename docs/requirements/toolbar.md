@@ -62,3 +62,7 @@ The floating buttons over the terminal and the reader can be dragged by their gr
 A hidden shell-links strip stays hidden when the shell prints further links; it comes back by itself only for a new one-time code or when the shell starts waiting for one, and a hide covers only that session's strip.
 - asked: 2026-11-26
 - shipped: 8ab863f08
+
+### R-toolbar-014 · shipped
+In the reader, the floating corner group never covers the transcript: while the group sits at the top of the reader, the reader starts below it. The live terminal keeps its size; a group the person dropped lower or outside the reader gets no lane.
+- asked: 2026-12-09 (owner screenshot)

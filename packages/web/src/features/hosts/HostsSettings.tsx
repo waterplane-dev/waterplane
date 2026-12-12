@@ -61,7 +61,7 @@ export function HostsSettings() {
         />
       )}
       <SetAction
-        id="pair-phone" label="Add another phone" icon={QrCode} opens
+        id="pair-phone" label="Pair another phone" icon={QrCode} opens
         onClick={openPairQr}
         note="Shows a QR and a one-time code from this desktop. The new phone scans it — web version or the app — and gets its own sign-in."
       />

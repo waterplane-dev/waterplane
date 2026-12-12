@@ -16,9 +16,10 @@ import { TAB_FILE_EVENT, type FileTab } from "../../sessionTabs";
 export {
   alreadyMarking, annotate, annotateUrl, annotatorBusy, appendToBatch, attachForInbox, backlogEditImage, downloadArtifact, openArtifact, openBrowseAt,
   openBrowseFor, openFileRef, openGalleryFor, openGalleryForSend, openNewImages, openOutboxFor, openSweep, pickFileFor,
-  pickImageFor, routeFiles, seedFromRoute, takeBoxReturn, viewImage,
+  pickImageFor, routeFiles, setFavMenu, seedFromRoute, takeBoxReturn, viewImage,
 } from "./actions";
-export { useBoxReturn } from "./store";
+export { useBoxReturn, useFavMenuOpen } from "./store";
+export { FavFilesButton, FavFilesMenu } from "./FavFiles";
 export { useAnnBeside } from "./ImageSheets";
 export { NewImagesStrip, NewImagesTag } from "./NewImages";
 export { galleryCtxForFile, pasteRoute, type GalleryCtx } from "./logic";

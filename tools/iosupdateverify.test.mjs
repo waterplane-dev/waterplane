@@ -28,7 +28,7 @@ before(() => {
   work = mkdtempSync(join(tmpdir(), "iosupd-"));
   if (!haveSwift) return;
   bin = join(work, "updateverify");
-  const r = spawnSync("swiftc", ["-o", bin, SWIFT, DRIVER], { encoding: "utf8" });
+  const r = spawnSync("swiftc", ["-D", "WP_OTA", "-o", bin, SWIFT, DRIVER], { encoding: "utf8" });
   assert.equal(r.status, 0, `swiftc failed:\n${r.stderr}`);
 });
 process.on("exit", () => { if (work) rmSync(work, { recursive: true, force: true }); });
@@ -332,7 +332,12 @@ test("the desktop's name in the alert is printable text only, at most 60 charact
 test("the launch check runs before Capacitor picks the start directory, and every door re-verifies", () => {
   const vc = readFileSync(VC, "utf8");
   const src = readFileSync(SWIFT, "utf8");
-  assert.match(vc, /override func instanceDescriptor\(\) -> InstanceDescriptor \{\s*let verified = ShellUpdateBoot\.launchCheck\(\)\s*return ShellUpdateBoot\.settle\(super\.instanceDescriptor\(\), verified: verified\)/);
+  assert.match(vc, /override func instanceDescriptor\(\) -> InstanceDescriptor \{\s*#if DEBUG \|\| WP_OTA\s*let verified = ShellUpdateBoot\.launchCheck\(\)\s*return ShellUpdateBoot\.settle\(super\.instanceDescriptor\(\), verified: verified\)\s*#else\s*let d = super\.instanceDescriptor\(\)\s*d\.appLocation = InstanceDescriptor\(\)\.appLocation/);
+  // A store build (no DEBUG, no WP_OTA) compiles none of the OTA code and registers no plugin.
+  assert.match(src, /^#if DEBUG \|\| WP_OTA$/m);
+  assert.match(vc, /#if DEBUG \|\| WP_OTA\s*bridge\?\.registerPluginInstance\(ShellUpdatePlugin\(\)\)\s*#endif/);
+  assert.doesNotMatch(readFileSync(join(ROOT, "packages/app/scripts/ios-testflight.sh"), "utf8"), /^[^#]*WP_OTA/m);
+  assert.match(readFileSync(join(ROOT, "packages/app/scripts/ios-adhoc.sh"), "utf8"), /SWIFT_ACTIVE_COMPILATION_CONDITIONS='\$\(inherited\) WP_OTA'/);
   const web = readFileSync(join(ROOT, "packages/web/src/webUpdate.ts"), "utf8");
   const needed = web.match(/type UpdatePlugin = Record<([^>]+),/)[1].match(/"(\w+)"/g).map((s) => s.slice(1, -1));
   for (const m of [...needed, "pinUpdateKey", "forgetUpdateKey"]) {

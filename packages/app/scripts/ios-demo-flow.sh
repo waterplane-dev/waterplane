@@ -22,6 +22,8 @@ udid="${1:-${IOS_UDID:-}}"
 say() { printf '[ios-demo-flow] %s\n' "$*"; }
 [ -n "$udid" ] || { say "usage: $0 <device udid>   (or IOS_UDID=…)"; exit 2; }
 mkdir -p "$build_dir"
+build_no="$("$root/tools/apple-build-number.sh")"
+say "build number $build_no"
 
 if [ "${IOS_DEMO_SKIP_WEB:-0}" != 1 ]; then
   say "building @waterplane/shared"
@@ -33,7 +35,9 @@ if [ "${IOS_DEMO_SKIP_WEB:-0}" != 1 ]; then
 fi
 
 say "running DemoFlowUITests on $udid (team $team)"
+# The test taps the app's home-screen icon, found by its display name (read here, never spelled twice).
+TEST_RUNNER_DEMO_ICON_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app_dir/ios/App/App/Info.plist")" \
 xcodebuild test -project "$app_dir/ios/App/App.xcodeproj" -scheme App -configuration Debug \
   -destination "id=$udid" -derivedDataPath "$build_dir/dd-uitest" \
   -only-testing:AppUITests/DemoFlowUITests -allowProvisioningUpdates \
-  CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$team"
+  CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$team" CURRENT_PROJECT_VERSION="$build_no"

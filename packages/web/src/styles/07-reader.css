@@ -49,7 +49,10 @@
    Plain DOM on purpose: native momentum scroll, native selection, real links,
    and a find that can jump between hits — none of which a terminal grid does
    well on a phone. */
-.tr { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* `--corner-lane` (`useCornerDrag.ts`, `laneFor`): the floating corner group's own lane at the
+   reader's top, so a table or the agents strip never sits under its buttons. The reader only —
+   the terminal must not change size for it (the group floats so the PTY is never refit). */
+.tr { display: flex; flex-direction: column; height: calc(100% - var(--corner-lane, 0px)); margin-top: var(--corner-lane, 0px); min-height: 0; }
 .tr-bar {
   display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-6); overflow-x: auto;
   background: var(--panel); border-bottom: 1px solid var(--line);

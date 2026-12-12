@@ -388,9 +388,11 @@
 .cli-sug-head { display: flex; align-items: center; gap: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--accent); margin-bottom: var(--sp-4); }
 .cli-sug-head > span { flex: 1; min-width: 0; }
 .cli-sug-x { flex: none; background: none; border: 0; color: var(--muted); padding: var(--sp-2) var(--sp-4); }
-.cli-sug-send { display: flex; align-items: center; gap: var(--sp-10); width: 100%; text-align: left; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-10); border: 1px solid var(--accent); background: var(--bg); color: var(--fg); font: inherit; }
-.cli-sug-text { flex: 1; min-width: 0; font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-14); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cli-sug-row { display: flex; align-items: stretch; gap: var(--sp-12); }
+.cli-sug-send { display: flex; align-items: center; gap: var(--sp-10); flex: 1; min-width: 0; text-align: left; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-10); border: 1px solid var(--accent); background: var(--bg); color: var(--fg); font: inherit; }
+.cli-sug-text { flex: 1; min-width: 0; font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-14); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .cli-sug-send svg { flex: none; color: var(--accent); }
+.cli-sug-go { flex: none; display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 var(--sp-10); border-radius: var(--r-10); border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
 /* Sign-in bar. Calm like the reply card, not the alarm-red prompt bar: nothing
    is blocked and nothing is wrong — there is a link to open. Amber rather than
    the reply's blue so the two are not the same card with different words. */

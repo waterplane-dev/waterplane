@@ -24,6 +24,7 @@ import {
 } from "./logic";
 import { goTo, insertPath } from "./navActions";
 import { setSwipe, closeSwipe, referenceNewImage, onAttachOpen } from "./viewerActions";
+export { openFav, setFav, setFavMenu } from "./favActions";
 
 
 

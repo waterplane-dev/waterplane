@@ -417,8 +417,18 @@ export function createSecretFillerTable(features: readonly FeatureManifest[], ge
   const fail = createFailReporter(true);
   return {
     // `labelFor` words the button for this ask, or drops it (null); a throw drops it too, said once.
+    // `namedFor` turns the one entry into its named buttons, each opened through `openNamed`, contained.
     items: (ctx: SecretFillContext) => t.entries(ctx).flatMap((e) => {
       const d = defs.get(e.key);
+      if (d?.namedFor) {
+        const named = d.namedFor;
+        try {
+          return named(ctx).map((n) => ({
+            ...e, key: `${e.key}:${n.id}`, label: n.label,
+            open: () => { const c = getCore(); try { d.openNamed?.(c, ctx, n.id); } catch (err) { fail(e.feature, `secret filler ${d.id}`, err, c); } },
+          }));
+        } catch (err) { fail(e.feature, `secret filler ${d.id}`, err, getCore()); return []; }
+      }
       if (!d?.labelFor) return [e];
       try {
         const label = d.labelFor(ctx);

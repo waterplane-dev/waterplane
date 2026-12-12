@@ -44,13 +44,14 @@ Several desktops on one phone (Android shell only). Storage, parking and the boo
   Laid out as cards (`.pair-*` in styles.css): this phone, then "or on another phone" with the QR,
   the code and its countdown, then the copy rows. A link-filled pair form (`PairForm`) opens as one
   question — this desktop, this code, pair? — with "change address or code" for the fields.
-  A desktop with both a tailnet and a LAN address offers *no Tailscale on it? show the Wi-Fi QR*: the QR and
-  copy rows then hold `lanDeepLink` (a landing URL is unreachable from that phone, and never exists for the LAN).
+  Which QR is drawn is asked first, "What is on the other phone?" (`RadioRows`, one row per
+  `pairModes` entry, each saying what the camera opens): `tailnetApp` the tailnet deep link (the
+  default: an https landing URL never opens the app, as no app can claim a person's `*.ts.net` name),
+  `lanApp` the `lanDeepLink`, `tailnet` the landing URL (web version or APK), `lanWeb` the plain
+  Wi-Fi address alone (`pairWebUrl`): no code in it, the browser signs in with the LAN password, and
+  the card says in one calm sentence what plain http risks (R-connection-043).
   A desktop with no tailnet draws the deep link instead of the landing URL (`pairLinkOf`): its
   landing URL is a plain address, and the host burns a code that arrives that way.
-  A third QR (`lanWeb`, `pairWebUrl`) is the plain Wi-Fi address alone, for a phone with neither the
-  app nor Tailscale (an iPhone before TestFlight): no code in it, the browser signs in with the LAN
-  password, and the card says in one calm sentence what plain http risks.
 - **Adding a desktop** (`../../HostSetup.tsx` in `add` mode, `../../FoundDesktops.tsx`,
   `../../hostDiscover.ts`): "found on your tailnet" rows from `GET /api/tailnet/peers` on the host
   in use (`host/tailnetpeers.ts`: `tailscale status --json`, online peers probed on `/api/health`,

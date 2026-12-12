@@ -26,9 +26,14 @@ A download started on the iPhone keeps going while the app is in the background,
 - shipped: 9c631d6e3
 
 ### R-ios-app-014 · shipped
-The iPhone app takes the web interface's updates over the air from the desktop with the same checks as Android (signature by the desktop's pinned key, build id, exact file set, a boot watchdog that falls back), and takes none at all until it holds a desktop's key from pairing with a code; the app version row in Settings says which case applies.
+Only in the owner's own iPhone builds (Xcode, `ios-adhoc.sh`), the app takes the web interface's updates over the air from the desktop with the same checks as Android (signature by the desktop's pinned key, build id, exact file set, a boot watchdog that falls back), and takes none at all until it holds a desktop's key from pairing with a code; the app version row in Settings says which case applies.
 - asked: 2026-12-04 (owner 2026-12-04: build what's missing on iOS)
 - shipped: e56d6b759, d88e9853d
+
+### R-ios-app-017 · shipped
+The App Store / TestFlight build of the iPhone app carries no over-the-air update code at all: it always runs the interface built into the installed version, and its app version row says it updates through the App Store.
+- asked: 2026-12-11 (owner 2026-12-11, after Apple's 5.6 rejection of the watch apps: "Remove it due iOS store submissions but keep it for own builds")
+- shipped: 655f248d2
 
 ### R-ios-app-015 · shipped
 Sharing files or text to waterplane from another iPhone app (the share sheet) brings them into the app the way Android's share does.

@@ -250,7 +250,7 @@ export function DesktopSheet() {
   const waiting = ui.phase === "open" && !ui.drawn && !hostError ? "Waiting for the first picture…" : null;
 
   return (
-    <Sheet full className={typing ? "desk-typing" : undefined} title="Remote desktop" icon={<Monitor size={16} />}
+    <Sheet full className={typing ? "desk-sheet desk-typing" : "desk-sheet"} title={<span className="desk-title">Remote desktop</span>} icon={<Monitor size={16} />}
       // The arrow lands where the Back gesture does: an open panel shuts first, then the view.
       onClose={panel !== null ? () => setPanel(null) : closeDesktop}
       actions={<>
@@ -259,7 +259,8 @@ export function DesktopSheet() {
           onClick={flipFocus}><MousePointerClick size={16} /> focus</Button>}
         <Button className={panel === "quality" ? "active" : undefined} title="Quality — presets, bitrate, source, data cap"
           onClick={() => setPanel(panel === "quality" ? null : "quality")}><SlidersHorizontal size={16} /> quality</Button>
-        <Button title="close the desktop view — open it again from the session's ☰ menu" onClick={closeDesktop}><X size={16} /> close</Button>
+        {/* Icon only, and the head never wraps (desktop.css): close stays at the top right of the title's row. */}
+        <Button aria-label="close" title="close the desktop view — open it again from the session's ☰ menu" onClick={closeDesktop}><X size={16} /></Button>
       </>}
       head={ready && !typing ? <Toolbar ctl={ctl} ui={ui} onFull={() => setFull(true)} /> : undefined}>
       <div ref={slot} style={COLUMN} />

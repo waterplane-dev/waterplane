@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatPairCode, type PairMintResponse } from "@waterplane/shared";
 import { Check, Copy, Share2 } from "lucide-react";
 import { copyText } from "../../api";
-import { CLIPBOARD_NEEDS_HTTPS, canCopyDirectly, pairLinkOf, pairShareText } from "./pairShare";
+import { CLIPBOARD_NEEDS_HTTPS, canCopyDirectly, pairLinkOf, pairShareText, type PairQrMode } from "./pairShare";
 import { showToast } from "../../toast";
 import { Button } from "../../kit";
 import { SetNote } from "../../SettingsKit";
@@ -21,7 +21,7 @@ import { SetNote } from "../../SettingsKit";
 const ICON = 14;
 const SELECTABLE = { userSelect: "text", WebkitUserSelect: "text", overflowWrap: "anywhere" } as const;
 
-export function PairCopyRows({ m, hostName, overLan = false }: { m: PairMintResponse; hostName: string | null; overLan?: boolean }) {
+export function PairCopyRows({ m, hostName, mode = "tailnet" }: { m: PairMintResponse; hostName: string | null; mode?: PairQrMode }) {
   const [done, setDone] = useState<"link" | "code" | null>(null);
   const [failed, setFailed] = useState(false);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
@@ -35,7 +35,7 @@ export function PairCopyRows({ m, hostName, overLan = false }: { m: PairMintResp
   }
 
   async function share(): Promise<void> {
-    try { await navigator.share({ title: "Pair a phone", text: pairShareText(m, hostName, overLan) }); }
+    try { await navigator.share({ title: "Pair a phone", text: pairShareText(m, hostName, mode) }); }
     catch (e) { if ((e as Error)?.name !== "AbortError") showToast("could not open the share sheet"); }
   }
 
@@ -43,8 +43,8 @@ export function PairCopyRows({ m, hostName, overLan = false }: { m: PairMintResp
     <div className="pair-copy">
       <div className="pair-copy-label">Link</div>
       <div className="pair-copy-row">
-        <code style={SELECTABLE}>{pairLinkOf(m, overLan)}</code>
-        <Button onClick={() => void copy("link", pairLinkOf(m, overLan))}>
+        <code style={SELECTABLE}>{pairLinkOf(m, mode)}</code>
+        <Button onClick={() => void copy("link", pairLinkOf(m, mode))}>
           {done === "link" ? <Check size={ICON} /> : <Copy size={ICON} />} {done === "link" ? "copied" : "copy link"}
         </Button>
       </div>

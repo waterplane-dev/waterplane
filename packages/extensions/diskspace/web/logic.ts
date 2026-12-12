@@ -128,7 +128,9 @@ export function deleteAsk(e: DiskEntry, scannedAt: number | null, ago: (ts: numb
       ...(e.note ? [e.note] : []),
       ...(e.regen ? [`What puts it back: ${e.regen}`] : []),
       ...(sideLine(e.side) ? [sideLine(e.side)!] : []),
-      e.id.startsWith("ollama:") ? "Removed with `ollama rm` on the desktop." : "Removed from the desktop for good — not moved to the Trash.",
+      e.id.startsWith("ollama:") ? "Removed with `ollama rm` on the desktop."
+        : e.id.startsWith("docker:") ? "Removed with `docker image prune -a` and `docker builder prune -a` on the desktop."
+        : "Removed from the desktop for good — not moved to the Trash.",
     ],
     confirmLabel: e.sizeKb == null ? "Delete" : `Delete ${size}`,
   };

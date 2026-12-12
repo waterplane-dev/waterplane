@@ -17,7 +17,7 @@ import { join } from "node:path";
 // DISKSPACE_DIST: a scratch build of the host half (a session must not write into packages/host/dist).
 const D = process.env.DISKSPACE_DIST ?? "../../../host/dist/extensions/diskspace";
 const { createEngine, serve } = await import(`${D}/host/index.mjs`);
-const { idOf, parseOllamaList, ollamaSizeKb, buildCandidates } = await import(`${D}/host/candidates.mjs`);
+const { idOf, parseOllamaList, ollamaSizeKb, buildCandidates, parseDockerDf, dockerSizeKb } = await import(`${D}/host/candidates.mjs`);
 
 const put = (p, body = "x".repeat(4096)) => { mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, body); };
 const DAY = 24 * 3600_000;
@@ -232,6 +232,73 @@ test("ollama: a listed tag goes through `ollama rm <name>` as one argv element",
   } finally { f.done(); }
 });
 
+/** A fake docker: `system df` prints `df` (JSON lines), every argv is logged, `prune` exits `pruneCode`. */
+function fakeDocker(f, df, { dfCode = 0, dfErr = "", pruneCode = 0 } = {}) {
+  const log = join(f.base, "docker.log");
+  const dfFile = join(f.base, "docker-df.txt");
+  writeFileSync(dfFile, df);
+  const p = join(f.bin, "docker");
+  writeFileSync(p, `#!/bin/sh\necho "$@" >> '${log}'\nif [ "$1" = system ]; then cat '${dfFile}'; echo '${dfErr}' >&2; exit ${dfCode}; fi\nexit ${pruneCode}\n`);
+  chmodSync(p, 0o755);
+  return { bin: p, log, setDf: (t) => writeFileSync(dfFile, t) };
+}
+const DF = [
+  { Active: "2", Reclaimable: "18.3GB (90%)", Size: "20.11GB", TotalCount: "22", Type: "Images" },
+  { Active: "1", Reclaimable: "700.4kB (75%)", Size: "933.9kB", TotalCount: "4", Type: "Containers" },
+  { Active: "1", Reclaimable: "60.29MB (47%)", Size: "128.2MB", TotalCount: "3", Type: "Local Volumes" },
+  { Active: "0", Reclaimable: "9.124GB", Size: "9.483GB", TotalCount: "115", Type: "Build Cache" },
+].map((o) => JSON.stringify(o)).join("\n") + "\n";
+
+test("docker df: only images + build cache count (containers and volumes are never pruned); unreadable is null, never 0", () => {
+  assert.equal(dockerSizeKb("18.3GB (90%)"), Math.round(18.3e9 / 1024));
+  assert.equal(dockerSizeKb("233.5kB"), Math.round(233.5e3 / 1024));
+  assert.equal(dockerSizeKb("0B"), 0);
+  assert.equal(dockerSizeKb("lots"), null);
+  assert.equal(parseDockerDf(DF), Math.round(18.3e9 / 1024) + Math.round(9.124e9 / 1024));
+  assert.equal(parseDockerDf("not json\n"), null);
+  assert.equal(parseDockerDf(JSON.stringify({ Type: "Images", Reclaimable: "??" })), null);
+});
+
+test("docker: a temporary row that prunes images and build cache by argv — never `system prune`, never volumes", async () => {
+  const f = fixture();
+  try {
+    const d = fakeDocker(f, DF);
+    const h = harness({ ...f.roots, dockerBin: d.bin });
+    const s = await h.scanned();
+    const row = s.scan.temp.find((e) => e.id.startsWith("docker:"));
+    assert.ok(row, "a docker row is listed under temporary");
+    assert.equal(row.sizeKb, parseDockerDf(DF));
+    assert.match(row.regen, /never touched/);
+    await h.call("remove", { id: row.id });
+    await h.engine.idle();
+    const calls = readFileSync(d.log, "utf8").trim().split("\n");
+    assert.ok(calls.includes("image prune -a -f") && calls.includes("builder prune -a -f"), calls.join(" | "));
+    assert.ok(!calls.some((c) => /^system prune|volume|container/.test(c)), calls.join(" | "));
+    assert.equal((await h.call("state")).results[0].ok, true);
+  } finally { f.done(); }
+});
+
+test("docker: nothing reclaimable lists no row; docker not running says so in a note; a row gone since the scan prunes nothing", async () => {
+  const f = fixture();
+  try {
+    const zero = DF.replace("18.3GB (90%)", "0B (0%)").replace("9.124GB", "0B");
+    const d0 = fakeDocker(f, zero);
+    const s0 = await harness({ ...f.roots, dockerBin: d0.bin }).scanned();
+    assert.ok(!s0.scan.temp.some((e) => e.id.startsWith("docker:")));
+    const down = fakeDocker(f, "", { dfCode: 1, dfErr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" });
+    const s1 = await harness({ ...f.roots, dockerBin: down.bin }).scanned();
+    assert.ok(s1.scan.notes.some((n) => /Docker is not running/.test(n)), s1.scan.notes.join(" | "));
+    const d = fakeDocker(f, DF);
+    const h = harness({ ...f.roots, dockerBin: d.bin });
+    const row = (await h.scanned()).scan.temp.find((e) => e.id.startsWith("docker:"));
+    d.setDf(zero);
+    await h.call("remove", { id: row.id });
+    await h.engine.idle();
+    assert.ok(!readFileSync(d.log, "utf8").includes("prune"));
+    assert.equal((await h.call("state")).results[0].ok, false);
+  } finally { f.done(); }
+});
+
 test("a size du cannot measure is UNKNOWN with its reason, never 0", async () => {
   const f = fixture();
   try {
@@ -404,6 +471,26 @@ test("ollama list parsing and sizes", () => {
   assert.equal(ollamaSizeKb("18 GB"), Math.round(18e9 / 1024));
   assert.equal(ollamaSizeKb("9.6 GB"), Math.round(9.6e9 / 1024));
   assert.equal(ollamaSizeKb("lots"), null);
+});
+
+test("system image rows name the emulators that boot from them, and say nothing when the AVD folder is unreadable", async () => {
+  const { showOnly, sysdirApi } = await import(`${D}/host/candidates.mjs`);
+  assert.equal(sysdirApi("hw.ramSize=2048\nimage.sysdir.1 = system-images/android-34/google_apis/arm64-v8a/\n"), "android-34");
+  assert.equal(sysdirApi("image.sysdir.1=system-images\\android-35\\google_apis\\x86_64\\"), "android-35");
+  assert.equal(sysdirApi("hw.ramSize=2048"), null);
+  const base = mkdtempSync(join(tmpdir(), "dk-avd-"));
+  try {
+    const home = join(base, "home"), sdk = join(home, "sdk"), avd = join(home, "avd");
+    for (const a of ["android-34", "android-36"]) mkdirSync(join(sdk, "system-images", a, "google_apis"), { recursive: true });
+    for (const [n, a] of [["pixel_b", "android-34"], ["pixel_a", "android-34"], ["wear", "android-33"]]) {
+      mkdirSync(join(avd, `${n}.avd`), { recursive: true });
+      writeFileSync(join(avd, `${n}.avd`, "config.ini"), `image.sysdir.1 = system-images/${a}/google_apis/arm64-v8a/\n`);
+    }
+    const notes = async (avdHome) => Object.fromEntries((await showOnly({ home, androidSdk: sdk, avdHome, profile: "linux" }))
+      .filter((c) => c.group === "Android system images").map((c) => [c.label.split(" ")[1], c.note]));
+    assert.deepEqual(await notes(avd), { "34": "used by pixel_a, pixel_b", "36": "no emulator uses it" });
+    assert.deepEqual(await notes(join(base, "nowhere")), { "34": undefined, "36": undefined });
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
 // ── Linux and WSL: the profile comes in through Roots, never a real cmd.exe ──

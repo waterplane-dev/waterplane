@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AtSign, Copy, Eye, File as FileIcon, Folder, MessageSquarePlus, Pencil, Pin, PinOff, RotateCw, Save, Search, X,
+  AtSign, Copy, Eye, File as FileIcon, FileHeart, Folder, MessageSquarePlus, Pencil, Pin, PinOff, RotateCw, Save, Search, X,
 } from "lucide-react";
 import { api, copyText, type TreeEntry, type TreeFile, type TreeListing } from "../../api";
 import { instructionFileWeight, instructionFileWeightWords } from "@waterplane/shared";
@@ -19,6 +19,8 @@ import { isImage, isMarkdown, isVideo } from "../../docKind";
 import { ZoomableImage } from "../../ZoomableImage";
 import { sized, viewerWidth } from "../../media";
 import { FileReview, storedRemarkCount } from "./FileReview";
+import { useIsFav } from "./store";
+import { setFav } from "./favActions";
 import { fileTabKey, fileTabLabel, noteFileOnScreen, setFilePinned, useSessionTabs } from "../../sessionTabs";
 import { showToast } from "../../toast";
 import { Button, Row, RowTitle, RowSub, Hint } from "../../kit";
@@ -309,6 +311,14 @@ function FileView({ repoId, repoName, file, socketOpen, initialEdit, onReopen, o
     noteFileOnScreen(pinKey);
     return () => noteFileOnScreen(null);
   }, [pinKey]);
+  /** A favourite of this repo — listed by the session header's heart (`FavFiles.tsx`). */
+  const fav = useIsFav(repoId, file.path);
+  function toggleFav() {
+    track("action:files.fav");
+    setFav({ repoId, path: file.path }, !fav);
+    const name = fileTabLabel(file.path);
+    showToast(fav ? `${name} removed from favourites` : `${name} added to favourites`);
+  }
   function togglePin() {
     track("action:files.pin");
     setFilePinned({ repoId, repo: repoName, path: file.path }, !pinned);
@@ -423,6 +433,11 @@ function FileView({ repoId, repoName, file, socketOpen, initialEdit, onReopen, o
           title={pinned ? "unpin from the tab strip" : "pin to the tab strip — one tap back to this file from anywhere"}
           aria-pressed={pinned} onClick={togglePin}>
           {pinned ? <PinOff size={16} /> : <Pin size={16} />}
+        </Button>
+        <Button className={fav ? "active" : ""}
+          title={fav ? "remove from favourite files" : "add to favourite files — the session header lists them, one tap away"}
+          aria-pressed={fav} onClick={toggleFav}>
+          <FileHeart size={16} />
         </Button>
         {reviewable && !editing && (
           <Button className={review ? "active" : ""}

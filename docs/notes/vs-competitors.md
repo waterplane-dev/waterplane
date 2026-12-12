@@ -530,7 +530,7 @@ last updated 2026-09-08 per a web search; read 2026-10-02.
 | **Agent view** | Structured message stream from the agent SDK **?** | Structured: Claude Agent SDK events into Paseo's own chat UI. No PTY (`providers/claude/`) | Real PTY, xterm.js — slash commands, context meter, plan/trust prompts native |
 | **Permissions / plan mode** | ? | SDK `canUseTool` and permission modes: typed, no detection | Choice boxes read off the screen and answered by tap; heuristic, tracked by `clihealth.ts` |
 | **Slash commands** | ? | `supportedCommands()` list; `/rewind` special-cased | All of them, because it is the CLI |
-| **Platforms** | iOS + Android + web + macOS | iOS + Android + web + desktop + CLI | Android APK + PWA (the PWA is the iPhone route, untested on a real one). **No native iOS app** |
+| **Platforms** | iOS + Android + web + macOS | iOS + Android + web + desktop + CLI | Android APK + PWA; the iPhone app runs on a real iPhone and waits for App Store approval |
 | **Agents** | Five-ish | Claude, Codex, OpenCode, Copilot, Cursor, Kimi, Kiro, Trae, Pi | Claude (also local models), opencode, Copilot |
 | **Voice** | Yes | Yes | Dictation only (`dictate.ts`, `useVoice.ts`) — not hands-free |
 | **Device handoff** | One keypress, state carried | Not a concept found | Not a concept — sessions live host-side and are always live |

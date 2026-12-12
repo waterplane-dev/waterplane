@@ -10,7 +10,7 @@ workbench around it: diffs, commits, builds, screenshots, a queue, and what ever
 
 [Try the demo](https://waterplane-dev.github.io/demo/) · [Install](#install) ·
 [How it compares](#how-it-compares) · [Security](SECURITY.md) · [Open source (MIT)](LICENSE) ·
-macOS, Linux, Windows via WSL2 · Android app or web app, no iOS app yet
+macOS, Linux, Windows via WSL2 · Android app or web app · iPhone app on its way to the App Store
 
 <a href="https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4"><img src="docs/media/first-look.gif" width="270" alt="A session starts from the phone; Claude Code on the desktop builds the app and screenshots it in the iOS simulator and the Android emulator; the two screenshots are combined, the clipped Android button circled and sent back; Claude fixes it, re-checks both, and the debug APK arrives as a download for the real phone"></a>
 
@@ -428,8 +428,8 @@ The short table is [docs/notes/compare-table.md](docs/notes/compare-table.md); t
 version is [docs/notes/vs-competitors.md](docs/notes/vs-competitors.md). Where waterplane loses,
 plainly:
 
-- **No native iOS app yet.** iPhone gets the web app (not yet tested on a real iPhone); Android gets
-  a native app as well.
+- **The iPhone app is not in the App Store yet.** It runs on a real iPhone and waits for Apple's
+  approval; until then iPhone gets the web app. Android has a native app on Google Play.
 - **One user.** No team, no shared sessions.
 - **Away from home it needs a tailnet, or a VPN of your own.** Tailscale is the recommended path and
   the one the setup assumes; the same Wi-Fi works with a password, minus push and install.

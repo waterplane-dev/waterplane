@@ -45,6 +45,7 @@ import { nativeSaveSupported } from "./nativeSave";
 import { LS, lsGet, lsSet } from "./storage";
 import { showToast } from "./toast";
 import { showReceipt } from "./kit/receiptStore";
+import { isDemo } from "./demo/mode";
 
 /**
  * Put every finished download into the phone's Downloads, tap or no tap.
@@ -230,7 +231,11 @@ export function installDownloads(): () => void {
       // the folder. It also holds the "already handed over / already failed"
       // refusals — a save that keeps re-trying itself on every repaint is how
       // one refusal becomes a toast loop nobody can read.
-      if (!autoSaveEligible(r, autoSaveOut())) continue;
+      // The demo's pretend files never reach the device's own folder by
+      // themselves: its first screen promises nothing connects, and App Review
+      // filmed "Saved todo-garden-before.png to On My iPhone" seconds after
+      // "Try the demo" (2026-12-07). A tap in the demo still saves.
+      if (!autoSaveEligible(r, autoSaveOut() && !isDemo())) continue;
       void saveNow(r.item.id, { silent: true });
     }
   });

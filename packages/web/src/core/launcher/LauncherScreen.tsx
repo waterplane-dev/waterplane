@@ -43,6 +43,9 @@ import { ProposalsStrip } from "../../features/backlog";
 import { enterDemo, isDemo } from "../../demo/mode";
 import { isNativeShell } from "../../hostUrl";
 import type { LauncherProps } from "./types";
+import { navMenuKeyLabel } from "./navMenuKey";
+import { useHasKeyboard } from "../../ShortcutCard";
+import { detectMac } from "../../shortcuts";
 import { launcherScroll, useLauncherModel } from "./useLauncherModel";
 import { noReposWords } from "./model";
 import { listRead } from "../../listRead";
@@ -99,6 +102,7 @@ export function LauncherScreen(p: LauncherProps) {
     allReposCollapsed, persistCollapsedRepos, scheduleWords, scheduleLead, scheduleTitle, setCloseAllPick,
     repoForCwd,
   } = m;
+  const menuKeyHint = useHasKeyboard() ? ` (${navMenuKeyLabel(detectMac(navigator as never))})` : "";
   const face = useUsageFace(); // windows (subscription) / dollars (api, cloud) / a bare door
   const push = useHostPush();
 
@@ -167,7 +171,7 @@ export function LauncherScreen(p: LauncherProps) {
         <HintToggle compact />
         <Button className={`nav-key${navMenu ? " on" : ""}`} data-nohint
           aria-label="menu" aria-expanded={navMenu}
-          title={`menu — new, pad, activity, search, files, downloads, archive, logs, local/external${tab === "external" ? "\nshowing: external processes" : ""}`}
+          title={`menu${menuKeyHint} — new, pad, activity, search, files, downloads, archive, logs, local/external${tab === "external" ? "\nshowing: external processes" : ""}`}
           onClick={() => { track("action:nav.menu"); setNavMenu((v) => !v); }}>
           {/* Icon only. The topbar is brand + menu + usage + health + bell +
               settings, and two spelled-out labels ("menu", "settings") were

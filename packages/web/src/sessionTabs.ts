@@ -515,7 +515,7 @@ export function tabCloseAsk(label: string, running: boolean): { title: string; l
 /**
  * The list's type-to-filter: every word typed must appear (case-insensitive)
  * somewhere in what the row SAYS — its name, its repo, its state in words, a
- * pinned file's path. Words, not a fuzzy score: the list keeps the strip's own
+ * pinned file's path — or in the session's id, the name an agent gives a session. Words, not a fuzzy score: the list keeps the strip's own
  * order, so a row never jumps for matching "better". Empty query = all of them.
  * `statusWord` is the caller's (`STATUS_LABEL` lives in a .tsx this pure file
  * cannot import).
@@ -526,7 +526,7 @@ export function filterStrip(all: readonly StripTab[], query: string, statusWord:
   return all.filter((x) => {
     const hay = (x.kind === "file"
       ? `${fileTabLabel(x.file.path)} ${x.file.repo} ${shownRepo(x.file.repo)} pinned file ${x.file.path}`
-      : `${x.tab.label} ${x.tab.repo} ${shownRepo(x.tab.repo)} ${statusWord(x.tab.status)}`).toLowerCase();
+      : `${x.tab.label} ${x.tab.repo} ${shownRepo(x.tab.repo)} ${statusWord(x.tab.status)} ${x.tab.id}`).toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }

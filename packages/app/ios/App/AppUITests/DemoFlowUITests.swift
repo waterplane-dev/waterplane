@@ -34,8 +34,25 @@ final class DemoFlowUITests: XCTestCase {
     }
 
     func testDemoFlow() throws {
-        // 1. Launch: the recording starts here.
+        // 1. Launch from the home screen, by its icon: App Review wants the film to start with the
+        //    app launch, and the 2026-12-07 film began inside Settings (where the recording was
+        //    started), so neither the home screen nor the icon was ever on it. A fresh launch +
+        //    terminate first resets the WebView to its first screen without being filmed as such.
         app.launch()
+        app.terminate()
+        XCUIDevice.shared.press(.home)
+        pause(4)
+        // The icon's name is the app's display name, handed in by ios-demo-flow.sh from Info.plist
+        // (TEST_RUNNER_DEMO_ICON_NAME reaches the runner as DEMO_ICON_NAME), so it is spelled once.
+        let iconName = ProcessInfo.processInfo.environment["DEMO_ICON_NAME"] ?? ""
+        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons[iconName]
+        if !iconName.isEmpty && icon.waitForExistence(timeout: 5) {
+            icon.tap()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the app did not come up from its icon")
+        } else {
+            print("[demo-flow] no home-screen icon named \"\(iconName)\"; launching directly")
+            app.launch()
+        }
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view never appeared")
         pause(3)
 
@@ -55,8 +72,10 @@ final class DemoFlowUITests: XCTestCase {
         pause(4)
 
         // 4. Start a session in todo-garden: Claude Code's own screen; the demo types the prompt,
-        //    sends it, and the reply runs the build and both device screenshots.
-        newSession.tap()
+        //    sends it, and the reply runs the build and both device screenshots. The repo list is
+        //    sorted by activity, so the first "New session" is not always todo-garden's: the
+        //    2026-12-07 film opened an empty pocket-notes session and sat on it for 45 s.
+        newSessionButton(inRepo: "todo-garden").tap()
         pause(4)
         if !text(containing: "New screenshot in todo-garden").waitForExistence(timeout: 45) {
             print("[demo-flow] the screenshot notice did not show; going on")
@@ -91,6 +110,20 @@ final class DemoFlowUITests: XCTestCase {
 
     private func button(containing label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    }
+
+    /// The "New session" button under a repo's name: the first one at or below that name.
+    private func newSessionButton(inRepo repo: String) -> XCUIElement {
+        let fallback = button(containing: "New session")
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", repo)).firstMatch
+        guard name.waitForExistence(timeout: wait) else {
+            print("[demo-flow] repo \"\(repo)\" not found; using the first New session")
+            return fallback
+        }
+        let top = name.frame.minY - 4
+        let below = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "New session"))
+            .allElementsBoundByIndex.filter { $0.frame.minY >= top }
+        return below.min { $0.frame.minY < $1.frame.minY } ?? fallback
     }
 
     private func text(containing label: String) -> XCUIElement {

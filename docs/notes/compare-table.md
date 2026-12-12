@@ -14,7 +14,7 @@ looked for in the vendor's pages and not found.
 | [Orca](vs-competitors.md#part-2g--orca) | Terminal view and chat UI | Yes | Not documented | Yes | Orca Relay (sign-in) or local network |
 | [SSH + tmux](vs-competitors.md#part-2d--ssh--tmux-from-a-phone-terminal-app-the-diy-baseline) | Yes, exact | Yes | By hand (SFTP) | Yes | None beyond SSH |
 
-Where waterplane loses, plainly: **no native iOS app** (iPhone gets the web app, not yet tested on a real one), one user, and away from home it needs a tailnet or a VPN of your own. Beyond these columns it
+Where waterplane loses, plainly: **the iPhone app is not in the App Store yet** (it waits for Apple's approval; until then iPhone gets the web app), one user, and away from home it needs a tailnet or a VPN of your own. Beyond these columns it
 also schedules against usage-limit resets, keeps token and cost history, and queues sends offline
 exactly once; the long document says where each of those was and was not found in the others.
 

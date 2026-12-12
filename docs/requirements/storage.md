@@ -59,3 +59,7 @@ All localStorage access goes through storage.ts, and a lint rule rejects direct 
 - asked: 2026-11-22
 - shipped: 5a282693e
 
+### R-storage-013 · shipped
+The disk-space screen lists Docker's unused images and build cache as one temporary row, sized as Docker reports it and included in clean all; deleting it prunes only those, never stopped containers or volumes.
+- asked: 2026-12-09
+- shipped: 120403bbb

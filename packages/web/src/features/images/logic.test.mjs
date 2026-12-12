@@ -10,6 +10,7 @@ import {
   NEWIMG_CAP, annReturnOverlay, dropStrip, findInStrips, galleryCtxForFile, isViewable, isVideoPath, markedRef,
   mergeNewImages, newFilesToast, ocrBlock, outboxCut, parkLane, pasteRepeatsHeld, pasteRoute, swapImageRef, trimNewImages, viewableStrip,
 } from "./logic.ts";
+import { cleanFavs, favLabel, favsOf, isFav, withFav } from "./logic.ts";
 
 const im = (relPath, extra = {}) => ({ name: relPath.split("/").pop(), relPath, mtime: 1, ...extra });
 
@@ -149,4 +150,35 @@ test("a paste of the picture already being marked is a repeat, never a second co
   assert.equal(pasteRepeatsHeld([b(1, 2, 4)], [b(1, 2, 3)]), false, "same size, other bytes");
   assert.equal(pasteRepeatsHeld([b(1, 2, 3), b(7)], [b(1, 2, 3)]), false, "one new picture: still asked");
   assert.equal(pasteRepeatsHeld([], [b(1)]), false);
+});
+
+// ── Favourite files ──
+
+test("cleanFavs drops junk and folds duplicates to the first star", () => {
+  assert.deepEqual(cleanFavs(null), []);
+  assert.deepEqual(cleanFavs([1, null, { repoId: "r" }, { path: "a" }, { repoId: "r", path: "a.md", at: 5 }, { repoId: "r", path: "a.md", at: 9 }]),
+    [{ repoId: "r", path: "a.md", at: 5 }]);
+  assert.deepEqual(cleanFavs([{ repoId: "r", path: "b", at: "x" }]), [{ repoId: "r", path: "b", at: 0 }]);
+});
+
+test("withFav appends, keeps a re-star's place, and removes", () => {
+  let l = withFav([], { repoId: "r", path: "a" }, true, 1);
+  l = withFav(l, { repoId: "r", path: "b" }, true, 2);
+  l = withFav(l, { repoId: "r", path: "a" }, true, 3);
+  assert.deepEqual(l.map((f) => [f.path, f.at]), [["a", 1], ["b", 2]]);
+  l = withFav(l, { repoId: "r", path: "a" }, false, 4);
+  assert.deepEqual(l.map((f) => f.path), ["b"]);
+});
+
+test("favsOf is one repo's list in starring order; the same path in two repos is two favourites", () => {
+  const l = [{ repoId: "x", path: "n", at: 3 }, { repoId: "r", path: "b", at: 2 }, { repoId: "r", path: "a", at: 1 }];
+  assert.deepEqual(favsOf(l, "r").map((f) => f.path), ["a", "b"]);
+  assert.deepEqual(favsOf(l, null), []);
+  assert.equal(isFav(l, "x", "n"), true);
+  assert.equal(isFav(l, "r", "n"), false);
+});
+
+test("favLabel splits name and folder", () => {
+  assert.deepEqual(favLabel("docs/acronyms.md"), { name: "acronyms.md", dir: "docs" });
+  assert.deepEqual(favLabel("README.md"), { name: "README.md", dir: null });
 });

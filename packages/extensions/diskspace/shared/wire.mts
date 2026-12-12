@@ -172,7 +172,7 @@ export const LARGE_TOP = 50;
 export const PUSH_CHANGED = "changed";
 
 /** What `remove` accepts, before anything else is looked at: a category and 16 hex, nothing path-shaped. */
-export const CANDIDATE_ID_RE = /^(cache|build|tmp|hf|ollama|wcache|wtemp):[0-9a-f]{16}$/;
+export const CANDIDATE_ID_RE = /^(cache|build|tmp|hf|ollama|docker|wcache|wtemp):[0-9a-f]{16}$/;
 
 // A type alias, not an interface: it must satisfy PluginMethods' index signature.
 export type DiskMethods = {

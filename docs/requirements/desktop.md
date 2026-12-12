@@ -157,3 +157,13 @@ A shortcut made of held modifiers and a digit or letter (⌘⇧5, ⌘⇧S) can b
 ### R-desktop-027 · shipped
 A person keeps their own saved shortcuts for the live desktop: each is a one-tap button at the start of the key row (right after type and ★), drawn as its chord (⌘⇧5) or its name with the chord. ★ opens a panel to add one (the modifiers, a key — one character or a name like Esc, Space, F5 — and an optional name), to save the last chord sent in this view with one tap, and to remove any. They stay on this phone, per desktop; nothing is saved without a tap.
 - asked: 2026-12-07 (owner: "a selection of such favorite shortcuts easily accessible that a user can define as he needs them")
+
+### R-desktop-028 · shipped
+While the live desktop's typing box is open, the sheet's header and the toolbar row with its stats line are hidden so the picture gets the room, and the view keeps the last place a tap or click went on the desktop (the field being typed into) in its middle, also while the phone's keyboard comes up. The first time per open view a toast says so and names the way back: the box's close, or Back.
+- asked: 2026-12-07 (owner, marked screenshot: "hide the marked wp elements to maximize remote desktop screen share space and keep the thing in center that I pointed at last")
+- shipped: e69280010
+
+### R-desktop-029 · shipped
+The live desktop's close is an icon-only X, the last button on the header's row at the top right, never a worded button wrapping onto a row of its own.
+- asked: 2026-12-07 (owner, marked screenshot: "move this as small x button without text to the upright")
+- shipped: 073d249ee

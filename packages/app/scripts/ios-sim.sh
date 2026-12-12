@@ -68,10 +68,11 @@ if [ "${IOS_SIM_SKIP_BUILD:-0}" != 1 ]; then
   [ -f "$web_out/index.html" ] || die "web build produced no index.html"
   say "cap sync ios"
   (cd "$app_dir" && WATERPLANE_APP_WEBDIR="$web_out" npx cap sync ios)
-  say "xcodebuild (simulator, unsigned)"
+  build_no="$("$root/tools/apple-build-number.sh")"
+  say "xcodebuild (simulator, unsigned), build number $build_no"
   xcodebuild -project "$app_dir/ios/App/App.xcodeproj" -scheme App -configuration Debug \
     -sdk iphonesimulator -destination "id=$udid" -derivedDataPath "$build_dir/dd" \
-    CODE_SIGNING_ALLOWED=NO build -quiet
+    CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$build_no" build -quiet
 fi
 [ -d "$app_path" ] || die "no build at $app_path"
 

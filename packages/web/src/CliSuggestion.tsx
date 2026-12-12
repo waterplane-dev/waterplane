@@ -1,4 +1,4 @@
-import { Lightbulb, PencilLine, X } from "lucide-react";
+import { Lightbulb, PencilLine, Send, X } from "lucide-react";
 import { isShellSuggestion, SHELL_SUGGESTION_WHY } from "./cliSuggest";
 import { track } from "./usage";
 
@@ -9,14 +9,16 @@ import { track } from "./usage";
  * terminal, and on a Questions card. A shell proposal is shown but never a
  * button (`cliSuggest.ts`).
  *
- * A tap TAKES the words into the session's message box, never sends them
- * (R-input-022): the person edits them there and sends with the box's own
- * Send. `onTake` must be `compose.seedDraft` — an APPEND onto anything
- * already typed (`local/no-draft-clobber`).
+ * Two taps (R-input-022): the words (or the pen) TAKE them into the
+ * session's message box to edit first — `onTake` must be `compose.seedDraft`,
+ * an APPEND onto anything already typed (`local/no-draft-clobber`); the send
+ * arrow sends them as they are — `onSend` must be the durable compose path
+ * (queued, echo-checked, Return proven host-side).
  */
-export function CliSuggestion({ text, onTake, onDismiss, ev }: {
+export function CliSuggestion({ text, onTake, onSend, onDismiss, ev }: {
   text: string;
   onTake: (text: string) => void;
+  onSend: (text: string) => void;
   /** Absent where the card is the place to dismiss from (Questions). */
   onDismiss?: () => void;
   /** Usage-event suffix: where the tap happened. */
@@ -40,10 +42,15 @@ export function CliSuggestion({ text, onTake, onDismiss, ev }: {
           <div className="approve-hint">{SHELL_SUGGESTION_WHY}</div>
         </>
       ) : (
-        <button className="cli-sug-send" aria-label={`put into the message box: ${text}`} onClick={() => { track(`action:${ev}.cliSuggest.take`); onTake(text); }}>
-          <span className="cli-sug-text">{text}</span>
-          <PencilLine size={15} />
-        </button>
+        <div className="cli-sug-row">
+          <button className="cli-sug-send" aria-label={`put into the message box to edit: ${text}`} onClick={() => { track(`action:${ev}.cliSuggest.take`); onTake(text); }}>
+            <span className="cli-sug-text">{text}</span>
+            <PencilLine size={15} />
+          </button>
+          <button className="cli-sug-go" aria-label={`send now: ${text}`} onClick={() => { track(`action:${ev}.cliSuggest.send`); onSend(text); }}>
+            <Send size={16} />
+          </button>
+        </div>
       )}
     </div>
   );

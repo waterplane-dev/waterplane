@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foundRows, healthVerdict, passwordSentence, emptyFoundText, foundSub } from "../../hostDiscover.ts";
-import { pairLinkOf, pairModes, pairWebUrl, pairShareText, canCopyDirectly, CLIPBOARD_NEEDS_HTTPS } from "./pairShare.ts";
+import { pairLinkOf, pairModes, pairTypedBase, pairWebUrl, pairShareText, canCopyDirectly, CLIPBOARD_NEEDS_HTTPS } from "./pairShare.ts";
 
 const peer = (name, addr, gated = false) => ({ name, addr, os: "linux", gated });
 const saved = (id, base) => ({ id, name: id, base });
@@ -74,17 +74,25 @@ test("a desktop with no tailnet shows the deep link: its landing URL would burn 
 test("a new phone with no Tailscale gets the LAN deep link, and a landing URL never carries the LAN address", () => {
   const m = { base: "http://100.64.0.5:8770", lanBase: "http://192.168.1.20:8770", landingUrl: "http://100.64.0.5:8770/pair/ABCDEFGH", deepLink: "waterplane://pair?u=t&c=ABCDEFGH&l=x", lanDeepLink: "waterplane://pair?u=lan&c=ABCDEFGH", code: "ABCDEFGH" };
   assert.equal(pairLinkOf(m), m.landingUrl, "the sheet opens as it always did");
-  assert.equal(pairLinkOf(m, true), m.lanDeepLink);
-  assert.match(pairShareText(m, null, true), /waterplane:\/\/pair\?u=lan/);
-  assert.doesNotMatch(pairShareText(m, null, true), /\/pair\/ABCDEFGH/);
-  assert.equal(pairLinkOf({ ...m, lanDeepLink: undefined }, true), m.landingUrl, "no LAN bound: nothing to offer");
+  assert.equal(pairLinkOf(m, "lanApp"), m.lanDeepLink);
+  assert.match(pairShareText(m, null, "lanApp"), /waterplane:\/\/pair\?u=lan/);
+  assert.doesNotMatch(pairShareText(m, null, "lanApp"), /\/pair\/ABCDEFGH/);
+  assert.equal(pairLinkOf({ ...m, lanDeepLink: undefined }, "lanApp"), m.landingUrl, "no LAN bound: nothing to offer");
+});
+
+test("a phone with the app and Tailscale gets the tailnet deep link, so the camera opens the app, not a browser", () => {
+  const m = { base: "https://desk.example.ts.net", lanBase: "http://192.168.1.20:8770", landingUrl: "https://desk.example.ts.net/pair/ABCDEFGH", deepLink: "waterplane://pair?u=t&c=ABCDEFGH", lanDeepLink: "waterplane://pair?u=lan&c=ABCDEFGH", code: "ABCDEFGH" };
+  assert.equal(pairLinkOf(m, "tailnetApp"), m.deepLink);
+  assert.equal(pairTypedBase(m, "tailnetApp"), "desk.example.ts.net");
+  assert.equal(pairTypedBase(m, "lanApp"), "192.168.1.20:8770");
+  assert.equal(pairLinkOf(m, "tailnet"), m.landingUrl);
 });
 
 test("the browser QR is offered whenever the Wi-Fi is bound, and carries the address with no code", () => {
   const both = { base: "http://100.64.0.5:8770", lanBase: "http://192.168.1.20:8770", lanDeepLink: "waterplane://pair?u=lan&c=ABCDEFGH" };
-  assert.deepEqual(pairModes(both), ["tailnet", "lanApp", "lanWeb"]);
+  assert.deepEqual(pairModes(both), ["tailnetApp", "lanApp", "tailnet", "lanWeb"]);
   assert.deepEqual(pairModes({ base: both.lanBase, lanBase: both.lanBase }), ["lanApp", "lanWeb"], "no tailnet: the app QR first");
-  assert.deepEqual(pairModes({ base: both.base }), ["tailnet"], "no Wi-Fi bound: nothing to add");
+  assert.deepEqual(pairModes({ base: both.base }), ["tailnetApp", "tailnet"], "no Wi-Fi bound: app or web over the tailnet");
   assert.equal(pairWebUrl(both), "http://192.168.1.20:8770/");
   assert.doesNotMatch(pairWebUrl(both), /ABCDEFGH|pair/);
   assert.equal(pairWebUrl({ base: both.base }), null);

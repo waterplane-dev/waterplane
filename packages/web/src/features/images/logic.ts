@@ -271,3 +271,59 @@ export function pasteRoute(p: {
   if (p.sheet && !p.inCompose) return "ignore";
   return "route";
 }
+
+// ── Favourite files ───────────────────────────────────────────────────────
+// Files of a repo a person opens again and again — an acronym table, a
+// runbook — kept as a list the session header's heart opens in one tap
+// (`FavFiles.tsx`). Not the tab strip's pins (`sessionTabs.ts` `FileTab`): a
+// pin is a TAB, drawn among the sessions on every screen; a favourite stays
+// out of sight until the heart on THIS repo's header is tapped, so a dozen of
+// them cost no room. Per host (`storage.ts`): a path names a file on ONE desktop.
+
+export interface FavFile {
+  repoId: string;
+  /** Worktree-relative path. */
+  path: string;
+  /** Epoch ms it was starred: the list reads in that order, oldest first. */
+  at: number;
+}
+
+const keyOf = (f: { repoId: string; path: string }): string => `${f.repoId}:${f.path}`;
+
+/** The stored list with junk dropped and duplicates folded to the first star. */
+export function cleanFavs(raw: unknown): FavFile[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: FavFile[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const { repoId, path, at } = r as Partial<FavFile>;
+    if (typeof repoId !== "string" || !repoId || typeof path !== "string" || !path) continue;
+    const k = keyOf({ repoId, path });
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ repoId, path, at: typeof at === "number" && Number.isFinite(at) && at > 0 ? at : 0 });
+  }
+  return out;
+}
+
+/** Star (appended) or unstar. Never in place; a re-star keeps its first place. */
+export function withFav(list: readonly FavFile[], f: { repoId: string; path: string }, on: boolean, now: number): FavFile[] {
+  const k = keyOf(f);
+  const had = list.find((x) => keyOf(x) === k);
+  if (on) return had ? [...list] : [...list, { repoId: f.repoId, path: f.path, at: now }];
+  return list.filter((x) => keyOf(x) !== k);
+}
+
+export const isFav = (list: readonly FavFile[], repoId: string, path: string): boolean =>
+  list.some((x) => x.repoId === repoId && x.path === path);
+
+/** One repo's favourites, in the order they were starred. */
+export const favsOf = (list: readonly FavFile[], repoId: string | null | undefined): FavFile[] =>
+  repoId ? list.filter((x) => x.repoId === repoId).sort((a, b) => a.at - b.at) : [];
+
+/** A row's two lines: the file's name, and the folder it sits in (absent at the top). */
+export function favLabel(path: string): { name: string; dir: string | null } {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? { name: path, dir: null } : { name: path.slice(i + 1) || path, dir: path.slice(0, i) || null };
+}

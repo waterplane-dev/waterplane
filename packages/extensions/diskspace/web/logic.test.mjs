@@ -43,6 +43,8 @@ test("the delete question names the size, when it was measured and what puts it 
   const o = deleteAsk(e({ id: "ollama:0123456789abcdef", group: "Ollama", label: "qwen3:30b", note: "Same ID as qwen3:latest: one copy on disk" }), 5, ago);
   assert.ok(o.lines.includes("Same ID as qwen3:latest: one copy on disk"));
   assert.match(o.lines.at(-1), /ollama rm/);
+  const d = deleteAsk(e({ id: "docker:0123456789abcdef", group: "Docker", label: "unused images and build cache" }), 5, ago);
+  assert.match(d.lines.at(-1), /docker image prune -a.*docker builder prune -a/);
 });
 
 test("clean all lists the total and the rows", () => {

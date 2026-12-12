@@ -2,7 +2,7 @@
  * The disk-space extension's host half: the methods the phone's sheet calls (`shared/wire.mts`) over
  * the engine (`engine.mts`). Contributed through the same `HostPluginApi` an external plugin gets.
  *
- * Spends nothing: `du`, `find`, `git check-ignore` and `ollama list|rm`, each by `execFile`/`spawn`
+ * Spends nothing: `du`, `find`, `git check-ignore`, `ollama list|rm` and `docker system df` / `docker image|builder prune`, each by `execFile`/`spawn`
  * with no shell and a time bound. Nothing runs until the phone asks — no poller.
  */
 import { access, readFile, stat } from "node:fs/promises";
@@ -32,9 +32,18 @@ export const OLLAMA_PLACES: Record<DiskProfile, readonly string[]> = {
 };
 
 async function findOllama(profile: DiskProfile): Promise<string | null> {
-  for (const p of OLLAMA_PLACES[profile]) { try { await access(p); return p; } catch { /* next */ } }
+  return firstOf(OLLAMA_PLACES[profile]);
+}
+
+async function firstOf(places: readonly string[]): Promise<string | null> {
+  for (const p of places) { try { await access(p); return p; } catch { /* next */ } }
   return null;
 }
+
+/** Where each system's docker CLI lives (OrbStack, Docker Desktop, Homebrew; the distro's package). */
+export const dockerPlaces = (profile: DiskProfile, home: string): readonly string[] => profile === "mac"
+  ? ["/usr/local/bin/docker", "/opt/homebrew/bin/docker", join(home, ".orbstack/bin/docker"), "/Applications/Docker.app/Contents/Resources/bin/docker"]
+  : ["/usr/bin/docker", "/usr/local/bin/docker"];
 
 /**
  * Which desktop this is, decided once: a Mac, plain Linux, or Linux inside Windows' WSL — the same
@@ -117,11 +126,13 @@ export async function defaultRoots(): Promise<Roots> {
     // Claude Code keeps session scratch folders under /tmp/claude-<uid> (on a Mac /tmp is /private/tmp).
     tmpRoot: profile === "mac" ? `/private/tmp/claude-${userInfo().uid}` : `/tmp/claude-${userInfo().uid}`,
     androidSdk: (process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || "").trim() || (profile === "mac" ? join(home, "Library", "Android", "sdk") : join(home, "Android", "Sdk")),
+    avdHome: (process.env.ANDROID_AVD_HOME || "").trim() || join((process.env.ANDROID_USER_HOME || "").trim() || join(home, ".android"), "avd"),
     duBin: "/usr/bin/du",
     gitBin: "git",
     findBin: "/usr/bin/find",
     mdfindBin: profile === "mac" ? "/usr/bin/mdfind" : null,
     ollamaBin: await findOllama(profile),
+    dockerBin: await firstOf(dockerPlaces(profile, home)),
     duTimeoutMs: 120_000,
     concurrency: 4,
     walkDepth: 8,

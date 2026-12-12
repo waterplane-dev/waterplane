@@ -5,11 +5,14 @@
  * the APK), the code as text for typing into another phone's "pair with code",
  * and the landing address. A desktop with no tailnet shows the deep link
  * instead (`pairLinkOf`): its landing URL is a plain address, and opening that burns the code.
- * A desktop with both offers the same for a new phone with no Tailscale: the landing URL is a tailnet
- * address that phone cannot reach, and the sheet's QR never carried the deep link's `l=`.
- * A third QR (`lanWeb`) is the plain Wi-Fi address alone, for a phone with neither the app nor
- * Tailscale: no code (a plain socket burns one), the browser signs in with the LAN password, and the
- * card says what plain http costs.
+ *
+ * Which QR is drawn is a question asked FIRST — "what is on the other phone?" — one radio row per QR
+ * this mint can draw (`pairModes`), each saying what the camera will open. It used to be a QR with
+ * switches under it ("no Tailscale on it? …"), and a person with the app on an iPhone found the QR
+ * that opens the app only after a while (owner, 2026-12-11): the default landing page opens in the
+ * browser, because no app can claim a person's own `*.ts.net` name.
+ * The plain Wi-Fi QR (`lanWeb`) holds no code (a plain socket burns one); the browser signs in with
+ * the LAN password, and the card says what plain http costs.
  *
  * Works in the browser PWA too (D10): minting needs a trusted, signed-in
  * caller, which this page already is. The countdown runs from when THIS phone
@@ -17,47 +20,55 @@
  * agree, and a code that reads "expired" a few seconds early costs one tap on
  * "new code", while one that reads valid after it died costs a failed pairing.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
 import { PASSIVE_PAIR_NOTE, PAIR_TTL_MS, formatPairCode, type PairMintResponse } from "@waterplane/shared";
-import { Baby, Check, Clock, Copy, ExternalLink, Globe, Loader2, Network, QrCode, RotateCw, Smartphone, Wifi, type LucideIcon } from "lucide-react";
+import { Baby, Check, Clock, Copy, ExternalLink, Loader2, QrCode, RotateCw, Smartphone } from "lucide-react";
 import { Sheet } from "../../Sheet";
 import { api, copyText } from "../../api";
 import { isNativeShell } from "../../hostUrl";
 import { openExternal } from "../../openExternal";
 import { PairCopyRows } from "./PairCopyRows";
-import { pairLanOnly, pairLinkOf, pairModes, pairWebUrl, type PairQrMode } from "./pairShare";
+import { pairLanOnly, pairLinkOf, pairModes, pairTypedBase, pairWebUrl, type PairQrMode } from "./pairShare";
 import { useCore } from "../../sdk";
 import { codeLeftText, qrPath } from "./logic";
-import { Button } from "../../kit";
+import { Button, RadioRows, type RadioOption } from "../../kit";
 import { SetNote, SetWarn } from "../../SettingsKit";
 
 const ICON = 16;
 const QUIET = 4;
-/** Tailscale's Android app, for the sentence under the code. */
-const TAILSCALE_ANDROID = "https://play.google.com/store/apps/details?id=com.tailscale.ipn";
+/** Tailscale's download page: it sends each phone to its own store. */
+const TAILSCALE_GET = "https://tailscale.com/download";
 
-// closed: PairQrMode is this sheet's own state, never on the wire
-const MODE_ICON: Record<PairQrMode, LucideIcon> = { tailnet: Network, lanApp: Wifi, lanWeb: Globe };
-// closed: PairQrMode is this sheet's own state, never on the wire
-const MODE_TITLE: Record<PairQrMode, string> = {
-  tailnet: "the QR for a phone signed in to your tailnet",
-  lanApp: "the QR that opens the app over this Wi-Fi",
-  lanWeb: "the Wi-Fi address for a browser, signed in with the LAN password",
-};
+/**
+ * One row per QR, worded by what the new phone has and what its camera will then open. `lanOnly`: the
+ * desktop has no tailnet, so Tailscale is no part of the question.
+ */
+function modeOption(mode: PairQrMode, lanOnly: boolean): RadioOption<PairQrMode> {
+  switch (mode) {
+    case "tailnetApp": return { key: mode, label: "The app and Tailscale", note: "The camera opens the app with this desktop and the code filled in." };
+    case "lanApp": return lanOnly
+      ? { key: mode, label: "The app", note: "The camera opens the app with this desktop and the code filled in." }
+      : { key: mode, label: "The app, but no Tailscale", note: "The camera opens the app, which connects over this Wi-Fi." };
+    case "tailnet": return { key: mode, label: "Tailscale, but no app yet", note: "The camera opens a page in the browser: the web version, and the app to download." };
+    case "lanWeb": return lanOnly
+      ? { key: mode, label: "No app", note: "The camera opens this desktop in the browser, signed in with the LAN password." }
+      : { key: mode, label: "Neither", note: "The camera opens this desktop in the browser over the Wi-Fi, signed in with the LAN password." };
+  }
+}
 
 /**
  * The browser QR: the plain Wi-Fi address and nothing else. It holds no code, so it neither expires
  * nor takes the passive scope, and the sheet shows neither for it.
  */
-function WebQrCard({ url, passwordSet, children }: { url: string; passwordSet: boolean; children: ReactNode }) {
+function WebQrCard({ url, passwordSet }: { url: string; passwordSet: boolean }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const shown = url.replace(/^https?:\/\/|\/$/g, "");
   return (
     <section className="pair-card pair-card-qr">
       <Qr text={url} />
       <SetNote className="pair-centre">
-        For a phone without the app: the camera opens <code style={{ userSelect: "text", WebkitUserSelect: "text" }}>{shown}</code> in
+        The camera opens <code style={{ userSelect: "text", WebkitUserSelect: "text" }}>{shown}</code> in
         the browser. Sign in there with the LAN password; no code is needed. A browser cannot add this page to the
         Home Screen or open it offline.
       </SetNote>
@@ -75,16 +86,8 @@ function WebQrCard({ url, passwordSet, children }: { url: string; passwordSet: b
         {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "copied" : "copy address"}
       </Button>
       {copied === false && <SetNote>Copy did not work here — press and hold the address to select it.</SetNote>}
-      {children}
     </section>
   );
-}
-
-/** The switch to another QR, worded from where the sheet is now. */
-function modeLabel(to: PairQrMode, from: PairQrMode): string {
-  if (to === "tailnet") return "it has Tailscale: show the usual QR";
-  if (to === "lanWeb") return "no app on it? show the browser QR";
-  return from === "tailnet" ? "no Tailscale on it? show the Wi-Fi QR" : "it has the app: show the app QR";
 }
 
 /**
@@ -153,28 +156,35 @@ export function HostQrSheet() {
 
   const here = appMayBeHere();
   const modes = minted.s === "ok" ? pairModes(minted.m) : [];
-  const mode: PairQrMode = want && modes.includes(want) ? want : modes[0] ?? "tailnet";
-  // `pairLinkOf` already draws the plain deep link on a desktop with no tailnet, so "lanApp" is enough.
-  const overLan = mode === "lanApp";
-  const switches = modes.filter((x) => x !== mode).map((x) => {
-    const Icon = MODE_ICON[x];
-    return (
-      <Button key={x} title={MODE_TITLE[x]} onClick={() => { c.say.track(`action:hosts.pairQr.${x}`); setWant(x); }}>
-        <Icon size={13} /> {modeLabel(x, mode)}
-      </Button>
-    );
-  });
+  const mode: PairQrMode = want && modes.includes(want) ? want : modes[0] ?? "tailnetApp";
+  const lanOnly = minted.s === "ok" && pairLanOnly(minted.m);
+  const forApp = mode === "tailnetApp" || mode === "lanApp";
+  const overWifi = mode === "lanApp" || mode === "lanWeb" || lanOnly;
 
   return (
     <Sheet title="Pair another phone" icon={<QrCode size={ICON} />} onClose={() => c.nav.close("pairqr")}>
       <div className="sheet-body pair-sheet">
-        {mode !== "lanWeb" && <section className="pair-card">
-          <label className="pair-passive" title="the new phone gets app updates only; a PIN unlocks the rest for 30 minutes">
-            <input type="checkbox" checked={passive} onChange={(e) => { const on = e.target.checked; setPassive(on); c.say.track("action:hosts.pairPassive"); void mint(on); }} />
-            <Baby size={15} /> Passive device — app updates only
-          </label>
-          {passive && <SetNote>{PASSIVE_PAIR_NOTE} Nothing else works on it until it is unlocked with the PIN (Settings › Connection › Paired devices sets the PIN).</SetNote>}
-        </section>}
+        {minted.s === "ok" && left && here && mode !== "lanWeb" && (
+          <>
+            <section className="pair-card">
+              <div className="pair-card-head"><Smartphone size={15} /> The app is on this phone</div>
+              <Button variant="primary" className="pair-wide" onClick={() => { c.say.track("action:hosts.pairThisPhone"); window.location.href = minted.m.deepLink; }}>
+                <Smartphone size={15} /> open the app on this phone
+              </Button>
+              <SetNote>
+                It opens with this desktop and code filled in — tap pair there. If nothing opens, the app is not installed.
+              </SetNote>
+            </section>
+            <div className="pair-or">or on another phone</div>
+          </>
+        )}
+        {minted.s === "ok" && (
+          <section className="pair-card">
+            <div className="pair-card-head">What is on the other phone?</div>
+            <RadioRows label="What is on the other phone?" options={modes.map((x) => { const o = modeOption(x, lanOnly); return x === mode ? o : { ...o, note: undefined }; })} value={mode}
+              onChange={(x) => { c.say.track(`action:hosts.pairQr.${x}`); setWant(x); }} />
+          </section>
+        )}
         {minted.s === "busy" && (
           <div className="pair-state"><Loader2 size={18} className="spin" /> asking the desktop for a code…</div>
         )}
@@ -192,64 +202,54 @@ export function HostQrSheet() {
         )}
         {minted.s === "ok" && left && mode !== "lanWeb" && (
           <>
-            {here && (
-              <section className="pair-card">
-                <div className="pair-card-head"><Smartphone size={15} /> The app is on this phone</div>
-                <Button variant="primary" className="pair-wide" onClick={() => { c.say.track("action:hosts.pairThisPhone"); window.location.href = minted.m.deepLink; }}>
-                  <Smartphone size={15} /> open the app on this phone
-                </Button>
-                <SetNote>
-                  It opens with this desktop and code filled in — tap pair there. If nothing opens, the app is not installed.
-                </SetNote>
-              </section>
-            )}
-            {here && <div className="pair-or">or on another phone</div>}
             <section className="pair-card pair-card-qr">
-              <Qr text={pairLinkOf(minted.m, overLan)} />
+              <Qr text={pairLinkOf(minted.m, mode)} />
               <div className="pair-code">{formatPairCode(minted.m.code)}</div>
               <div className="pair-ttl"><Clock size={12} /> {left} · works once</div>
+              {forApp || lanOnly ? (
+                <SetNote className="pair-centre">
+                  Scan with the other phone's camera. If the app does not open, choose "Pair with code" in it and type
+                  this code with the address <code>{pairTypedBase(minted.m, mode)}</code>.
+                </SetNote>
+              ) : (
+                <SetNote className="pair-centre">
+                  Scan with the other phone's camera. The web version needs no code on your tailnet; the code is for
+                  the app's "Pair with code" once it is installed, with the address <code>{pairTypedBase(minted.m, mode)}</code>.
+                </SetNote>
+              )}
               {minted.m.updateKeyFingerprint && (
                 <SetNote className="pair-centre">
                   Update key, for the question the app asks after pairing: <code style={{ overflowWrap: "anywhere" }}>{minted.m.updateKeyFingerprint}</code>
                 </SetNote>
               )}
-              <SetNote className="pair-centre">
-                Scan with the other phone's camera, or type the code into its "pair with code" with the address{" "}
-                <code>{(overLan ? minted.m.lanBase ?? minted.m.base : minted.m.base).replace(/^https?:\/\//, "")}</code>.
-              </SetNote>
-              {switches}
             </section>
             <section className="pair-card">
-              <PairCopyRows m={minted.m} hostName={null} overLan={overLan} />
+              <label className="pair-passive" title="the new phone gets app updates only; a PIN unlocks the rest for 30 minutes">
+                <input type="checkbox" checked={passive} onChange={(e) => { const on = e.target.checked; setPassive(on); c.say.track("action:hosts.pairPassive"); void mint(on); }} />
+                <Baby size={15} /> Passive device — app updates only
+              </label>
+              {passive && <SetNote>{PASSIVE_PAIR_NOTE} Nothing else works on it until it is unlocked with the PIN (Settings › Connection › Paired devices sets the PIN).</SetNote>}
+            </section>
+            <section className="pair-card">
+              <PairCopyRows m={minted.m} hostName={null} mode={mode} />
             </section>
           </>
         )}
         {minted.s === "ok" && mode === "lanWeb" && minted.m.lanBase && (
-          <WebQrCard url={pairWebUrl(minted.m) ?? minted.m.lanBase} passwordSet={!!minted.m.secure}>{switches}</WebQrCard>
+          <WebQrCard url={pairWebUrl(minted.m) ?? minted.m.lanBase} passwordSet={!!minted.m.secure} />
         )}
-        {mode === "lanWeb" ? null : minted.s === "ok" && pairLanOnly(minted.m) ? (
+        {minted.s === "ok" && overWifi && mode !== "lanWeb" && (
           <div className="pair-foot">
             <SetNote>
-              This desktop has no Tailscale address, so the QR opens the app and never a web page. Install the app
-              first, and put the new phone on the same Wi-Fi as the desktop.
+              {lanOnly ? "This desktop has no Tailscale address, so the" : "The"} other phone must be on the same Wi-Fi as the desktop.
             </SetNote>
           </div>
-        ) : overLan ? (
+        )}
+        {minted.s === "ok" && mode === "tailnet" && (
           <div className="pair-foot">
-            <SetNote>
-              This QR opens the app and never a web page. Install the app first, and put the new phone on the same
-              Wi-Fi as the desktop.
-            </SetNote>
-          </div>
-        ) : (
-          <div className="pair-foot">
-            <SetNote>The new phone needs Tailscale signed in to the same tailnet.</SetNote>
-            <SetNote>
-              No app needed: the QR opens a page with "use web version" — that address is the whole app,
-              and on your tailnet it needs no code. The code is for the app's "pair with code".
-            </SetNote>
-            <Button onClick={() => { if (!openExternal(TAILSCALE_ANDROID)) c.say.toast("could not open the link"); }}>
-              <ExternalLink size={13} /> Tailscale for Android
+            <SetNote>The other phone needs Tailscale signed in to the same tailnet as this desktop.</SetNote>
+            <Button onClick={() => { if (!openExternal(TAILSCALE_GET)) c.say.toast("could not open the link"); }}>
+              <ExternalLink size={13} /> get Tailscale
             </Button>
           </div>
         )}

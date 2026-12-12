@@ -396,7 +396,7 @@
 
 /* New-image strip (agent-produced images this turn) */
 .newimg-strip { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--gutter); overflow-x: auto; background: var(--panel); border-top: 1px solid var(--accent); }
-.newimg-ctl { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); }
+.newimg-ctl { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); } /* both on the gutter: centred, the narrower hide sat inside it */
 .newimg-label { flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-4); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--accent); }
 .newimg { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--sp-2); align-items: stretch; }
 .newimg-thumb { position: relative; width: 56px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-8); overflow: hidden; background: var(--media-bg); cursor: pointer; }

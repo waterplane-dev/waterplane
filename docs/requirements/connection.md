@@ -235,3 +235,7 @@ The speed test draws a live throughput graph of download and upload over time, k
 - asked: 2026-11-21
 - shipped: 60c481416, f74aee6d4
 
+
+### R-connection-043 · requested
+"Pair another phone" first asks what is on the other phone (the app and Tailscale, the app without Tailscale, Tailscale without the app, neither), each answer saying what the camera will open, and then draws only the QR that fits. The default is the app with Tailscale, whose QR opens the app straight away on Android and iPhone alike instead of a page in the browser.
+- asked: 2026-12-11

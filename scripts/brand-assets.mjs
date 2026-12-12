@@ -5,6 +5,7 @@
 // Rasteriser: @resvg/resvg-js (a root devDependency; no ImageMagick or system tools needed).
 // The generator never reads a PNG as input. It records outputs + input hash in brand/outputs.json.
 import { createHash } from "node:crypto";
+import zlib from "node:zlib";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BRAND = path.join(ROOT, "brand");
 const WEB = "packages/web/public/assets";
 const RES = "packages/app/android/app/src/main/res";
+const IOSICON = "packages/app/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png";
 const DEVRES = "packages/app/android/app/src/dev/res"; // dev flavor overrides main by resource name
 const DEV_ORANGE = "#E8590C"; // deliberately not the brand amber: the marker must read as "not the real one"
 const INPUTS = [
@@ -43,6 +45,30 @@ async function loadResvg() {
 }
 
 const png = (svg, w) => Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: w } }).render().asPng());
+// App Store Connect refuses an app icon with an alpha channel, opaque or not: RGB, no alpha.
+function pngRgb(svg, w) {
+  const img = new Resvg(svg, { fitTo: { mode: "width", value: w } }).render();
+  const { width, height, pixels } = img;
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 3 + 1)] = 0;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4, o = y * (width * 3 + 1) + 1 + x * 3;
+      raw[o] = pixels[i]; raw[o + 1] = pixels[i + 1]; raw[o + 2] = pixels[i + 2];
+    }
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const v of b) c = crcTable[(c ^ v) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
 const body = (svg) => svg.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 const wrap = (w, h, inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${inner}</svg>`;
 // Place a 512- or 108-unit artwork inside a larger canvas.
@@ -71,6 +97,12 @@ function webOutputs() {
   put(`${WEB}/icon-512-maskable.png`, png(wrap(108, 108, place(readIn("android-background.svg"), 108, 0, 0, 108) + place(readIn("android-foreground.svg"), 108, 0, 0, 108)), 512));
   put(`${WEB}/badge-96.png`, png(mono.replaceAll(foam, "#FFFFFF"), 96));
   put(`${WEB}/hero.png`, png(readIn("hero.svg"), 1600));
+}
+
+// The iPhone app icon (one 1024 px universal image, as Contents.json lists it). Like the
+// apple-touch-icon: full-bleed art on Night, iOS rounds the corners itself.
+function iosOutputs() {
+  put(IOSICON, pngRgb(wrap(512, 512, solid(512, 512, night) + place(readIn("icon.svg").replace('rx="114"', 'rx="0"'), 512, 0, 0, 512)), 1024));
 }
 
 function androidOutputs() {
@@ -255,7 +287,7 @@ async function main() {
     return;
   }
   await loadResvg();
-  webOutputs(); androidOutputs(); devAndroidOutputs(); docsOutputs();
+  webOutputs(); iosOutputs(); androidOutputs(); devAndroidOutputs(); docsOutputs();
   let changed = 0;
   for (const [p, data] of out) {
     const abs = path.join(ROOT, p);

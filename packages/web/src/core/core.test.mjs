@@ -425,6 +425,23 @@ test("secret fillers: labelFor words the button for this ask, null drops it, a t
   assert.deepEqual(items.map((e) => [e.key, e.label]), [["x:named", "for Password:"], ["x:plain", "plain"]]);
 });
 
+test("secret fillers: namedFor turns one entry into its named buttons, each opened by id; a throw drops them", () => {
+  const { core } = fakeCore();
+  const ctx = { sessionId: null, askLine: "a field", fill: () => true };
+  const opened = [];
+  const t = createSecretFillerTable([{ id: "v", secretFillers: [
+    { id: "short", label: "plain", icon: () => null, namedFor: () => [{ id: "a", label: "work mail" }, { id: "b", label: "gh pass" }],
+      openNamed: (_c, c, id) => opened.push([c.askLine, id]), open: () => opened.push("plain") },
+    { id: "none", label: "plain", icon: () => null, namedFor: () => [], open: () => {} },
+    { id: "broken", label: "plain", icon: () => null, namedFor: () => { throw new Error("boom"); }, open: () => {} },
+  ] }], () => core);
+  let items;
+  quietly(() => { items = t.items(ctx); });
+  assert.deepEqual(items.map((e) => [e.key, e.label]), [["v:short:a", "work mail"], ["v:short:b", "gh pass"]]);
+  items[1].open();
+  assert.deepEqual(opened, [["a field", "b"]]);
+});
+
 // ── hideWhen: a line that would only lead to "not here" is not drawn ──────────────────────────
 
 /** The shape of the Android apps extension's manifest (docs/notes/android-apps-architecture.md §3):

@@ -1,6 +1,6 @@
 {
   "inputs": "662ff5ff1eb2f5f278f0752b599a87e457642b2d75157024da5a83778cd7ab22",
-  "generator": "7f52c3b76ecbce7c2cef211fa15782d243fe0d915f8e9a416395cc3408bbe2fb",
+  "generator": "0faaeda0e280fe33d25610cb070f851d5fa6c37c82864ff1480f875d490aa570",
   "outputs": [
     "docs/assets/hero.svg",
     "docs/assets/icon-light.svg",
@@ -62,6 +62,7 @@
     "packages/app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
     "packages/app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
     "packages/app/android/app/src/main/res/values/ic_launcher_background.xml",
+    "packages/app/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
     "packages/vscode/icon.png",
     "packages/web/public/assets/apple-touch-icon.png",
     "packages/web/public/assets/badge-96.png",

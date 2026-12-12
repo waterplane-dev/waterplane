@@ -224,6 +224,8 @@ export const LS_PREFS = {
    * conversation.
    */
   tabOpens: lsKey("sessionTabs.opens"), tabFiles: lsKey("sessionTabs.files"), // pinned files: a choice, never in UI_RESET_KEYS
+  /** Favourite files per repo — the header heart's list (`features/images/FavFiles.tsx`). A choice, never in UI_RESET_KEYS. */
+  favFiles: lsKey("favFiles"),
   /**
    * This device's strip follows the order every device shares — `"0"` off,
    * absent ON. Per device: opting one screen out must not turn it off on the
