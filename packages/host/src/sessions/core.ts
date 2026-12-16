@@ -30,6 +30,7 @@ import type { LimitLogVerdict } from "../limitlog.js";
 import type { LimitRetry } from "../limitretry.js";
 import type { RenderRow } from "../render.js";
 import type { SessionScreenLog } from "../screenlog.js";
+import type { AuthorRef } from "../promptby.js";
 
 /** Persisted per-session record so boot can rebuild SessionInfo for a tmux
  *  session even if this process didn't start it (survives restart/crash).
@@ -809,7 +810,8 @@ export interface SessionCore {
   /** The newest real turn off the claude log. `tmux.ts`'s `reattach` and
    *  `turn.ts`'s `markIdle` stamp `lastTurnAt` with it. */
   lastTurnOf(cwd: string, claudeSessionId: string | undefined): number | null;
-  recordPrompt(id: string, text: string, kind: HistoryEntry["kind"]): void;
+  /** `by`: who wrote it (`promptby.ts`); absent = unknown. */
+  recordPrompt(id: string, text: string, kind: HistoryEntry["kind"], by?: AuthorRef): void;
   finalizeCapture(s: Session): void;
   loadSummary(id: string): { tab?: string } | null;
   loadHistory(id: string): HistoryEntry[];

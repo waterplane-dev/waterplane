@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  ACTION_IDS, OVERLAY_IDS, archiveBackendHint, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds, liveSessionFor,
+  ACTION_IDS, NOTE_DELAY_MS, OVERLAY_IDS, archiveBackendHint, bootReachNote, outageWhen, readingsLine, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds, liveSessionFor,
 } from "./logic.ts";
 
 const desc = (id, label, caps = {}, extra = {}) => ({ id, label, caps, ...extra });
@@ -77,4 +77,63 @@ test("the archive opens on the repo in context, else the first listed, else noth
   assert.equal(archiveStartRepo("r2", ["r1", "r2"]), "r2");
   assert.equal(archiveStartRepo(null, ["r1", "r2"]), "r1");
   assert.equal(archiveStartRepo(undefined, []), "");
+});
+
+// ── The reach guard (R-connection-046) ───────────────────────────────────
+
+test("an outage row's when-words: one day, or across midnight", () => {
+  const now = new Date(2026, 11, 13, 15, 0).getTime();
+  assert.equal(outageWhen(new Date(2026, 11, 12, 19, 20).getTime(), new Date(2026, 11, 12, 20, 1).getTime(), now), "yesterday 19:20–20:01");
+  assert.equal(outageWhen(new Date(2026, 11, 12, 23, 50).getTime(), new Date(2026, 11, 13, 0, 20).getTime(), now), "yesterday 23:50–today 00:20");
+});
+
+test("the readings line names only what the guard kept", () => {
+  assert.equal(readingsLine({ pressure: "critical", swapUsedGb: 31.4, swapFreeGb: 0.6 }), "memory pressure critical · swap 0.6 GB free of 32.0");
+  assert.equal(readingsLine({ internet: "down", dns: "failing", mystery: 3 }), "internet down · DNS failing");
+  assert.equal(readingsLine({}), "");
+});
+
+/** A fake link and clock for the note. */
+function rig(report) {
+  let online = true, now = 1_000_000, seen = null;
+  const subs = new Set(), timers = [], toasts = [];
+  let reads = 0;
+  const d = {
+    online: () => online, subscribe: (fn) => { subs.add(fn); return () => subs.delete(fn); },
+    read: async () => { reads += 1; return report; }, seen: () => seen, markSeen: (id) => { seen = id; },
+    toast: (t) => toasts.push(t), now: () => now,
+    setTimer: (fn, ms) => { const t = { fn, at: now + ms, live: true }; timers.push(t); return () => { t.live = false; }; },
+  };
+  const tick = async (ms) => { now += ms; for (const t of timers) if (t.live && t.at <= now) { t.live = false; t.fn(); } await new Promise((r) => setImmediate(r)); };
+  const link = (v) => { online = v; for (const f of subs) f(); };
+  return { d, tick, link, toasts, reads: () => reads, at: () => now };
+}
+
+test("R-connection-046 after a reconnect the cause of the gap just ended is named once", async () => {
+  const report = { ok: true, supported: true, beatAt: 0, version: 1, ongoing: null, outages: [] };
+  const r = rig(report);
+  bootReachNote(r.d);
+  await r.tick(NOTE_DELAY_MS); // the app-open read: nothing yet
+  r.link(false);
+  const downAt = r.at();
+  await r.tick(10 * 60_000);
+  report.outages = [{ id: "memory-1", start: downAt, end: r.at(), cause: "memory", readings: {}, action: "unloaded qwen3:32b" }];
+  r.link(true);
+  await r.tick(NOTE_DELAY_MS - 1);
+  assert.equal(r.toasts.length, 0, "waits for the guard's next run to have written the gap");
+  await r.tick(1);
+  assert.equal(r.toasts.length, 1);
+  assert.match(r.toasts[0], /out of reach for 10 min: memory ran out/);
+  r.link(false); await r.tick(5 * 60_000); r.link(true); await r.tick(NOTE_DELAY_MS);
+  assert.equal(r.toasts.length, 1, "the same outage is never named twice");
+});
+
+test("a short drop reads nothing; an unsupported desktop says nothing", async () => {
+  const r = rig({ ok: true, supported: false, beatAt: null, version: null, ongoing: null, outages: [] });
+  bootReachNote(r.d);
+  await r.tick(NOTE_DELAY_MS);
+  const after = r.reads();
+  r.link(false); await r.tick(20_000); r.link(true); await r.tick(NOTE_DELAY_MS);
+  assert.equal(r.reads(), after, "under a minute down is the link's own business");
+  assert.equal(r.toasts.length, 0);
 });

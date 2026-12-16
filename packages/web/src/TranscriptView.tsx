@@ -70,7 +70,7 @@ export function TranscriptView(props: TranscriptViewProps) {
         </Empty>
       )}
       {emptyNow && !(cliPeek && peek !== "gone") && <Empty>No turns recorded yet.</Empty>}
-      {cliPeek && ((emptyNow && peek !== "gone") || peek === "shown" || peek === "leaving") && cliPeek(peek === "leaving", () => setPeek("gone"))}
+      {cliPeek && ((emptyNow && peek !== "gone") || peek === "shown" || peek === "leaving") && cliPeek(peek === "leaving", () => setPeek("gone"), m.offlineAt != null || m.cachedAt != null || !!props.status?.busy)}
       {turns.length > shown.length && (
         <button className="tr-more" onClick={() => setLimit((n) => n + PAGE * 2)}>
           load {Math.min(PAGE * 2, turns.length - shown.length)} earlier turns ({turns.length - shown.length} hidden)

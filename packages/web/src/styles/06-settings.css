@@ -87,7 +87,11 @@
 .set-note.warn { color: var(--warn); }
 
 .update-bar .update-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.update-bar .key { flex: 0 0 auto; }
+.update-bar .key, .update-bar > svg { flex: 0 0 auto; }
+/* The running note: its spinner is taller than its line, so it centres on the
+   bar's one line instead of `.act-cant`'s top-aligned, nudged icon. */
+.update-bar .act-cant { align-items: center; }
+.update-bar .act-cant svg { margin-top: 0; }
 
 /* The toast is a BUTTON (it dismisses on tap — `ToastLayer.tsx`), so it resets
    the UA's font and alignment: a two-line sentence centred in system Arial is

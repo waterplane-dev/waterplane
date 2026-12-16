@@ -120,6 +120,7 @@ const MAX_LETS = {
   "packages/extensions/vault/web/viewchallenge.ts": 2,
   "packages/extensions/vault/web/viewfor.ts": 1,
   "packages/extensions/vault/web/viewgate.ts": 3,
+  "packages/extensions/vault/web/witness.ts": 2, // the running check and its timer; the starting listing
   "packages/extensions/vault/web/waitopen.ts": 2,
   "persist.ts": 1,
   "pqKem.ts": 1,

@@ -5,6 +5,26 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.45
+
+### New
+
+- **On a Mac, the desktop checklist can install a guard that keeps it reachable.** When memory runs critically short it unloads local models and stops known model runners. When Tailscale is cut off while the internet works, it restarts Tailscale. Your phone gets a notification of either.
+- **This desktop says when the phone could not reach it, and why.** The list comes from that guard, so it is there on a Mac only. After a reconnect, a short note names the cause once.
+- **A repo's menu opens its decision records.** Each one shows the reason and what was rejected. They can be searched and filtered by who decided. A repo without records has no such line.
+- **A simulator's past pictures show where something changed.** Red marks sit under the slider, and two buttons jump to the previous or next change. Each simulator has its own timeline, and a ticking clock rarely counts as a change.
+- **You can dictate the message while marking a picture.** A microphone sits beside the message row, which now says "type".
+- **A desktop run from a checkout can try each new Claude Code version by itself.** It starts a real test session, and the phone hears when it fails. It is off by default (`WATERPLANE_CLI_SMOKE=1`), because it uses your plan.
+
+### Fixed
+
+- **Prompts reach a new session again with Claude Code 2.1.348.** The grey hint in its empty input box was read as typed text, so every send was refused.
+- **A refused message keeps the desktop's reason.** Retries used to replace it with "the desktop hasn't answered yet".
+- **The phone leaves a Wi-Fi route that stops answering.** It moves to Tailscale, where there is one, instead of waiting on an empty reader. The reader also no longer says "no turns yet" when it could not load them.
+- **Short dictated clips no longer come back in a language you do not speak.** A clip heard as another language is read again in your microphone languages.
+- **The floating buttons leave the reader more room.** When folded at the side they take a narrow margin, and the status line uses the space beside them at the top.
+- **A session you have not opened yet no longer sinks to the end of the tabs.** It is sorted by when it started.
+
 ## 0.1.44
 
 ### New

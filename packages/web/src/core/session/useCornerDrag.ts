@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { LS, lsJson, lsSetJson } from "../../storage";
 import { foldCols, foldExcess } from "./cornerFold";
-import { drawnAt, EDGE, HOME, isFree, keepIn, laneFor, placeFor, readPlace, type Box, type Home, type Place } from "./cornerPlace";
+import { drawnAt, EDGE, HOME, isFree, keepIn, laneFor, placeFor, readPlace, type Box, type Home, type Lane, type Place } from "./cornerPlace";
 
 /** Assumed button pitch before one has been measured. */
 const STEP_FALLBACK = 40;
@@ -68,14 +68,19 @@ function measure(anchor: HTMLElement, screenEl: HTMLElement): Frame | null {
   return { screen: home && typing ? { ...screen, top: Math.max(screen.top, home.top) } : screen, box: wrap.getBoundingClientRect(), home };
 }
 
-/** The READER's top lane (`--corner-lane` on `.term-wrap`, read by `.tr` only): the reader
- *  starts below the group instead of scrolling under it (the owner's 12-09 screenshot, a
- *  table's numbers hidden behind the buttons). Never the terminal: that is a refit and a
- *  SIGWINCH, the reason the group floats at all. */
-function setLane(anchor: HTMLElement | null, px: number) {
+/** The READER's lanes (`--corner-lane` top band, `--corner-lane-w` the part of it the group
+ *  covers, `--corner-side` right, plus `data-lane` top|side on `.term-wrap`; read by `.tr` only): the reader keeps clear of the group instead of scrolling under it (the
+ *  owner's 12-09 screenshot, a table's numbers hidden behind the buttons). Never the
+ *  terminal: that is a refit and a SIGWINCH, the reason the group floats at all. */
+function setLane(anchor: HTMLElement | null, lane: Lane) {
   const wrap = anchor?.closest<HTMLElement>(".term-wrap");
-  const v = `${px}px`;
-  if (wrap && wrap.style.getPropertyValue("--corner-lane") !== v) wrap.style.setProperty("--corner-lane", v);
+  if (!wrap) return;
+  const kind = lane.top ? "top" : lane.right ? "side" : null;
+  if (wrap.dataset.lane !== (kind ?? undefined)) { if (kind) wrap.dataset.lane = kind; else delete wrap.dataset.lane; }
+  for (const [k, px] of [["--corner-lane", lane.top], ["--corner-lane-w", lane.width], ["--corner-side", lane.right]] as const) {
+    const v = `${px}px`;
+    if (wrap.style.getPropertyValue(k) !== v) wrap.style.setProperty(k, v);
+  }
 }
 
 /** `covered`: something is over the whole terminal box (the storm), so a group
@@ -100,14 +105,14 @@ export function useCornerDrag(covered: boolean, onTap: (wasReset: boolean) => vo
     if (!el || !host || !f) return;
     const off = !live && !isFree(place) && (covered || !f.home);
     el.toggleAttribute("data-off", off);
-    if (off) { setLane(a, 0); return; }
+    if (off) { setLane(a, { top: 0, right: 0, width: 0 }); return; }
     const size = el.getBoundingClientRect();
     const at = live ? keepIn(live, size, f.screen) : drawnAt(place, size, f.home ?? f.screen, f.box, f.screen);
     const h = host.getBoundingClientRect();
     el.style.top = `${at.top - h.top - host.clientTop}px`;
     el.style.right = `${h.right - host.clientLeft - at.right}px`;
     // Mid-drag the lane stays as it was: a reader that jumped under the finger would move the drop.
-    if (!live) setLane(a, laneFor(isFree(place), at.top, size.height, f.box));
+    if (!live) setLane(a, laneFor(isFree(place), at, size, f.box));
   }, [host, place, live, covered]);
 
   const layoutRef = useRef(layout);

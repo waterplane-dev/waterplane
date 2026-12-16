@@ -99,7 +99,7 @@ export interface TranscriptViewProps {
   /** What an EMPTY reader shows instead of a blank page: the top of the CLI
    *  (`CliPeek`). `leaving` turns true when the first turn lands; the peek
    *  animates away and calls `onGone`, after which it is not drawn again. */
-  cliPeek?: (leaving: boolean, onGone: () => void) => ReactNode;
+  cliPeek?: (leaving: boolean, onGone: () => void, unread: boolean) => ReactNode;
   /**
    * Queue an answer to the open choice box — App's `answerPrompt`, bound to this
    * session: durable, fingerprinted, first in its lane, refused host-side once

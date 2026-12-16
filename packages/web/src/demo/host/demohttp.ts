@@ -18,6 +18,7 @@ import { demoHealthIndex } from "./healthindex.ts";
 import { findSession, screenLines, sessions } from "./desk.ts";
 import { NOT_IN_DEMO, notInDemo } from "./verdict.ts";
 import { demoGitTree } from "./gitstubs.ts";
+import { demoOutages } from "./machine.ts";
 import type { DemoModel } from "./model.ts";
 import type { DemoHttpRequest, DemoHttpResponse } from "./types.ts";
 
@@ -277,6 +278,9 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   // Peer desktops: the demo has one desktop and has handed nothing to another — an empty ledger,
   // not a 404 the Activity sheet would print as "could not read".
   if (path === "/api/peerjobs" && method === "GET") return json({ ok: true, jobs: [] });
+
+  // The reach guard's outage log: two plausible outages, so This desktop shows its section as a Mac would.
+  if (path === "/api/host/outages" && method === "GET") return json(demoOutages(now));
 
   if (path === "/api/storage/transport" && method === "GET") {
     return json(m.storage?.transport ?? { at: now, repos: [], total: { count: 0, bytes: 0 }, partial: false });

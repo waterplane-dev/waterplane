@@ -416,7 +416,8 @@ export const HOST_ROUTES: readonly ApiEntry[] = [
     // The person's vocabulary (`shared/dictateterms.ts`), re-parsed and capped
     // on this side too: the query string is the phone's claim, not a contract.
     const terms = url.searchParams.get("terms") || undefined;
-    json(res, await transcribe(body, { lang, terms }));
+    const langs = url.searchParams.get("langs") || undefined; // an auto clip's re-read list (`dictateAutoLangs`)
+    json(res, await transcribe(body, { lang, terms, langs }));
     return true;
   }),
 

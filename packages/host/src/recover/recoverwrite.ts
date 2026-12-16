@@ -141,7 +141,7 @@ export function continueBlocker(
 }
 
 /** One grid row as `composerReading` asks it: the plain text and the text with dim cells blanked. */
-export type DraftRow = { text: string; undimmed: string };
+export type DraftRow = { text: string; undimmed: string; unhinted?: string };
 
 /**
  * Words a person typed into the live composer, or null — null for an empty box,

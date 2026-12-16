@@ -6,6 +6,8 @@
  * it — every fact lives on the `Session`.
  */
 import type { SessionAsk } from "@waterplane/shared";
+import { CLAUDE_COMPOSER } from "../composer.js";
+import { litText } from "../render.js";
 import { derive } from "../backends/derive.js";
 import { stripAnsi } from "../prompt.js";
 import { askLine, looksLikeQuestion, sameAsk } from "../question.js";
@@ -86,7 +88,7 @@ export function checkCliSuggestion(core: SessionCore, s: Session): void {
   s.hintRead = plain;
   void core.screenCells(s.info.id, rows.length).then((cells) => {
     if (s.hintRead !== plain || s.turnActive) return; // the screen moved on while this rendered
-    setCliSuggestion(core, s, cliSuggestionOf(cells.map((r) => r.text), cells.map((r) => r.undimmed)));
+    setCliSuggestion(core, s, cliSuggestionOf(cells.map((r) => r.text), cells.map((r) => litText(r, CLAUDE_COMPOSER))));
   }).catch(() => { /* no reading — leave what is published */ });
 }
 

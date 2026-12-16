@@ -23,6 +23,15 @@ export function listStale(loaded: { key: string | null; at: number } | null, liv
   return !loaded || loaded.key !== liveKey || now - loaded.at >= LIST_FRESH_MS;
 }
 
+/**
+ * The entries of the simulator the tile shows now (R-plugins-070: each choice is its own timeline). `shows`:
+ * the chosen choice's label (null = the tile offers no choices: every entry). Entries the desktop could not
+ * name a choice for are kept on every timeline — they cannot be told apart.
+ */
+export function entriesFor(entries: readonly PluginTileHistoryEntry[], shows: string | null): PluginTileHistoryEntry[] {
+  return shows === null ? [...entries] : entries.filter((e) => e.shows === undefined || e.shows === shows);
+}
+
 /** The slider's position of the live picture ("now"). */
 export function livePos(entries: readonly PluginTileHistoryEntry[]): number {
   return entries.length;
@@ -98,6 +107,12 @@ export function cleanHistory(a: PluginTileHistoryAnswer): PluginTileHistoryAnswe
     const x = e as Partial<PluginTileHistoryEntry> | null;
     return !!x && typeof x.id === "string" && x.id !== "" && typeof x.mime === "string" && MIMES.has(x.mime)
       && typeof x.capturedAt === "number" && typeof x.lastSeenAt === "number";
+  }).map((e) => {
+    // R-plugins-070: a measurement outside 0..1 is not one, never drawn.
+    const ok = (v: unknown): boolean => v === undefined || (typeof v === "number" && v >= 0 && v <= 1);
+    if (ok(e.change) && ok(e.novel)) return e;
+    const { change, novel, ...rest } = e;
+    return { ...rest, ...(ok(change) ? { change } : {}), ...(ok(novel) ? { novel } : {}) };
   });
   const rec = a.recording as { everyMs?: unknown } | null;
   const recording = rec && typeof rec === "object" && typeof rec.everyMs === "number" ? { everyMs: rec.everyMs } : null;

@@ -61,6 +61,7 @@ const DELIVER_SIGS = {
     'audit: { source: SentSource; actor?: "auto" | "user" | undefined; detail?: string | undefined; } | undefined',
     "onDetail: ((detail: string) => void) | undefined",
     "view: SendView | undefined",
+    "by: AuthorRef | undefined",
   ],
 };
 test("deliver.ts exports exactly its pinned surface", () => {

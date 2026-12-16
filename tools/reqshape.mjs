@@ -11,7 +11,7 @@
  * code shows it".
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export const STATUSES = ["requested", "shipped", "superseded", "dropped"];
@@ -63,6 +63,7 @@ export function shapeProblems(items, known) {
 /** Every item under `<root>/docs/requirements`. */
 export function readAll(root) {
   const dir = join(root, "docs", "requirements");
+  if (!existsSync(dir)) return []; // the public copy carries no list
   return readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "README.md").sort()
     .flatMap((f) => parseArea(f, readFileSync(join(dir, f), "utf8")));
 }

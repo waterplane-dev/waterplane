@@ -149,6 +149,18 @@ export interface PluginTileHistoryEntry {
   label?: string;
   /** Which of the tile's choices the picture shows (the chosen emulator's label). Absent = the reading named none. */
   shows?: string;
+  /**
+   * How much of the screen changed from the entry before it: the share (0..1) of a coarse brightness grid
+   * that moved, measured by the core. Absent = not measured (the oldest entry, a picture the core cannot
+   * decode, or one not measured yet).
+   */
+  change?: number;
+  /**
+   * The share (0..1) of the screen that changed AND shows something that part of the screen has not shown
+   * within the last hour, so a ticking clock or a looping animation does not count after its first round.
+   * Absent = not measured, as for `change`.
+   */
+  novel?: number;
 }
 
 /**

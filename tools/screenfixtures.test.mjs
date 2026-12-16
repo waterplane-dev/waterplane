@@ -148,7 +148,7 @@ test("--reading prints exactly one JSON number on stdout", async (t) => {
   assert.equal(typeof JSON.parse(out), "number");
 });
 
-test("several hook.pipe.<Event>.json captures count hook.pipe once: ten rows, one proven signal", async (t) => {
+test("several hook.pipe.<Event>.json captures count hook.pipe once: eleven rows, one proven signal", async (t) => {
   const script = fileURLToPath(new URL("./screenfixtures.mjs", import.meta.url));
   const { CLI_SIGNALS } = await import(new URL("../packages/shared/dist/clihealth/healthcatalog.js", import.meta.url).href);
   const dir = mkdtempSync(join(tmpdir(), "captures-"));
@@ -159,13 +159,13 @@ test("several hook.pipe.<Event>.json captures count hook.pipe once: ten rows, on
   mkdirSync(cap, { recursive: true });
   for (const ev of ["Stop", "PreToolUse", "StopFailure", "SessionStart"]) writeFileSync(join(cap, `hook.pipe.${ev}.json`), "{}");
   const run = (...a) => execFileSync(process.execPath, [script, ...a, "--cli", "9.9.9", "--health", health, "--captures", join(dir, "cap")], { encoding: "utf8" });
-  assert.equal(CLI_SIGNALS.length, 10);
-  assert.equal(JSON.parse(run("--reading")), 9, "four hook.pipe files prove ONE of the ten signals, not four");
+  assert.equal(CLI_SIGNALS.length, 11);
+  assert.equal(JSON.parse(run("--reading")), 10, "four hook.pipe files prove ONE of the eleven signals, not four");
   const rows = JSON.parse(run("--json")).rows;
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, 11);
   assert.equal(rows.filter((r) => r.id === "hook.pipe").length, 1);
   assert.deepEqual(rows.filter((r) => r.proof.length > 0).map((r) => r.id), ["hook.pipe"]);
-  assert.ok(JSON.parse(execFileSync(process.execPath, [script, "--unproven"], { encoding: "utf8" })) <= 10);
+  assert.ok(JSON.parse(execFileSync(process.execPath, [script, "--unproven"], { encoding: "utf8" })) <= 11);
 });
 
 test("--reading is ABSENT — exit 1, nothing on stdout — without a live record to ask", (t) => {

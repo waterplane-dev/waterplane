@@ -146,7 +146,7 @@ export const KEY_SCOPE = {
   pluginList: "host",
   // the link: the phone's own switches are device, what was MEASURED against a host is host
   dataSaver: "device", bgFresh: "device", uploadScale: "device", netPulse: "device", netPulseWhen: "device", localRtBar: "device", unfoldToEnd: "device", repoSort: "device",
-  upKbps: "host", netlog: "host", netTraffic: "host", netSync: "host", localRt: "host",
+  upKbps: "host", netlog: "host", netTraffic: "host", netSync: "host", localRt: "host", reachNoted: "host",
   // the session tab strip: its SHAPE is this screen's, its open counts are that host's sessions
   sessionTabs: "device", sessionTabsPhone: "device", logoCount: "device", buttonCounts: "device", sessionTabsCount: "device", sessionTabsOrder: "device", sessionTabsLimit: "device", tabRowFacts: "device", homeRowFacts: "device", tabOpens: "host", tabFiles: "host", favFiles: "host",
   sessionTabsSync: "device", tabsSaverAsked: "device", tabOrderShared: "host", tabOpensShared: "host",

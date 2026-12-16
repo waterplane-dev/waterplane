@@ -230,6 +230,57 @@ export function whisperLang(tag: string | undefined): string {
  *  own `-l auto` is and what this app dictates in by default. */
 export const DICTATE_AUTO = "auto";
 
+/** At most this many languages are re-tried when `auto` guesses wrong: each
+ *  is one more whisper pass over the same clip. */
+export const DICTATE_RECHECK_MAX = 4;
+
+/**
+ * The languages an `auto` dictation may come back in: the person's offered
+ * list (the pill's), without `auto`, normalised, deduplicated and capped.
+ * Accepts the phone's array or the host's comma-separated query value.
+ *
+ * Why it exists: whisper guesses the language from the first seconds, and on
+ * a short clip (≈4 s) it guesses badly — 5 of 120 kept short English clips
+ * were heard as Icelandic, three of them as Icelandic-sounding nonsense.
+ * Empty means "no list known" (an older phone): `auto` is then trusted as is.
+ */
+export function dictateAutoLangs(codes: readonly string[] | string | null | undefined): string[] {
+  const list = typeof codes === "string" ? codes.split(",") : codes || [];
+  const out: string[] = [];
+  for (const c of list) {
+    const norm = whisperLang(c);
+    if (norm !== DICTATE_AUTO && !out.includes(norm)) out.push(norm);
+    if (out.length >= DICTATE_RECHECK_MAX) break;
+  }
+  return out;
+}
+
+/**
+ * Whether an `auto` answer must be re-read pinned: the transcriber named a
+ * language, and it is not one the person dictates in. Unknown detection or no
+ * list ⇒ false — a guess about the guess is not made.
+ */
+export function dictateMisheard(detected: string | null | undefined, allowed: readonly string[]): boolean {
+  if (!detected || !allowed.length) return false;
+  return !allowed.includes(detected.trim().toLowerCase());
+}
+
+/**
+ * Of the pinned re-reads, the one whisper was most sure of (highest mean
+ * token log-probability). A read without a finite score loses to one with
+ * it; none scored ⇒ the first read, which is the first language in the list.
+ */
+export function dictateMostSure<T extends { avgLogprob?: number | null }>(reads: readonly T[]): T | null {
+  let best: T | null = null;
+  for (const r of reads) {
+    const s = r.avgLogprob;
+    if (best === null) { best = r; continue; }
+    const b = best.avgLogprob;
+    if (typeof s === "number" && Number.isFinite(s) && (typeof b !== "number" || !Number.isFinite(b) || s > b)) best = r;
+  }
+  return best;
+}
+
 /**
  * The languages the microphone OFFERS, and why the phone's locale is not one of
  * them by itself.

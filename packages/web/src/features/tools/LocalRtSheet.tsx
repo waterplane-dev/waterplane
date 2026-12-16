@@ -24,6 +24,7 @@ import {
   rssSumText, slowAgeSec, swapText, tempText, uptimeText,
 } from "./sysStat";
 import { Button } from "../../kit";
+import { ReachOutages } from "./ReachOutages";
 
 /**
  * **This desktop, in full** — the tap destination for every reading on the
@@ -723,6 +724,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
             {graphsPart}
             {focus !== "agents" && agentsPart}
             {restPart}
+            <ReachOutages />
             {notHerePart}
           </>
         ) : (
@@ -732,6 +734,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
             {focus !== "agents" && agentsPart}
             {gpuRead ? gpuPart : null}
             {restPart}
+            <ReachOutages />
             {modelsPart}
           </>
         )}

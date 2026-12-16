@@ -7,7 +7,7 @@
  * every id `track()` can emit: keep it in sync when adding a `track()` call,
  * wherever that call now lives.
  */
-import { ASSESS_VERDICTS, type BackendInfo, type SessionInfo } from "@waterplane/shared";
+import { ASSESS_VERDICTS, reconnectNoteText, reconnectOutage, type BackendInfo, type ReachOutageReport, type SessionInfo } from "@waterplane/shared";
 
 // ── Feature-usage catalog ────────────────────────────────────────────
 // Every id `track()` can emit, so the usage sheet can list features with ZERO
@@ -244,4 +244,101 @@ export function archiveBackendHint(label: string): string {
  *  listed; "" when there is none (the sheet then says so). */
 export function archiveStartRepo(activeRepoId: string | null | undefined, visibleRepoIds: readonly string[]): string {
   return activeRepoId ?? visibleRepoIds[0] ?? "";
+}
+
+// ── The reach guard (R-connection-046) ─────────────────────────────────────
+/*
+ * The reach guard on the phone: the words for an outage row, and the one-time
+ * note after a reconnect (R-connection-046).
+ *
+ * The note: when the link comes back after at least a minute down (or the app
+ * opens), wait for the guard's next run to have written the gap (it runs every
+ * 30 s), read the log once, and name the newest outage that ended since the
+ * phone lost the desktop, if the phone has not named it before. Each outage is
+ * named once, remembered per desktop (`LS.reachNoted`, written by `actions.ts`); a sleep is never named
+ * (`reconnectOutage`). It is a toast: words only, nothing to answer.
+ */
+
+const DAY = 86_400_000;
+
+function clock(t: number): string {
+  const d = new Date(t);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function dayWord(t: number, now: number): string {
+  const a = new Date(t), b = new Date(now);
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(b) - midnight(a)) / DAY);
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  return a.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** "yesterday 19:20–20:01", or across midnight "12 Dec 23:50–today 00:20". */
+export function outageWhen(start: number, end: number, now: number): string {
+  const ds = dayWord(start, now), de = dayWord(end, now);
+  return ds === de ? `${ds} ${clock(start)}–${clock(end)}` : `${ds} ${clock(start)}–${de} ${clock(end)}`;
+}
+
+/** The deciding readings the guard kept, as one line; keys it does not know are left out, never guessed at. */
+export function readingsLine(r: Record<string, unknown>): string {
+  const out: string[] = [];
+  const num = (k: string) => (typeof r[k] === "number" ? (r[k] as number) : null);
+  const str = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : null);
+  if (str("pressure")) out.push(`memory pressure ${str("pressure")}`);
+  if (num("swapFreeGb") !== null) out.push(`swap ${num("swapFreeGb")} GB free${num("swapUsedGb") !== null ? ` of ${(num("swapUsedGb")! + num("swapFreeGb")!).toFixed(1)}` : ""}`);
+  if (num("diskFreeGb") !== null) out.push(`disk ${num("diskFreeGb")} GB free`);
+  if (str("internet")) out.push(`internet ${str("internet")}`);
+  if (str("dns")) out.push(`DNS ${str("dns")}`);
+  if (str("tailscale")) out.push(`Tailscale ${str("tailscale")}`);
+  if (str("tailscaleHealth")) out.push(`“${str("tailscaleHealth")}”`);
+  return out.join(" · ");
+}
+
+/** How long after a reconnect the log is read: past the guard's next 30 s run. */
+export const NOTE_DELAY_MS = 45_000;
+/** A drop shorter than this is the link's own business, not an outage worth a note. */
+export const NOTE_MIN_DOWN_MS = 60_000;
+/** On app open there is no "down since": any outage that ended in this window and was never named. */
+export const NOTE_OPEN_WINDOW_MS = 6 * 3_600_000;
+
+export interface ReachNoteDeps {
+  online(): boolean;
+  subscribe(fn: () => void): () => void;
+  read(): Promise<ReachOutageReport>;
+  seen(): string | null;
+  markSeen(id: string): void;
+  toast(text: string): void;
+  now(): number;
+  setTimer(fn: () => void, ms: number): () => void;
+}
+
+/** Wire the note to the link. Returns the stop. */
+export function bootReachNote(d: ReachNoteDeps): () => void {
+  let downSince: number | null = d.online() ? null : d.now();
+  let cancel: (() => void) | null = null;
+  const check = (since: number) => {
+    cancel?.();
+    cancel = d.setTimer(() => {
+      cancel = null;
+      if (!d.online()) return;
+      d.read().then((rep) => {
+        if (!rep.supported) return;
+        const o = reconnectOutage(rep.outages, since, d.seen());
+        if (!o) return;
+        d.markSeen(o.id);
+        d.toast(reconnectNoteText(o));
+      }).catch(() => { /* a failed read is no note; the next reconnect asks again */ });
+    }, NOTE_DELAY_MS);
+  };
+  if (d.online()) check(d.now() - NOTE_OPEN_WINDOW_MS);
+  const stop = d.subscribe(() => {
+    if (!d.online()) { if (downSince === null) downSince = d.now(); return; }
+    if (downSince === null) return;
+    const since = downSince;
+    downSince = null;
+    if (d.now() - since >= NOTE_MIN_DOWN_MS) check(since);
+  });
+  return () => { stop(); cancel?.(); };
 }

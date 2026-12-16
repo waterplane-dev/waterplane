@@ -22,6 +22,7 @@ import type { Redeliverer } from "../opendeliveries.js";
 import type { InputVerdict } from "../routes/types.js";
 import type { ServerCtx } from "./ctx.js";
 import { INBOX_HOLD_MS, freshInboxRefs, logTag, safeRel } from "@waterplane/shared";
+import { notePosted, type AuthorRef } from "../promptby.js";
 
 /** How often a held prompt looks for its inbox files again. */
 const INBOX_POLL_MS = 1000;
@@ -59,7 +60,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
    * Both notify (`undelivered`), which is a feed row AND a push: the thing this
    * has to survive is the phone being in a pocket.
    */
-  async function startPrompt(sessionId: string, text: string, opts: { rescue?: boolean } = {}): Promise<DeliveryResult> {
+  async function startPrompt(sessionId: string, text: string, opts: { rescue?: boolean; by?: AuthorRef } = {}): Promise<DeliveryResult> {
     let res: DeliveryResult;
     // WHY a `retry` happened, in the delivery's own words. "Never became ready"
     // and "the desk's input box already holds text ("y")" are the same verdict
@@ -67,7 +68,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
     let why: string | undefined;
     try {
       res = await deliverToNewSession(ctx.sessions, sessionId, text, text.startsWith("/") ? "command" : "prompt",
-        { clock, audit: { source: "create", actor: "user", detail: "first prompt of a new session" }, onDetail: (d) => { why = d; } });
+        { clock, audit: { source: "create", actor: "user", detail: "first prompt of a new session" }, by: opts.by, onDetail: (d) => { why = d; } });
     } catch {
       res = "unconfirmed";
     }
@@ -85,7 +86,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
       // It becomes a work item rather than a second delivery here: another type
       // now would race the same un-ready TUI, and a work item is the queue this
       // host already has for "run this in that repo when it can".
-      ctx.backlog.add(text, info.cwd, head, sessionId);
+      notePosted(ctx.backlog.add(text, info.cwd, head, sessionId).id, [text], opts.by);
       ctx.notify("undelivered", {
         title: `Prompt not delivered · ${repo}`,
         body: why
@@ -120,13 +121,13 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
    * again) from a later one (step 1 already ran, so running the item again types
    * it twice). `backlog.ts`'s `retryableStep` is where that rule is written down.
    */
-  async function deliverChain(sessionId: string, steps: readonly string[]): Promise<{ last: DeliveryResult; step: number }> {
+  async function deliverChain(sessionId: string, steps: readonly string[], by?: (text: string) => AuthorRef): Promise<{ last: DeliveryResult; step: number }> {
     let last: DeliveryResult = "ok";
     let step = 0;
     for (; step < steps.length; step++) {
       const stepText = steps[step] ?? "";
       last = await deliverPrompt(ctx.sessions, sessionId, stepText, stepText.trimStart().startsWith("/") ? "command" : "prompt",
-        { clock, audit: { source: "backlog", actor: "auto", detail: "a durable intent came due" } });
+        { clock, audit: { source: "backlog", actor: "auto", detail: "a durable intent came due" }, by: by?.(stepText) });
       if (last !== "ok") break;
     }
     return { last, step };
@@ -209,7 +210,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
    * `sessions.write()`, which is the automation path and bypasses that gate, so
    * the check has to happen here.
    */
-  async function deliverInput(id: string, text: string, ackId?: string, cwd?: string, view?: SendView): Promise<InputVerdict> {
+  async function deliverInput(id: string, text: string, ackId?: string, cwd?: string, view?: SendView, by?: AuthorRef): Promise<InputVerdict> {
     const info = ctx.sessions.get(id);
     if (!info || !info.running) {
       // The session died between composing and sending — the common case on a
@@ -234,6 +235,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
       if (dir && text.trim()) {
         try {
           const item = ctx.backlog.add(text, dir, (text.trim().split("\n")[0] ?? "").slice(0, 60));
+          notePosted(item.id, [text], by);
           const where = basename(dir);
           ctx.notify("undelivered", {
             title: "Session gone — kept as a work item",
@@ -279,7 +281,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
       // later by the sweep, can name the row it retires. This is the path the 67
       // stuck rows came down.
       res = await deliverPrompt(ctx.sessions, id, text, text.trimStart().startsWith("/") ? "command" : "prompt",
-        { interactive: true, clock, ackId, view, audit: { source: "compose", actor: "user" }, onDetail: (d) => { detail = d; } });
+        { interactive: true, clock, ackId, view, by, audit: { source: "compose", actor: "user" }, onDetail: (d) => { detail = d; } });
     } catch (e) {
       // A host fault, not a completed delivery: report it retryable so the phone
       // keeps the text queued rather than failing it (and so the verdict is not

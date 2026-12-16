@@ -5,6 +5,7 @@
 import type { DeliveryShape, HistoryEntry, SendView, SentCommand, SentSource } from "@waterplane/shared";
 import type { SessionManager } from "../sessions.js";
 import type { noteHealth } from "../clihealth.js";
+import type { AuthorRef } from "../promptby.js";
 import type { Clock } from "../waitclock.js";
 import type { makeLogProof, makeSubmitProof } from "./deliverproof.js";
 
@@ -99,6 +100,8 @@ export interface DeliverOpts {
    * would be the mistake.
    */
   view?: SendView;
+  /** Who wrote these words (`promptby.ts`), for the history entry and nothing else: no branch of a delivery reads it. Absent = unknown. */
+  by?: AuthorRef;
 }
 
 /**
@@ -112,6 +115,7 @@ export interface DeliveryRun {
   sessionId: string;
   text: string;
   historyKind: HistoryEntry["kind"];
+  by: AuthorRef | undefined;
   shape: DeliveryShape;
   note: typeof noteHealth;
   snapshot: () => Promise<string>;

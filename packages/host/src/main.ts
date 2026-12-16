@@ -20,7 +20,7 @@ import { launchesToDrafts, schedulesToDrafts } from "./intents/adapters.js";
 import { ReviewManager, ReviewStore } from "./review.js";
 import { NamingManager } from "./naming.js";
 import { OpenDeliveries, setOpenDeliveries } from "./opendeliveries.js";
-import { CliHealthStore, setCliHealth } from "./clihealth.js";
+import { CliHealthStore, setCliHealth } from "./clihealth.js"; import { createCliSmoke } from "./server/clismoke.js";
 import { TokenStatsStore } from "./tokenstats.js";
 import { SentLog, setSentLog } from "./sentlog.js";
 import { SettingsStore } from "./settings.js";
@@ -332,14 +332,14 @@ deliveries.wireDeliverySettled();
 if (!DOCTOR) openDeliveries.start();
 ctx.onboard = createFirstApp(ctx); startPeerJobs(ctx); // the first-app job resumes after the store has started; so do open peer jobs
 
+const testCli = createCliSmoke(ctx);
 const updates = new UpdateChecker((info) => {
   broadcast({ t: "update.status", info });
   // The CLI's version is part of the health record, because an upgrade is the
   // single most likely cause of a heuristic breaking: a change re-arms every
   // signal and is announced on its own, once, before the readout goes grey. An
-  // absent `current` is ignored inside `noteVersion` — a reading we could not
-  // take must never look like a new binary.
-  cliHealthStore.noteVersion(info.current);
+  // absent `current` is ignored by both: never a new binary.
+  cliHealthStore.noteVersion(info.current); testCli(info.current);
 });
 ctx.updates = updates;
 

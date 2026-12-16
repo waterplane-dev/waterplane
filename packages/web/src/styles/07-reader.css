@@ -49,10 +49,25 @@
    Plain DOM on purpose: native momentum scroll, native selection, real links,
    and a find that can jump between hits — none of which a terminal grid does
    well on a phone. */
-/* `--corner-lane` (`useCornerDrag.ts`, `laneFor`): the floating corner group's own lane at the
-   reader's top, so a table or the agents strip never sits under its buttons. The reader only —
+/* `--corner-lane` / `--corner-side` (`useCornerDrag.ts`, `laneFor`): the floating corner group's own
+   lane at the reader's top (a row) or right side (a folded column), so a table or the agents strip
+   never sits under its buttons. The side lane counts `.tr-body`'s own right padding (sp-10) as part of
+   it, or the two stack into a wide empty strip (owner 12-13): text ends LANE_GAP from the column.
+   The reader only —
    the terminal must not change size for it (the group floats so the PTY is never refit). */
-.tr { display: flex; flex-direction: column; height: calc(100% - var(--corner-lane, 0px)); margin-top: var(--corner-lane, 0px); min-height: 0; }
+.tr { display: flex; flex-direction: column; height: 100%; margin-right: max(0px, calc(var(--corner-side, 0px) - var(--sp-10))); min-height: 0; }
+/* Top band (`data-lane="top"`): the reader's first strip (live status, find bar) fills the band
+   BESIDE the group, its words wrapping in what is left; only with no strip does the body itself
+   start below the band (owner 12-13: the band left of the row was empty). */
+.term-wrap[data-lane="top"] .tr > :first-child:not(.tr-body) {
+  box-sizing: border-box; min-height: var(--corner-lane, 0px); padding-right: var(--corner-lane-w, 0px);
+}
+/* The status words may wrap at their spaces, never inside a word: with `overflow-wrap: anywhere`
+   a busy strip's work line ("Reticulating…", which shrinks first and ellipsises) squeezed
+   "working · 48s" into one letter per row (owner 12-13). */
+.term-wrap[data-lane="top"] .tr > :first-child:not(.tr-body) .tr-live-what { flex: 0 1 auto; min-width: min-content; white-space: normal; }
+.term-wrap[data-lane="top"] .tr > :first-child:not(.tr-body) .tr-live-line { flex: 1 1 0; }
+.term-wrap[data-lane="top"] .tr:has(> .tr-body:first-child) { height: calc(100% - var(--corner-lane, 0px)); margin-top: var(--corner-lane, 0px); }
 .tr-bar {
   display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-6); overflow-x: auto;
   background: var(--panel); border-bottom: 1px solid var(--line);

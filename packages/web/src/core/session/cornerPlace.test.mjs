@@ -59,12 +59,24 @@ test("storage: an older build's offset still reads, anything else is home", () =
   for (const bad of [null, 3, {}, { x: "1", y: 2 }, { ...free, edge: "left" }, { ...free, gap: NaN }]) assert.deepEqual(readPlace(bad), HOME);
 });
 
-test("R-toolbar-014: the reader starts below a group at the top of it, never under it", () => {
+test("R-toolbar-014: the reader keeps clear of a row at its top, never under it", () => {
+  const at = (top, right = home.right) => ({ right, top });
   // At home (6px into the box) the lane reaches past the group's bottom.
-  assert.equal(laneFor(false, box.top + 6, size.height, box), 6 + size.height + LANE_GAP);
-  // Nudged lower but still in the top third: the lane follows it.
-  assert.equal(laneFor(false, box.top + 100, size.height, box), 100 + size.height + LANE_GAP);
-  // Dropped in the lower two thirds, or free on the screen: placed on purpose, no lane.
-  assert.equal(laneFor(false, box.top + 200, size.height, box), 0);
-  assert.equal(laneFor(true, box.top + 6, size.height, box), 0);
+  assert.deepEqual(laneFor(false, at(box.top + 6), size, box), { top: 6 + size.height + LANE_GAP, right: 0, width: 8 + size.width + LANE_GAP });
+  // Nudged less than its own height: the lane follows it.
+  assert.deepEqual(laneFor(false, at(box.top + 30), size, box), { top: 30 + size.height + LANE_GAP, right: 0, width: 8 + size.width + LANE_GAP });
+  // Nudged further, dropped low, or free on the screen: placed on purpose, no lane.
+  assert.deepEqual(laneFor(false, at(box.top + 100), size, box), { top: 0, right: 0, width: 0 });
+  assert.deepEqual(laneFor(true, at(box.top + 6), size, box), { top: 0, right: 0, width: 0 });
+});
+
+test("R-toolbar-014: a folded column on the side takes a right margin, never a top lane", () => {
+  const col = { width: 40, height: 380 };
+  // On the right edge, at the top or lower down: margin = its width + gap from the box's right.
+  for (const top of [box.top + 6, box.top + 200]) {
+    assert.deepEqual(laneFor(false, { right: home.right, top }, col, box), { top: 0, right: 8 + col.width + LANE_GAP, width: 0 });
+  }
+  // A column dragged away from the edge, or free: no lane.
+  assert.deepEqual(laneFor(false, { right: 300, top: box.top + 6 }, col, box), { top: 0, right: 0, width: 0 });
+  assert.deepEqual(laneFor(true, { right: home.right, top: box.top + 6 }, col, box), { top: 0, right: 0, width: 0 });
 });

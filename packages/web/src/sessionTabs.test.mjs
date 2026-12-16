@@ -74,9 +74,14 @@ test("the recency order is last-opened first, and it is not the count", () => {
   // A migrated row (a count, no instant) reads as longest-ago — true of a
   // session nobody has opened since the upgrade — and never as "just now".
   const mixed = { a: { n: 4, at: 0 }, b: { n: 1, at: 50 } };
-  assert.deepEqual(orderTabs(tabs, "recent", mixed).map((t) => t.id), ["b", "a", "c"]);
-  // Nothing known about any of them: the stable order, not the arrival order.
-  assert.deepEqual(orderTabs([tab("c", 300), tab("a", 100)], "recent", {}).map((t) => t.id), ["a", "c"]);
+  // `c` was never opened here: it ranks by its start (300), ahead of `b`'s open
+  // at 50 — a session a backlog row started must not sink off the strip.
+  assert.deepEqual(orderTabs(tabs, "recent", mixed).map((t) => t.id), ["c", "b", "a"]);
+  // Nothing known about any of them: newest started first, not the arrival order.
+  assert.deepEqual(orderTabs([tab("a", 100), tab("c", 300)], "recent", {}).map((t) => t.id), ["c", "a"]);
+  // An agent-started session born after the last tap leads the strip.
+  const fresh = orderTabs([tab("old", 100), tab("new", 1000)], "recent", { old: { n: 5, at: 900 } });
+  assert.deepEqual(fresh.map((t) => t.id), ["new", "old"]);
 });
 
 test("an open records both facts, on the session it names", () => {

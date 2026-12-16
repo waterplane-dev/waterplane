@@ -255,5 +255,7 @@ export const LS_PREFS = {
    * a phone paired with another machine it would report the wrong one.
    */
   localRt: lsKey("localrt"),
+  /** The id of the last reach-guard outage the phone named after a reconnect (`features/tools/reachNote.ts`): each is named once. */
+  reachNoted: lsKey("reachnoted"),
 
 } as const;

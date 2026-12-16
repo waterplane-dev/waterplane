@@ -35,7 +35,7 @@ import * as record from "./sessions/record.js"; import { handlePtyData } from ".
 import { endSession } from "./sessions/endsession.js";
 import * as links from "./sessions/links.js"; import * as mode from "./sessions/livemode.js"; import * as halt from "./sessions/haltall.js"; import { finishLaunch } from "./launchfiles.js"; import { repoInstructions, withHostApi } from "./reposkill.js";
 import type { Clock } from "./waitclock.js";
-import { env } from "./env.js"; import { answerTermQueries, lateQueryLog } from "./termqueries.js"; import { hostTermColors } from "./themeoverlay.js";
+import { env } from "./env.js"; import type { AuthorRef } from "./promptby.js"; import { answerTermQueries, lateQueryLog } from "./termqueries.js"; import { hostTermColors } from "./themeoverlay.js";
 /**
  * Owns every live `claude` PTY. Emits:
  *  - 'data'   (id, chunk, seq)      seq = cumulative output offset after this chunk
@@ -144,7 +144,7 @@ export class SessionManager extends EventEmitter {
       screenText: (id, lines) => drive.screenText(this.core, id, lines), screenCells: (id, lines) => drive.screenCells(this.core, id, lines),
       // record.ts
       lastTurnOf: (cwd, cid) => record.lastTurnOf(cwd, cid),
-      recordPrompt: (id, text, kind) => record.recordPrompt(this.core, id, text, kind), finalizeCapture: (s) => record.finalizeCapture(this.core, s),
+      recordPrompt: (id, text, kind, by) => record.recordPrompt(this.core, id, text, kind, by), finalizeCapture: (s) => record.finalizeCapture(this.core, s),
       loadSummary: (id) => record.loadSummary(this.core, id), loadHistory: (id) => record.loadHistory(this.core, id),
       historyPath: (id) => record.historyPath(this.core, id), summaryPath: (id) => record.summaryPath(this.core, id),
     };
@@ -456,6 +456,8 @@ export class SessionManager extends EventEmitter {
 
   // ── Stars, follow-up flags (by session or conversation id) and overview labels: `sessions/roster.ts` ──────────────────
   pin(id: string, entryId: string | null): void { this.roster.pin(id, entryId); }
+  markPinByPerson(id: string, entryId: string): void { this.roster.markPinByPerson(id, entryId); }
+  pinnedByPerson(id: string): boolean { return this.roster.pinnedByPerson(id); }
   setStar(id: string, starred: boolean): void { this.roster.setStar(id, starred); } setFollowUp(id: string, f: FollowUp | null): boolean { return this.roster.setFollowUp(id, f); }
 
   // ── turn (sessions/turn.ts): the person's answer to a prose question, and a plugin's.
@@ -502,7 +504,7 @@ export class SessionManager extends EventEmitter {
   // ── record (sessions/record.ts): the prompt history, the reader's transcript, search, and
   // the tab-name spend. `register`/`onExit` call `finalizeCapture`/`loadSummary`/
   // `loadHistory` through `record.*` directly; other slices reach them through `core`.
-  recordPrompt(id: string, text: string, kind: HistoryEntry["kind"]): void { record.recordPrompt(this.core, id, text, kind); }
+  recordPrompt(id: string, text: string, kind: HistoryEntry["kind"], by?: AuthorRef): void { record.recordPrompt(this.core, id, text, kind, by); }
 
   /** Persist the per-model context-window marks now (SIGTERM). */
   flushContextWindows(): void { this.ctx.flushContextWindows(); }

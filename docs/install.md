@@ -373,6 +373,28 @@ Always use `npm run restart` rather than killing the process by hand: it builds 
 build never takes the host down) and lets launchd hand off cleanly. Sessions run inside tmux, so
 they survive the restart. Logs land in `~/Library/Logs/waterplane-host.{out,err}.log`.
 
+### Keeping the desktop reachable (macOS)
+
+The setup check on *This desktop* offers one more agent, **This desktop stays reachable**. It runs
+every 30 seconds, separately from the daemon, so it keeps working when the daemon is stuck:
+
+- it reopens Tailscale when macOS ended it to free disk space (turning Tailscale off yourself is
+  left alone);
+- when memory pressure turns critical it unloads the local Ollama and LM Studio models and stops the
+  local model runners it knows by name (llama.cpp, MLX, vLLM, koboldcpp, LocalAI) with a polite
+  SIGTERM. Nothing else is ever stopped. To add your own model scripts, list words from their
+  command line in `~/.config/waterplane/reach-guard-runners.json`, for example
+  `{"commands": ["binoculars"]}` (4 characters or more; shells and editors never match);
+- when Tailscale is on but cannot reach its control plane while the internet works, it restarts
+  Tailscale, at most once in ten minutes, and the phone gets a push saying so; with the internet
+  down it only writes that down;
+- it logs every outage with its cause (memory, internet, disk, Tailscale, a desktop that stopped
+  responding, sleep), and the phone lists them on *This desktop*.
+
+Its log is `~/Library/Logs/waterplane-reach-guard.log`. **On Windows and Linux there is no such
+agent and no row**: a desktop there that runs out of memory or loses Tailscale stays out of reach
+until someone at the desktop fixes it, and the phone cannot say why.
+
 ## Update
 
 With the `curl | sh` installer, all of this is `waterplane update`. From the folder you cloned into

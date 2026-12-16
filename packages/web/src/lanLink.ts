@@ -3,7 +3,8 @@
  * transports, the shell's network events and the route chip.
  *
  * - **Triggers**: start, `shellNetChanged` (`shellNet.ts`), every socket
- *   REOPEN (a `welcome` this module did not cause), and a LAN failure — which
+ *   REOPEN (a `welcome` this module did not cause), and a LAN failure (the socket,
+ *   or HTTP gone silent under a live one, `link/httpSilence.ts`) — which
  *   falls back to the tailnet at once and is retried only on the NEXT trigger.
  * - **A verified LAN is the only way onto the LAN.** The route moves with
  *   `setRouteBase` (the transports read it per call) and `conn.redial` (the
@@ -42,6 +43,7 @@ import { isDemo } from "./demo/mode";
 import { deviceModel, deviceName } from "./deviceInfo";
 import { createLanRouter, fallbackGone, lanDialOf, lanDropOnSave, lanOnlyBase, lanOnlySentence, lanProbeAnswered, newNonce, parseLanIdentity, pinOriginsOf, pinSyncPlan, refusalFits, troubleSentence, verifyLanAnswer, welcomePinPlan, type LanIdentity, type LanRouter, type LanVerdict, type RouteTrouble, type TokenState } from "./lanRoute";
 import { hasShellTls, shellTls, shellTlsPins, shellTlsRefusal } from "./sdk/shellTls";
+import { httpRouteMoved, onHttpSilent } from "./link/httpSilence";
 import { resyncShellLink } from "./shellLink";
 import { currentNet, onShellNet } from "./shellNet";
 import type { LanTest } from "./hostTestWords";
@@ -289,6 +291,7 @@ export function startLanRoute(conn: LanConn): void {
   const apply = (v: LanVerdict): void => {
     const wasPlain = plainHostRoute();
     setHostRoute(routeView(v));
+    if (v.lanBase !== routeBase()) httpRouteMoved();
     setRouteBase(v.lanBase);
     sayTrouble(v.trouble, v.sentence);
     if (!wasPlain && plainHostRoute()) showToast(PLAIN_ROUTE_TOAST);
@@ -356,6 +359,16 @@ export function startLanRoute(conn: LanConn): void {
     setTimeout(() => { if (routeBase() !== null) r.noteFailure(reason); }, 0);
   };
 
+  // The socket can outlive HTTP on one address: new requests hang while the old socket pongs. The
+  // tailnet address has connections of its own. With no tailnet to fall to, a live socket is kept.
+  onHttpSilent(() => {
+    if (routeBase() === null) return;
+    void currentNet().then((net) => {
+      const row = activeHost();
+      if (row && !fallbackGone(row, net)) fail("requests got no answer while the socket stayed up");
+    });
+  });
+
   const rejectToken = (): void => {
     // A plain address cannot refuse a token it must never see: a reply carried here from before
     // the network moved is no reason to forget it. A withheld dial never gets this far.
@@ -370,6 +383,7 @@ export function startLanRoute(conn: LanConn): void {
   // tailnet first, and the ladder runs again on that socket's welcome.
   conn.setDialGuard((url) => {
     if (routeBase() === null) return url;
+    httpRouteMoved();
     setRouteBase(null);
     setHostRoute({ route: "tailnet", sentence: "Using the tailnet while reconnecting; the LAN is checked again once connected." });
     return wsUrl() ?? url;

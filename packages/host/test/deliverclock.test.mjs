@@ -160,7 +160,7 @@ function deliveriesHarness({ ready = true } = {}) {
     sessions,
     netstats: { noteDelivery: () => {} },
     openDeliveries: { has: () => false },
-    backlog: { add: (text) => { backlog.push(text); } },
+    backlog: { add: (text) => { backlog.push(text); return { id: "kept" }; } },
     notify: (kind, n) => { notes.push({ kind, ...n }); },
   };
   return { clock, sessions, asked, backlog, notes, d: createDeliveries(ctx, clock) };

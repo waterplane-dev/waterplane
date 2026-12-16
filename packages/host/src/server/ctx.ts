@@ -31,6 +31,7 @@ import type { UsageLog } from "../usagelog.js";
 import type { ExecutorResult } from "../intents/manager.js";
 import type { HealthWatch } from "../healthwatch.js";
 import type { PeerStore } from "../peers/store.js";
+import type { AuthorRef } from "../promptby.js";
 
 /** A file a scan found — the shape `scanOutboxDocs`/`scanPullCandidates` answer. */
 export interface ScannedFile { name: string; relPath: string; size: number; mtime: number }
@@ -85,10 +86,10 @@ export interface ServerCtx extends HostCtx {
    *  `{ rescue: false }` and settles its row on the verdict. Written as a
    *  property, not a method signature, so `hostpins`' chain pin (which skips
    *  only `routes/types.ts` by name) does not count it as a call. */
-  readonly startPrompt: (sessionId: string, text: string, opts?: { rescue?: boolean }) => Promise<DeliveryResult>;
+  readonly startPrompt: (sessionId: string, text: string, opts?: { rescue?: boolean; by?: AuthorRef }) => Promise<DeliveryResult>;
   /** Read by intentDeps (the `freshSession`/`session` executors). A property
    *  for the same pin reason as `startPrompt`. */
-  readonly deliverChain: (sessionId: string, steps: readonly string[]) => Promise<{ last: DeliveryResult; step: number }>;
+  readonly deliverChain: (sessionId: string, steps: readonly string[], by?: (text: string) => AuthorRef) => Promise<{ last: DeliveryResult; step: number }>;
 
   // ── scan (server/scan.ts) ──────────────────────────────────────────────────
   /** Per-repo memory of outbox documents already announced. Read by sessionEvents. */

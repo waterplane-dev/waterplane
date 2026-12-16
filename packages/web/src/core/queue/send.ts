@@ -31,7 +31,7 @@ import {
   serialStates, markAttempt, entryFrame, answerSendingToast,
 } from "./logic.ts";
 import { answerRow, backlogRow, inputRow, opRow, opSerial, uploadRow } from "./sendRows.ts";
-import { armAllQueued, armLaneRows, armLaneToast, flushIdleSentence, nextRoundRows, nextRoundToast } from "./sendPlan.ts";
+import { ackTimeoutRows, armAllQueued, armLaneRows, armLaneToast, flushIdleSentence, nextRoundRows, nextRoundToast } from "./sendPlan.ts";
 import { uploadRefusalText, viewHoldToast } from "./sendGuards.ts";
 import { rewriteDraft, rewritePathRows, uploadReceipt } from "./sendUpload.ts";
 import type { QueueCtx, SendFns } from "./types.ts";
@@ -124,7 +124,7 @@ export function sendFns(c: QueueCtx): SendFns {
       const wasted = connRef.current.status !== "open";
       if (cur.some((x) => x.ackId === ackId && x.status === "pending")) {
         noteAckTimeout();
-        writeOutbox(cur.map((x) => x.ackId === ackId ? requeue(x, wasted) : x));
+        writeOutbox(ackTimeoutRows(cur, ackId, wasted));
       }
       // Retry immediately if we still have a socket; otherwise the reconnect
       // flush picks it up. It stays eligible on its own (attempts > 0 — the

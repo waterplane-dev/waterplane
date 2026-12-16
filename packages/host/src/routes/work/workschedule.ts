@@ -4,6 +4,8 @@
 import { scheduleToIntent } from "../../intents/adapters.js";
 import { cleanAction, fmtOffset, windowRuleRefusal } from "@waterplane/shared";
 import type { Route, RouteSpec, RouteTable } from "../types.js";
+import { noteEdited, notePosted, promptSteps } from "../../promptby.js";
+import { personOn } from "../../personlink.js";
 
 /**
  * ── The launch and schedule messages, spoken by the intent store ───────────
@@ -86,7 +88,10 @@ const onScheduleSave: Route<"schedule.save"> = (a) => {
         return { ok: false, reason: refusal };
       }
       const draft = scheduleToIntent(entry, Date.now());
+      const prior = draft ? a.c.intents.get(draft.id) : undefined;
       const saved = draft ? a.c.intents.upsert(draft) : null;
+      if (saved && prior) noteEdited(saved.id, promptSteps(prior.payload), promptSteps(saved.payload), personOn(a.ws));
+      else if (saved) notePosted(saved.id, promptSteps(saved.payload), personOn(a.ws));
       a.c.broadcast(a.c.scheduleSnapshot());
       // Read-only, or a write that did not reach the disk (`upsert` took the
       // row back out of memory): the store's own sentence, never "saved".

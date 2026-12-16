@@ -53,6 +53,7 @@ import {
   type RelayResponse,
 } from "@waterplane/shared";
 import { ACK_TTL_MS } from "../acks.js";
+import { noteLink, type LinkFacts } from "../personlink.js";
 
 /** The sentence answering an unknown ackId first sent longer ago than the ledger remembers
  *  (worded in shared, so the phone can tell it from a refusal that proves nothing ran). */
@@ -84,6 +85,8 @@ export interface RelayWho {
   deviceId?: string;
   /** The connection's remote address (`req.socket.remoteAddress`) — what the bound keys on when no device row vouches for the caller. */
   peer?: string;
+  /** What the request says about where it came from (`personlink.ts`): whose words a relayed prompt is. */
+  link?: LinkFacts;
 }
 
 /** The HTTP answer: 200 for an ack or pending, 422 for a refusal, 429 when the device is over its bound (nothing ran; the phone treats it as no answer and retries). */
@@ -211,6 +214,7 @@ export function createRelay(ctx: RelayDeps) {
     ctx.wsKind.set(sock, who.kind);
     if (who.tok) ctx.wsToken.set(sock, who.tok);
     if (who.deviceId) ctx.wsDevice.set(sock, who.deviceId);
+    if (who.link) noteLink(sock, who.link);
     ctx.wsRole.set(sock, "relay");
     // Before the dispatch: a verdict that lands synchronously (a re-ack) or
     // long after `waitMs` must carry the long keep either way.

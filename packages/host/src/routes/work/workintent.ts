@@ -4,6 +4,8 @@
 import { containPayloadCwd, postClientDraft } from "../../agentintents.js";
 import { clientIntentFields, type IntentPatch } from "@waterplane/shared";
 import type { Route, RouteSpec, RouteTable } from "../types.js";
+import { noteEdited, notePosted, promptSteps } from "../../promptby.js";
+import { personOn } from "../../personlink.js";
 
 const OUTSIDE = "that folder is outside the configured root";
 function refuseOutside(a: { c: { send(ws: any, m: any): void }; ws: any }, intentId: string) {
@@ -36,6 +38,7 @@ const onIntentPost: RouteSpec<"intent.post"> = {
       a.c.send(a.ws, { t: "toast", text: posted.refusedCwd ? "that folder is outside the configured root — nothing was written down" : `not queued: ${posted.reason}` });
       return { ok: false, reason: posted.reason };
     }
+    if (!posted.existing) notePosted(posted.intent.id, promptSteps(posted.intent.payload), personOn(a.ws));
     // A replayed intent id past the ledger's TTL lands here and gets the SAME
     // row back — the second at-most-once guard, and the one that makes the
     // phone's 30-minute expiry deletable.
@@ -118,7 +121,9 @@ const onIntentUpdate: RouteSpec<"intent.update"> = {
       if (!payload) return refuseOutside(a, a.msg.id);
       patch.payload = payload;
     }
+    const before = promptSteps(a.c.intents.get(a.msg.id)?.payload);
     const r = a.c.intents.update(a.msg.id, patch);
+    if (r.ok) noteEdited(a.msg.id, before, promptSteps(patch.payload), personOn(a.ws));
     if (!r.ok) a.c.send(a.ws, { t: "toast", text: `intent: ${r.reason}` });
     return { ok: r.ok, reason: r.reason, intentId: a.msg.id };
   },

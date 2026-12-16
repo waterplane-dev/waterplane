@@ -8,6 +8,7 @@
 //   boot     the real binary starts under our flags (--settings, --plugin-dir)
 //   version  the session reports a cliVersion
 //   trust    the folder-trust box is DETECTED (prompt.ts) and answered by tap
+//   first    the first prompt of a new session is typed, not refused
 //   tool     a Bash permission box is detected and answered by tap
 //   turn     the command's output reaches the PTY and the turn ends
 //   hooks    the injected hooks reached the sink (session.hooked)
@@ -115,7 +116,13 @@ step("version", await until(() => !!session.cliVersion, 30_000), session.cliVers
 if (!(await answer("trust", "\x1b[B\r"))) await finish(host);
 step("composer idle", await until(() => !session.prompt && !session.awaitingInput && session.turnActive !== true, 30_000), `awaitingInput=${!!session.awaitingInput}`);
 
-ws.send(JSON.stringify({ t: "session.input", id: session.id, data: "Use the Bash tool to run exactly: mkdir -p wp-smoke && echo WP_SMOKE_$((6*7)) — then reply DONE.", submit: true, ackId: ack() }));
+const firstAck = ack();
+ws.send(JSON.stringify({ t: "session.input", id: session.id, data: "Use the Bash tool to run exactly: mkdir -p wp-smoke && echo WP_SMOKE_$((6*7)) — then reply DONE.", submit: true, ackId: firstAck }));
+// The refusal in the host's own words, before the steps that then fail without it (claude 2.1.348).
+// A slow receipt is not one: the steps below say what really happened.
+await until(() => acks.has(firstAck) || session?.prompt != null, 60_000);
+const firstR = acks.get(firstAck);
+step("first prompt taken", firstR?.ok !== false, firstR?.ok === false ? firstR.reason ?? firstR.state ?? "refused" : undefined);
 if (!(await answer("tool", "\r"))) await finish(host);
 // The CLI folds a tool's output ("Ran 1 shell command"), so the result is read
 // off the conversation log the way the phone's reader reads it.

@@ -4,6 +4,7 @@
  * Pure, no node imports — the host compiles it (`tsconfig.extensions.json`), the phone bundles it.
  */
 import type { RequirementItem } from "@waterplane/shared";
+import type { Decision } from "./decisions.mjs";
 
 export type ReqItem = RequirementItem;
 
@@ -11,7 +12,12 @@ export type ReqItem = RequirementItem;
 export interface ReqCommit { sha: string; date: string; subject: string }
 
 /** What the launcher chip needs: no transcript scan, area files only. */
-export interface ReqSummary { setUp: boolean; built: boolean; requested: number; total: number }
+export interface ReqSummary { setUp: boolean; built: boolean; requested: number; total: number;
+  /** Decision records in `docs/decisions/`, whatever their status. */
+  decisions: number }
+
+/** The decisions sheet's answer, cut into parts like `ReqList` (same `parts`/`version` rule). */
+export interface DecisionList { items: Decision[]; parts: number; version: string }
 
 export interface ReqList {
   repoName: string;
@@ -29,12 +35,21 @@ export interface ReqList {
   areas: string[];
   /** Keyed by the sha as written in the item; a sha this repo does not know is absent. */
   commits: Record<string, ReqCommit>;
+  /** As in `ReqSummary`: a full read refreshes the menu's numbers too. */
+  decisions: number;
+  /** Set only when a `part` was asked for: how many parts there are, and which items they were cut from
+   *  (parts with two different versions must not be joined). Every other field is the whole list's. */
+  parts?: number;
+  version?: string;
 }
 
 // A type alias, not an interface: it must satisfy PluginMethods' index signature.
 export type ReqMethods = {
   summary: { args: { repo: string }; result: ReqSummary };
-  list: { args: { repo: string }; result: ReqList };
+  /** `part` (from 0) asks for one slice of the items; without it the whole list answers, as a phone from
+   *  before parts expects — and is refused in words once it is over the call's size cap. */
+  list: { args: { repo: string; part?: number }; result: ReqList };
+  decisions: { args: { repo: string; part: number }; result: DecisionList };
   update: { args: { repo: string }; result: { intentId: string; existing: boolean } };
   setup: { args: { repo: string }; result: { applied: boolean; note: string } };
 };

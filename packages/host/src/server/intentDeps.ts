@@ -36,6 +36,7 @@ import { backendAutoAcceptsTrust } from "../backends/index.js";
 import { haltRefusal } from "../halt.js";
 import type { ServerCtx } from "./ctx.js";
 import { proposalPushKey } from "../agentintents.js";
+import { authorOfRow } from "../promptby.js";
 
 /**
  * The durable Intent store — one file, one tick, one lifecycle for every piece
@@ -271,11 +272,11 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
           ctx.intents.noteSession(i.id, sessionId);
           const where = `${basename(i.cwd)} · a session of its own`;
           if (!steps.length) return { ok: true, detail: `opened a session in ${basename(i.cwd)}`, sessionId };
-          let last = await ctx.startPrompt(sessionId, steps[0] ?? "", { rescue: false });
+          let last = await ctx.startPrompt(sessionId, steps[0] ?? "", { rescue: false, by: authorOfRow(i, steps[0] ?? "") });
           // Which STEP stopped, not only what happened to it — see below.
           let failedStep = 0;
           if (last === "ok" && steps.length > 1) {
-            const tail = await ctx.deliverChain(sessionId, steps.slice(1));
+            const tail = await ctx.deliverChain(sessionId, steps.slice(1), (t) => authorOfRow(i, t));
             last = tail.last;
             failedStep = tail.step + 1;
           }
@@ -309,12 +310,12 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
         // A parked relaunch: the session it killed leaves the list, as a direct one's does.
         if (typeof i.replaceSessionId === "string") ctx.sessions.supersede(i.replaceSessionId, info.id, "replaced");
         ctx.recomputeWatched();
-        if (steps[0]) void ctx.startPrompt(info.id, steps[0]);
+        if (steps[0]) void ctx.startPrompt(info.id, steps[0], { by: authorOfRow(i, steps[0]) });
         // The rest of a chain is delivered one turn at a time — `deliverPrompt`
         // waits for the session to be ready, so awaiting each is what serializes
         // them. Nothing posts a chain yet; the loop is here so that when
         // something does, the steps are not silently dropped.
-        if (steps.length > 1) void ctx.deliverChain(info.id, steps.slice(1));
+        if (steps.length > 1) void ctx.deliverChain(info.id, steps.slice(1), (t) => authorOfRow(i, t));
         return { ok: true, detail: `opened a session in ${basename(i.cwd)}`, sessionId: info.id };
       },
       sweep: (i, dirs) => ctx.fanout.sweep(i, dirs),

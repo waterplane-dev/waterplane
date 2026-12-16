@@ -227,6 +227,7 @@ export const claudeBackend: CoreBackendDescriptor = {
     pastePlaceholder: PASTE_CHIT,
     composerCursorRe: COMPOSER_CURSOR_RE,
     composerRuleRe: COMPOSER_RULE_RE,
+    composerGreyHint: true, // 2.1.348: the hint is rgb(95,95,95), not SGR 2; typed words stay the default colour
     trustPromptRe: TRUST_PROMPT_RE,
     // claude's own first-launch box is the one delivery answers itself (`deliverrun.ts`).
     autoAcceptsTrust: true,

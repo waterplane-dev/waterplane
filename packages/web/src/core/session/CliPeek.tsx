@@ -30,7 +30,7 @@ const FLY_MS = 520;
 /** The CLI view switch the peek flies into (`ScreenCorner` in ScreenCorner.tsx). */
 const TARGET = '[data-hint="term.read"]';
 
-export function CliPeek({ chunks, writeSeq, cols, rows, leaving, onGone, onOpen }: {
+export function CliPeek({ chunks, writeSeq, cols, rows, leaving, unread, onGone, onOpen }: {
   /** The session's PTY chunks — the same array the terminal view writes from. */
   chunks: string[];
   writeSeq: number;
@@ -39,6 +39,8 @@ export function CliPeek({ chunks, writeSeq, cols, rows, leaving, onGone, onOpen 
   rows: number;
   /** The first turn has landed: fly into the CLI toggle, then `onGone`. */
   leaving: boolean;
+  /** A turn is running, or the empty copy is the saved one: "no turns yet" would be a claim nobody checked. */
+  unread: boolean;
   onGone: () => void;
   onOpen: () => void;
 }) {
@@ -149,7 +151,9 @@ export function CliPeek({ chunks, writeSeq, cols, rows, leaving, onGone, onOpen 
       </div>
       {used > 0 && !leaving && (
         <div className="cli-peek-cap muted">
-          <TerminalIcon size={12} /> no turns yet — this is the top of the CLI; the conversation appears here once you send
+          <TerminalIcon size={12} /> {unread
+            ? "this is the CLI's screen; the conversation appears here once it has loaded"
+            : "no turns yet — this is the top of the CLI; the conversation appears here once you send"}
         </div>
       )}
     </div>

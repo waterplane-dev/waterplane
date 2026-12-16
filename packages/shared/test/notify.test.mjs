@@ -47,7 +47,9 @@ test("a non-object (corrupt file, array, null) cleans to no preferences at all",
 import { ATTENTION_KINDS, notifyLevel, levelOf, needsYou, gitAttentionKey, buildAttentionKey } from "../dist/index.js";
 
 test("the kinds that wait on a person default to attention; every other kind is information", () => {
-  assert.deepEqual([...ATTENTION_KINDS], ["prompt", "approval", "signin", "cli", "disk", "undelivered", "followup"]);
+  // `memory` (2026-12-13): the reach guard unloaded models on critical memory pressure; the owner asked
+  // for a push, and an information item is pushed only to a phone that opted into receipts.
+  assert.deepEqual([...ATTENTION_KINDS], ["prompt", "approval", "signin", "cli", "disk", "undelivered", "followup", "memory", "tailscale"]);
   for (const kind of NOTIFICATION_KINDS) {
     assert.equal(notifyLevel(kind), ATTENTION_KINDS.includes(kind) ? "attention" : "info", kind);
   }

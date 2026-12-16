@@ -380,6 +380,7 @@ const PULLLINK_FACADES = {
 };
 const PULLLINK_SPLIT_FILES = {
   "link/hostRestart.ts": 130, // "the desktop is restarting": the three edges and the strip's words
+  "link/httpSilence.ts": 75, // requests unanswered under a live socket: the LAN route leaves
   "link/linkBus.ts": 50,
   "link/linkDoc.ts": 135,
   "link/linkLog.ts": 190,

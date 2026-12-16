@@ -62,6 +62,10 @@
   display: flex; align-items: center; gap: var(--sp-6); width: 100%; min-height: 36px; padding: var(--sp-6) 0;
   background: none; border: 0; color: var(--muted); text-align: left; font: inherit; font-size: calc(var(--fs-13) * var(--ui-font, 1));
 }
+.ann-prompt-row { display: flex; align-items: center; gap: var(--sp-6); }
+.ann-prompt-row .ann-prompt-fold { flex: 1; min-width: 0; }
+.ann-prompt-act { flex: none; color: var(--accent); font-weight: var(--fw-semibold); }
+.ann-prompt-mic { flex: none; display: flex; }
 .ann-prompt-gist { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .promptc-step { display: flex; flex-direction: column; gap: var(--sp-8); padding: 0 var(--sp-10) var(--sp-4); }
 .promptc-step .search { margin: 0; }

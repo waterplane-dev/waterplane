@@ -13,7 +13,7 @@ import { deliveryCommandFacts, worksUnannounced } from "../slash.js";
 import { CHANNEL_CONNECT_WAIT_MS, ECHO_WAIT_MS, PROMPT_HOOK_WAIT_MS } from "./deliverknobs.js";
 import { realClock } from "../waitclock.js";
 import type { DeliverOpts, DeliveryResult } from "./delivertypes.js";
-import { composerHoldsOnlyHint, foreignInComposer, makeScreenReader } from "./deliverscreen.js";
+import { composerHoldsOnlyHint, foreignInComposer, makeScreenReader, noteFirstComposer } from "./deliverscreen.js";
 import { makeLogProof, makeSubmitProof } from "./deliverproof.js";
 import { answerLateTrust, hasTurns, submitAndConfirm, trustAnswerKeys, trustRuleFor } from "./deliverreturn.js";
 
@@ -319,11 +319,11 @@ export async function runDelivery(
   // key pressed at the desk a moment after the phone answered a box (Codex's
   // `y`, measured: 4 of 4 live rounds came out `yReply …`, acked ok) leaves a
   // composer holding text that no rule above matches, and typing now appends
-  // the prompt to it. Same verdict as the branch above and for the same reason:
-  // `retry`, nothing typed, a sentence the phone shows. No health observation —
-  // no echo was owed.
+  // the prompt to it. Same verdict as the branch above, for the same reason.
+  // No ECHO observation, none was owed; a brand-new session's is `composer.empty`'s.
   if (before === "none") {
     const foreign = await foreignInComposer(sessions, sessionId, text, beforeRows);
+    await noteFirstComposer(sessions, sessionId, foreign, note);
     if (foreign) {
       return {
         result: "retry",
@@ -400,7 +400,7 @@ export async function runDelivery(
             note("deliver.echo", "fallback", { via: "the CLI's own submitted-prompt hook", raw: text });
             note("deliver.submit", "good");
           }
-          sessions.recordPrompt(sessionId, text, historyKind);
+          sessions.recordPrompt(sessionId, text, historyKind, opts.by);
           return { result: "ok" };
         }
         shape.submit = "none";
@@ -497,5 +497,5 @@ export async function runDelivery(
     shape.echo = before;
     note("deliver.echo", "good", await echoFixture());
   }
-  return submitAndConfirm({ clock, sessions, sessionId, text, historyKind, shape, note, snapshot, noTurn, unannounced, proof, ranAnyway });
+  return submitAndConfirm({ clock, sessions, sessionId, text, historyKind, by: opts.by, shape, note, snapshot, noTurn, unannounced, proof, ranAnyway });
 }

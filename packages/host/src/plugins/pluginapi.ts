@@ -33,7 +33,7 @@ import type { PluginEntry, PluginRegistry } from "./pluginregistry.js";
 import { hostStateDir } from "../branddirs.js";
 import { makePluginRoute, pluginRouteProblem } from "./pluginroutes.js";
 import { screenOf } from "./plugintoolkit/screen.js";
-import { capPrompt, liveSessionOfProbes, matchSessionOf } from "./plugintoolkit/sessionof.js";
+import { lastPromptFacts, pinnedPromptFact, liveSessionOfProbes, matchSessionOf } from "./plugintoolkit/sessionof.js";
 import { sessionFilesDir } from "./plugintoolkit/sessionfiles.js";
 import { tailJsonl } from "./plugintoolkit/tail.js";
 
@@ -363,13 +363,10 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
       const base = hit ? pluginSession(hit.id) : null;
       const s = hit ? sessions.get(hit.id) : null;
       if (!hit || !base || !s) return null;
-      const last = sessions.getHistory(hit.id).at(-1);
       const m: PluginSessionMatch = { ...base, how: hit.how };
       if (s.tabTitle) m.tabTitle = s.tabTitle;
-      const lp = capPrompt(s.lastPrompt), pp = capPrompt(s.pinnedPrompt);
-      if (lp) m.lastPrompt = lp;
-      if (pp) m.pinnedPrompt = pp;
-      if (typeof last?.sentAt === "number") m.lastPromptAt = last.sentAt;
+      const history = sessions.getHistory(hit.id);
+      Object.assign(m, lastPromptFacts(s.lastPrompt, history), pinnedPromptFact(s.pinnedPrompt, s.pinnedEntryId, history, sessions.pinnedByPerson(hit.id)));
       if (s.claudeSessionId) m.claudeSessionId = s.claudeSessionId;
       return m;
     },

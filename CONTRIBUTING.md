@@ -28,8 +28,7 @@ useful contribution this project can get.
 
 1. **Run the `feature-request` skill** in a clone of this repo: start `claude` there
    and ask it to draft a feature request. It interviews you (problem, intent,
-   acceptance criteria, non-goals), checks the idea against this repo's rules and
-   existing requirements in [`docs/requirements/`](docs/requirements/README.md),
+   acceptance criteria, non-goals), checks the idea against this repo's rules,
    estimates the size, looks for duplicates and writes the issue body. It runs on your
    machine with your tokens, and never posts without your explicit yes.
 2. **Post it** with the *Intent request* issue form (or `gh issue create` from the

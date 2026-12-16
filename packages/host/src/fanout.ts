@@ -46,6 +46,7 @@ import { ORIGIN_FANOUT_FOLLOWUP, ORIGIN_FANOUT_RUN, ORIGIN_FANOUT_TARGET, fanout
 import { deliverPrompt, deliverToNewSession, type DeliveryResult } from "./deliver.js";
 import { spawnFailure } from "./ptycap.js";
 import { env } from "./env.js";
+import { authorOfRow } from "./promptby.js";
 
 /** Why a target didn't deliver, phone-sized. `unsubmitted` means the prompt IS in
  *  that session's composer — one Return from running — so the row must say
@@ -196,7 +197,7 @@ export class FanoutManager {
       return { ok: false, detail: `could not start a session: ${spawnFailure(err)}` };
     }
     const res = await deliverToNewSession(this.sessions, sessionId, text, text.startsWith("/") ? "command" : "prompt",
-      { audit: { source: "fanout", actor: "auto", detail: `fan-out ${i.groupId} → ${i.cwd}` } });
+      { audit: { source: "fanout", actor: "auto", detail: `fan-out ${i.groupId} → ${i.cwd}` }, by: authorOfRow(i, text) });
     if (res === "ok") return { ok: true, detail: "delivered", sessionId, watch: "hook" };
     // The session exists either way — the row keeps it so the target is still
     // tappable, which is how anyone acts on "press Return there".
@@ -258,7 +259,7 @@ export class FanoutManager {
   async followUpTarget(i: Intent, sessionId: string): Promise<ExecutorResult> {
     const text = i.payload.kind === "prompt" ? i.payload.steps[0] ?? "" : "";
     const kind = text.startsWith("/") ? "command" : "prompt";
-    const audit = { audit: { source: "fanout-followup" as const, actor: "auto" as const, detail: `follow-up in run ${i.groupId}` } };
+    const audit = { audit: { source: "fanout-followup" as const, actor: "auto" as const, detail: `follow-up in run ${i.groupId}` }, by: authorOfRow(i, text) };
     let res = await deliverPrompt(this.sessions, sessionId, text, kind, audit);
     if (res === "retry") res = await deliverPrompt(this.sessions, sessionId, text, kind, audit);
     if (res === "ok") return { ok: true, detail: "delivered", sessionId, watch: "hook" };

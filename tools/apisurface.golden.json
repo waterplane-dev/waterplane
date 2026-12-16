@@ -175,7 +175,7 @@
   },
   "plugin": {
     "file": "packages/shared/src/plugin/api.ts",
-    "version": "2.18.0",
+    "version": "2.19.0",
     "surface": {
       "AnswerSuggestion": "export interface AnswerSuggestion { by: string; byName: string; choice: number | null; reply?: string; confidence: number; rationale: string; model?: string; }",
       "DecisionLogEntry": "export interface DecisionLogEntry { id: string; ts: number; sessionId: string; sessionTitle: string; source: \"limit\" | \"plugin\"; plugin?: string; phase?: \"blocked\" | \"attempt\" | \"resumed\" | \"gaveup\"; question: string; options: { index: number; label: string; }[]; outcome: string; choice: number | null; answer?: string; confidence?: number; rationale: string; model?: string; contextSent?: string; images?: number; inTok?: number; outTok?: number; error?: string; archived?: boolean; }",
@@ -185,8 +185,9 @@
       "PluginPromptEvent": "export interface PluginPromptEvent { sessionId: string; question: string; options: { index: number; label: string; }[]; kind: \"trust\" | \"tool\" | \"plan\" | \"select\" | \"question\"; multi?: boolean; blocked: boolean; }",
       "PluginQuestionEvent": "export interface PluginQuestionEvent { sessionId: string; question: string; tail: string; forced?: boolean; }",
       "PluginSession": "export interface PluginSession { id: string; title: string; repoDir: string; cwd: string; watched: boolean; toggles: Record<string, boolean>; mayAnswer: boolean; }",
-      "PluginSessionMatch": "export type PluginSessionMatch = PluginSession & { how: \"pane\" | \"pid\" | \"scratchpad\" | \"cwd\"; tabTitle?: string; lastPrompt?: string; pinnedPrompt?: string; lastPromptAt?: number; claudeSessionId?: string; };",
-      "PluginSessionQuery": "export interface PluginSessionQuery { tmuxPane?: string | null; pid?: number | null; cwd?: string | null; }"
+      "PluginSessionMatch": "export type PluginSessionMatch = PluginSession & { how: \"pane\" | \"pid\" | \"scratchpad\" | \"cwd\"; tabTitle?: string; lastPrompt?: string; pinnedPrompt?: string; lastPromptAt?: number; lastPromptBy?: PromptAuthor; claudeSessionId?: string; };",
+      "PluginSessionQuery": "export interface PluginSessionQuery { tmuxPane?: string | null; pid?: number | null; cwd?: string | null; }",
+      "PromptAuthor": "export type PromptAuthor = \"person\" | \"person-earlier\" | \"agent\";"
     }
   }
 }

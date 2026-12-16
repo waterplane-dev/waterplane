@@ -66,6 +66,29 @@ class ShellViewController: CAPBridgeViewController {
         #endif
     }
 
+    #if DEBUG
+    /// Xcode builds only; no store build carries any of this.
+    /// `-wpDemo` (or env WP_DEMO=1): open the built-in demo by URL (`?demo=first-look`,
+    /// demo/mode.ts) even when a desktop is paired, so an App Review film never shows the owner's
+    /// real desktop and the pairing is left alone.
+    /// env WP_AUTOPLAY=1 (implies the demo; `ios-demo-film.sh` sets it through devicectl): the page
+    /// walks the demo by itself (`DemoAutoplay.script`), so the film needs no UI test and the phone
+    /// never asks for the XCTest passcode.
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let env = ProcessInfo.processInfo.environment
+        let autoplay = env["WP_AUTOPLAY"] == "1"
+        guard autoplay || env["WP_DEMO"] == "1" || ProcessInfo.processInfo.arguments.contains("-wpDemo"),
+              let base = bridge?.config.serverURL.absoluteString,
+              let url = URL(string: base + "/?demo=first-look") else { return }
+        if autoplay {
+            webView?.configuration.userContentController.addUserScript(
+                WKUserScript(source: DemoAutoplay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        webView?.load(URLRequest(url: url))
+    }
+    #endif
+
     override func capacitorDidLoad() {
         gateBridgeToMainFrame()
         bridge?.registerPluginInstance(ShellSavePlugin())
@@ -274,3 +297,89 @@ private final class ThemeListener: NSObject, WKScriptMessageHandler {
         owner?.pageThemeChanged(theme: body["theme"] as? String ?? "", bg: body["bg"] as? String ?? "", viewer: body["viewer"] as? Bool ?? false)
     }
 }
+
+#if DEBUG
+/// The demo walk for the App Review film, run inside the page (see `viewDidLoad`). Same route as
+/// AppUITests/DemoFlowUITests: repo list, a todo-garden session to its screenshot notice, then the
+/// "More to try" tour (tokens and cost, context window, notifications). Every step but the first
+/// is tolerant: a missing control is logged as `[autoplay]` in the console and skipped.
+enum DemoAutoplay {
+    static let script = #"""
+(function () {
+  if (!/[?&]demo=/.test(location.search) || window.__wpAutoplay) return;
+  window.__wpAutoplay = true;
+  const log = (m) => console.log("[autoplay] " + m);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const lab = (el) => ((el.getAttribute("aria-label") || "") + " " + (el.textContent || "")).trim();
+  async function find(sel, pred, ms) {
+    const end = Date.now() + (ms || 20000);
+    while (Date.now() < end) {
+      const el = [...document.querySelectorAll(sel)].find((e) => vis(e) && pred(e));
+      if (el) return el;
+      await sleep(300);
+    }
+    return null;
+  }
+  async function press(el, name) {
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    await sleep(700);
+    el.click();
+    log("tap " + name);
+  }
+  async function tap(txt, ms) {
+    const el = await find("button,[role=button],a", (e) => lab(e).includes(txt), ms);
+    if (!el) { log("not found: " + txt); return false; }
+    await press(el, txt);
+    return true;
+  }
+  async function back() {
+    const el = await find("button", (e) => (e.getAttribute("aria-label") || "").toLowerCase() === "back", 5000);
+    if (el) await press(el, "back"); else log("no back key");
+    await sleep(2000);
+  }
+  async function waitText(txt, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { if ((document.body.innerText || "").includes(txt)) return true; await sleep(500); }
+    log("text never showed: " + txt);
+    return false;
+  }
+  function scrollDown() {
+    const all = [...document.querySelectorAll("*")].filter((e) => vis(e) && e.scrollHeight > e.clientHeight + 40
+      && /(auto|scroll)/.test(getComputedStyle(e).overflowY));
+    const box = all.sort((a, b) => b.clientHeight - a.clientHeight)[0] || document.scrollingElement;
+    box.scrollBy({ top: 450, behavior: "smooth" });
+  }
+  async function newSessionIn(repo) {
+    const name = await find("*", (e) => e.children.length === 0 && (e.textContent || "").trim() === repo, 15000);
+    const buttons = [...document.querySelectorAll("button")].filter((b) => vis(b) && lab(b).includes("New session"));
+    if (!name) { log("repo not found: " + repo); return buttons[0] || null; }
+    const top = name.getBoundingClientRect().top - 4;
+    return buttons.filter((b) => b.getBoundingClientRect().top >= top)
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] || buttons[0] || null;
+  }
+  async function run() {
+    log("start");
+    await sleep(6000); // the repo list, read
+    if (!(await waitText("todo-garden", 20000))) { log("not the demo; stopping"); return; }
+    const ns = await newSessionIn("todo-garden");
+    if (ns) await press(ns, "New session (todo-garden)");
+    await sleep(5000);
+    if (await tap("Start todo-garden", 8000)) await sleep(3000);
+    await waitText("New screenshot in todo-garden", 6000);
+    await sleep(6000);
+    if (await tap("More to try")) {
+      await sleep(5000);
+      if (await tap("Tokens and cost")) { await sleep(6000); scrollDown(); await sleep(5000); await back(); }
+      if (await tap("Context window")) { await sleep(6000); scrollDown(); await sleep(4000); await back(); }
+      // The last tour stop opens the session as a chat; the film ends there.
+      if (await tap("Read it like a chat", 5000)) { await sleep(6000); scrollDown(); }
+    }
+    await sleep(6000);
+    log("done");
+  }
+  run().catch((e) => log("error " + (e && e.message)));
+})();
+"""#
+}
+#endif

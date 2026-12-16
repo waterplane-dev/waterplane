@@ -71,7 +71,6 @@ scripts/release/public-lib.test.mjs:422e825151  # session-url fixture
 # channel). Nowhere else; SECURITY.md stays address-free.
 tools/screenfixtures.test.mjs:8cd7a354b3  # anthropic-key: a made-up key the leak scan must catch
 # 0.1.5: made-up ts.net names and 100.64/100.80 test addresses (origin, net, passive, securityfixes, reach dashboard), and a session id in a requirement's source line
-docs/requirements/images.md:4edd0f63ff
 packages/host/test/net.test.mjs:cb86471a1a
 packages/host/test/securityfixes.test.mjs:21a8975db4
 packages/host/test/securityfixes.test.mjs:21744bef01
@@ -191,11 +190,6 @@ packages/host/test/passive.test.mjs:5813271df0  # 100.80.1.2 test peer, made up
 packages/host/test/pushsend.test.mjs:2f93cb997f  # RFC 8291 appendix A auth secret, a published test vector
 deploy/public-accept.txt:27822cc490  # this file's own comment on a made-up MagicDNS name
 deploy/public-accept.txt:8e5e2a0fb8  # this file's own comment on a made-up test peer address
-docs/requirements/connection.md:e25b65e0a3  # a short session prefix in a requirement's source line, as images.md
-docs/requirements/connection.md:c6c23715a0  # a short session prefix in a requirement's source line
-docs/requirements/connection.md:42f99aab32  # a short session prefix in a requirement's source line
-docs/requirements/vault.md:de44b6e08b  # a short session prefix in a requirement's source line, as connection.md
-docs/requirements/images.md:05717fde23  # a short session prefix in a requirement's source line, as images.md:74
 packages/extensions/links/test/links.test.mjs:4a29e7fba1  # made-up tailnet fixture in the links extension test (not this tailnet)
 packages/extensions/links/test/links.test.mjs:02c1ceb03d  # made-up tailnet fixture in the links extension test (not this tailnet)
 packages/extensions/links/test/links.test.mjs:a0d2e236f6  # made-up tailnet fixture in the links extension test (not this tailnet)
@@ -217,7 +211,5 @@ packages/host/test/origin.test.mjs:281d872a92  # made-up tailnet name in a fixtu
 packages/host/test/rebind.test.mjs:f1a0f0c942  # made-up tailnet name in a fixture (not this tailnet)
 packages/web/src/certExpiry.test.mjs:7d082ea32f  # made-up tailnet name in a fixture (not this tailnet)
 packages/web/src/core/compose/composeShortcut.test.mjs:f4f4678361  # a keyboard event fixture (key: "Enter", keyCode: 13), no key at all
-docs/requirements/images.md:64231ecada  # a short session prefix in a requirement's source line, as images.md:74
 packages/host/test/apnspush.test.mjs:4f157980b6  # a fake PEM wrapping the word "secretbytes", to show it never reaches an error message
 packages/host/test/passive.test.mjs:1deaa971a3  # the made-up test peer of passive.test.mjs:5813271df0, line moved
-docs/requirements/images.md:3009af988a  # a short session prefix in a requirement's source line, as images.md:74

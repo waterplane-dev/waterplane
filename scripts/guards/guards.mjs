@@ -84,6 +84,7 @@ export const GUARDS = [
   { test: "repohealth-packs", tier: "edit", paths: ["tools/repohealth/**"] },
   { test: "reqpinned", tier: "edit", paths: ["tools/reqpinned.mjs", "docs/requirements/**"] },
   { test: "reqshape", tier: "edit", paths: ["tools/reqshape.mjs", "docs/requirements/**"] },
+  { test: "decisions", tier: "edit", paths: ["tools/decisions.mjs", "docs/decisions/**", "docs/requirements/**"] },
   { test: "flakyrate", tier: "edit", paths: ["tools/flakyrate.mjs", "scripts/run-e2e.mjs"] },
   { test: "vaultcoverage", tier: "edit", paths: ["tools/vaultcoverage.mjs"] },
   { test: "vaultconsent", tier: "edit", paths: ["packages/extensions/vault/host/**", "tools/vaultconsent.test.mjs"] },

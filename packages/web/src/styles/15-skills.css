@@ -103,6 +103,12 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .tile-range::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--accent); }
 .tile-scrub-end { flex: none; min-width: 46px; text-align: center; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
 .tile-scrub .tile-step { flex: none; }
+/* R-plugins-070: change marks under the track (inset by the thumb's radius so a mark sits under its position) and the event hops. */
+.tile-range-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+.tile-range-wrap .tile-range { flex: 1 1 auto; min-width: 0; height: 44px; }
+.tile-marks { position: absolute; left: 14px; right: 14px; top: calc(50% + 6px); height: 10px; width: calc(100% - 28px); pointer-events: none; overflow: visible; }
+.tile-events { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.tile-hop-end { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); padding: 0 var(--sp-6); }
 .tile-live { margin: var(--sp-6) 0; display: inline-flex; align-items: center; gap: var(--sp-4); }
 .tile-note { padding: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); text-align: center; }
 .tile-body { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }

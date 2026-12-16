@@ -90,6 +90,7 @@ export interface InputVerdict {
  */
 export type { Notify, NotifyParams } from "../notifytypes.js";
 import type { NotifyParams } from "../notifytypes.js";
+import type { AuthorRef } from "../promptby.js";
 
 export interface HostCtx {
   readonly ROOT: string;
@@ -221,12 +222,12 @@ export interface HostCtx {
   /** Types a create's first prompt. It ANSWERS with the delivery verdict (the
    *  work-item executor settles its row on it); a route that only wants the
    *  side effect can go on ignoring the result. */
-  startPrompt(sessionId: string, text: string): Promise<unknown>;
+  startPrompt(sessionId: string, text: string, opts?: { by?: AuthorRef }): Promise<unknown>;
   /** `ackId` is carried only so a verdict settled later can name the client row
    *  it retires — see `opendeliveries.ts`. `cwd` is the repo the words were
    *  composed for: a hint, read ONLY when the session turns out to be gone, and
    *  then the difference between refusing and keeping them (`rescued`). */
-  deliverInput(id: string, text: string, ackId?: string, cwd?: string, view?: SendView): Promise<InputVerdict>;
+  deliverInput(id: string, text: string, ackId?: string, cwd?: string, view?: SendView, by?: AuthorRef): Promise<InputVerdict>;
 
   /** At-most-once per ackId. Prefer the table's `durable: true` — this stays
    *  exposed for the handlers that wrap only PART of their work. */

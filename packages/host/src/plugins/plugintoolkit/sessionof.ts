@@ -18,7 +18,9 @@
  */
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import type { PluginSessionMatch, PluginSessionQuery } from "@waterplane/shared";
+import type { HistoryEntry, PluginSessionMatch, PluginSessionQuery } from "@waterplane/shared";
+import { authorOf } from "../../promptby.js";
+import { promptWords } from "../../sessions/roster.js";
 
 export type SessionOfHow = PluginSessionMatch["how"];
 
@@ -137,4 +139,29 @@ export async function liveSessionOfProbes(pid: number | readonly number[] | null
     ppid: (p) => table?.get(p) ?? null,
     realpath: (p) => { try { return realpathSync(p); } catch { return null; } },
   };
+}
+
+/**
+ * The quoted prompt with ITS time and author (2.19): all three off one history entry, the newest that is not a
+ * slash command, since that is the one `lastPrompt` is cut from. No author = unknown, and the field stays away.
+ */
+export function lastPromptFacts(label: string | undefined, history: readonly HistoryEntry[]): Pick<PluginSessionMatch, "lastPrompt" | "lastPromptAt" | "lastPromptBy"> {
+  const last = promptWords(history).at(-1), lastPrompt = capPrompt(label), by = authorOf(last);
+  return {
+    ...(lastPrompt ? { lastPrompt } : {}),
+    ...(typeof last?.sentAt === "number" ? { lastPromptAt: last.sentAt } : {}),
+    ...(lastPrompt && by ? { lastPromptBy: by } : {}),
+  };
+}
+
+/**
+ * The pinned prompt, only where the pinned entry is the person's words AND the person pinned it (R-vault-204). A pin is set by a socket
+ * frame any local process can send, and any history entry can be pinned, so the frame proves nothing about who pinned or who wrote
+ * the text: it is handed on only when the entry's own author is `person` or `person-earlier` and the pin was set from a device the
+ * host proved to be the person's (`pinnedByPerson`, `personlink.ts`). Otherwise it is absent, and a card falls back to the last prompt
+ * with that prompt's author.
+ */
+export function pinnedPromptFact(label: string | undefined, entryId: string | undefined, history: readonly HistoryEntry[], pinnedByPerson: boolean): Pick<PluginSessionMatch, "pinnedPrompt"> {
+  const by = authorOf(entryId ? history.find((e) => e.id === entryId) : undefined), pinnedPrompt = capPrompt(label);
+  return pinnedByPerson && pinnedPrompt && (by === "person" || by === "person-earlier") ? { pinnedPrompt } : {};
 }

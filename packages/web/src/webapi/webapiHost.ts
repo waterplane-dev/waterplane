@@ -1,4 +1,4 @@
-import { parseWaitingSummary, timedFetch, type DictateAnswer, type DictateSetupState, type DictateStatus, type HostStat, type WaitingSummary } from "@waterplane/shared";
+import { parseWaitingSummary, timedFetch, type DictateAnswer, type DictateSetupState, type DictateStatus, type HostStat, type ReachOutageReport, type WaitingSummary } from "@waterplane/shared";
 import { nfetch, jget, jpost } from "./webapiFetch";
 import { rootApi } from "./webapiRoot";
 import type { FileEntry, UploadError } from "./webapiTypes";
@@ -8,6 +8,8 @@ export const hostApi = {
   ...rootApi,
   // Desktop host: resource load + screen capture.
   hostStat: () => jget<HostStat>("/api/host/stat"),
+  /** The reach guard's outage log (macOS; `supported: false` elsewhere). */
+  hostOutages: (signal?: AbortSignal) => jget<ReachOutageReport>("/api/host/outages", undefined, signal),
   screenshot: async (repoId: string) => {
     // Tolerate the 500-on-failure path so the error message reaches the user.
     // POST because it has a side effect — see the note on the host handler.
@@ -107,15 +109,15 @@ export const hostApi = {
    * host's verdict, and marks whether the host `responded` — `dictateQueue.ts`
    * needs that difference: a verdict is final and a dead link is a wait.
    */
-  dictate: (wav: Blob, opts: { lang?: string; terms?: string; signal?: AbortSignal; onProgress?: (sent: number, total: number) => void } = {}) =>
+  dictate: (wav: Blob, opts: { lang?: string; langs?: string[]; terms?: string; signal?: AbortSignal; onProgress?: (sent: number, total: number) => void } = {}) =>
     new Promise<DictateAnswer>((resolve, reject) => {
-      const { lang, terms, signal, onProgress } = opts;
+      const { lang, langs, terms, signal, onProgress } = opts;
       const xhr = new XMLHttpRequest();
       // The vocabulary rides in the query string beside the language: the body
       // is the WAV and nothing else, and the list is capped small by
       // `shared/dictateterms.ts` (60 terms) so the URL stays well under limits.
       const q = new URLSearchParams();
-      if (lang) q.set("lang", lang);
+      if (lang) q.set("lang", lang); if (langs?.length) q.set("langs", langs.join(",")); // langs: auto's re-read list
       if (terms) q.set("terms", terms);
       const qs = q.toString();
       xhr.open("POST", `/api/host/dictate${qs ? `?${qs}` : ""}`);

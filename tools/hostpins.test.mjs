@@ -168,6 +168,7 @@ const PINS = [
     name: "timeouts in the three files and their slices (setTimeout)",
     re: /\bsetTimeout\(/g,
     scope: (f) => BIG3(f) || f.startsWith("sessions/") || f.startsWith("server/") || f.startsWith("recover/") || INTENTS(f),
+    // +2 server/clismoke.ts (2026-12-16): its next look, and the fuse on a run.
     // MOVED (2026-11-02, blocked-sessions C2): the resume queue's settle guard and gap/hold-off timer
     // (resume.ts 3 → 1) are the wave gate's two (recover/wavegate.ts 0 → 2) — the same two timers, one
     // gate per scope (the account wall's, and the net retry's host-wide one).
@@ -184,7 +185,7 @@ const PINS = [
     // server/wsops.ts (2026-11-25, R-security-035): an open socket closes when the name sign-in behind it ends — a new fact.
     // sessions/drive.ts (2026-11-13): `waitReady`'s 150 ms poll is `clock.sleep` on the same Clock (1 → 0), threaded from the delivery.
     //   MOVED (2026-11-19, H2): apiretry 2, resume 1, wall 1, signinwait 1 → 0: the four recovery lanes arm through `sessions/timers.ts` on `clock.after`.
-    today: { "main.ts": 1, "server/preflight.ts": 1, "server/clients.ts": 1, "server/http.ts": 1, "server/bgrelay.ts": 1, "server/wsops.ts": 1, "sessions/boxread.ts": 3, "sessions/convid.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 1, "sessions/sidechannel.ts": 1, "sessions/tmux.ts": 1, "sessions/turn.ts": 1, "sessions/agentpoll.ts": 1, "recover/recoverwrite.ts": 1, "recover/wavegate.ts": 2, "recover/authgate.ts": 2 },
+    today: { "main.ts": 1, "server/preflight.ts": 1, "server/clients.ts": 1, "server/clismoke.ts": 2, "server/http.ts": 1, "server/bgrelay.ts": 1, "server/wsops.ts": 1, "sessions/boxread.ts": 3, "sessions/convid.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 1, "sessions/sidechannel.ts": 1, "sessions/tmux.ts": 1, "sessions/turn.ts": 1, "sessions/agentpoll.ts": 1, "recover/recoverwrite.ts": 1, "recover/wavegate.ts": 2, "recover/authgate.ts": 2 },
   },
   {
     name: "summary spends (runSummaryTask calls)",
@@ -289,7 +290,8 @@ const PINS = [
     // sessionEvents.ts 14 → 11 (2026-11-02, blocked-sessions C1): the limit event's four phase pushes are
     // ONE call over `recover/blockpush.ts`'s words — same pushes, worded per kind in one place.
     // +1 main.ts (2026-11-17): the assessment executor's late-bound `notify` dep — a finished run tells the phone (assess/hassexec.ts raises it).
-    today: { "main.ts": 6, "server/billingwire.ts": 1, "server/deliveries.ts": 4, "server/intentDeps.ts": 1, "server/intentEvents.ts": 8, "server/plugins.ts": 1, "server/scan.ts": 3, "server/sessionEvents.ts": 12 },
+    // +1 server/clismoke.ts (2026-12-16): a new claude version failed its own test, or could not be tested.
+    today: { "main.ts": 6, "server/billingwire.ts": 1, "server/clismoke.ts": 1, "server/deliveries.ts": 4, "server/intentDeps.ts": 1, "server/intentEvents.ts": 8, "server/plugins.ts": 1, "server/scan.ts": 3, "server/sessionEvents.ts": 12 },
   },
   {
     name: "singleton registrations",

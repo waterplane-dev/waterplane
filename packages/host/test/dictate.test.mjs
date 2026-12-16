@@ -178,6 +178,32 @@ test("whisperd answers when it is up, with the model, language and prompt it was
   } finally { await d.close(); }
 });
 
+test("an auto clip heard as a language the person does not dictate in is re-read pinned, and the surest read kept", async () => {
+  const d = await fakeWhisperd((url) => {
+    const lang = url.searchParams.get("lang");
+    if (lang === "auto") return [200, { text: "Hvað það séð þú", language: "is", avg_logprob: -0.3, heard_no_speech: false }];
+    if (lang === "en") return [200, { text: "What does it do?", language: "is", avg_logprob: -0.37, heard_no_speech: false }];
+    return [200, { text: "Wörter seht du", language: "is", avg_logprob: -0.76, heard_no_speech: false }];
+  });
+  try {
+    const r = await withEnvAsync({ ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url }, () => transcribe(wav(), { lang: "auto", langs: "en,de" }));
+    assert.equal(r.text, "What does it do?");
+    assert.deepEqual(d.seen.map((c) => c.query.lang), ["auto", "en", "de"]);
+  } finally { await d.close(); }
+});
+
+test("an auto clip in one of the person's languages, or with no list, is read once", async () => {
+  const d = await fakeWhisperd(() => [200, { text: "Hallo zusammen", language: "de", avg_logprob: -0.2, heard_no_speech: false }]);
+  try {
+    await withEnvAsync({ ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url }, async () => {
+      await transcribe(wav(), { lang: "auto", langs: "en,de" });
+      await transcribe(wav(), { lang: "auto" });
+      await transcribe(wav(), { lang: "en", langs: "en,de" });
+    });
+    assert.equal(d.seen.length, 3);
+  } finally { await d.close(); }
+});
+
 test("a clip past one whisper window asks for timestamps and no carried context; a short one does not", async () => {
   const d = await fakeWhisperd(() => [200, { text: "ok words here", heard_no_speech: false }]);
   try {
@@ -266,4 +292,39 @@ test("the doctor's dictate line counts a running whisperd as a transcriber", asy
     assert.match(down.detail, /not on this desktop's PATH/);
     assert.ok(down.fix);
   } finally { await d.close(); }
+});
+
+test("whisper-cli's full JSON gives the language and a mean log-probability of the TEXT tokens only", async () => {
+  const { cliParse } = await import("../dist/dictate.js");
+  const r = cliParse(JSON.stringify({ result: { language: "is" }, transcription: [{ text: " Hva", tokens: [
+    { text: "[_BEG_]", p: 0.01 }, { text: " H", p: 0.5 }, { text: "va", p: 0.5 }] }] }));
+  assert.equal(r.text, "Hva");
+  assert.equal(r.language, "is");
+  assert.ok(Math.abs(r.avgLogprob - Math.log(0.5)) < 1e-9);
+  const bare = cliParse(JSON.stringify({ transcription: [{ text: " ok" }] }));
+  assert.deepEqual(bare, { text: "ok" }, "no tokens, no language: absent, never a made-up score");
+});
+
+test("the whisper-cli fallback re-reads a misheard auto clip pinned, like whisperd", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "wp-fakecli-"));
+  const model = join(dir, "ggml-test.bin");
+  writeFileSync(model, "x");
+  const log = join(dir, "langs.log");
+  const bin = join(dir, "whisper-cli");
+  // Answers per `-l`: auto is heard as Icelandic, en is the surest pinned read.
+  writeFileSync(bin, `#!/usr/bin/env node
+const a = process.argv.slice(2), l = a[a.indexOf("-l") + 1], stem = a[a.indexOf("-of") + 1];
+require("fs").appendFileSync(${JSON.stringify(log)}, l + "\\n");
+const by = { auto: ["is", " Hvað það", 0.6], en: ["en", " What does it do?", 0.7], de: ["de", " Wörter seht du", 0.4] }[l];
+require("fs").writeFileSync(stem + ".json", JSON.stringify({ result: { language: by[0] }, transcription: [{ text: by[1], tokens: [{ text: "w", p: by[2] }] }] }));
+`);
+  chmodSync(bin, 0o755);
+  const env = { ...NO_CLI, WATERPLANE_WHISPER_BIN: bin, WATERPLANE_WHISPER_MODEL: model, WATERPLANE_WHISPERD_URL: "off" };
+  const r = await withEnvAsync(env, () => transcribe(wav(), { lang: "auto", langs: "en,de" }));
+  assert.equal(r.text, "What does it do?");
+  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["auto", "en", "de"]);
+  writeFileSync(log, "");
+  const once = await withEnvAsync(env, () => transcribe(wav(), { lang: "auto" }));
+  assert.equal(once.text, "Hvað það", "no list from the phone: auto is trusted as before");
+  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["auto"]);
 });

@@ -79,7 +79,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { cpus, homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { 
-  applyDictateTerms, dictatePrompt, dictateRefusal, isPromptEcho,
+  applyDictateTerms, dictateAutoLangs, dictateMisheard, dictateMostSure, dictatePrompt, dictateRefusal, isPromptEcho,
   parseDictateTerms, wavFacts, whisperLang,
   type DictateAnswer, type DictateStatus, logTag, BRAND, envName } from "@waterplane/shared";
 import { pathHas } from "./claudebin.js";
@@ -248,7 +248,7 @@ export function longClip(seconds: number): boolean { return seconds > LONG_CLIP_
 
 /** What whisperd said, reduced to what this module needs — or null when the
  *  clip should go to `whisper-cli` instead (unreachable, busy, failing). */
-type DaemonAnswer = { text: string; model: string; noSpeech: boolean } | { error: string };
+type DaemonAnswer = { text: string; model: string; noSpeech: boolean; language?: string; avgLogprob?: number } | { error: string };
 
 export async function viaWhisperd(
   wav: Buffer, opts: { lang: string; prompt: string; seconds: number },
@@ -278,6 +278,8 @@ export async function viaWhisperd(
       text: body.text,
       model: typeof body.model_file === "string" ? body.model_file : `whisperd:${whisperdModel()}`,
       noSpeech: body.heard_no_speech === true,
+      ...(typeof body.language === "string" && body.language ? { language: body.language } : {}),
+      ...(typeof body.avg_logprob === "number" && Number.isFinite(body.avg_logprob) ? { avgLogprob: body.avg_logprob } : {}),
     };
   }
   // About the audio itself: whisper-cli would refuse the same bytes.
@@ -334,6 +336,28 @@ export async function dictateStatusLive(): Promise<DictateStatus> {
   return s;
 }
 
+type CliText = { text: string; language?: string; avgLogprob?: number };
+type CliRead = CliText | { error: string };
+
+/**
+ * whisper-cli's `-ojf` JSON reduced to the words, the language it detected and
+ * the mean log-probability of its text tokens (the closest it prints to
+ * whisperd's `avg_logprob`; special tokens such as `[_BEG_]` are skipped).
+ * A missing or odd field is ABSENT, never a made-up score.
+ */
+export function cliParse(raw: string): CliText {
+  const payload = JSON.parse(raw) as { result?: { language?: unknown }; transcription?: { text?: unknown; tokens?: { text?: unknown; p?: unknown }[] }[] };
+  const segs = payload.transcription || [];
+  const text = segs.map((s) => (typeof s.text === "string" ? s.text : "")).join("").replace(/\s+/g, " ").trim();
+  let sum = 0, n = 0;
+  for (const seg of segs) for (const t of seg.tokens || []) {
+    if (typeof t.text !== "string" || t.text.startsWith("[_") || typeof t.p !== "number" || !(t.p > 0) || t.p > 1) continue;
+    sum += Math.log(t.p); n++;
+  }
+  const language = typeof payload.result?.language === "string" && payload.result.language ? payload.result.language : undefined;
+  return { text, ...(language ? { language } : {}), ...(n ? { avgLogprob: sum / n } : {}) };
+}
+
 /**
  * One clip in, one answer out.
  *
@@ -345,7 +369,7 @@ export async function dictateStatusLive(): Promise<DictateStatus> {
  * handed to whisper as its initial prompt, which is what moves the spelling,
  * then put back into whatever still came out wrong.
  */
-export async function transcribe(wav: Buffer, opts: { lang?: string; terms?: string } = {}): Promise<DictateAnswer> {
+export async function transcribe(wav: Buffer, opts: { lang?: string; terms?: string; langs?: string } = {}): Promise<DictateAnswer> {
   if (env("DICTATE") === "0") {
     return { error: `dictation is off on this host (${envName("DICTATE")}=0)` };
   }
@@ -365,8 +389,23 @@ export async function transcribe(wav: Buffer, opts: { lang?: string; terms?: str
   const t0 = Date.now();
 
   // whisperd first: a resident model, no load per clip. null = use the CLI.
-  const daemon = await viaWhisperd(wav, { lang, prompt, seconds });
+  const allowed = lang === "auto" ? dictateAutoLangs(opts.langs) : [];
+  let daemon = await viaWhisperd(wav, { lang, prompt, seconds });
   if (daemon && "error" in daemon) return daemon;
+  // `auto` heard a language the person does not dictate in (short clips are
+  // heard as Icelandic): read it again pinned to each language they DO use and
+  // keep the one whisper was surest of. Never the misheard read — its words
+  // are fluent nonsense. A re-read that fails keeps the first answer.
+  if (daemon && dictateMisheard(daemon.language, allowed)) {
+    const reads = [];
+    for (const l of allowed) {
+      const r = await viaWhisperd(wav, { lang: l, prompt, seconds });
+      if (r && !("error" in r)) reads.push(r);
+    }
+    const best = dictateMostSure(reads);
+    console.log(`${logTag} dictate: auto heard '${daemon.language}', not one of ${allowed.join(",")}; ${best ? `re-read pinned, kept the surest of ${reads.length}` : "re-reads failed, first answer kept"}`);
+    if (best) daemon = best;
+  }
   if (daemon) {
     const text = daemon.text.replace(/\s+/g, " ").trim();
     if (!text) return { error: "nothing was said" };
@@ -382,49 +421,62 @@ export async function transcribe(wav: Buffer, opts: { lang?: string; terms?: str
   const dir = await mkdtemp(join(tmpdir(), `${BRAND.slug}-dictate-`));
   try {
     const input = join(dir, "clip.wav");
-    const stem = join(dir, "out");
     await writeFile(input, wav);
     // A run is ~1 s for 30 s of speech. The ceiling is four times realtime plus
     // a floor, which is CPU-only territory on a machine with no GPU — slow
     // enough to be worth saying, not slow enough to be a hang.
     const timeout = Math.round(20_000 + seconds * 4_000);
+    // One whisper-cli run in one language. `-ojf` adds per-token
+    // probabilities and the detected language — what the auto re-read needs.
+    //
     // stderr is KEPT, because a clean exit is not a transcription. whisper.cpp
     // reads its audio before it loads the model and **exits 0 when it cannot
     // read it** — the only trace is the JSON it then never writes. Answering
     // that with the `readFile` error handed the phone
     // `ENOENT … /var/folders/…/out.json`: a temp path nobody can act on, about
     // a file that was never the problem. What whisper SAID is the answer.
-    const said = await new Promise<string>((ok, fail) => {
-      const child = execFile(resolveBin(binary()) ?? binary(), [
-        "-m", model,
-        "-l", lang,
-        "-t", String(threads()),
-        "-oj", "-of", stem,
-        "-np",
-        ...(longClip(seconds) ? ["-mc", "0"] : ["-nt"]),
-        ...(prompt ? ["--prompt", prompt] : []),
-        input,
-      ], { timeout, killSignal: "SIGKILL", maxBuffer: 4 << 20 },
-        (err, _out, errOut) => (err ? fail(err) : ok(String(errOut || ""))));
-      child.on("error", fail);
-    });
-    let raw: string;
-    try {
-      raw = await readFile(`${stem}.json`, "utf8");
-    } catch {
-      // Never the tmp path: it names a directory this function is about to
-      // delete, and the reader has no use for it. The facts DO go to the log —
-      // shape and duration, never the audio and never the words — because a
-      // clip the transcriber refuses is diagnosable from its header alone.
-      console.log(`${logTag} dictate: no transcript for ${seconds.toFixed(1)}s of ${facts!.rate}Hz ${facts!.channels}ch ${facts!.bits}-bit fmt${facts!.format} audio (${wav.length}B): ${whisperSaid(said) || "no reason given"}`);
-      return { error: `the transcriber read no audio out of that recording — ${whisperSaid(said) || `${binary()} exited without writing a transcript`}` };
+    const cliRead = async (l: string, stem: string): Promise<CliRead> => {
+      const said = await new Promise<string>((ok, fail) => {
+        const child = execFile(resolveBin(binary()) ?? binary(), [
+          "-m", model,
+          "-l", l,
+          "-t", String(threads()),
+          "-oj", "-ojf", "-of", stem,
+          "-np",
+          ...(longClip(seconds) ? ["-mc", "0"] : ["-nt"]),
+          ...(prompt ? ["--prompt", prompt] : []),
+          input,
+        ], { timeout, killSignal: "SIGKILL", maxBuffer: 4 << 20 },
+          (err, _out, errOut) => (err ? fail(err) : ok(String(errOut || ""))));
+        child.on("error", fail);
+      });
+      let raw: string;
+      try {
+        raw = await readFile(`${stem}.json`, "utf8");
+      } catch {
+        // Never the tmp path: it names a directory this function is about to
+        // delete, and the reader has no use for it. The facts DO go to the log —
+        // shape and duration, never the audio and never the words — because a
+        // clip the transcriber refuses is diagnosable from its header alone.
+        console.log(`${logTag} dictate: no transcript for ${seconds.toFixed(1)}s of ${facts!.rate}Hz ${facts!.channels}ch ${facts!.bits}-bit fmt${facts!.format} audio (${wav.length}B): ${whisperSaid(said) || "no reason given"}`);
+        return { error: `the transcriber read no audio out of that recording — ${whisperSaid(said) || `${binary()} exited without writing a transcript`}` };
+      }
+      return cliParse(raw);
+    };
+    let read = await cliRead(lang, join(dir, "out"));
+    if ("error" in read) return read;
+    // The same re-read whisperd gets (see `transcribe`'s daemon branch).
+    if (dictateMisheard(read.language, allowed)) {
+      const reads: CliText[] = [];
+      for (const l of allowed) {
+        const r = await cliRead(l, join(dir, `out-${l}`)).catch(() => null);
+        if (r && !("error" in r)) reads.push(r);
+      }
+      const best = dictateMostSure(reads);
+      console.log(`${logTag} dictate: auto heard '${read.language}', not one of ${allowed.join(",")}; ${best ? `re-read pinned (cli), kept the surest of ${reads.length}` : "re-reads failed, first answer kept"}`);
+      if (best) read = best;
     }
-    const payload = JSON.parse(raw) as { transcription?: { text?: unknown }[] };
-    const text = (payload.transcription || [])
-      .map((s) => (typeof s.text === "string" ? s.text : ""))
-      .join("")
-      .replace(/\s+/g, " ")
-      .trim();
+    const text = read.text;
     if (!text) return { error: "nothing was said" };
     if (isArtifact(text) || isPromptEcho(text, terms)) return { error: "no speech in that recording" };
     const answer = { text: applyDictateTerms(text, terms), seconds: Math.round(seconds * 10) / 10, ms: Date.now() - t0, engine: "whisper.cpp", model: model.split("/").pop() };

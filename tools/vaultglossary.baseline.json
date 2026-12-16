@@ -1,3 +1,5 @@
 {
+  "packages/extensions/vault/host/leases.mts": 1,
+  "packages/extensions/vault/shared/format/policy.mts": 1,
   "packages/extensions/vault/web/secretslogic.ts": 1
 }

@@ -14,6 +14,7 @@
  * Imports go one way — this file imports `echo.ts`, never the reverse.
  */
 
+import { litText } from "./render.js";
 import { SLICE_MIN, screenEcho, squash, type EchoRule } from "./echo.js";
 
 import { COMPOSER_RULE_RE, COMPOSER_SCROLLED_RULE_RE } from "./composerrules.js";
@@ -292,12 +293,15 @@ export interface ComposerAnchors {
    *  `Ask anything...` is a grey foreground, measured). Tested against the
    *  held text, trimmed. */
   readonly placeholder?: RegExp | null;
+  readonly greyHint?: boolean; // the hint is an explicit grey, typed words never are (`litText`)
 }
+
 
 /** claude's composer: a `❯` input row under one of its full-width rules. */
 export const CLAUDE_COMPOSER: ComposerAnchors = Object.freeze({
   cursor: COMPOSER_CURSOR_RE,
   rule: COMPOSER_RULE_RE,
+  greyHint: true,
 });
 
 /** A box border at the start of a row — opencode's `┃` gutter (or `│`/`|`). */
@@ -369,8 +373,7 @@ function cursorOnlyComposerDrawn(rawRows: readonly string[], at: number): boolea
  * `Try "…"` and Codex's `Ask Codex to do anything` are DIM (SGR 2, both
  * measured), so on the plain rendered text they read as content. The caller
  * asks again of the rows with dim cells blanked (`render.ts`'s `undimmed`) before
- * believing a non-empty answer, and `placeholder` covers a hint drawn in a
- * colour instead.
+ * believing a non-empty answer (claude ≥ 2.1.348: GREY, `greyHint`); `placeholder` covers another colour.
  */
 export function composerHeld(rawRows: readonly string[], a: ComposerAnchors): string | null {
   const tidy = (s: string) => s.replace(/[\s ]+/g, " ").trim();
@@ -417,9 +420,10 @@ export function composerAnchorsFor(d: {
   readonly composerCursorRe: RegExp | null;
   readonly composerRuleRe: RegExp | null;
   readonly composerPlaceholderRe?: RegExp | null;
+  readonly composerGreyHint?: boolean;
 }): ComposerAnchors | null {
   if (!d.composerCursorRe && !d.composerRuleRe) return null;
-  return { cursor: d.composerCursorRe, rule: d.composerRuleRe, placeholder: d.composerPlaceholderRe ?? null };
+  return { cursor: d.composerCursorRe, rule: d.composerRuleRe, placeholder: d.composerPlaceholderRe ?? null, greyHint: d.composerGreyHint ?? false };
 }
 
 /**
@@ -432,13 +436,13 @@ export function composerAnchorsFor(d: {
  * (`recover/recoverwrite.ts`) both ask — never two copies of the dim edge.
  */
 export function composerReading(
-  cells: readonly { text: string; undimmed: string }[],
+  cells: readonly { text: string; undimmed: string; unhinted?: string }[],
   a: ComposerAnchors,
 ): { held: string; typed: string | null } | null {
   const held = composerHeld(cells.map((r) => r.text), a);
   if (held === null) return null;
   if (!held) return { held, typed: "" };
-  return { held, typed: composerHeld(cells.map((r) => r.undimmed), a) };
+  return { held, typed: composerHeld(cells.map((r) => litText(r, a)), a) };
 }
 
 /**

@@ -4,7 +4,7 @@ The desktop extension (`packages/extensions/desktop/`) lets the phone watch the 
 video, on the one WebSocket everything else uses, and, if the person turns it on, click and type
 into it. macOS, and Windows when the host runs in WSL (see "Windows" below). Plan and the reasons behind each choice:
 [desktop-stream-plan.md](../analysis/desktop-stream-plan.md). What was asked:
-[R-desktop-*](../requirements/desktop.md). Experimental, `optional`, off a Mac it is a sentence.
+the R-desktop-* requirements. Experimental, `optional`, off a Mac it is a sentence.
 
 **Why it exists.** NoMachine's server had quietly exited and launchd's `SuccessfulExit=false` did not
 restart it, so "the desktop view" was gone and nobody knew until the phone got "connection refused".

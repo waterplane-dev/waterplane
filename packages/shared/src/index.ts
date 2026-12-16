@@ -182,6 +182,7 @@ export * from "./wire/sysstat.js";
 export * from "./localrt.js";
 export * from "./wire/localusage.js";
 export * from "./localusage.js";
+export * from "./reachguard.js";
 
 /** A backend's own token ledger (`GET /api/tokenstats/<id>`) — never summed with claude's. */
 export * from "./wire/backendtokens.js";

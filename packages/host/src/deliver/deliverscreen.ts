@@ -7,6 +7,8 @@ import type { SessionManager } from "../sessions.js";
 import type { DeliveryShape } from "@waterplane/shared";
 import type { EchoRule } from "../echo.js";
 import type { ComposerAnchors } from "../composer.js";
+import { litText } from "../render.js";
+import type { noteHealth } from "../clihealth.js";
 import {
   PASTE_CHIT,
   pastedNewlines,
@@ -75,7 +77,7 @@ export async function foreignInComposer(
   if (!plain) return null;
   let held: string | null = plain;
   if (typeof sessions.screenCells === "function") {
-    held = composerHeld((await sessions.screenCells(sessionId, ROW_WINDOW)).map((r) => r.undimmed), anchors);
+    held = composerHeld((await sessions.screenCells(sessionId, ROW_WINDOW)).map((r) => litText(r, anchors)), anchors);
     if (!held) return null; // empty once the hint is discounted — or no box to speak of in this read
   }
   const mine = squash(text);
@@ -102,6 +104,31 @@ export async function composerHoldsOnlyHint(sessions: SessionManager, sessionId:
   if (!anchors || typeof sessions.screenCells !== "function") return false;
   const r = composerReading(await sessions.screenCells(sessionId, ROW_WINDOW), anchors);
   return !!r && !!r.held && r.typed === "";
+}
+
+/** Which sessions already filed which outcome: a refused prompt is retried for ever, and that is one event. */
+const firstComposerNoted = new Set<string>();
+
+/**
+ * The `composer.empty` observation: did the FIRST prompt of a session that never ran a turn find its
+ * input box empty? A new session's box holds only the CLI's own hint, so words found there mean this
+ * app misread the hint (2.1.348 drew it grey, not dim) — or a person typed them, which the signal's
+ * text says. `good` only when a box was really placed; a screen with none says nothing.
+ */
+export async function noteFirstComposer(
+  sessions: SessionManager, sessionId: string, foreign: string | null, note: typeof noteHealth,
+): Promise<void> {
+  const info = sessions.get(sessionId);
+  if (!info || info.turnStartedAt || info.lastTurnAt) return;
+  const key = `${sessionId}:${foreign ? "miss" : "good"}`;
+  if (firstComposerNoted.has(key)) return;
+  if (!foreign) {
+    const anchors = composerAnchorsOf(sessions, sessionId);
+    if (!anchors || typeof sessions.screenCells !== "function") return;
+    if (!composerReading(await sessions.screenCells(sessionId, ROW_WINDOW), anchors)) return;
+  }
+  firstComposerNoted.add(key);
+  note("composer.empty", foreign ? "miss" : "good", foreign ? { raw: foreign } : {});
 }
 
 /**

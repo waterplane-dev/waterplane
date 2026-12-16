@@ -71,13 +71,27 @@ export function placeFor(at: Home, size: Size, home: Home, box: Box | null, scre
   return { free: true, right: screen.right - at.right, edge: above <= below ? "top" : "bottom", gap: Math.min(above, below), ...fold };
 }
 
-/** How far the READER starts below its top so the group does not cover it: the group's
- *  bottom plus a small gap, measured from `box`'s top. Only for a group in the top
- *  third of the box (home, or nudged): one dropped lower or free on the screen was put
- *  there on purpose, and a lane that deep would hide more than the group does. */
+/** Where the READER keeps clear of the group so it does not cover it, in px from
+ *  `box`'s top and right edge. Two shapes, two lanes (the owner's 12-13 screenshot: a
+ *  folded column at the top reserved its whole height):
+ *  - TALL (folded into a column) against the right edge, anywhere in the box: a right
+ *    margin of the group's width plus a gap, never a top lane.
+ *  - WIDE (a row) at the top: a band down to the group's bottom, only while the group
+ *    is near the top (home, or nudged less than its own height). `width` is how much of
+ *    the band, from the right, the group covers: the reader's first strip sits in the
+ *    rest of it instead of below (owner 12-13, the band left of the row was empty).
+ *    Lower, or free on the screen, it was put there on purpose: no lane. */
 export const LANE_GAP = 4;
-export function laneFor(free: boolean, top: number, height: number, box: Box): number {
-  if (free) return 0;
-  if (top >= box.top + (box.bottom - box.top) / 3) return 0;
-  return Math.max(0, Math.round(top + height - box.top + LANE_GAP));
+/** How far from the box's right edge a column still counts as "on the side". */
+export const SIDE_SLACK = 24;
+export interface Lane { top: number; right: number; width: number }
+export function laneFor(free: boolean, at: Home, size: Size, box: Box): Lane {
+  const none = { top: 0, right: 0, width: 0 };
+  if (free) return none;
+  if (size.height > size.width) {
+    if (at.right < box.right - EDGE - SIDE_SLACK) return none;
+    return { top: 0, right: Math.max(0, Math.round(box.right - (at.right - size.width) + LANE_GAP)), width: 0 };
+  }
+  if (at.top - box.top > size.height) return none;
+  return { top: Math.max(0, Math.round(at.top + size.height - box.top + LANE_GAP)), right: 0, width: Math.max(0, Math.round(box.right - (at.right - size.width) + LANE_GAP)) };
 }

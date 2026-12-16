@@ -1,7 +1,8 @@
-import type { ClientMessage, HostMessage } from "@waterplane/shared";
+import { WS_HEALTHY_PONG_MS, type ClientMessage, type HostMessage } from "@waterplane/shared";
 import { StallRecorder, type StallContext, type WireHandle } from "./stallRecorder.ts";
 import { linkStatus } from "./linkStatus";
 import { labelForUrl } from "./linkOps";
+import { watchSilence } from "./httpSilence.ts";
 
 /**
  * The DOM half of the stall diagnostics (`shared/netstall.ts`,
@@ -11,7 +12,7 @@ import { labelForUrl } from "./linkOps";
  * **Over the socket, never a POST.** The question is whether the HTTP pool is
  * stuck; a report that queued behind the stuck requests would arrive exactly
  * when it no longer mattered, or not at all. The one WebSocket is not in that
- * pool. Diagnostics only — nothing here changes how a request is made.
+ * pool. Diagnostics only, except what `httpSilence.ts` tells the LAN route.
  */
 
 let lastPongAt: number | null = null;
@@ -52,7 +53,11 @@ export const stalls = new StallRecorder({
 
 /** Register one HTTP request. Called by `linkMeters`' fetch/XHR patches. */
 export function wireBegin(url: string, method: string, via: "fetch" | "xhr"): WireHandle {
-  return stalls.begin(labelForUrl(url, method), method, via);
+  return watchSilence(url, stalls.begin(labelForUrl(url, method), method, via), socketHealthy);
+}
+/** On screen with a fresh pong. A page just woken fires its old fuses at once, with an old pong. */
+function socketHealthy(now: number): boolean {
+  return linkStatus() === "open" && context().visible !== false && lastPongAt != null && now - lastPongAt < WS_HEALTHY_PONG_MS;
 }
 
 /** A JSON body's own fuse fired (`webapiFetch.fusedJson`). */

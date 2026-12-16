@@ -14,9 +14,10 @@ import { core, createStore, featureSheetId, pluginClient } from "@waterplane/sdk
 import type { PluginCallResult, Store } from "@waterplane/sdk";
 import type { ReqList, ReqMethods, ReqSummary } from "../shared/methods.mts";
 import { NO_CUT, matches, type ReqCut } from "./cut.ts";
+import { readParts } from "./parts.ts";
 
 export const REQ_SHEET = featureSheetId("requirements", "list");
-const client = pluginClient<ReqMethods>("requirements");
+export const client = pluginClient<ReqMethods>("requirements");
 
 /** `jump`: `open` was set by `focusItem` (a link to another item), the only time the sheet scrolls to it. */
 export interface ReqView { repo: RepoTarget | null; cut: ReqCut; q: string; open: string | null; jump: boolean }
@@ -43,13 +44,15 @@ export function closeRequirements(): void {
 }
 
 export async function readList(repo: RepoTarget): Promise<void> {
-  const res = await client.read("list", { repo: repo.id });
+  const res = await readParts((part) => client.read("list", { repo: repo.id, part }),
+    (ls) => ({ ...ls[0]!, items: ls.flatMap((l) => l.items), commits: Object.assign({}, ...ls.map((l) => l.commits)) }));
   const at = Date.now();
   put(lists, repo.id, { at, res });
   if (res.ok) {
     const l = res.result;
     put(summaries, repo.id, { at, res: { ok: true, result: {
       setUp: l.setUp, built: !!l.lastRun, total: l.items.length, requested: l.items.filter((i) => matches(i, { status: "requested", area: null }, "")).length,
+      decisions: l.decisions,
     } } });
   }
 }
@@ -60,7 +63,9 @@ export async function ensureSummary(repo: RepoTarget): Promise<void> {
   if (inflight.has(repo.id) || (have && Date.now() - have.at < SUMMARY_TTL_MS) || core().conn.status !== "open") return;
   inflight.add(repo.id);
   try {
-    put(summaries, repo.id, { at: Date.now(), res: await client.read("summary", { repo: repo.id }) });
+    const res = await client.read("summary", { repo: repo.id });
+    // A read that failed keeps the last known numbers: a menu line must not vanish over one bad answer.
+    put(summaries, repo.id, { at: Date.now(), res: !res.ok && have?.res.ok ? have.res : res });
   } finally { inflight.delete(repo.id); }
 }
 

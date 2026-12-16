@@ -127,6 +127,8 @@ export interface BackendDelivery {
    * backend draws no such hint, or draws it dim.
    */
   readonly composerPlaceholderRe?: RegExp | null;
+  /** The hint is drawn in an explicit GREY, and typed words never are (`composer.ts`'s `greyHint`). Only where measured. */
+  readonly composerGreyHint?: boolean;
   /** The first-launch "do you trust this directory" dialog, squashed. Read by `derive.ts`'s
    *  `trustRule`: delivery refuses in words while it (or claude's words) is on screen. */
   readonly trustPromptRe: RegExp | null;

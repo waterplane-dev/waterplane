@@ -5,6 +5,8 @@ import { namingStartedNote } from "../../naming.js";
 import { addClientBacklogItem } from "../../agentintents.js";
 import { BUDGET_NOT_HOLDING, cleanLaunchOpts, cleanRescued, cleanSessionBudget } from "@waterplane/shared";
 import type { Route, RouteSpec, RouteTable } from "../types.js";
+import { noteEdited, notePosted, promptSteps } from "../../promptby.js";
+import { personOn } from "../../personlink.js";
 
 const onFanoutList: Route<"fanout.list"> = (a) => {
     a.c.send(a.ws, { t: "fanout.list", runs: a.c.fanout.list() });
@@ -26,6 +28,7 @@ const onFanoutRun: RouteSpec<"fanout.run"> = {
     const budget = cleanSessionBudget(a.msg.budget) ?? undefined;
     return a.c.fanout.start(dirs, text, { launch, budget, flagWhenDone: a.msg.flagWhenDone === true, cols, rows }).then((r) => {
       if ("error" in r) { a.c.send(a.ws, { t: "toast", text: `fan-out: ${r.error}` }); return { ok: false, reason: r.error }; }
+      notePosted(r.id, [text], personOn(a.ws));
       return { ok: true, runId: r.id };
     });
   },
@@ -39,6 +42,7 @@ const onFanoutFollowup: Route<"fanout.followup"> = (a) => {
     // fresh run would send "now commit that" to repos that never did step one.
     a.c.durableOp(a.ws, a.msg.ackId, () => a.c.fanout.followUp(a.msg.runId, a.msg.text, a.msg.dirs).then((r) => {
       if ("error" in r) { a.c.send(a.ws, { t: "toast", text: `fan-out: ${r.error}` }); return { ok: false, reason: r.error }; }
+      notePosted(r.id, [a.msg.text], personOn(a.ws));
       return { ok: true, runId: r.id };
     }), a.msg);
 };
@@ -135,6 +139,7 @@ const onBacklogAdd: Route<"backlog.add"> = (a) => {
         return verdict;
       }
       const item = added.item;
+      notePosted(item.id, [a.msg.text, ...(a.msg.steps ?? [])], personOn(a.ws));
       if (a.msg.fire) void a.c.backlog.fire(item.id);
       // *Past the budget* asked as the prompt was queued: the same waiver
       // `intent.waive` grants, on the row that now exists. Nothing tripped is
@@ -175,6 +180,7 @@ const onBacklogDone: Route<"backlog.done"> = (a) => {
 };
 
 const onBacklogUpdate: Route<"backlog.update"> = (a) => {
+    if (a.msg.text !== undefined) noteEdited(a.msg.id, promptSteps(a.c.intents.get(a.msg.id)?.payload), [a.msg.text], personOn(a.ws));
     // `headline`/`category` travel with the rest rather than through a message
     // of their own: they are an edit to a row a person is already editing, and
     // a second message would mean a rename and a re-word arriving as two ops

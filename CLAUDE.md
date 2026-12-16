@@ -1,13 +1,11 @@
 # CLAUDE.md
 
 Guidance for Claude Code in this repo. **This file is the ALWAYS-ON part: orientation, the security
-boundary, and the rules that are dangerous not to know before you act.** Everything else — the
-module indexes, the protocol detail, the heuristics, the test map — is a SKILL, loaded when you are
-actually in that code, and the reasoning behind all of it is in [`docs/notes/`](docs/notes/README.md).
+boundary, and the rules that are dangerous not to know before you act.** Everything else is a
+SKILL, loaded when you are in that code; the reasoning is in [`docs/notes/`](docs/notes/README.md).
 
-**Why the split:** this file is re-read on every turn of every session and subagent (it was 148k chars
-once). A rule that can cause harm is here — a skill not invoked is a rule that does not exist; a
-reference you need only while editing is a skill. `tools/claudemd.test.mjs` holds this file to 12.8k
+**Why the split:** this file is re-read on every turn of every session and subagent. A rule that can cause
+harm is here (a skill not invoked is a rule that does not exist); reference is a skill. `tools/claudemd.test.mjs` holds this file to 12.8k
 chars. [Why a check and not a paragraph.](docs/notes/testing-and-ops.md#claudemd-has-a-budget-because-it-had-a-sentence)
 
 ## What this is
@@ -77,6 +75,7 @@ holds your module's rules. Load the router, then that sub-skill — never the wh
 | `packages/host/src` | `host` → `host-core`, `host-work`, `host-spenders`, `host-ledgers`, `host-machine` |
 | `packages/web/src` | `web` → `web-chrome`, `web-send`, `web-term`, `web-work`, `web-files`, `web-config`, `web-numbers` |
 | behaviour someone relies on (grep `docs/requirements/`) | `requirements` |
+| a redesign, a settled choice | `decisions` |
 | a wire DTO, the queue, intents, token/context/budget maths | `shared` |
 | adding a message, an ack/retry path, `PROTOCOL_VERSION`, tmux | `protocol` |
 | `prompt.ts` / `question.ts` / `limit.ts` / `context.ts` / `clihealth.ts` | `heuristics` |
@@ -149,6 +148,7 @@ Each has caused a real failure here and is invisible in review unless you know i
 
 - **Every turn re-sends the whole conversation**, so the next turn's price is the size of what is
   already there, not of what you are about to ask (`shared/sessioncost.ts`).
+- **Chose over a real alternative (owner or you)? Record it in `docs/decisions/`** (skill `decisions`).
 - **Don't batch unrelated work into a long session.** A one-off question is cheaper where the cache
   is warm; past ~3 turns that don't need the window, a fresh session wins.
 - **A repo's always-on weight is checked, not remembered.** The setup sheet's `context-weight` row

@@ -3,11 +3,14 @@
  * only when Tailscale is stopped AND its app is gone, so a person's own "off"
  * (app still running) is never undone.
  *
+ * The guard the same fix installs since 2026-12-13 (memory, self-heal, outage
+ * log, its plist): `reachguard.test.mjs`.
+ *
  *     node --test packages/host/test/tailscaleguard.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tailscaleWatchdogRow, watchdogLabel, watchdogPlist, watchdogScript } from "../dist/tailscaleguard.js";
+import { tailscaleWatchdogRow, watchdogLabel, watchdogScript } from "../dist/tailscaleguard.js";
 
 test("the label is the host's with .host swapped for the job", () => {
   assert.equal(watchdogLabel("dev.waterplane.host"), "dev.waterplane.tailscale-watchdog");
@@ -22,11 +25,6 @@ test("the script exits unless stopped, and exits while the app runs, before it t
   assert.ok(s.indexOf('"$TS" up') > reopen, "`up` only after the reopen did not bring it back");
 });
 
-test("the plist runs the script every minute and at load", () => {
-  const p = watchdogPlist("a.b.tailscale-watchdog", "/c/w.sh");
-  assert.match(p, /<string>\/c\/w\.sh<\/string>/);
-  assert.match(p, /<key>StartInterval<\/key><integer>60<\/integer>/);
-});
 
 test("no row off macOS", async () => {
   assert.equal(await tailscaleWatchdogRow("linux"), null);

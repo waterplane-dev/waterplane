@@ -62,6 +62,7 @@ test("free text on a shipped line is not read as a commit", () => {
 
 test("the repo's requirements list has no new shape problems", () => {
   const items = readAll(ROOT);
+  if (!items.length) return; // the public copy: the list is private
   const known = knownCommits(ROOT, items.flatMap((i) => i.shas)); // null in the pre-commit's git-less copy
   const found = shapeProblems(items, known);
   const fresh = found.filter((l) => !KNOWN.includes(l));

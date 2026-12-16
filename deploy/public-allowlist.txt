@@ -17,13 +17,12 @@ deploy/**
 brand/**
 tools/**
 
-# ---- docs: notes, requirements and assets -----------------------------------
+# ---- docs: notes and assets -------------------------------------------------
 # docs/notes is public (redacted by the owner's decision; the publisher's scan
 # keeps it clean). docs/analysis and docs/prompts
 # stay private, pending the owner's review: links into them are reported as
 # dangling.
 docs/notes/**
-docs/requirements/**
 docs/assets/**
 # The README's and guide's pictures: the finished gifs and stills only (owner decision,
 # 2026-10-06). The mp4 copies stay private (size), and so does everything that MAKES them
@@ -165,6 +164,12 @@ deploy/release-pubkey.pem
 # cannot publish them by accident).
 !docs/analysis/**
 !docs/prompts/**
+# The requirements list and the decision records, with the two skills that work on them, stay PRIVATE
+# (owner decision, 2026-12-15: docs/decisions/2026-12-15-requirements-and-decisions-private.md).
+!docs/requirements/**
+!docs/decisions/**
+!.claude/skills/requirements/**
+!.claude/skills/decisions/**
 !.claude/outbox/**
 !.claude/inbox/**
 !.claude/worktrees/**

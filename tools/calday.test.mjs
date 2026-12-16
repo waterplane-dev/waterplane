@@ -137,6 +137,7 @@ const ALLOWED = {
   "packages/host/src/prs.ts": [["const ASKED_MS = 24 * 3600_000", "a lookback span in elapsed ms"]],
   "packages/host/src/webpush.ts": [["PUSH_KEY_REFUSAL_SPAN_MS = 24 * 60 * 60_000", "a span over which refusals are counted, elapsed"]],
   "packages/host/src/routes/apistats.ts": [["COST_WINDOW_MAX_MS = 35 * 24 * 3_600_000", "a span-length limit on a requested range"]],
+  "packages/host/src/server/clismoke.ts": [["HOLD_MAX_MS = 24 * 3600_000", "how long a blocked session may hold a test back"]],
   "packages/host/src/sessionbudget.ts": [
     ["WEEK_WINDOW_MS = 7 * 24 * 3_600_000", "the weekly rate-limit window: 168 elapsed hours"],
     ['"h" ? 3_600_000 : 24 * 3_600_000', "parses a typed '1d' budget window into an elapsed span"],

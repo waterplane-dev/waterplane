@@ -437,7 +437,12 @@ type Ranked = { key: string; createdAt: number };
 function rankCmp(order: TabOrder, opens: TabOpens): (a: Ranked, b: Ranked) => number {
   const seq = (a: Ranked, b: Ranked) => a.createdAt - b.createdAt;
   if (order === "open") return seq;
-  if (order === "recent") return (a, b) => (opens[b.key]?.at ?? 0) - (opens[a.key]?.at ?? 0) || seq(a, b);
+  // A session this device never opened ranks by its START: one a backlog row, a
+  // schedule or an agent opened is the newest thing there is, and reading it as
+  // longest-ago sank it below every other tab and off the strip's limit. A
+  // migrated row (`at: 0`) is still longest-ago: that one WAS opened, long since.
+  const last = (r: Ranked) => opens[r.key]?.at ?? r.createdAt;
+  if (order === "recent") return (a, b) => last(b) - last(a) || seq(a, b);
   return (a, b) => (opens[b.key]?.n ?? 0) - (opens[a.key]?.n ?? 0) || seq(a, b);
 }
 

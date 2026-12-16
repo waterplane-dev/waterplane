@@ -1,6 +1,6 @@
 /**
  * The requirements extension's host half: the setup row and its set-up fix, and the methods the
- * requirements sheet calls (`shared/methods.mts`). Contributed through the same `HostPluginApi` an
+ * requirements and decisions sheets call (`shared/methods.mts`). Contributed through the same `HostPluginApi` an
  * external plugin gets. The row's words are `requirements.mts`'s, unchanged by the move out of core
  * (`packages/host/test/requirementsrow.test.mjs`).
  *
@@ -11,7 +11,8 @@ import type { HostPluginApi, PluginRepoScope } from "@waterplane/shared";
 import { handleAll } from "@waterplane/shared";
 import type { ReqMethods } from "../shared/methods.mjs";
 import { updateBrief, updateKeyNth } from "../shared/methods.mjs";
-import { listOf, summaryOf } from "./list.mjs";
+import { decisionsOf } from "./decisions.mjs";
+import { listOf, partOf, summaryOf } from "./list.mjs";
 import { UPDATE_CMD, UPDATE_SCRIPT, isSetUp, readState, requirementsCheck, scaffoldRequirements } from "./requirements.mjs";
 
 /** Intent states that are settled for good. */
@@ -45,7 +46,14 @@ export function activate(api: HostPluginApi): void {
 
   handleAll<ReqMethods>(api, {
     summary: async (a) => summaryOf(await scope(a)),
-    list: async (a) => listOf(await scope(a)),
+    list: async (a) => {
+      const part = (a as { part?: unknown }).part;
+      return Number.isInteger(part) && (part as number) >= 0 ? partOf(await scope(a), part as number) : listOf(await scope(a));
+    },
+    decisions: async (a) => {
+      const part = (a as { part?: unknown }).part;
+      return decisionsOf(await scope(a), Number.isInteger(part) && (part as number) >= 0 ? part as number : 0);
+    },
     setup: async (a) => setUpRepo((await scope(a)).worktree),
     update: async (a) => {
       const s = await scope(a);

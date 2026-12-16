@@ -62,12 +62,12 @@ export async function answerLateTrust(read: () => Promise<string>, write: (keys:
 }
 
 export async function submitAndConfirm(run: DeliveryRun): Promise<{ result: DeliveryResult; detail?: string }> {
-  const { clock, sessions, sessionId, text, historyKind, shape, note, snapshot, noTurn, unannounced, proof, ranAnyway } = run;
+  const { clock, sessions, sessionId, text, historyKind, by, shape, note, snapshot, noTurn, unannounced, proof, ranAnyway } = run;
   const { armSourceProof, submitProof, proofKind, submitProofWithin } = proof;
   // The text echoed in the composer ⇒ input is being accepted (NOT swallowed
   // by a usage view / prompt). That's our delivery confirmation.
   // Log the instruction to the session history and start capturing its output.
-  sessions.recordPrompt(sessionId, text, historyKind);
+  sessions.recordPrompt(sessionId, text, historyKind, by);
   // Let the TUI settle before the submit keystroke. A fan-out boots several
   // `claude` processes at once, and a Return pressed into a mid-repaint TUI is
   // exactly the keystroke that gets dropped. Wait for a short quiet window

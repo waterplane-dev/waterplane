@@ -76,7 +76,8 @@ Also flag, without refusing: anything new reaching the network, a new Android
 permission, a new unattended model call (costs the user tokens; it must start from the cheap flags `--setting-sources user --tools ""` with its own system prompt and justify every flag it drops), anything that reads
 the CLI's screen with a regex (breaks on CLI updates).
 
-**Requirements.** Read `docs/requirements/README.md`, then grep the one or two area
+**Requirements.** The list is not published: without a `docs/requirements/` folder, write "not
+checked" and go on. With one, read its `README.md`, then grep the one or two area
 files that fit (`grep -n -i "<keyword>" docs/requirements/*.md`). Cite matching IDs
 (`R-<area>-<nnn>`) and say for each: *duplicates* (already shipped/requested — stop or
 narrow), *extends*, or *conflicts* (quote the item; the request must say it supersedes

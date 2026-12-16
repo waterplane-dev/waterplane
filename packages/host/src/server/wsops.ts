@@ -33,6 +33,7 @@ import type { InputVerdict, OpVerdict } from "../routes/types.js";
 import type { ServerCtx } from "./ctx.js";
 import { envInt } from "../env.js";
 import { pingTick } from "./liveness.js";
+import { linkFactsOf, noteLink } from "../personlink.js";
 
 /** What `main()` learned about this machine's addresses, and hands every socket
  *  in `welcome`. One shared object, read per connection: `main()` mutates it
@@ -230,6 +231,7 @@ export function createWsOps(ctx: ServerCtx) {
       ctx.wsKind.set(ws, kind);
       if (tok) ctx.wsToken.set(ws, tok);
       if (device) ctx.wsDevice.set(ws, device.id);
+      noteLink(ws, linkFactsOf(req, device !== null && device.scope !== "passive"));
       // The APK's background link (OkHttp) is sent only what it acts on — from
       // the very first frame, so `welcome` below is already filtered for it.
       // An explicit `hello.role` overrides this; it is the fallback for APKs

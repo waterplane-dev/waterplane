@@ -42,6 +42,7 @@ import { brandIndexHtml, brandManifest, iconUrlsTag, themeIconFile, themeIconUrl
 import type { ServerCtx } from "./ctx.js";
 import { createRelay } from "./bgrelay.js";
 import { backendInfos } from "../backends/index.js";
+import { linkFactsOf } from "../personlink.js";
 
 // ── HTTP: API router, then static web app ────────────────────────────
 
@@ -479,7 +480,10 @@ export function createHttp(ctx: ServerCtx) {
         pluginFile: (id, token) => ctx.plugins.offeredFile(id, token),
         peers: ctx.peers, canManage: (k) => ctx.auth.canManage(k),
         // Bound to THIS request's identity — what the token gate above admitted.
-        relay: (body) => bgRelay.relay(body, { kind, tok, deviceId: ctx.auth.deviceFor(tok, kind, named)?.id, peer: req.socket.remoteAddress }),
+        relay: (body) => {
+          const device = ctx.auth.deviceFor(tok, kind, named);
+          return bgRelay.relay(body, { kind, tok, deviceId: device?.id, peer: req.socket.remoteAddress, link: linkFactsOf(req, device !== null && device.scope !== "passive") });
+        },
       });
       if (handled) return;
       // A self-signed TLS port answers a plain page in place of the app (`lantls.ts`).

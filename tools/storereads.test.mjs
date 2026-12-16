@@ -37,6 +37,7 @@ const RAW_PARSE = /JSON\.parse\(\s*(?:await\s+)?(?:\w+\.)?(?:readFileSync|readFi
 
 /** Only read here, or guarded by the site itself, or a legacy source left in place. */
 const ALLOWED = {
+  "packages/host/src/reachguard.ts": [["JSON.parse(await readFile(join(dir, GUARD_STATE_NAME)", "only READ here: the reach guard's state file is written by the guard script under launchd, never by the host (the host's own pushed-id file goes through readJsonGuarded)"]],
   "packages/host/src/backlog/backlogstore.ts": [["const raw = JSON.parse(readFileSync(path", "a legacy file read for migration, left where it is by design (the line says so)"]],
   "packages/host/src/billing.ts": [["const j = JSON.parse(readFileSync(join(dir, f)", "claude's own settings.json, read for apiKeyHelper, never written here"]],
   "packages/host/src/builds.ts": [["const arr = JSON.parse(readFileSync(path", "save() refuses to overwrite or delete a builds file that exists but does not parse (a repo's file is never moved aside)"]],

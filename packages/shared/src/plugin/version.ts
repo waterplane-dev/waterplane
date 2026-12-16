@@ -80,8 +80,11 @@
  * screens) handed to the tile's history, which the core now keeps ON DISK and records on its own timer
  * whether or not a phone watches (`PluginTileHistoryAnswer`). A 2.17 host never calls it, so a 2.17
  * plugin may carry it without declaring 2.18. 2.17 plugins load as-is.
+ * **2.19** (additive): `PluginSessionMatch.lastPromptBy` (`PromptAuthor`) — who wrote the prompt `sessionOf`
+ * hands over, where the host knows for certain. A 2.18 host never sends it, and absent reads as unknown, so a
+ * 2.18 plugin may read it without declaring 2.19. 2.18 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.18.0";
+export const PLUGIN_API_VERSION = "2.19.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

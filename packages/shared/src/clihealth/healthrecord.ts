@@ -463,7 +463,7 @@ export function healthSentence(sig: SignalRecord, now: number): string {
     case "gone-quiet":
       return `${spec.name} has gone quiet — nothing observed for ${agoText(now - (c.since ?? now))}, so its state is unknown.`;
     case "misses":
-      return `${spec.name} is ${c.verdict} — ${c.misses} misses in a row over the last ${agoText(now - (c.since ?? now))}, ${lastGood}.${sample}`;
+      return `${spec.name} is ${c.verdict} — ${c.misses} ${c.misses === 1 ? "miss" : "misses"} in a row over the last ${agoText(now - (c.since ?? now))}, ${lastGood}.${sample}`;
     case "rate":
       return `${spec.name} is ${c.verdict} — ${c.failed} of the last ${c.samples} failed (${Math.round((c.rate ?? 0) * 100)}%) over the last ${agoText(now - (c.since ?? now))}, ${lastGood}.${sample}`;
   }

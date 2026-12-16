@@ -7,17 +7,21 @@
  * While looking back the 2 s auto loop waits (`setTileLookingBack`), so no reading replaces what the person scrubbed
  * to; the status lines and the buttons below stay the live ones and the line says so. The list is re-read when the
  * sheet opens, on a live reading while at "now" that brought a new picture (or after 10 s), and when the person starts scrubbing.
+ *
+ * R-plugins-070: red marks under the slider say how much of the screen changed at each picture, and two hops
+ * jump to the previous / next EVENT (a run of change, `tileEventsLogic.ts`).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, SkipForward } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, SkipForward } from "lucide-react";
 import type { PluginTileHistoryEntry } from "@waterplane/shared";
 import { ago } from "../../format";
 import { Button, Hint } from "../../kit";
 import { setTileLookingBack } from "./tileActions";
 import { cachedPicture, historyPicture, loadTileHistory, prefetchPictures } from "./tileHistoryActions";
 import {
-  SCRUB_REST_MS, canScrub, entryAt, historyEmptyWords, historyWhenWords, listStale, livePos, lookBackWords, neighbourIds, stepPos,
+  SCRUB_REST_MS, canScrub, entriesFor, entryAt, secClock, historyEmptyWords, historyWhenWords, listStale, livePos, lookBackWords, neighbourIds, stepPos,
 } from "./tileHistoryLogic";
+import { changeLegendWords, changeMarks, eventAt, eventJoinMs, eventWords, nextEventPos, prevEventPos, tileEvents, type Mark } from "./tileEventsLogic";
 
 const NO_ENTRIES: PluginTileHistoryEntry[] = [];
 
@@ -42,9 +46,13 @@ export interface TileHistoryView {
   release: () => void;
 }
 
-/** `liveAt`: when the last live reading landed; `liveKey`: its picture (null = none): only a changed picture asks for the list again. */
-export function useTileHistory(id: string, liveAt: number | null, liveKey: string | null): TileHistoryView {
-  const [hist, setHist] = useState<History | null>(null);
+/**
+ * `liveAt`: when the last live reading landed; `liveKey`: its picture (null = none): only a changed picture asks for the list
+ * again. `shows`: the label of the simulator the tile shows now (null = no choices): the slider runs over its pictures only.
+ */
+export function useTileHistory(id: string, liveAt: number | null, liveKey: string | null, shows: string | null = null): TileHistoryView {
+  const [all, setHist] = useState<History | null>(null);
+  const hist = useMemo(() => (all ? { ...all, entries: entriesFor(all.entries, shows) } : null), [all, shows]);
   const [listError, setListError] = useState<string | null>(null);
   const [view, setView] = useState<PluginTileHistoryEntry | null>(null);
   const [src, setSrc] = useState<string | null>(null);
@@ -81,6 +89,8 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
   // Each live reading while at "now" (and the first): the list follows. Looking back, nothing moves under the finger.
   useEffect(() => { if (view === null && listStale(loaded.current, keyNow.current, Date.now())) reload(); }, [liveAt, reload]); // eslint-disable-line react-hooks/exhaustive-deps -- a step back must not re-read: only a live reading (or "back to live") moves the list, and only one with a new picture (`listStale`)
   useEffect(() => { setTileLookingBack(id, view !== null); }, [id, view]);
+  // Another simulator picked: its own timeline, from "now".
+  useEffect(() => { window.clearTimeout(timer.current); want.current = null; setView(null); setSrc(null); setFrameError(null); }, [shows]);
 
   const entries = hist?.entries ?? NO_ENTRIES;
   // An entry that aged out under the finger keeps its picture and its words; the slider rests at the oldest end.
@@ -121,21 +131,51 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
 
 /** The slider with its two steps; at either end the step gives way to the end's name ("oldest", "now"). Nothing without a past. */
 export function TileScrub({ v }: { v: TileHistoryView }) {
+  const entries = v.hist?.entries ?? NO_ENTRIES;
+  const marks = useMemo(() => changeMarks(entries), [entries]);
+  const join = eventJoinMs(v.hist?.recording ?? null);
+  const events = useMemo(() => tileEvents(entries, join), [entries, join]);
   if (!canScrub(v.hist)) return null;
-  const n = v.hist!.entries.length;
+  const n = entries.length;
   const from = v.viewing === null ? "now" : `${n - v.pos} of ${n} back`;
+  const hop = (to: number) => { if (v.viewing === null) v.startScrub(); v.go(to, false); };
+  const prev = prevEventPos(events, v.pos), next = nextEventPos(events, v.pos);
   return (
+    <>
     <div className="tile-scrub">
       {v.pos > 0
         ? <Button className="tile-step" title="one picture older" aria-label="older picture" onClick={() => { if (v.viewing === null) v.startScrub(); v.go(stepPos(v.pos, -1, n), false); }}><ChevronLeft size={18} /></Button>
         : <span className="tile-scrub-end">oldest</span>}
-      <input type="range" className="set-range tile-range" min={0} max={n} step={1} value={v.pos}
-        aria-label="go back through the past pictures" aria-valuetext={from}
-        onPointerDown={v.grab} onPointerUp={v.release} onPointerCancel={v.release} onChange={(e) => v.go(Number(e.currentTarget.value), true)} />
+      <div className="tile-range-wrap">
+        <input type="range" className="set-range tile-range" min={0} max={n} step={1} value={v.pos}
+          aria-label="go back through the past pictures" aria-valuetext={from}
+          onPointerDown={v.grab} onPointerUp={v.release} onPointerCancel={v.release} onChange={(e) => v.go(Number(e.currentTarget.value), true)} />
+        {marks.length > 0 && <ChangeMarks marks={marks} n={n} />}
+      </div>
       {v.pos < n
         ? <Button className="tile-step" title="one picture newer" aria-label="newer picture" onClick={() => v.go(stepPos(v.pos, 1, n), false)}><ChevronRight size={18} /></Button>
         : <span className="tile-scrub-end">now</span>}
     </div>
+    {events.length > 0 && (
+      <div className="tile-events">
+        {prev !== null
+          ? <Button className="tile-hop" onClick={() => hop(prev)}><ChevronsLeft size={16} /> previous event</Button>
+          : <span className="tile-hop-end">no older event</span>}
+        {next !== null
+          ? <Button className="tile-hop" onClick={() => hop(next)}>next event <ChevronsRight size={16} /></Button>
+          : <span className="tile-hop-end">no newer event</span>}
+      </div>
+    )}
+    </>
+  );
+}
+
+/** The red marks under the slider's track: x = slider position (oldest left, now right), opacity = how much changed. */
+function ChangeMarks({ marks, n }: { marks: Mark[]; n: number }) {
+  return (
+    <svg className="tile-marks" viewBox={`0 0 ${n} 1`} preserveAspectRatio="none" aria-hidden="true">
+      {marks.map((m) => <rect key={m.from} x={m.from - 0.5} y={0} width={m.to - m.from + 1} height={1} fill="var(--dead)" fillOpacity={m.alpha} />)}
+    </svg>
   );
 }
 
@@ -143,15 +183,23 @@ export function TileScrub({ v }: { v: TileHistoryView }) {
  *  recording, the one line why; and a failed read as a sentence. */
 export function TileLookBack({ v, auto, now }: { v: TileHistoryView; auto: boolean; now: number }) {
   const empty = historyEmptyWords(v.hist);
+  const entries = v.hist?.entries ?? NO_ENTRIES;
+  const join = eventJoinMs(v.hist?.recording ?? null);
+  const events = useMemo(() => tileEvents(entries, join), [entries, join]);
+  const inEvent = v.viewing ? eventAt(events, v.pos) : null;
+  const legend = changeLegendWords(entries, events, secClock);
   return (
     <>
+
       {v.viewing && (
         <>
           <div className="tile-line">{historyWhenWords(v.viewing, now, ago)}</div>
+          {inEvent && <div className="tile-line">{eventWords(inEvent, events.length)}</div>}
           {lookBackWords(auto) && <div className="tile-line tile-dim">{lookBackWords(auto)}</div>}
           <Button className="tile-live" onClick={v.live}><SkipForward size={14} /> back to live</Button>
         </>
       )}
+      {legend && <div className="tile-line tile-dim">{legend}</div>}
       {v.viewing && v.frameError && <Hint tone="warn">{`Could not fetch that picture: ${v.frameError}`}</Hint>}
       {empty && <div className="tile-line tile-dim">{empty}</div>}
       {v.listError && v.hist === null && <Hint tone="warn">{`Could not list the past pictures: ${v.listError}`}</Hint>}

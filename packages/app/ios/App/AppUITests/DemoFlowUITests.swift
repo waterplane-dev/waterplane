@@ -1,8 +1,10 @@
 import XCTest
 
 /// A paced walk through the built-in demo, filmed for App Review (Guideline 2.1 wants a screen
-/// recording that starts at launch). Driven by packages/app/scripts/ios-demo-flow.sh while the
-/// phone's own screen recording runs.
+/// recording that starts at launch). Driven by packages/app/scripts/ios-demo-flow.sh. With
+/// DEMO_SELF_RECORD=1 the test starts and stops the phone's own screen recording itself, through
+/// Control Center (the Screen Recording control must be in it), so nobody has to be at the phone;
+/// otherwise the person starts the recording before the run.
 ///
 /// The UI is the web app inside a WKWebView, so every control is found by its accessible label —
 /// the visible text of a button, or its aria-label. Labels come from packages/web/src:
@@ -41,18 +43,15 @@ final class DemoFlowUITests: XCTestCase {
         app.launch()
         app.terminate()
         XCUIDevice.shared.press(.home)
+        pause(2)
+        let selfRecord = ProcessInfo.processInfo.environment["DEMO_SELF_RECORD"] == "1"
+        if selfRecord { XCTAssertTrue(toggleScreenRecording(), "could not start the screen recording from Control Center") }
         pause(4)
-        // The icon's name is the app's display name, handed in by ios-demo-flow.sh from Info.plist
-        // (TEST_RUNNER_DEMO_ICON_NAME reaches the runner as DEMO_ICON_NAME), so it is spelled once.
-        let iconName = ProcessInfo.processInfo.environment["DEMO_ICON_NAME"] ?? ""
-        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons[iconName]
-        if !iconName.isEmpty && icon.waitForExistence(timeout: 5) {
-            icon.tap()
-            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the app did not come up from its icon")
-        } else {
-            print("[demo-flow] no home-screen icon named \"\(iconName)\"; launching directly")
-            app.launch()
-        }
+        // Launched directly with -wpDemo (Xcode builds only, ShellViewController): the shell opens
+        // the built-in demo even when a desktop is paired. An icon tap cannot pass that argument,
+        // and on 2026-12-13 it filmed the owner's real desktop instead of the demo.
+        app.launchArguments = ["-wpDemo"]
+        app.launch()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view never appeared")
         pause(3)
 
@@ -66,6 +65,9 @@ final class DemoFlowUITests: XCTestCase {
         } else {
             XCTAssertTrue(newSession.exists, "neither \"Try the demo\" nor the demo's repo list appeared")
         }
+        // Never film a real desktop: the demo's own repo must be on screen.
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'todo-garden'")).firstMatch.waitForExistence(timeout: wait),
+                      "the demo's todo-garden repo is not on screen: this is not the demo, so nothing is filmed")
 
         // 3. The demo desktop's repo list.
         XCTAssertTrue(newSession.waitForExistence(timeout: wait), "the demo's repo list never appeared")
@@ -104,6 +106,37 @@ final class DemoFlowUITests: XCTestCase {
 
         // 6. End on the session screen.
         pause(4)
+        if selfRecord { XCTAssertTrue(toggleScreenRecording(), "could not stop the screen recording") }
+    }
+
+    /// Opens Control Center (a swipe down from the top-right corner), taps the Screen Recording
+    /// control, and closes Control Center again. Starting waits out the 3 s countdown; stopping
+    /// saves the video to Photos.
+    private func toggleScreenRecording() -> Bool {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let control = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Screen Recording' OR identifier CONTAINS[c] 'Screen Recording'")).firstMatch
+        // The swipe down from the top-right corner opens Control Center; the control exists in the
+        // tree even while Control Center is closed (off screen), so it counts only once hittable.
+        for attempt in 1...3 {
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.0))
+            top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.7)),
+                      withVelocity: .fast, thenHoldForDuration: 0.1)
+            pause(2)
+            if control.exists && control.isHittable { break }
+            print("[demo-flow] Control Center not open after swipe \(attempt)")
+        }
+        guard control.exists && control.isHittable else {
+            print("[demo-flow] no reachable Screen Recording control in Control Center")
+            XCUIDevice.shared.press(.home)
+            return false
+        }
+        control.tap()
+        pause(4) // the countdown, or the save
+        // Control Center closes on a tap outside it; Home does the same and stays on the screen below.
+        let stillOpen = control.exists && control.isHittable
+        if stillOpen { springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() }
+        pause(1)
+        return true
     }
 
     // MARK: helpers

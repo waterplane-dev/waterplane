@@ -125,7 +125,33 @@ export interface RenderRow {
    * holds anything with this row rather than `text`.
    */
   undimmed: string;
+  /**
+   * `undimmed` with every cell painted an explicit GREY blanked too, except on a row that is a rule and
+   * except the `❯`: claude 2.1.348 draws its empty box's hint in `rgb(95,95,95)` where it used SGR 2
+   * before (measured 2026-12-16), while typed words, a command and a paste chit stay in the default
+   * colour. Only for a TUI measured to draw it so (`composer.ts`'s `greyHint`): another one's typed
+   * words may themselves be an explicit grey.
+   */
+  unhinted: string;
 }
+
+/** What a row holds once the hint is discounted, the way this composer (`ComposerAnchors`) draws one. */
+export function litText(r: { undimmed: string; unhinted?: string }, a: { readonly greyHint?: boolean }): string {
+  return a.greyHint ? r.unhinted ?? r.undimmed : r.undimmed;
+}
+
+/** A grey foreground, spelled out: RGB with three equal parts, the 256-colour grey ramp, or "bright black".
+ *  Pure black and white are a theme's text colour, never a hint's. */
+function isGreyFg(c: { getFgColor(): number; isFgRGB(): boolean; isFgPalette(): boolean }): boolean {
+  const n = c.getFgColor();
+  if (c.isFgPalette()) return n === 8 || n >= 232;
+  if (!c.isFgRGB()) return false;
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return r === g && g === b && r !== 0 && r !== 255;
+}
+
+/** A row carrying a run of rule: the box's border, itself drawn grey, label and all. */
+const RULE_ROW_RE = /[\u2500\u2501]{4}/;
 
 /** The attribute key for one cell, in the shape `RenderSpan` documents. */
 function bgKey(c: { getBgColor(): number; isBgRGB(): boolean; isBgPalette(): boolean }): string {
@@ -167,9 +193,10 @@ export function cellRows(term: InstanceType<typeof Terminal>, start: number, end
   const scratch = buf.getNullCell?.();
   for (let i = start; i < end; i++) {
     const line = buf.getLine(i);
-    if (!line) { rows.push({ text: "", spans: [], undimmed: "" }); continue; }
+    if (!line) { rows.push({ text: "", spans: [], undimmed: "", unhinted: "" }); continue; }
     const spans: RenderSpan[] = [];
     let lit = "";
+    let typed = "";
     let cur: RenderSpan | null = null;
     for (let x = 0; x < width; x++) {
       const cell = line.getCell(x, scratch);
@@ -186,10 +213,13 @@ export function cellRows(term: InstanceType<typeof Terminal>, start: number, end
       // column arithmetic every reader does on top of it is wrong.
       cur.text += cell.getChars() || " ";
       // The second cell of a wide character has width 0 and no text of its own.
-      if (cell.getWidth() > 0) lit += cell.isDim() ? " " : cell.getChars() || " ";
+      if (cell.getWidth() === 0) continue;
+      const ch = cell.isDim() ? " " : cell.getChars() || " ";
+      lit += ch;
+      typed += ch !== "\u276f" && isGreyFg(cell) ? " " : ch;
     }
     // `width` too: a narrowed alternate buffer's rows run past it (`gridText`).
-    rows.push({ text: line.translateToString(true, 0, width), spans, undimmed: lit.trimEnd() });
+    rows.push({ text: line.translateToString(true, 0, width), spans, undimmed: lit.trimEnd(), unhinted: (RULE_ROW_RE.test(lit) ? lit : typed).trimEnd() });
   }
   return rows;
 }

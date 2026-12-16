@@ -36,8 +36,8 @@
  * when its box has gone, the words go where that Send aimed them — a work item
  * pinned to that session, run when it is free (`ArmedSend` in `dictateHold.ts`).
  */
-import { appendDictation, serializeDictateTerms } from "@waterplane/shared";
-import { dictateTerms } from "./dictateLang";
+import { DICTATE_AUTO, appendDictation, dictateAutoLangs, serializeDictateTerms } from "@waterplane/shared";
+import { dictateTerms, offeredLangs } from "./dictateLang";
 import { api, type UploadError } from "./api";
 import { idbDel, idbGet, idbKeys, idbSet } from "./idb";
 import { subscribeLink } from "./link";
@@ -306,7 +306,10 @@ async function attempt(clip: HeldClip): Promise<void> {
   armStall();
   try {
     const terms = serializeDictateTerms(dictateTerms());
-    const answer = await api.dictate(blob, { lang: clip.lang, terms, signal: ctrl.signal, onProgress: armStall });
+    // An `auto` clip carries the pill's languages: whisper mis-guesses short
+    // clips (as Icelandic) and the desktop re-reads those pinned to these.
+    const langs = !clip.lang || clip.lang === DICTATE_AUTO ? dictateAutoLangs(offeredLangs().map((c) => c.code)) : undefined;
+    const answer = await api.dictate(blob, { lang: clip.lang, langs, terms, signal: ctrl.signal, onProgress: armStall });
     // A reason IS the desktop's answer about this audio — no model installed,
     // nothing said, not a shape it can read. None of those change on a retry,
     // so the clip goes and the sentence is shown.

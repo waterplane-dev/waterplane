@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  HISTORY_CACHE_MAX, LIST_FRESH_MS, SCRUB_REST_MS, canScrub, cleanHistory, createLru, entryAt, historyEmptyWords, historyWhenWords, listStale, livePos,
+  HISTORY_CACHE_MAX, LIST_FRESH_MS, SCRUB_REST_MS, canScrub, cleanHistory, createLru, entriesFor, entryAt, historyEmptyWords, historyWhenWords, listStale, livePos,
   lookBackWords, neighbourIds, posOf, secClock, stepPos,
 } from "./tileHistoryLogic.ts";
 import { shouldPoll } from "./tileLogic.ts";
@@ -101,4 +101,18 @@ test("R-plugins-068 the list is asked for again only when the live picture chang
   assert.equal(listStale(loaded, null, 3000), true, "the picture went away");
   assert.equal(listStale(loaded, "p1", 1000 + LIST_FRESH_MS), true, "the desktop files its own frames too: never older than 10 s");
   assert.equal(listStale({ key: null, at: 1000 }, null, 3000), false, "no picture before and now: unchanged");
+});
+
+test("R-plugins-070 cleanHistory keeps change and novel in 0..1 and drops any other, never the entry", () => {
+  const a = cleanHistory({ ok: true, recording: null, entries: [e("c", 3, 3, { change: 0.4, novel: 0.1 }), e("b", 2, 2, { change: 7, novel: 0.2 }), e("a", 1, 1, { change: "x", novel: -1 })] });
+  assert.deepEqual(a.entries.map((x) => x.change), [0.4, undefined, undefined]);
+  assert.deepEqual(a.entries.map((x) => x.novel), [0.1, 0.2, undefined]);
+  assert.equal(a.entries.length, 3);
+});
+
+test("R-plugins-070 each simulator is its own timeline; an entry with no choice named stays on all", () => {
+  const l = [e("d", 4, 4, { shows: "Watch" }), e("c", 3, 3, { shows: "iPhone" }), e("b", 2), e("a", 1, 1, { shows: "iPhone" })];
+  assert.deepEqual(entriesFor(l, "iPhone").map((x) => x.id), ["c", "b", "a"]);
+  assert.deepEqual(entriesFor(l, "Watch").map((x) => x.id), ["d", "b"]);
+  assert.deepEqual(entriesFor(l, null).map((x) => x.id), ["d", "c", "b", "a"]);
 });

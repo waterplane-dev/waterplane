@@ -253,3 +253,28 @@ test("a picked list is honoured as the whole list", () => {
   const codes = dictateLangOffered(["en", "de"], "en", "de-DE").map((c) => c.code);
   assert.deepEqual(codes, ["en", "de"]);
 });
+
+test("an auto clip's languages: the pill's list without auto, normalised, deduplicated, capped", async () => {
+  const { dictateAutoLangs, DICTATE_RECHECK_MAX } = await import("../dist/index.js");
+  assert.deepEqual(dictateAutoLangs(["auto", "en", "de-DE", "de", "xx-YY"]), ["en", "de"]);
+  assert.deepEqual(dictateAutoLangs("en, de,auto"), ["en", "de"]);
+  assert.deepEqual(dictateAutoLangs(undefined), []);
+  assert.equal(dictateAutoLangs(["en", "de", "fr", "es", "it", "nl"]).length, DICTATE_RECHECK_MAX);
+});
+
+test("a misheard auto clip is one whose named language is not the person's; no list or no name is trusted", async () => {
+  const { dictateMisheard } = await import("../dist/index.js");
+  assert.equal(dictateMisheard("is", ["en", "de"]), true);
+  assert.equal(dictateMisheard("en", ["en", "de"]), false);
+  assert.equal(dictateMisheard("EN", ["en"]), false);
+  assert.equal(dictateMisheard(undefined, ["en"]), false);
+  assert.equal(dictateMisheard("is", []), false);
+});
+
+test("the surest re-read wins; an unscored one never beats a scored one", async () => {
+  const { dictateMostSure } = await import("../dist/index.js");
+  assert.equal(dictateMostSure([{ t: "en", avgLogprob: -0.37 }, { t: "de", avgLogprob: -0.76 }]).t, "en");
+  assert.equal(dictateMostSure([{ t: "en" }, { t: "de", avgLogprob: -0.9 }]).t, "de");
+  assert.equal(dictateMostSure([{ t: "en" }, { t: "de" }]).t, "en");
+  assert.equal(dictateMostSure([]), null);
+});

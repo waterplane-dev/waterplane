@@ -7,7 +7,7 @@
  * the grid slot — no randomness, so a repaint or a second watch never moves a reading. The first watch on a desk back-fills
  * the last two minutes so the line has a shape at once; a renewal sends only the slots since.
  */
-import type { LocalRuntimeSample } from "@waterplane/shared";
+import type { LocalRuntimeSample, ReachOutageReport } from "@waterplane/shared";
 import type { Desk } from "./model.ts";
 
 const STEP_MS = 5_000;
@@ -40,4 +40,18 @@ export function machineSamples(desk: Desk, now: number): LocalRuntimeSample[] {
   const out: LocalRuntimeSample[] = [];
   for (let k = from; k <= last; k++) out.push(machineSample(k));
   return out;
+}
+
+/** The reach guard's log on the demo's Mac: a memory outage last night and a short internet drop this morning. */
+export function demoOutages(now: number): ReachOutageReport {
+  const h = 3_600_000;
+  return {
+    ok: true, supported: true, beatAt: now - 20_000, version: 1, ongoing: null,
+    outages: [
+      { id: "internet-demo", start: now - 3 * h, end: now - 3 * h + 12 * 60_000, cause: "internet",
+        readings: { internet: "down", dns: "failing", tailscale: "Running" }, action: null },
+      { id: "memory-demo", start: now - 20 * h, end: now - 20 * h + 41 * 60_000, cause: "memory",
+        readings: { pressure: "critical", swapUsedGb: 31.4, swapFreeGb: 0.6 }, action: "unloaded qwen3:32b" },
+    ],
+  };
 }

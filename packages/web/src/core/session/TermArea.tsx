@@ -284,10 +284,10 @@ export function TermArea(p: TermAreaProps): ReactNode {
               linkDown: status !== "open",
             }}
             onShowCli={() => setView(false)}
-            cliPeek={pending ? undefined : (leaving, onGone) => (
+            cliPeek={pending ? undefined : (leaving, onGone, unread) => (
               <CliPeek chunks={buffers.current.get(active.id) ?? []} writeSeq={writeSeq}
                 cols={geomRef.current.cols} rows={geomRef.current.rows}
-                leaving={leaving} onGone={onGone}
+                leaving={leaving} onGone={onGone} unread={unread}
                 onOpen={() => { track("action:read.peekToCli"); setView(false); }} />
             )}
             /* The reader ANSWERS the box now — the approve bar that used to do

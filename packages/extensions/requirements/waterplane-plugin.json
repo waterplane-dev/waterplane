@@ -7,6 +7,7 @@
   "summary": "Keeps a list of what each repo should do, rebuilt from your prompts and its commits.",
   "places": [
     "Repo menu: the requirements list with its count, cut by status and area",
+    "Repo menu: the decisions taken in the repo, each with its reason",
     "Repo readings: how far behind the list is, and a button to update it"
   ],
   "maturity": "stable",

@@ -33,7 +33,8 @@ export function TileSheet() {
   const res = useStore(results);
   const now = useNow(1000);
   useEffect(() => (id ? mountTile(id) : undefined), [id]);
-  const h = useTileHistory(id ?? "", s.at, s.src);
+  const shows = s.choices.find((c) => c.id === s.chosen)?.label ?? null;
+  const h = useTileHistory(id ?? "", s.at, s.src, shows);
   // A tap on refresh or a pick means "show me that": the sheet leaves the past picture so the new reading is seen.
   const leavePast = h.viewing ? h.live : undefined;
   const title = p?.tile?.title ?? p?.manifest.name ?? "Tile";

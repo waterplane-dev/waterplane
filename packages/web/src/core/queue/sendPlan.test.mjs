@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { roundDelay } from "@waterplane/shared";
-import { armAllQueued, armLaneRows, armLaneToast, flushIdleSentence, nextRoundRows, nextRoundToast } from "./sendPlan.ts";
+import { ackTimeoutRows, armAllQueued, armLaneRows, armLaneToast, flushIdleSentence, nextRoundRows, nextRoundToast } from "./sendPlan.ts";
 
 const NOW = 1_800_000_000_000;
 const row = (ackId, o = {}) => ({ ackId, sessionId: "s1", cwd: "/r", text: ackId, ts: 1, status: "queued", mode: "input", ...o });
@@ -46,6 +46,23 @@ test("nextRoundRows: a fresh ladder (attempts 0), round +1, tries kept, the wait
   const again = nextRoundRows(out, "a", NOW);
   assert.equal(again[0].round, 2);
   assert.equal(again[0].retryAt, NOW + roundDelay(2));
+});
+
+test("R-queue-029: a spent ladder keeps the desktop's own reason, and says 'hasn't answered' only when it did not", () => {
+  const why = "the desk's input box already holds text";
+  const [kept] = nextRoundRows([row("a", { status: "pending", waitReason: why })], "a", NOW);
+  assert.equal(kept.waitReason, why);
+  assert.match(nextRoundToast(kept), /^still sending — the desk's input box already holds text\. Retrying in \d+ min; your text is safe\.$/);
+
+  const sent = [row("a", { status: "pending", attempts: 3, waitReason: why }), row("b")];
+  const [silent, other] = ackTimeoutRows(sent, "a", false);
+  assert.equal(silent.status, "queued");
+  assert.equal(silent.waitReason, undefined, "this attempt went unanswered");
+  assert.equal(other, sent[1]);
+  assert.equal(nextRoundRows([silent], "a", NOW)[0].waitReason, "the desktop hasn't answered yet");
+  const [offline] = ackTimeoutRows(sent, "a", true);
+  assert.equal(offline.waitReason, why, "a dead socket proves nothing new");
+  assert.equal(offline.attempts, 2);
 });
 
 test("nextRoundRows: a failed row is never revived; other rows are the same object", () => {

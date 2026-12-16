@@ -10,6 +10,10 @@ import type { NetHealthFocus } from "./NetHealthSheet";
 import type { LocalRtFocus } from "../../LocalRtBar";
 import { localRtFocus, netFocus } from "./store";
 import { connectionTab } from "../../connTest";
+import { api } from "../../api";
+import { linkOnline, subscribeLink } from "../../link";
+import { LS, lsGet, lsSet } from "../../storage";
+import { bootReachNote } from "./logic";
 
 /** Open the connection-health sheet at one reading's section. */
 export function openNetHealth(focus: NetHealthFocus | undefined): void {
@@ -28,7 +32,22 @@ export function openLocalRt(focus: LocalRtFocus | undefined): void {
   c.nav.open("localrt");
 }
 
+/** The one-time note after a reconnect, naming the cause of the gap just ended (`logic.ts`, R-connection-046). */
+function bootReachNotes(): () => void {
+  return bootReachNote({
+    online: linkOnline,
+    subscribe: subscribeLink,
+    read: () => api.hostOutages(),
+    seen: () => lsGet(LS.reachNoted),
+    markSeen: (id) => lsSet(LS.reachNoted, id),
+    toast: (text) => core().say.toast(text),
+    now: Date.now,
+    setTimer: (fn, ms) => { const t = window.setTimeout(fn, ms); return () => window.clearTimeout(t); },
+  });
+}
+
 export function bootStripDoors(): () => void {
+  const stopNotes = bootReachNotes();
   // The strip is four readings, and each one asks for the sheet AT ITS OWN
   // section — a tap on "2.0 MB" that lands on the socket counters is a tap
   // that has to be followed by a hunt.
@@ -41,6 +60,7 @@ export function bootStripDoors(): () => void {
   window.addEventListener("app:open-nethealth", net);
   window.addEventListener("app:open-localrt", rt);
   return () => {
+    stopNotes();
     window.removeEventListener("app:open-nethealth", net);
     window.removeEventListener("app:open-localrt", rt);
   };

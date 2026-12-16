@@ -13,21 +13,31 @@
  *  - **The watchdog acts on one state only**: Tailscale reports stopped AND the
  *    Tailscale app is not running. Turning Tailscale off from its menu leaves the
  *    app running, so a person's own "off" is never undone.
- *  - **The fix only adds**: a script under the config dir and a LaunchAgent; it
+ *  - **The fix only adds**: scripts under the config dir and a LaunchAgent; it
  *    overwrites only its own files and never touches Tailscale's settings.
- *  - macOS with the Tailscale app only; absent everywhere else.
+ *  - **Since 2026-12-13 the same fix installs the reach guard** (`reachguardscript.ts`):
+ *    the old rule, then a memory guard, a Tailscale self-heal and an outage log,
+ *    every 30 s, under the same label. Why: that morning a ~30 GB model pair beside
+ *    Ollama filled swap and the Mac thrashed; Tailscale never stopped, so this
+ *    watchdog never fired, and the phone lost the desktop with no word why. A
+ *    guard older than `REACH_GUARD_VERSION` makes the row offer the fix again.
+ *  - macOS only (the app, or the standalone daemon for the memory guard and the
+ *    log); absent on Windows and Linux, where nothing guards the desktop's reach.
  */
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import { join } from "node:path";
 import { BRAND, type ComplianceCheck, type SetupFixOutcome } from "@waterplane/shared";
-import { configDir } from "./branddirs.js";
+import { boundHostStateDir, configDir, resolveStateDir } from "./branddirs.js";
+import { env } from "./env.js";
 import { writeTextAtomic } from "./jsonstore.js";
+import { GUARD_RUNNERS_NAME, GUARD_SCRIPT_NAME, GUARD_WRAPPER_NAME, REACH_GUARD_VERSION, defaultGuardConfig, guardPlist, guardScript, guardWrapper } from "./reachguardscript.js";
 
 export const TAILSCALE_WATCHDOG_FIX = "tailscale-watchdog";
 const ID = "tailscale-watchdog";
-const LABEL_TEXT = "Tailscale comes back if macOS ends it";
+const LABEL_TEXT = "This desktop stays reachable: Tailscale, memory, outage log";
 const APP = "/Applications/Tailscale.app";
 const CLI = `${APP}/Contents/MacOS/Tailscale`;
 
@@ -57,23 +67,19 @@ exit 0
 `;
 }
 
-export function watchdogPlist(label: string, script: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>${label}</string>
-  <key>ProgramArguments</key><array><string>/bin/sh</string><string>${script}</string></array>
-  <key>StartInterval</key><integer>60</integer>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-`;
-}
+
 
 const plistPath = (label: string) => join(os.homedir(), "Library", "LaunchAgents", `${label}.plist`);
 const scriptPath = () => join(configDir(), "tailscale-watchdog.sh");
+const guardPath = () => join(configDir(), GUARD_SCRIPT_NAME);
+const wrapperPath = () => join(configDir(), GUARD_WRAPPER_NAME);
 const domain = () => `gui/${os.userInfo().uid}`;
+const GUARD_LOG = () => join(os.homedir(), "Library", "Logs", `${BRAND.name}-reach-guard.log`);
+
+/** The daemon's state dir, where the guard writes its outage log and heartbeat (`reachguard.ts` reads them there). */
+export function reachGuardDir(): string {
+  return boundHostStateDir() ?? resolveStateDir().dir;
+}
 
 // Async: the row is read per checklist GET and per setup-check sweep, on the loop that pumps every
 // PTY (`tools/hostsyncpins.test.mjs`). Same timeouts and the same false on any failure.
@@ -89,44 +95,72 @@ function standaloneDaemon(): Promise<boolean> {
   return ok("pgrep", ["-xq", "tailscaled"], 3000);
 }
 
-const LASTING = "The lasting fix is the standalone `tailscaled` (Homebrew, a system daemon with no app for macOS to end) — " +
-  "it joins the tailnet as a new device, so pairing and `tailscale serve` are set up again.";
-
-/** The row, or null where it is not a question (not macOS, no Tailscale app). */
-export async function tailscaleWatchdogRow(platform = process.platform): Promise<ComplianceCheck | null> {
-  if (platform !== "darwin") return null;
-  if (await standaloneDaemon()) {
-    return { id: ID, label: LABEL_TEXT, status: "pass", scope: "host", fix: null,
-      detail: "Tailscale runs as the standalone `tailscaled` daemon, which macOS's disk cleanup does not end." };
-  }
-  if (!existsSync(APP)) return null;
-  const label = watchdogLabel();
-  if (existsSync(plistPath(label)) && await launchctl(["print", `${domain()}/${label}`])) {
-    return { id: ID, label: LABEL_TEXT, status: "pass", scope: "host", fix: null,
-      detail: `A watchdog (${label}) checks every minute and reopens Tailscale when macOS ended it. ${LASTING}` };
-  }
-  return { id: ID, label: LABEL_TEXT, status: "warn", scope: "host", fix: TAILSCALE_WATCHDOG_FIX,
-    detail: "When the disk runs low, macOS ends apps to empty their caches — Tailscale among them — and the phone " +
-      "loses this desktop until someone restarts it here. The fix installs a watchdog that checks every minute and " +
-      "reopens Tailscale only when it is stopped and its app is gone, so turning Tailscale off yourself still works. " + LASTING };
+/** The installed guard's version off its header, or null (none, or the pre-guard watchdog alone). */
+export function installedGuardVersion(text: string | null): number | null {
+  const m = text ? /reach guard v(\d+)/.exec(text) : null;
+  return m ? Number(m[1]) : null;
 }
 
-/** Install (or re-install) the watchdog: its script, its LaunchAgent, loaded now. */
+const LASTING = "The lasting fix for the disk case is the standalone `tailscaled` (Homebrew, a system daemon with no app for macOS to end) — " +
+  "it joins the tailnet as a new device, so pairing and `tailscale serve` are set up again.";
+
+const DOES = "Every 30 s it reopens Tailscale if macOS ended it (stopped with its app gone — your own off is left alone), " +
+  "unloads the local Ollama and LM Studio models and stops the named model runners (llama.cpp, MLX, vLLM, koboldcpp, LocalAI, " +
+  `and words you list in ~/.config/${BRAND.name}/${GUARD_RUNNERS_NAME}) when memory pressure turns critical (nothing else is ever stopped), ` +
+  "restarts Tailscale when it is on but cannot reach its control plane while the internet works (and pushes that), and writes every outage with its cause to " +
+  "a log the phone shows on This desktop.";
+
+/** The row, or null where it is not a question (not macOS, no Tailscale at all). */
+export async function tailscaleWatchdogRow(platform = process.platform): Promise<ComplianceCheck | null> {
+  if (platform !== "darwin") return null;
+  const daemon = await standaloneDaemon();
+  if (!daemon && !existsSync(APP)) return null;
+  const label = watchdogLabel();
+  const loaded = existsSync(plistPath(label)) && await launchctl(["print", `${domain()}/${label}`]);
+  const v = installedGuardVersion(await readFile(guardPath(), "utf8").catch(() => null));
+  const why = daemon ? "Tailscale runs as the standalone `tailscaled` daemon, which macOS's disk cleanup does not end. " : "";
+  if (loaded && v === REACH_GUARD_VERSION) {
+    return { id: ID, label: LABEL_TEXT, status: "pass", scope: "host", fix: null,
+      detail: `${why}A guard (${label}) runs here. ${DOES} Its log: ~/Library/Logs/${BRAND.name}-reach-guard.log.${daemon ? "" : ` ${LASTING}`}` };
+  }
+  const older = loaded && v === null ? "An older watchdog runs here: it only reopens Tailscale after macOS ended it. The fix upgrades it. "
+    : loaded ? `An older guard (v${v}) runs here; the fix upgrades it. ` : "";
+  return { id: ID, label: LABEL_TEXT, status: "warn", scope: "host", fix: TAILSCALE_WATCHDOG_FIX,
+    detail: `${older}${why}The phone loses this desktop when macOS ends Tailscale to free disk space, when memory runs out and ` +
+      `the Mac thrashes, or when Tailscale loses its control plane — and until now nothing said which. The fix installs a guard. ${DOES}` +
+      (daemon ? "" : ` ${LASTING}`) };
+}
+
+/** The first node launchd can run: brew's stable links before this process's own (a Cellar path moves on upgrade). */
+function nodeCandidates(): string[] {
+  return [...new Set(["/opt/homebrew/bin/node", "/usr/local/bin/node", process.execPath])];
+}
+
+function tailscaleCli(): { cli: string | null; app: boolean } {
+  if (existsSync(CLI)) return { cli: CLI, app: true };
+  const brew = ["/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"].find((p) => existsSync(p)) ?? null;
+  return { cli: brew, app: false };
+}
+
+/** Install (or upgrade) the guard: its scripts, its LaunchAgent, loaded now. */
 export async function installTailscaleWatchdog(): Promise<SetupFixOutcome> {
   const label = watchdogLabel();
-  const script = scriptPath();
   const plist = plistPath(label);
+  const ts = tailscaleCli();
+  const cfg = defaultGuardConfig({ stateDir: reachGuardDir(), logFile: GUARD_LOG(), port: Number(env("PORT") || 8770), tsCli: ts.cli, tsApp: ts.app && !(await standaloneDaemon()), runnersFile: join(configDir(), GUARD_RUNNERS_NAME) });
   try {
     mkdirSync(configDir(), { recursive: true });
-    writeTextAtomic(script, watchdogScript(), { mode: 0o755 });
+    writeTextAtomic(scriptPath(), watchdogScript(), { mode: 0o755 });
+    writeTextAtomic(guardPath(), guardScript(cfg), { mode: 0o755 });
+    writeTextAtomic(wrapperPath(), guardWrapper(configDir(), nodeCandidates()), { mode: 0o755 });
     mkdirSync(join(os.homedir(), "Library", "LaunchAgents"), { recursive: true });
-    writeTextAtomic(plist, watchdogPlist(label, script));
+    writeTextAtomic(plist, guardPlist(label, wrapperPath(), join(os.homedir(), "Library", "Logs", `${BRAND.name}-reach-guard.err.log`)));
   } catch (e) {
-    return { applied: false, note: `Could not write the watchdog: ${(e as Error).message}` };
+    return { applied: false, note: `Could not write the guard: ${(e as Error).message}` };
   }
   await launchctl(["bootout", `${domain()}/${label}`]);
   if (!(await launchctl(["bootstrap", domain(), plist]))) {
     return { applied: false, note: `Wrote ${plist} but launchd did not load it; \`launchctl bootstrap ${domain()} ${plist}\` on the desktop retries.` };
   }
-  return { applied: true, note: `Tailscale watchdog installed (${label}); it checks every minute and logs what it did to ~/Library/Logs/${BRAND.name}-tailscale-watchdog.log.` };
+  return { applied: true, note: `Reach guard v${REACH_GUARD_VERSION} installed (${label}); it checks every 30 s and logs what it did to ~/Library/Logs/${BRAND.name}-reach-guard.log.` };
 }

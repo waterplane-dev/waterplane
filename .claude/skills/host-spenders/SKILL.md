@@ -46,6 +46,9 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   asked before each question; stops at `PROBE_BUDGET_FACTOR` × the estimate; a tool input outside
   the worktree (memory dirs excepted) or naming the key voids the result. `scratchStaysOut` asserts
   the probe's transcripts never land under the repo's agent-readings slugs. Single-flight per repo.
+- `clismoke.ts` (`server/`) — the real-CLI test, once per new `claude` version (R-updates-019): spawns
+  `scripts/smoke-real-cli.mjs`, opt-in (`CLI_SMOKE`), `MAX_RUNS` 2 counted on disk BEFORE the spawn, halt gate +
+  `trackRun` on the group, its env stripped of every brand knob so a test host never starts a test. It only tells.
 - `prompts.ts` + `themeoverlay.ts` (the `theme.json` overlay, same posture) — `promptText(name, fallback)`: `<config dir>/prompts/<name>.md` read PER CALL (never
   cached), the pinned default byte for byte when the file is absent, empty or unreadable. EVERY
   spender's instruction wording goes through it; only the wording is overridable, the JSON contracts

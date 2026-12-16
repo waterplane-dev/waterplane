@@ -28,7 +28,7 @@ test("which files are tests", () => {
 test("run in this repo it prints one percentage", () => {
   const r = spawnSync("node", [new URL("./reqpinned.mjs", import.meta.url).pathname], { encoding: "utf8", cwd: new URL("..", import.meta.url).pathname });
   // The pre-commit guard runs this in a plain temp copy of the staged tree: no git there, and the
-  // reading must then be ABSENT with its reason, never a crash or a number.
-  if (r.status !== 0) { assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /not a git checkout/); return; }
+  // (the public copy has no list either) reading must then be ABSENT with its reason, never a crash or a number.
+  if (r.status !== 0) { assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /not a git checkout|no docs\/requirements\/ folder here/); return; }
   assert.match(r.stdout.trim(), /^\d+(\.\d)?$/);
 });

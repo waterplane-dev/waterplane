@@ -122,6 +122,16 @@ export interface PluginSessionQuery {
 }
 
 /**
+ * Who wrote a prompt (2.19), only as far as the host knows for certain:
+ * `person`: sent just then from the person's paired device.
+ * `person-earlier`: the person's words, stored earlier from their paired device (a schedule, a queued or
+ * backlog item, a fan-out) and typed by the host when due.
+ * `agent`: posted by an agent or a script on this desktop.
+ * Anything else has no value: the field is absent, which reads as unknown and is never the person.
+ */
+export type PromptAuthor = "person" | "person-earlier" | "agent";
+
+/**
  * `sessionOf`'s answer (2.4): the live waterplane session a process belongs to, and HOW the host
  * knew — `pane` (the reported pane is ours and the pid's ancestry reaches it), `pid` (the ancestry
  * alone reached one of our panes), `scratchpad` (the cwd names a live session's conversation id),
@@ -132,8 +142,11 @@ export type PluginSessionMatch = PluginSession & {
   how: "pane" | "pid" | "scratchpad" | "cwd";
   tabTitle?: string;
   lastPrompt?: string;
+  /** The pinned prompt, present ONLY when that history entry is the person's words (`person`, `person-earlier`); a pin proves nothing about the author. */
   pinnedPrompt?: string;
   lastPromptAt?: number;
+  /** Who wrote `lastPrompt` (2.19). ABSENT = unknown: never call that text the person's. */
+  lastPromptBy?: PromptAuthor;
   claudeSessionId?: string;
 };
 

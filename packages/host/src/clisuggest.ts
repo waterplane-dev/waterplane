@@ -2,7 +2,7 @@
  * The CLI's own proposal for the next prompt, read off the rendered grid.
  *
  * After a turn, claude draws a suggested next prompt in its EMPTY composer, in
- * DIM (SGR 2) — the text Tab accepts at the desk. Measured on 2.1.x across
+ * DIM (SGR 2; an explicit grey since 2.1.348, `render.ts`'s `unhinted`) — the text Tab accepts at the desk. Measured on 2.1.x across
  * ~40 live panes: `❯ \e[2mwatch CI and report when it finishes\e[0m`, the whole
  * proposal dim, nothing else on the row. The phone has no Tab-and-look, so the
  * host publishes it (`SessionInfo.cliSuggestion`) and the phone offers it as

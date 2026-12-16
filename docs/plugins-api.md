@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.18.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.19.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -89,6 +89,7 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`PluginQuestionEvent`](#pluginquestionevent) — interface
 - [`PluginSession`](#pluginsession) — interface
 - [`PluginSessionQuery`](#pluginsessionquery) — interface
+- [`PromptAuthor`](#promptauthor) — type
 - [`PluginSessionMatch`](#pluginsessionmatch) — type
 - [`HostPluginApi`](#hostpluginapi) — interface
 - [`PluginHttpMethod`](#pluginhttpmethod) — type
@@ -254,9 +255,12 @@ device that wrote them is gone); an external plugin's call throws. 2.16 plugins 
 screens) handed to the tile's history, which the core now keeps ON DISK and records on its own timer
 whether or not a phone watches (`PluginTileHistoryAnswer`). A 2.17 host never calls it, so a 2.17
 plugin may carry it without declaring 2.18. 2.17 plugins load as-is.
+**2.19** (additive): `PluginSessionMatch.lastPromptBy` (`PromptAuthor`) — who wrote the prompt `sessionOf`
+hands over, where the host knows for certain. A 2.18 host never sends it, and absent reads as unknown, so a
+2.18 plugin may read it without declaring 2.19. 2.18 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.18.0";
+export const PLUGIN_API_VERSION = "2.19.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -868,6 +872,21 @@ export interface PluginSessionQuery { … }
 | `pid` | `pid?: number \| null` | The requesting process; its ppid walk (≤12 hops) must reach one of our panes' pids. |
 | `cwd` | `cwd?: string \| null` | Its working directory: a scratchpad naming a conversation id, else a repo dir. |
 
+## PromptAuthor
+
+*type*
+
+Who wrote a prompt (2.19), only as far as the host knows for certain:
+`person`: sent just then from the person's paired device.
+`person-earlier`: the person's words, stored earlier from their paired device (a schedule, a queued or
+backlog item, a fan-out) and typed by the host when due.
+`agent`: posted by an agent or a script on this desktop.
+Anything else has no value: the field is absent, which reads as unknown and is never the person.
+
+```ts
+export type PromptAuthor = "person" | "person-earlier" | "agent";
+```
+
 ## PluginSessionMatch
 
 *type*
@@ -885,6 +904,7 @@ export type PluginSessionMatch = PluginSession & {
     lastPrompt?: string;
     pinnedPrompt?: string;
     lastPromptAt?: number;
+    lastPromptBy?: PromptAuthor;
     claudeSessionId?: string;
 };
 ```
@@ -1779,6 +1799,8 @@ export interface PluginTileHistoryEntry { … }
 | `lastSeenAt` | `lastSeenAt: number` | The last time a reading still showed exactly this picture (ms since the epoch); ≥ `capturedAt`. |
 | `label` | `label?: string` | A plugin history frame's own label ("step 3: settings"). Absent on frames from tile readings. |
 | `shows` | `shows?: string` | Which of the tile's choices the picture shows (the chosen emulator's label). Absent = the reading named none. |
+| `change` | `change?: number` | How much of the screen changed from the entry before it: the share (0..1) of a coarse brightness grid that moved, measured by the core. Absent = not measured (the oldest entry, a picture the core cannot decode, or one not measured yet). |
+| `novel` | `novel?: number` | The share (0..1) of the screen that changed AND shows something that part of the screen has not shown within the last hour, so a ticking clock or a looping animation does not count after its first round. Absent = not measured, as for `change`. |
 
 ## PluginTileHistoryAnswer
 

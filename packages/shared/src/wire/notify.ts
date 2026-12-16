@@ -89,9 +89,20 @@
  * two minutes down (`host/linkback.ts`) — one push per outage, so the phone's service worker can
  * run what it queued meanwhile. Information level but ALWAYS pushed (that is its whole job); the
  * push carries `hostLabel` and `offlineMs`. Default ON, switchable.
+ *
+ * `memory` sits last (2026-12-13): the desktop's reach guard (`host/reachguardscript.ts`) found memory
+ * pressure critical and unloaded the local runner's models — one push per act (the guard acts at most
+ * once in 5 minutes), attention keyed `memory`, resolved by the host when the guard's outage ends. It
+ * names what was unloaded, which named model runners it stopped, and what holds the most memory;
+ * nothing outside that list was stopped. Default ON.
+ *
+ * `tailscale` follows it (2026-12-13): the same guard restarted Tailscale (down, then up) because it
+ * was on but cut off from its control plane while the internet answered — one push per restart (at
+ * most once in 10 minutes), attention keyed `tailscale` so it is pushed by default, resolved by the
+ * host when the guard's Tailscale outage ends. Default ON.
  */
 export const NOTIFICATION_KINDS = [
-  "prompt", "approval", "limit", "signin", "burn", "cli", "disk", "undelivered", "backlog", "followup", "health", "agent", "artifact", "image", "plugin", "autofire", "idle", "info", "weekburn", "git", "exposure", "proposal", "link.back",
+  "prompt", "approval", "limit", "signin", "burn", "cli", "disk", "undelivered", "backlog", "followup", "health", "agent", "artifact", "image", "plugin", "autofire", "idle", "info", "weekburn", "git", "exposure", "proposal", "link.back", "memory", "tailscale",
 ] as const;
 
 /** Kind of in-app notification (drives the icon shown). */
@@ -149,7 +160,7 @@ export type NotifyOutcome = "ok" | "failed";
  * is `info`. `followup` is attention because a session's AGENT chose to raise
  * it; the launch option's routine "done" flag passes `level: "info"` itself.
  */
-export const ATTENTION_KINDS: readonly NotificationKind[] = ["prompt", "approval", "signin", "cli", "disk", "undelivered", "followup"];
+export const ATTENTION_KINDS: readonly NotificationKind[] = ["prompt", "approval", "signin", "cli", "disk", "undelivered", "followup", "memory", "tailscale"];
 
 /**
  * THE one rule for a notification's level, run by the host when it fires and

@@ -16,7 +16,9 @@ import { createToIntent } from "../intents/adapters.js";
 import { withoutBacklogMark } from "../backlog.js";
 import { localStartNotice } from "../localslot.js";
 import { searchArchivedPrompts } from "../archivesearch.js";
-import type { InputVerdict, Route, RouteSpec, RouteTable } from "./types.js";
+import type { InputVerdict, Route, RouteArgs, RouteSpec, RouteTable } from "./types.js";
+import { notePosted, type AuthorRef } from "../promptby.js";
+import { personOn, personProof } from "../personlink.js";
 
 /** Replaced session id → the session that replaced it, for this process's
  *  life. In memory on purpose: the duplicate it stops arrives seconds after the
@@ -118,6 +120,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
           replaceSessionId: a.msg.replaceSessionId, budget,
         }), now);
         if (posted.ok && posted.intent) {
+          notePosted(posted.intent.id, [first], personOn(a.ws));
           a.c.send(a.ws, { t: "toast", text: absent.length === 1
             ? `waiting for ${(absent[0] ?? "").split("/").pop()} — the session opens here when it lands`
             : `waiting for ${absent.length} files — the session opens here when they land` });
@@ -259,7 +262,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
       // `session.input` after the create lands would be a second, undeduped
       // send. Delivery is the same at-most-once path the fan-out uses, and it
       // is fire-and-forget: `ok` on an op means ACCEPTED, not finished.
-      if (first) void a.c.startPrompt(info.id, first);
+      if (first) void a.c.startPrompt(info.id, first, { by: personOn(a.ws) });
       return { ok: true, sessionId: info.id };
   },
 };
@@ -385,6 +388,12 @@ function forkFromInput(a: Parameters<Route<"session.input">>[0], ackId: string):
   return true;
 }
 
+/** Who wrote a composed send. One tap can also send a PROPOSAL of claude's or a plugin's: the person chose those words, but did not write them. */
+function typedBy(a: RouteArgs<"session.input">): AuthorRef | undefined {
+  const s = a.c.sessions.get(a.msg.id), said = a.msg.data.trim();
+  return [s?.cliSuggestion, s?.suggestion?.reply].some((p) => p?.trim() === said) ? undefined : personOn(a.ws);
+}
+
 const onSessionInput: Route<"session.input"> = (a) => {
     // Delivery receipts are the client's retry key: a phone whose socket dies
     // mid-send re-sends the SAME ackId when it comes back (offline queue, see
@@ -453,7 +462,7 @@ const onSessionInput: Route<"session.input"> = (a) => {
       if (forkFromInput(a, ackId)) return;
       // `view` is carried for the audit row only — see `DeliverOpts.view`.
       const fastAnswer = setsInPlace(a.msg.data) ? a.c.sessions.watchFast(a.msg.id) : null;
-      const settled = a.c.deliverInput(a.msg.id, a.msg.data, ackId, a.msg.cwd, a.msg.view);
+      const settled = a.c.deliverInput(a.msg.id, a.msg.data, ackId, a.msg.cwd, a.msg.view, typedBy(a));
       a.c.inputsInFlight.set(ackId, settled);
       void settled
         .then((v) => {
@@ -734,7 +743,10 @@ const onSignInContinue: RouteSpec<"signin.continue"> = {
 };
 
 const onSessionPin: Route<"session.pin"> = (a) => {
-    a.c.sessions.pin(a.msg.id, a.msg.entryId);
+    const { id, entryId } = a.msg;
+    a.c.sessions.pin(id, entryId);
+    // The frame proves nothing (an agent's script can send it on loopback): the pin counts as the person's for a card only once their device is proven.
+    if (entryId) void personProof(a.ws).then((yes) => { if (yes) a.c.sessions.markPinByPerson(id, entryId); });
 };
 
 const onSessionRecord: Route<"session.record"> = (a) => {

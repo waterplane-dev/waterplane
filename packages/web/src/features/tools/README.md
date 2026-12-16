@@ -28,6 +28,13 @@ storage).
   `claudeSessionId` or a plugin session's `backendSessionId`); `archiveBackends` (claude first, then
   every non-shell backend whose `caps.conversations` is true — one entry draws no switch) and
   `archiveBackendHint` (the one sentence a non-claude list says about itself).
+- **The reach guard** (R-connection-046): `ReachOutages.tsx` is a section of *This desktop*
+  (`LocalRtSheet.tsx`): the desktop guard's outages (`GET /api/host/outages`), newest first, eight at a
+  time; absent where the host says `supported: false` (Windows, Linux) or is too old, and a guard that
+  never ran or stopped running is SAID, never drawn as "no outages". `actions.ts`' boot also starts the
+  one-time note (`bootReachNote` in `logic.ts`): after the link was down a minute or more, or on app open,
+  it waits 45 s for the guard to write the gap, reads once and toasts the newest outage not yet named
+  (`LS.reachNoted`, per desktop); a sleep is never named.
 - `ToolSheets.tsx` — the eight wirings.
 - Sheets: `storage`, `repocolor`, `archive` persisted (as `PERSISTED_OVERLAYS` says); the rest not.
 - Track ids: `overlay:nethealth`, `overlay:localrt`, `overlay:storage`, `overlay:sweep`,
@@ -42,4 +49,4 @@ outbox figure is a filter), `useQueueEntries()` (the undelivered count), `say.to
 those rows, "n of N"); a live conversation in the archive offers a jump, never a second
 `--resume`.
 
-**Tests**: `logic.test.mjs`.
+**Tests**: `logic.test.mjs` (the reach note with a fake link and clock, too).

@@ -81,7 +81,7 @@ body:
     id: requirements
     attributes:
       label: Related requirement IDs
-      description: IDs from docs/requirements/ this duplicates, extends or conflicts with (e.g. R-ui-012), or "none found".
+      description: What the feature-request skill found (e.g. R-ui-012), or "not checked" (the requirements list is not public).
     validations:
       required: true
 

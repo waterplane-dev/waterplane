@@ -13,6 +13,14 @@
  * seen — oldest out first; a file no entry names is deleted. A plugin id is a path segment only when
  * it matches `PLUGIN_ID_RE`; an entry is found by id in the index, never by a path built from input.
  *
+ * Each entry carries `change` (R-plugins-070): the share of the screen that moved from the entry before it
+ * (`tilediff.ts`), and `novel`: the share that moved AND shows something its part of the screen has not
+ * shown within the last hour (`NoveltyTable`: a clock never counts). Both are measured when the picture is
+ * filed; entries kept from before, and the table after a restart, by a background pass that yields between
+ * pictures (`backfill`). A picture that cannot be measured has neither. Each choice the tile shows (`shows`,
+ * one simulator) is its own timeline: both are measured against that choice's picture before, never another
+ * simulator's, and a picture equal to it but for re-encoding (`sameScreen`) only moves its `lastSeenAt`.
+ *
  * Not a slot: one instance, owned by the `PluginRegistry`. Every disk failure is logged and skipped —
  * a history that could not be written never fails a reading.
  */
@@ -25,6 +33,7 @@ import {
 } from "@waterplane/shared";
 import { isAtomicTmpLeftover, readJsonGuarded, writeBytesAtomic, writeJsonAtomic } from "../jsonstore.js";
 import { frameMime } from "./plugintile.js";
+import { NOVEL_WARM_MS, NoveltyTable, changeBetween, sameScreen, thumbOf, type Thumb } from "./tilediff.js";
 
 type Mime = "image/png" | "image/jpeg";
 
@@ -37,7 +46,12 @@ interface TileIndex {
   entries: StoredTileEntry[];
   /** The newest `capturedAt` taken from the plugin's `history()`: the next call's `since`. */
   pluginSince: number;
+  /** How `change`/`novel` were measured: 2 = per choice. Older ones are measured again (`load`). */
+  measured?: number;
 }
+
+/** The current `measured`: entries of an index without it lose `change`/`novel`, and `backfill` measures them again. */
+const MEASURED = 2;
 
 /** A picture to file. `seenAt`: when it was seen (a reading: now; a plugin frame: its `capturedAt`). */
 export interface TileFrameIn { mime: Mime; bytes: Uint8Array; capturedAt: number; seenAt: number; label?: string; shows?: string }
@@ -60,14 +74,22 @@ function isEntry(v: unknown): v is StoredTileEntry {
     && (e.mime === "image/png" || e.mime === "image/jpeg")
     && Number.isSafeInteger(e.bytes) && (e.bytes as number) > 0
     && Number.isSafeInteger(e.capturedAt) && Number.isSafeInteger(e.lastSeenAt)
-    && (e.label === undefined || typeof e.label === "string") && (e.shows === undefined || typeof e.shows === "string");
+    && (e.label === undefined || typeof e.label === "string") && (e.shows === undefined || typeof e.shows === "string")
+    && (e.change === undefined || (typeof e.change === "number" && e.change >= 0 && e.change <= 1))
+    && (e.novel === undefined || (typeof e.novel === "number" && e.novel >= 0 && e.novel <= 1));
 }
+
+/** Three decimals: a clock tick (one cell of 2048) still reads as more than none; the index stays small. */
+const roundChange = (c: number): number => Math.round(c * 1000) / 1000;
+/** How many brightness grids are kept in memory (by file hash), across tiles: a new picture needs only its neighbours'. */
+const THUMB_CACHE_MAX = 16;
 
 /** The entry without its hash: what the phone is told. */
 function wireEntry(e: StoredTileEntry): PluginTileHistoryEntry {
   return {
     id: e.id, mime: e.mime, bytes: e.bytes, capturedAt: e.capturedAt, lastSeenAt: e.lastSeenAt,
     ...(e.label ? { label: e.label } : {}), ...(e.shows ? { shows: e.shows } : {}),
+    ...(e.change !== undefined ? { change: e.change } : {}), ...(e.novel !== undefined ? { novel: e.novel } : {}),
   };
 }
 
@@ -79,6 +101,14 @@ export class TileHistory {
    */
   private readonly floors = new Map<string, number>();
   private readonly limits: TileHistoryLimits;
+  /** Brightness grids by file hash (null = could not be measured), least recently used out first. */
+  private readonly thumbs = new Map<string, Thumb | null>();
+  /** Tiles whose old entries are being measured now (`backfill`). */
+  private readonly filling = new Set<string>();
+  /** Per tile and choice (`novelKey`), what its screen showed lately; built by `backfill`, then stepped by each new picture. */
+  private readonly novelty = new Map<string, NoveltyTable>();
+  /** Tiles whose tables `backfill` has built (a restart starts without). */
+  private readonly novelReady = new Set<string>();
 
   constructor(readonly root: string, private readonly now: () => number = Date.now, limits: Partial<TileHistoryLimits> = {}) {
     this.limits = {
@@ -99,7 +129,8 @@ export class TileHistory {
     const doc = readJsonGuarded<Partial<TileIndex>>(join(dir, "index.json"), { v: 1, entries: [], pluginSince: 0 },
       (v) => !!v && typeof v === "object" && Array.isArray((v as TileIndex).entries));
     const entries = (doc.entries ?? []).filter(isEntry).sort((a, b) => a.capturedAt - b.capturedAt);
-    const idx: TileIndex = { v: 1, entries, pluginSince: Math.max(Number.isSafeInteger(doc.pluginSince) ? doc.pluginSince! : 0, this.floors.get(pluginId) ?? 0) };
+    if (doc.measured !== MEASURED) for (const e of entries) { delete e.change; delete e.novel; }
+    const idx: TileIndex = { v: 1, measured: MEASURED, entries, pluginSince: Math.max(Number.isSafeInteger(doc.pluginSince) ? doc.pluginSince! : 0, this.floors.get(pluginId) ?? 0) };
     this.cache.set(pluginId, idx);
     return idx;
   }
@@ -125,7 +156,7 @@ export class TileHistory {
     if (!dir) return false;
     try {
       const idx = this.load(pluginId, dir);
-      if (!this.apply(dir, idx, f)) return false;
+      if (!this.apply(pluginId, dir, idx, f)) return false;
       this.gc(dir, idx);
       this.save(dir, idx);
       return true;
@@ -149,7 +180,7 @@ export class TileHistory {
       const idx = this.load(pluginId, dir);
       for (const f of frames) {
         if (this.cache.get(pluginId) !== idx) return changed; // removed (or swept) meanwhile: nothing more goes to disk
-        try { if (this.apply(dir, idx, f)) changed += 1; } catch (e) { console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`); }
+        try { if (this.apply(pluginId, dir, idx, f)) changed += 1; } catch (e) { console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`); }
         await new Promise<void>((r) => setImmediate(r));
       }
       if (this.cache.get(pluginId) !== idx) return changed;
@@ -162,8 +193,14 @@ export class TileHistory {
     return changed;
   }
 
+  /** The entry before `at` (or after, `dir` 1) showing the same choice; undefined = none. */
+  private static sameShows(idx: TileIndex, at: number, shows: string | undefined, dir: -1 | 1): StoredTileEntry | undefined {
+    for (let i = at + dir; i >= 0 && i < idx.entries.length; i += dir) if ((idx.entries[i]!.shows ?? "") === (shows ?? "")) return idx.entries[i];
+    return undefined;
+  }
+
   /** Put one picture into `idx` (and its file on disk), without the limits pass or the index write. True = the index changed. */
-  private apply(dir: string, idx: TileIndex, f: TileFrameIn): boolean {
+  private apply(pluginId: string, dir: string, idx: TileIndex, f: TileFrameIn): boolean {
     const capturedAt = Math.floor(f.capturedAt);
     if (!Number.isSafeInteger(capturedAt) || capturedAt < MIN_AT || capturedAt > MAX_AT) return false;
     if (frameMime(f.bytes) !== f.mime) return false;
@@ -173,7 +210,11 @@ export class TileHistory {
     let at = idx.entries.length;
     while (at > 0 && idx.entries[at - 1]!.capturedAt > capturedAt) at -= 1;
     const prev = at > 0 ? idx.entries[at - 1] : undefined;
-    if (prev && prev.hash === hash && (prev.shows ?? "") === (f.shows ?? "")) {
+    // A real device re-encodes the same screen on every reading: its neighbour of the same choice counts as the same picture.
+    const thumb = this.thumbFor(hash, () => f.bytes, f.mime);
+    const prevSame = TileHistory.sameShows(idx, at, f.shows, -1);
+    const reencoded = !!prev && prev === prevSame && prev.hash !== hash && !!thumb && (() => { const t = this.thumbOfEntry(dir, prev); return !!t && sameScreen(t, thumb); })();
+    if (prev && (reencoded || prev.hash === hash) && (prev.shows ?? "") === (f.shows ?? "")) {
       if (seenAt <= prev.lastSeenAt && (prev.label || !f.label)) return false;
       prev.lastSeenAt = Math.max(prev.lastSeenAt, seenAt);
       if (!prev.label && f.label) prev.label = f.label;
@@ -186,12 +227,136 @@ export class TileHistory {
       const next = idx.entries[at];
       const same = !!next && next.hash === hash && (next.shows ?? "") === (f.shows ?? "");
       const label = f.label || (same ? next!.label : undefined);
+      const change = prevSame && thumb ? this.changeTo(dir, prevSame, thumb) : undefined;
       idx.entries.splice(at, same ? 1 : 0, {
         id, hash, mime: f.mime, bytes: f.bytes.length, capturedAt, lastSeenAt: same ? Math.max(seenAt, next!.lastSeenAt) : seenAt,
-        ...(label ? { label } : {}), ...(f.shows ? { shows: f.shows } : {}),
+        ...(label ? { label } : {}), ...(f.shows ? { shows: f.shows } : {}), ...(change !== undefined ? { change } : {}),
       });
+      // A picture filed between two others: the next one of its choice now changed from this one.
+      const after = TileHistory.sameShows(idx, at, f.shows, 1);
+      if (after && !same) {
+        const c = thumb ? this.changeFrom(dir, after, thumb) : undefined;
+        if (c === undefined) delete after.change; else after.change = c;
+      }
+      this.noteNovel(pluginId, dir, idx, at, thumb);
     }
     return true;
+  }
+
+  private static novelKey(pluginId: string, shows: string | undefined): string { return `${pluginId}\n${shows ?? ""}`; }
+
+  /**
+   * The new entry at `at`'s `novel`, once `backfill` has built the tile's tables: the newest picture of its
+   * choice steps that choice's table when the table is caught up to the choice's picture before; an older one
+   * filed between (a plugin's own frame) is measured against today's memory without changing it. Before the
+   * tables are built it is left to `backfill`.
+   */
+  private noteNovel(pluginId: string, dir: string, idx: TileIndex, at: number, thumb: Thumb | null): void {
+    if (!this.novelReady.has(pluginId)) return;
+    const e = idx.entries[at]!;
+    const key = TileHistory.novelKey(pluginId, e.shows);
+    let table = this.novelty.get(key);
+    if (!table) { table = new NoveltyTable(); this.novelty.set(key, table); }
+    const before = TileHistory.sameShows(idx, at, e.shows, -1);
+    const newest = !TileHistory.sameShows(idx, at, e.shows, 1);
+    let v: number | undefined;
+    if (newest && (before ? table.lastId === before.id : table.lastId === null)) v = table.step(e.id, thumb, e.capturedAt);
+    else if (thumb && before) v = table.between(this.thumbOfEntry(dir, before), thumb, e.capturedAt);
+    if (v !== undefined) e.novel = roundChange(v);
+  }
+
+  /** A picture's brightness grid: from the cache, else measured from `bytes()` (null = cannot be measured). */
+  private thumbFor(hash: string, bytes: () => Uint8Array | null, mime: Mime): Thumb | null {
+    const hit = this.thumbs.get(hash);
+    if (hit !== undefined) { this.thumbs.delete(hash); this.thumbs.set(hash, hit); return hit; }
+    const b = bytes();
+    const t = b ? thumbOf(mime, b) : null;
+    this.thumbs.set(hash, t);
+    while (this.thumbs.size > THUMB_CACHE_MAX) this.thumbs.delete(this.thumbs.keys().next().value!);
+    return t;
+  }
+
+  /** An entry's grid, its file read from disk when not cached. */
+  private thumbOfEntry(dir: string, e: StoredTileEntry): Thumb | null {
+    return this.thumbFor(e.hash, () => { try { return readFileSync(join(dir, `${e.hash}.${extOf(e.mime)}`)); } catch { return null; } }, e.mime);
+  }
+
+  /** How much changed from `before` to a picture whose grid is `t`; undefined = not measured. */
+  private changeTo(dir: string, before: StoredTileEntry, t: Thumb): number | undefined {
+    const b = this.thumbOfEntry(dir, before);
+    return b ? roundChange(changeBetween(b, t)) : undefined;
+  }
+
+  /** How much changed from a picture whose grid is `t` to `later`; undefined = not measured. */
+  private changeFrom(dir: string, later: StoredTileEntry, t: Thumb): number | undefined {
+    const l = this.thumbOfEntry(dir, later);
+    return l ? roundChange(changeBetween(t, l)) : undefined;
+  }
+
+  /**
+   * Measure what kept entries lack, oldest first, yielding to the event loop between pictures; one save at
+   * the end. `change` for entries that have none (filed before R-plugins-070, or whose neighbour was not
+   * measurable then). Then the tile's `NoveltyTable`, when it is not caught up (a restart): it is rebuilt
+   * from the pictures of the three hours (`NOVEL_WARM_MS`) before the oldest entry lacking `novel` (or before the newest, when none
+   * lacks it) through to the newest — entries that came in meanwhile included — and each entry lacking
+   * `novel` on the way gets it. One pass per tile at a time; a tile removed meanwhile stops it. An entry
+   * that still cannot be measured stays without (tried again on the next pass — at most once per `list`).
+   */
+  private async backfill(pluginId: string, dir: string): Promise<void> {
+    if (this.filling.has(pluginId)) return;
+    this.filling.add(pluginId);
+    let changed = false;
+    const yieldNow = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
+    try {
+      for (let i = 1; ; i++) {
+        const idx = this.cache.get(pluginId);
+        if (!idx || i >= idx.entries.length) break;
+        const e = idx.entries[i]!;
+        if (e.change !== undefined) continue;
+        const before = TileHistory.sameShows(idx, i, e.shows, -1);
+        if (!before) continue;
+        const t = this.thumbOfEntry(dir, e);
+        const c = t ? this.changeTo(dir, before, t) : undefined;
+        if (c !== undefined) { e.change = c; changed = true; }
+        await yieldNow();
+      }
+      const idx0 = this.cache.get(pluginId);
+      if (idx0 && idx0.entries.length && !this.novelReady.has(pluginId)) {
+        const lacking = idx0.entries.find((e, i) => e.novel === undefined && !!TileHistory.sameShows(idx0, i, e.shows, -1)) ?? idx0.entries[idx0.entries.length - 1]!;
+        const from = lacking.capturedAt - NOVEL_WARM_MS;
+        const tables = new Map<string, NoveltyTable>();
+        let last = -Infinity;
+        for (;;) {
+          const idx = this.cache.get(pluginId);
+          if (!idx) return;
+          // The next entry after the last one stepped over (entries filed meanwhile included).
+          const e = idx.entries.find((x) => x.capturedAt > last && x.capturedAt >= from);
+          if (!e) {
+            for (const [k, t] of tables) this.novelty.set(k, t);
+            this.novelReady.add(pluginId);
+            break;
+          }
+          last = e.capturedAt;
+          const key = TileHistory.novelKey(pluginId, e.shows);
+          let table = tables.get(key);
+          if (!table) { table = new NoveltyTable(); tables.set(key, table); }
+          const v = table.step(e.id, this.thumbOfEntry(dir, e), e.capturedAt);
+          if (e.novel === undefined && v !== undefined) { e.novel = roundChange(v); changed = true; }
+          await yieldNow();
+        }
+      }
+      const idx = this.cache.get(pluginId);
+      if (changed && idx) this.save(dir, idx);
+    } catch (e) {
+      console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`);
+    } finally {
+      this.filling.delete(pluginId);
+    }
+  }
+
+  private dropNovelty(pluginId: string): void {
+    this.novelReady.delete(pluginId);
+    for (const k of [...this.novelty.keys()]) if (k.startsWith(`${pluginId}\n`)) this.novelty.delete(k);
   }
 
   /** The `since` for the plugin's next `history()` call. */
@@ -233,6 +398,7 @@ export class TileHistory {
     if (!dir || !existsSync(dir)) return [];
     const idx = this.load(pluginId, dir);
     if (this.gc(dir, idx)) { try { this.save(dir, idx); } catch (e) { console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`); } }
+    if ((idx.entries.length && !this.novelReady.has(pluginId)) || idx.entries.some((e, i) => e.change === undefined && !!TileHistory.sameShows(idx, i, e.shows, -1))) void this.backfill(pluginId, dir);
     return idx.entries.map(wireEntry).reverse();
   }
 
@@ -253,6 +419,7 @@ export class TileHistory {
   remove(pluginId: string): void {
     const dir = this.dirOf(pluginId);
     this.cache.delete(pluginId);
+    this.dropNovelty(pluginId);
     if (!dir) return;
     this.floors.set(pluginId, this.now());
     try { rmSync(dir, { recursive: true, force: true }); } catch (e) { console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`); }
@@ -269,6 +436,7 @@ export class TileHistory {
     for (const n of names) {
       if (!PLUGIN_ID_RE.test(n) || !keep.has(n)) {
         this.cache.delete(n);
+        this.dropNovelty(n);
         try { rmSync(join(this.root, n), { recursive: true, force: true }); } catch (e) { console.warn(`${tag} ${n}: ${(e as Error)?.message ?? e}`); }
         continue;
       }

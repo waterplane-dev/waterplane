@@ -63,6 +63,10 @@ export class RosterSlice {
    *  history file uses), persisted to .waterplane/pins.json so a pin survives restart. */
   private pins = new Map<string, string>();
   private pinsPath: string;
+  /** Session boot id → the pinned entry id a PROVEN device of the person pinned (`pins-person.json`). A pin frame proves nothing by itself, so a pin
+   *  only counts as the person's when this holds the same entry; any later pin, from anyone, drops it until the proof comes again. */
+  private pinProof = new Map<string, string>();
+  private pinProofPath: string;
 
   /** Conversation bookmarks (R-conversations-007) — their own store
    *  (`bookmarks.ts`, written by the archive routes); stamped here like the flag. */
@@ -106,6 +110,10 @@ export class RosterSlice {
     this.pinsPath = join(hostStateDir(root), "pins.json");
     try {
       if (existsSync(this.pinsPath)) this.pins = new Map(Object.entries(readJsonGuarded<Record<string, any>>(this.pinsPath, {})));
+    } catch { /* fresh */ }
+    this.pinProofPath = join(hostStateDir(root), "pins-person.json");
+    try {
+      if (existsSync(this.pinProofPath)) for (const [k, v] of Object.entries(readJsonGuarded<Record<string, unknown>>(this.pinProofPath, {}))) if (typeof v === "string") this.pinProof.set(k, v);
     } catch { /* fresh */ }
   }
 
@@ -464,6 +472,7 @@ export class RosterSlice {
     try {
       mkdirSync(hostStateDir(this.core.root), { recursive: true });
       writeJsonAtomic(this.pinsPath, Object.fromEntries(this.pins), { space: 2 });
+      writeJsonAtomic(this.pinProofPath, Object.fromEntries(this.pinProof), { space: 2 });
     } catch { /* non-fatal */ }
   }
 
@@ -473,9 +482,23 @@ export class RosterSlice {
     if (!s) return;
     if (entryId && s.history.some((e) => e.id === entryId)) this.pins.set(id, entryId);
     else this.pins.delete(id);
+    this.pinProof.delete(id);
     this.applyPromptLabels(s);
     this.persistPins();
     this.core.emit("updated", s.info);
+  }
+
+  /** The pin on `entryId` was set by the person's own proven device (the proof arrives after the pin, so a pin made since is not marked). */
+  markPinByPerson(id: string, entryId: string): void {
+    if (this.pins.get(id) !== entryId || this.pinProof.get(id) === entryId) return;
+    this.pinProof.set(id, entryId);
+    this.persistPins();
+  }
+
+  /** Was the session's current pin set by the person's proven device? Only then is the pinned text theirs to quote as theirs. */
+  pinnedByPerson(id: string): boolean {
+    const e = this.pins.get(id);
+    return e !== undefined && this.pinProof.get(id) === e;
   }
 
   /** Toggle a session's manual "prima interest" star. Persists durably. */

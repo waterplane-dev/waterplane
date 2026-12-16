@@ -22,6 +22,7 @@ import { derive, namesStoreReader } from "../backends/index.js";
 import { boxAnswersOf, cliHeldOf, cliHeldTable, lastTurnAt as readLastTurnAt, logMtime, mergeLocalTurns, parseTranscript, queuedTurns, screenCommandTurns, transcriptFromHistory, transcriptPath } from "../transcript.js";
 import { agentsMtime } from "../turnagents.js";
 import { scanHistory, scanPrompts, scanText, searchResult } from "../sessionSearch.js";
+import { noteAuthor, type AuthorRef } from "../promptby.js";
 import { runSummaryTask } from "../sidecar.js";
 import { promptText } from "../prompts.js";
 import { liveSourceFor } from "../livesources.js";
@@ -41,7 +42,7 @@ import { logRecords } from "../clifixtures.js";
  * the session never went idle between them). Emits 'history' so attached
  * clients update live.
  */
-export function recordPrompt(core: SessionCore, id: string, text: string, kind: HistoryEntry["kind"]): void {
+export function recordPrompt(core: SessionCore, id: string, text: string, kind: HistoryEntry["kind"], by?: AuthorRef): void {
   const s = core.sessions.get(id);
   if (!s) return;
   // A SHELL keeps no prompt history (`caps.turns === false`): its "prompts" are
@@ -51,6 +52,7 @@ export function recordPrompt(core: SessionCore, id: string, text: string, kind: 
   if (s.backend.caps.turns === false) return;
   finalizeCapture(core, s); // seal any prior turn before opening a new one
   const entry: HistoryEntry = { id: randomUUID().slice(0, 8), kind, text: text.slice(0, 4000), sentAt: Date.now() };
+  noteAuthor(entry, by);
   s.history.push(entry);
   if (s.history.length > HISTORY_LIMIT) s.history.splice(0, s.history.length - HISTORY_LIMIT);
   s.capturing = entry.id;

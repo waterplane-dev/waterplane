@@ -105,6 +105,18 @@ export const CLI_SIGNALS: readonly CliSignalSpec[] = [
     fallback: "silence heuristics",
   },
   {
+    id: "composer.empty",
+    name: "Seeing that a new session's input box is empty",
+    means:
+      "Before typing, the app checks that nobody else's words are in the input box. If the CLI draws its own suggestion in a new way, the suggestion reads as typed words and every prompt is refused. Words you typed into the new session yourself look the same: then nothing is wrong.",
+    // The refused words may be a person's own, typed at the desk.
+    capture: "shape",
+    // One new session that takes no first prompt is already worth a word: the
+    // retries repeat the same refusal for ever (claude 2.1.348, 2026-12-16).
+    // Filed once per session (`deliverscreen.ts`'s `noteFirstComposer`).
+    thresholds: { degradedMisses: 1, brokenMisses: 2 },
+  },
+  {
     id: "deliver.echo",
     name: "Confirming a prompt reached the composer",
     means:
@@ -179,6 +191,7 @@ export type CliSignalId =
   | "limit.reset"
   | "context.meter"
   | "hook.pipe"
+  | "composer.empty"
   | "deliver.echo"
   | "deliver.submit"
   | "transcript.jsonl"

@@ -589,6 +589,13 @@ The smoke answers each box as the phone does: the option that says yes, by `prom
 `nav` box (a digit there types nothing), its digit otherwise. The same box broke the usage probe
 (`usage.ts`, `trustKeys`): its `1⏎` pressed "No, exit" and the gauge read `? / ? wk`.
 
+**It runs itself, once per new CLI version** (`packages/host/src/server/clismoke.ts`, opt-in with
+`WATERPLANE_CLI_SMOKE=1`). 2.1.348 drew the empty composer's hint in grey instead of dim, every send
+into a new session was refused for most of a day, and this script would have said so: on the code
+of that day it fails, with the fix it passes. Nobody had started it. The verdict is the `--json` report,
+the run count is on disk before the spawn (two per version at most), a blocked session holds it back for
+a day at most, a halt kills it, and its env switches the knob off so a test host never starts a test.
+
 `E2E_BOOT_MS` lengthens `waitForHost`'s 20 s (every `bootHost`): a host booted from a Windows
 checkout inside WSL loads its modules over 9P and needs 28–44 s.
 

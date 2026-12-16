@@ -137,6 +137,9 @@ const ROUTES = [
   // The background relay (server/bgrelay.ts): one queued frame from a phone with no page; POST only.
   "POST /api/relay",
   "* /api/relay",
+  // The reach guard (reachguard.ts): the outage log, and the guard's data-free, local-only poke.
+  "GET /api/host/outages",
+  "POST /api/host/reach-guard/poke",
   // The repo scope: resolves the target, then the table below (relative to it).
   "* /api/repos/:id/*",
   "POST /api/repos/:id/archive/bookmark",

@@ -8,7 +8,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   REQ_STALE_PROMPTS, askedRef, countRequirements, parseRequirementsArea, promptSeen, requirementsSkillText, transcriptDirName, transcriptPrompt,
@@ -110,6 +110,7 @@ test("askedRef reads the forms (a bare hash is a note, never a session) and gues
 
 test("the list and the row's count agree on every real area file in this repo", () => {
   const dir = fileURLToPath(new URL("../../../docs/requirements/", import.meta.url));
+  if (!existsSync(dir)) return; // the public copy: the list is private
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "README.md")) {
     const md = readFileSync(dir + f, "utf8");
     const tally = { requested: 0, shipped: 0, superseded: 0, dropped: 0 };

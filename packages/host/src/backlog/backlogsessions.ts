@@ -11,6 +11,7 @@ import { BACKLOG_LINGER_MS, BACKLOG_SESSIONS_MAX, REAP_CEILING_MS, REAP_IDLE_MS 
 import { backlogTitle, isBacklogTitle, itemTitle } from "./backlogtitles.js";
 import { chainDeliveryError, retryableStep } from "./backlogwording.js";
 import type { BacklogCore } from "./backlogcore.js";
+import { authorOfRow } from "../promptby.js";
 
 /** Wire the global close-when-done default (main.ts: the synced setting). */
 export function setCloseWhenDoneDefault(c: BacklogCore, read: () => boolean): void {
@@ -405,7 +406,7 @@ export async function deliver(c: BacklogCore, i: Intent, sessionId: string): Pro
   for (; step < steps.length; step++) {
     const stepText = steps[step] ?? "";
     last = await deliverPrompt(c.sessions, sessionId, stepText, stepText.trimStart().startsWith("/") ? "command" : "prompt",
-      { audit: { source: "backlog", actor: "auto", detail: "a work item fired" } });
+      { audit: { source: "backlog", actor: "auto", detail: "a work item fired" }, by: authorOfRow(i, stepText) });
     if (last !== "ok") break;
   }
   if (last === "ok") return { ok: true, detail: "delivered", sessionId, watch: "turn" };
