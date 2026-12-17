@@ -342,3 +342,24 @@ test("REAL CLI: no key ⇒ the endpoint sees `Bearer none`, never the claude.ai 
     assert.ok(kmsgs.every((r) => r.auth === `Bearer ${key}` || r.xkey === key), "the helper's key is what arrived");
   } finally { s.srv.close(); }
 });
+
+test("R-workspaces-007, R-workspaces-013: a workspace launch on a lean endpoint gets WebFetch, a repo launch does not (one rule with claude-local)", () => {
+  const tools = (p) => p.args[p.args.indexOf("--tools") + 1];
+  const repo = endpointLaunch(req({ model: "glm-4.6" }), cfg({ lean: true }));
+  const ws = endpointLaunch({ ...req({ model: "glm-4.6" }), workspace: true }, cfg({ lean: true }));
+  assert.equal(tools(ws), `${tools(repo)},WebFetch`);
+  assert.ok(!tools(repo).includes("WebFetch") && !tools(ws).includes("WebSearch"));
+  assert.equal(tools(endpointLaunch({ ...req({ model: "glm-4.6" }), workspace: true }, cfg({ lean: true, tools: "Read,WebFetch" }))), "Read,WebFetch", "a list that has it already is not doubled");
+  assert.equal(endpointLaunch({ ...req({ model: "glm-4.6" }), workspace: true }, cfg({ lean: false })).args.includes("--tools"), false, "not lean: no tool list at all");
+});
+
+test("R-workspaces-007: a lean endpoint workspace launch is told always-on; a non-lean one keeps the plugin dir", () => {
+  const wreq = { ...req({ model: "glm-4.6" }), workspace: true };
+  const lean = endpointLaunch(wreq, cfg({ lean: true }));
+  assert.equal(lean.instructionsVia, "flag");
+  assert.ok(lean.args.includes("--append-system-prompt"));
+  const full = endpointLaunch(wreq, cfg({ lean: false }));
+  assert.equal(full.instructionsVia, "plugin-dir");
+  assert.equal(full.args.includes("--append-system-prompt"), false);
+  assert.equal(endpointLaunch(req({ model: "glm-4.6" }), cfg({ lean: true })).args.includes("--append-system-prompt"), false, "a repo launch is untouched");
+});

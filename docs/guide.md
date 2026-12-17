@@ -57,6 +57,17 @@ suggested first prompt in the box. It needs a connected desktop, so there is no 
 A project you create or clone from the phone opens its session with a set-up page on top: tick what
 this repo should have, or skip it. It stays in the repo's ⋯ menu › *set up this repo*.
 
+## Questions and documents without a repo
+
+Not everything is code. A **workspace** is a plain folder on the desktop for questions, research and
+documents. waterplane makes one called `Workspace` on first run, and it is listed above your repos on
+Home. Starting a session there asks for a topic in a few words; each topic gets its own subfolder, so
+unrelated work never mixes. Attachments, Images & documents and scheduling work as in a repo. A workspace has
+no push, build or "no remote" mark. By default it keeps a local git history with no remote, and commits
+for you when a session ends (files over 25 MB are left out). With no Claude account on the desktop, a
+workspace session you start yourself runs on a local model. When a topic grows into a project, its
+*Make it a repo* key moves the folder next to your repos and starts git there; adding a remote is up to you.
+
 ## What Claude made, on your phone
 
 <a href="https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4"><img src="media/gallery-and-files.gif" width="270" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></a>

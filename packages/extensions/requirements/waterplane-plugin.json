@@ -8,6 +8,7 @@
   "places": [
     "Repo menu: the requirements list with its count, cut by status and area",
     "Repo menu: the decisions taken in the repo, each with its reason",
+    "Set-up page: decision records, written by the agent as it works",
     "Repo readings: how far behind the list is, and a button to update it"
   ],
   "maturity": "stable",

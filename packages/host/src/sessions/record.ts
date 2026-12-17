@@ -25,6 +25,7 @@ import { scanHistory, scanPrompts, scanText, searchResult } from "../sessionSear
 import { noteAuthor, type AuthorRef } from "../promptby.js";
 import { runSummaryTask } from "../sidecar.js";
 import { promptText } from "../prompts.js";
+import { workspaceTabName } from "../workspace.js";
 import { liveSourceFor } from "../livesources.js";
 import type { ClosedRow, Session, SessionCarry, SessionCore } from "./core.js";
 import {
@@ -534,8 +535,8 @@ export function shellTitleField(backend: Session["backend"], cwd: string): { tab
 }
 
 /** Write a shell's static name down (`shellTitleField`), once, at create. */
-export function shellTabTitle(core: SessionCore, s: Session): void {
-  if (s.backend.caps.turns === false && s.info.tabTitle) saveSummary(core, s);
+export function shellTabTitle(core: SessionCore, s: Session, preset = false): void {
+  if ((s.backend.caps.turns === false || preset) && s.info.tabTitle) saveSummary(core, s); // `preset`: a workspace topic's name, given at create
 }
 
 /**
@@ -559,6 +560,12 @@ export async function nameTab(core: SessionCore, id: string): Promise<void> {
   const s = core.sessions.get(id);
   if (!s || s.info.tabTitle || s.naming || s.nameAsked) return;
   if (s.backend?.caps.turns === false) return; // a shell is never named by a model (no spend, no turns)
+  // A workspace session is named by its folder, never by a call (R-workspaces-007): the topic, or the workspace.
+  const own = workspaceTabName(s.info.cwd);
+  if (own) {
+    // `own` already fits the strip (`fitTabName`); the clean is the same belt `loadSummary` wears. Never fall through to the call.
+    s.info.tabTitle = cleanTabTitle(own) ?? own; saveSummary(core, s); core.emit("updated", s.info); return;
+  }
   const first = firstPromptOf(s);
   if (!first) return;
   s.naming = true;

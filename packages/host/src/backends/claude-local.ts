@@ -40,6 +40,7 @@ import { env } from "../env.js";
 import { ollamaUrl, warmLocalModel } from "../localrt.js";
 import { ACCOUNTLESS_CLAUDE_FACTS, claudeBackend, CLAUDE_SPAWN_ENV } from "./claude.js";
 import { measuredOverhead } from "./overhead.js";
+import { workspaceInstructions } from "../reposkill.js";
 import type { CoreBackendDescriptor, BackendModels, LaunchPlan, LaunchRequest } from "./types.js";
 
 /**
@@ -66,10 +67,33 @@ export const LEAN_TOOLS = "Read,Edit,Write,Bash,Grep,Glob,Skill";
  * drops the person's own permissions and settings — not this app's to drop).
  * `tools` empty ⇒ `LEAN_TOOLS`. `lean: false` ⇒ nothing.
  */
-export function leanArgs(opts: { lean: boolean; tools?: string }): string[] {
+export function leanArgs(opts: { lean: boolean; tools?: string; extraTools?: readonly string[] }): string[] {
   if (!opts.lean) return [];
-  const tools = (opts.tools ?? "").split(/[,\s]+/).filter(Boolean).join(",") || LEAN_TOOLS;
+  const own = (opts.tools ?? "").split(/[,\s]+/).filter(Boolean);
+  const list = own.length ? own : LEAN_TOOLS.split(",");
+  const tools = [...list, ...(opts.extraTools ?? []).filter((t) => !list.includes(t))].join(",");
   return ["--tools", tools, "--strict-mcp-config"];
+}
+
+/**
+ * What a WORKSPACE session on a local model adds to the lean tool list (owner call 2026-12-17):
+ * WebFetch (about 1k tokens a turn), never WebSearch. ONE rule for both lean local backends
+ * (`claude-local` and `claude-endpoint`): the workspace skill promises WebFetch on a local model.
+ */
+export const WORKSPACE_LEAN_TOOLS: readonly string[] = ["WebFetch"];
+
+/**
+ * A workspace launch on a LOCAL model, told ALWAYS-ON: the workspace text (the outbox, the inbox, the
+ * frame) rides `--append-system-prompt`, `instructionsVia: "flag"`. Through `--plugin-dir` alone the
+ * model sees only the skill's ~600-character description and must choose to call `Skill` to read the
+ * rest; measured 2026-12-17 on mistral-nemo and llama3.1:8b it never did (it wrote to a made-up path,
+ * or made no tool call), so nothing reached `.claude/outbox/`. A repo session has a CLAUDE.md that
+ * points at its skills; a topic has none. The plugin dir stays (the `Skill` tool and its listing
+ * are already paid for), the body is the same text (`workspaceSkillBody`, capped small), and
+ * `claude-local` and `claude-endpoint` share this ONE rule.
+ */
+export function withWorkspaceInstructions(plan: LaunchPlan): LaunchPlan {
+  return { ...plan, args: [...plan.args, "--append-system-prompt", workspaceInstructions()], instructionsVia: "flag" };
 }
 
 /**
@@ -87,9 +111,9 @@ export function userSettingsArgs(keep: boolean): string[] {
 }
 
 /** The lean argv as this desktop is configured (`WATERPLANE_CLAUDE_LOCAL_LEAN`, default on; `_TOOLS`; `_USER_SETTINGS`). */
-export function claudeLocalLeanArgs(): string[] {
+export function claudeLocalLeanArgs(workspace = false): string[] {
   return [
-    ...leanArgs({ lean: env("CLAUDE_LOCAL_LEAN") !== "0", tools: env("CLAUDE_LOCAL_TOOLS") || "" }),
+    ...leanArgs({ lean: env("CLAUDE_LOCAL_LEAN") !== "0", tools: env("CLAUDE_LOCAL_TOOLS") || "", extraTools: workspace ? WORKSPACE_LEAN_TOOLS : [] }),
     ...userSettingsArgs(env("CLAUDE_LOCAL_USER_SETTINGS") === "1"),
   ];
 }
@@ -146,7 +170,8 @@ function prepare(req: LaunchRequest): LaunchPlan {
   const keepAlive = claudeLocalKeepAlive();
   // Never awaited, never thrown: a launch does not wait on the runner.
   if (keepAlive) void Promise.resolve().then(() => warmDeps.warm(req.launch.model!, keepAlive)).catch(() => undefined);
-  return { ...base, args: [...base.args, ...claudeLocalLeanArgs()], env: claudeLocalEnv(window) };
+  const plan: LaunchPlan = { ...base, args: [...base.args, ...claudeLocalLeanArgs(req.workspace === true)], env: claudeLocalEnv(window) };
+  return req.workspace === true ? withWorkspaceInstructions(plan) : plan;
 }
 
 /**

@@ -13,7 +13,7 @@ import type { ReqMethods } from "../shared/methods.mjs";
 import { updateBrief, updateKeyNth } from "../shared/methods.mjs";
 import { decisionsOf } from "./decisions.mjs";
 import { listOf, partOf, summaryOf } from "./list.mjs";
-import { UPDATE_CMD, UPDATE_SCRIPT, isSetUp, readState, requirementsCheck, scaffoldRequirements } from "./requirements.mjs";
+import { UPDATE_CMD, UPDATE_SCRIPT, isSetUp, readState, requirementsCheck, scaffoldDecisions, scaffoldRequirements } from "./requirements.mjs";
 
 /** Intent states that are settled for good. */
 const OVER = new Set(["done", "failed", "canceled", "cancelled", "dropped", "dismissed"]);
@@ -32,6 +32,19 @@ export function activate(api: HostPluginApi): void {
       label: "requirements list",
       hint: "Writes a small skill and an empty docs/requirements/, so what you ask for can be listed later. No model call.",
       on: false,
+    }),
+  });
+
+  api.setupFix("decisions", ({ worktree }) => {
+    const wrote = scaffoldDecisions(worktree);
+    return wrote.length
+      ? { applied: true, note: `wrote ${wrote.join(", ")}` }
+      : { applied: false, note: "the decisions skill and docs/decisions/README.md are already there — left as they are" };
+  }, {
+    newProject: () => ({
+      label: "decision records",
+      hint: "Writes a small skill and docs/decisions/, so the agent records why it chose one way over another. No model call.",
+      on: true,
     }),
   });
 

@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { BRAND, twinWheres, type RepoTarget } from "@waterplane/shared";
+import { BRAND, isCodeRepo, twinWheres, type RepoTarget } from "@waterplane/shared";
 import { RUNNING_IN_WSL, wslMountPath } from "./branddirs.js";
 import { env } from "./env.js";
+import { rootsOf } from "./paths.js";
 import { execFileP as pexec } from "./proc.js";
 import { displayNameOf, noteScannedNames } from "./reponames.js";
 import { setupUnseen } from "./setupprefs.js";
+import { isWorkspace, readWorkspaceMarker, workspaceGit, WORKSPACE_STATE } from "./workspace.js";
 
 
 export function targetId(worktreePath: string): string {
@@ -79,7 +81,7 @@ async function repoWorktrees(repoDir: string): Promise<{ path: string; branch: s
 /** A caller's own copy. The seen mark is read HERE, not in the scan: a listing answered from the
  *  last scan must not offer a set-up page that was closed since. */
 function copyOut(t: RepoTarget): RepoTarget {
-  return { ...t, ...(t.isPrimary && setupUnseen(t.worktreePath) ? { setupUnseen: true as const } : {}) };
+  return { ...t, ...(isCodeRepo(t) && setupUnseen(t.worktreePath) ? { setupUnseen: true as const } : {}) };
 }
 
 /** One scan per root at a time: the launcher, the setup sweep and the transport survey ask at
@@ -145,7 +147,7 @@ const SCRATCH_WORKTREE_RE = new RegExp(`^${BRAND.slug}-(probe|own-backfill)-`);
 
 async function scanTargets(root: string): Promise<RepoTarget[]> {
   const maxDepth = Number(env("MAX_DEPTH") ?? DEFAULT_MAX_DEPTH);
-  const roots = root.split(",").map((s) => s.trim()).filter(Boolean);
+  const roots = rootsOf(root);
   const seen = new Set<string>();
   const targets: RepoTarget[] = [];
   const cloneOf = new Map<RepoTarget, string>(); // target → the clone dir it was found under
@@ -156,6 +158,22 @@ async function scanTargets(root: string): Promise<RepoTarget[]> {
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
+      return;
+    }
+
+    // A marked folder is ONE target, with or without git: checked before `.git` so a git workspace
+    // is not listed twice and its topic subfolders are never walked as repos (R-workspaces-001).
+    const marker = entries.some((e) => e.name === WORKSPACE_STATE) ? readWorkspaceMarker(dir) : null;
+    if (marker) {
+      if (!seen.has(dir)) {
+        seen.add(dir);
+        const t: RepoTarget = {
+          id: targetId(dir), kind: "workspace", git: workspaceGit(dir), repoName: marker.name, branch: "",
+          isPrimary: true, worktreePath: dir, outboxCount: 0, changedCount: 0,
+        };
+        targets.push(t);
+        cloneOf.set(t, dir);
+      }
       return;
     }
 
@@ -232,7 +250,7 @@ export async function findTarget(root: string, id: string): Promise<RepoTarget |
  * no second walk.
  */
 export async function plainFolders(root: string, targets: readonly RepoTarget[]): Promise<{ name: string; path: string }[]> {
-  const roots = root.split(",").map((s) => s.trim()).filter(Boolean);
+  const roots = rootsOf(root);
   const out: { name: string; path: string }[] = [];
   for (const r of roots) {
     let entries: import("node:fs").Dirent[];
@@ -247,6 +265,7 @@ export async function plainFolders(root: string, targets: readonly RepoTarget[])
       const real = await realpath(path).catch(() => path);
       const holdsRepo = targets.some((t) => [path, real].some((p) => t.worktreePath === p || t.worktreePath.startsWith(p + "/")));
       if (holdsRepo) continue;
+      if (isWorkspace(path)) continue; // a workspace the last scan has not caught up with yet
       // A `.git` the scan has not caught up with yet (listTargets may answer from the last scan).
       try { await stat(join(path, ".git")); continue; } catch { /* none: a plain folder */ }
       out.push({ name: e.name, path });

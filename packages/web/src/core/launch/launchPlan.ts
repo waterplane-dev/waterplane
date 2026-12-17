@@ -5,8 +5,8 @@
  * prompt twice, lose it, or start the wrong binary can be pinned by
  * `launchPlan.test.mjs`. No React, no storage, no toast.
  */
-import type { BackendInfo, LaunchOpts, SessionInfo } from "@waterplane/shared";
-import { backendUnavailable, shouldAskLaunch, startableInstead } from "../../backendCaps.ts";
+import { isWorkspaceTarget, type BackendInfo, type LaunchOpts, type RepoTarget, type SessionInfo } from "@waterplane/shared";
+import { backendUnavailable, capReason, isShellBackend, shouldAskLaunch, startableInstead, type BackendList } from "../../backendCaps.ts";
 
 /** How long a reset's confirm waits for the worktree's drift before it opens
  *  without that line (`resetFileDrift`). */
@@ -118,4 +118,32 @@ export function chainToast(offline: boolean, total: number, more: number): strin
  *  "asked, and none"); a launch that was never asked keeps the caller's. */
 export function answeredBudget<B>(asked: B | null | undefined, callers: B | undefined): B | undefined {
   return asked === undefined ? callers : asked ?? undefined;
+}
+
+/** The sentence a reopen row says for itself before it is tapped (`useLaunch`'s `reopenCant`), or null. `resumeId` is the id the
+ *  row could resume exactly (`resumeIdOf`): a row that has one is an exact reopen and has nothing to warn about. */
+export function reopenCantWords(backends: BackendList, r: { launch?: LaunchOpts; unadopted?: string }, resumeId: string | undefined): string | null {
+  // A still-running pane the host could not take back (its backend's plugin is not running) says so, in the host's own sentence, first.
+  if (r.unadopted) return r.unadopted;
+  if (isShellBackend(backends, r.launch?.backend)) return null; // a fresh shell, nothing approximate about it
+  if (resumeId) return null;
+  return capReason(backends, r.launch?.backend, "resumePick") ?? null;
+}
+
+/** The stored launch opts with `patch` applied; empty selections are dropped so a launch falls back to Claude Code's defaults. */
+export function mergeLaunch(l: LaunchOpts, patch: Partial<LaunchOpts>): LaunchOpts {
+  const n: LaunchOpts = { ...l, ...patch };
+  (Object.keys(n) as (keyof LaunchOpts)[]).forEach((k) => { if (!n[k]) delete n[k]; });
+  return n;
+}
+
+/**
+ * The workspace a fresh start at `cwd` must ask a topic of, or null (R-workspaces-004: every start
+ * in a workspace gets its own topic folder, whichever door it came through). Null for a start that
+ * is not fresh (`skip`: a resume or a companion), a shell, a launch that already names its topic, and
+ * a folder that is not a workspace's own root (a topic folder or a repo).
+ */
+export function workspaceToAsk(repos: readonly RepoTarget[], cwd: string, launch: LaunchOpts, skip: boolean, isShell: boolean): RepoTarget | null {
+  if (skip || isShell || launch.topic !== undefined) return null;
+  return repos.find((r) => isWorkspaceTarget(r) && r.worktreePath === cwd) ?? null;
 }

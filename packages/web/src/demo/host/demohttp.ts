@@ -9,7 +9,7 @@
  * `/api/health` stays in index.ts — it belongs to the disconnect fault.
  */
 import { demoAllRepos, demoSetupCheck } from "./setupcheck.ts";
-import { ASK_RULE_BACKENDS, PRICES_AS_OF, cleanRepoDisplayName, isSlowJobKind, SUGGESTED_ASK_RULES, filterGalleryRows, summarizeWaiting, zeroCost, zeroTotals, type GalleryQuery, type RepoTarget, type GalleryRow, type TokenStatsDoc } from "@waterplane/shared";
+import { ASK_RULE_BACKENDS, PRICES_AS_OF, cleanRepoDisplayName, isSlowJobKind, isWorkspaceTarget, SUGGESTED_ASK_RULES, filterGalleryRows, summarizeWaiting, zeroCost, zeroTotals, type GalleryQuery, type RepoTarget, type GalleryRow, type TokenStatsDoc } from "@waterplane/shared";
 import { demoCostWindow, demoTokenStats, demoTokenWindows, demoUsageLog, parseWindowSpecs } from "./ledger.ts";
 import { demoOptIns } from "./optins.ts";
 import { demoRepoHealth } from "./repohealth.ts";
@@ -29,6 +29,12 @@ const json = (v: unknown, status = 200): DemoHttpResponse =>
 
 const repoTargets = (m: DemoModel): { id?: unknown; outboxSeenAt?: unknown; outboxCount?: unknown }[] =>
   (m.repos ?? []).filter((r): r is { id?: unknown } => !!r && typeof r === "object");
+
+/** The workspace's topics: the seeded two, plus any the visitor made this run (newest first). */
+const demoTopics = (m: DemoModel, now: number) => (m.topics ??= [
+  { name: "trip-lisbon", mtime: now - 3 * 3_600_000, outboxCount: 1 },
+  { name: "taxes-2026", mtime: now - 50 * 3_600_000, outboxCount: 0 },
+]);
 
 const MEDIA_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".heif", ".svg", ".avif", ".tif", ".tiff", ".ico", ".jfif", ".mp4", ".webm", ".mov", ".m4v", ".ogv", ".mkv"]);
 
@@ -81,6 +87,26 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
     return json({ ok: true, name: c.value });
   }
   if (path === "/api/repo/options" && method === "GET") return json({ options: [], confirm: "" });
+  // The demo's workspace: two topic folders, read and made in memory (`scenarios/garden.ts`). Adding
+  // another workspace writes a folder, which the demo never does (contract-accept.json).
+  if (path === "/api/workspace/topics" && method === "GET") {
+    const ws = (repoTargets(m) as RepoTarget[]).find(isWorkspaceTarget);
+    if (!ws || q.workspace !== ws.worktreePath) return json({ error: "That is not a workspace." }, 400);
+    return json({ topics: demoTopics(m, now) });
+  }
+  if (path === "/api/workspace/topic" && method === "POST") {
+    const name = String(((req.body ?? {}) as { name?: unknown }).name ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!name) return json({ error: "Give the topic a name first." }, 400);
+    if (demoTopics(m, now).some((t) => t.name === name)) return json({ error: "That topic already exists." }, 400);
+    demoTopics(m, now).unshift({ name, mtime: now, outboxCount: 0 });
+    return json({ topic: name, path: `~/dev/Workspace/${name}` });
+  }
+  // "Make it a repo": the demo shows the sheet and its plan; the move itself writes folders (contract-accept.json).
+  if (path === "/api/workspace/promote" && method === "GET") {
+    const topic = String(q.topic ?? "");
+    if (!demoTopics(m, now).some((t) => t.name === topic)) return json({ error: `There is no topic called ${topic} in this workspace.` }, 400);
+    return json({ name: topic, git: true, confirm: "demo" });
+  }
   // The demo root holds only its repos: the rescan finds no folder without git.
   if (path === "/api/plainfolders" && method === "GET") return json({ folders: [] });
 

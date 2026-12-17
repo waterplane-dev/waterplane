@@ -232,6 +232,7 @@ const PINS = [
   },
   {
     name: "sessions emits",
+    // record.ts 6 → 7 (2026-12-17, R-workspaces-007): `nameTab` names a workspace session by its folder, one `updated`, no call.
     // signinwait.ts 0 → 2 (2026-11-02, blocked-sessions D1a): `SessionInfo.signInWait`'s one
     // `updated` and the account-level `signIn` transition — new facts, each with its one emit.
     // wall.ts 18 → 17 (2026-11-02, blocked-sessions C1, bug 4): the max-attempts branch's own `limit`
@@ -249,7 +250,7 @@ const PINS = [
     // boxes.ts 6 → 7 (2026-10-21, backend v2 WP4): a typed answer the CLI never closed puts
     // `prompt.answerNote` on the box and re-sends `updated` once.
     re: /\b(?:this|core)\.emit\(\s*"/g, scope: SESSIONS,
-    today: { "sessions.ts": 3, "sessions/ptydata.ts": 4, "sessions/endsession.ts": 2, "sessions/boxes.ts": 1, "sessions/boxread.ts": 6, "sessions/budgetwatch.ts": 4, "sessions/convid.ts": 5, "sessions/drive.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 2, "sessions/apiretry.ts": 3, "sessions/record.ts": 6, "sessions/ctxseries.ts": 2, "sessions/resume.ts": 6, "sessions/roster.ts": 15, "sessions/sidechannel.ts": 2, "sessions/signinwait.ts": 2, "sessions/turn.ts": 6, "sessions/agentpoll.ts": 2, "sessions/askwatch.ts": 4, "sessions/wall.ts": 17 },
+    today: { "sessions.ts": 3, "sessions/ptydata.ts": 4, "sessions/endsession.ts": 2, "sessions/boxes.ts": 1, "sessions/boxread.ts": 6, "sessions/budgetwatch.ts": 4, "sessions/convid.ts": 5, "sessions/drive.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 2, "sessions/apiretry.ts": 3, "sessions/record.ts": 7, "sessions/ctxseries.ts": 2, "sessions/resume.ts": 6, "sessions/roster.ts": 15, "sessions/sidechannel.ts": 2, "sessions/signinwait.ts": 2, "sessions/turn.ts": 6, "sessions/agentpoll.ts": 2, "sessions/askwatch.ts": 4, "sessions/wall.ts": 17 },
     // turn.ts 10 → 11: `setCliSuggestion` is a NEW fact (the CLI's next-prompt proposal), its own emit, not a copy.
     // claude onto the sources seam (design §10): the pipe-live emit moved turn.ts → sidechannel.ts, and
     // UserPromptSubmit's idle-clear emit was the SAME line as `sourceTurn`'s started edge — one path now, one site.

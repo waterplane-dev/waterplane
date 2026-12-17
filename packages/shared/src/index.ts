@@ -467,3 +467,6 @@ export * from "./wordof.js";
 
 /** `trimEndChars(s, "/")`: the linear `s.replace(/\/+$/, "")` (no polynomial ReDoS). */
 export * from "./lineartrim.js";
+
+/** "A name is a folder name, not a path": one rule for a topic and a promoted repo. */
+export * from "./foldername.js";

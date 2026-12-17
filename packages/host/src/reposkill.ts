@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { hostSecretDir } from "./secrets.js";
 import { BRAND } from "@waterplane/shared";
-import { HOST_API_ENV, repoSkillBody } from "./reposkilltext.js";
+import { HOST_API_ENV, repoSkillBody, workspaceSkillBody } from "./reposkilltext.js";
 
 const DESCRIPTION =
   `${BRAND.displayName} (dictated "water plane"; "${BRAND.promptAliases.join('"/"')}" outside a WordPress repo), the phone remote this repo is driven from: ` +
@@ -35,20 +35,29 @@ const DESCRIPTION =
   "person reading on a phone, often away. Load BEFORE producing anything a person should look at or download, " +
   "adding or changing a build, scheduling work the person asked for later, or asking the person something.";
 
-/** The plugin's files, relative to its dir. No port in them: one file per desktop, written by every host. */
-export function repoClaudePluginFiles(): Record<string, string> {
+/**
+ * One plugin's files: `plugin.json` and the one skill, under `BRAND.skillName`. The repo and the workspace
+ * variants share the NAME (a session gets one or the other, never both) and differ in dir, description
+ * and body, so the file shape is built here and nowhere else.
+ */
+function pluginFiles(about: string, description: string, body: string): Record<string, string> {
   return {
     ".claude-plugin/plugin.json": JSON.stringify({
       name: BRAND.skillName,
-      description: `What ${BRAND.displayName} (the phone remote driving this session) offers the agent, and the frame it works in.`,
+      description: `What ${BRAND.displayName} (the phone remote driving this session) offers ${about}, and the frame it works in.`,
       version: "1.0.0",
     }, null, 2) + "\n",
     [`skills/${BRAND.skillName}/SKILL.md`]: `---
 name: ${BRAND.skillName}
-description: ${JSON.stringify(DESCRIPTION)}
+description: ${JSON.stringify(description)}
 ---
-${repoSkillBody()}`,
+${body}`,
   };
+}
+
+/** The plugin's files, relative to its dir. No port in them: one file per desktop, written by every host. */
+export function repoClaudePluginFiles(): Record<string, string> {
+  return pluginFiles("the agent", DESCRIPTION, repoSkillBody());
 }
 
 /** A launch's pane env with the host that started it, under the name the skill
@@ -78,9 +87,38 @@ export function repoClaudePluginDir(): string {
  * the text moved.
  */
 export function ensureRepoClaudePlugin(): string | null {
-  const dir = repoClaudePluginDir();
+  return writePlugin(repoClaudePluginDir(), repoClaudePluginFiles());
+}
+
+const WORKSPACE_DESCRIPTION =
+  `${BRAND.displayName} (dictated "water plane"), the phone remote this workspace topic is driven from: ` +
+  "where to put what a person should see (the outbox and the gallery), files the phone sent (the inbox), " +
+  "posting work for later, and the frame you work in — a person reading on a phone, often away. " +
+  "Load BEFORE producing anything a person should look at or download, scheduling work for later, or asking the person something.";
+
+/** The workspace variant: its own dir, description and body. */
+export function workspaceClaudePluginFiles(): Record<string, string> {
+  return pluginFiles("a workspace session", WORKSPACE_DESCRIPTION, workspaceSkillBody());
+}
+
+/** `<config dir>/claude-plugin-workspace`, beside the repo one. */
+export function workspaceClaudePluginDir(): string {
+  return join(hostSecretDir(), "claude-plugin-workspace");
+}
+
+/** `ensureRepoClaudePlugin` for a workspace session. */
+export function ensureWorkspaceClaudePlugin(): string | null {
+  return writePlugin(workspaceClaudePluginDir(), workspaceClaudePluginFiles());
+}
+
+/** The workspace text for a backend told through `LaunchRequest.instructions`. */
+export function workspaceInstructions(): string {
+  return workspaceSkillBody();
+}
+
+function writePlugin(dir: string, files: Record<string, string>): string | null {
   try {
-    for (const [rel, text] of Object.entries(repoClaudePluginFiles())) {
+    for (const [rel, text] of Object.entries(files)) {
       const path = join(dir, rel);
       if (existsSync(path) && readFileSync(path, "utf8") === text) continue;
       mkdirSync(join(path, ".."), { recursive: true });

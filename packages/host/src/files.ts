@@ -15,10 +15,12 @@ import {
   type Dirent,
 } from "node:fs";
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
-import { extname, join, relative, resolve, sep } from "node:path";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 
 import { secretAt } from "./git.js";
 import { contained, containedReal } from "./paths.js";
+import { isWorkspace, WORKSPACE_STATE } from "./workspace.js";
+import { listTopics } from "./workspacetopic.js";
 
 export const INBOX_SUBDIR = ".claude/inbox";
 export const OUTBOX_SUBDIR = ".claude/outbox";
@@ -234,6 +236,8 @@ export interface FileEntry {
    *  written. Only the host log reads it; the answer to the phone is the same
    *  either way (that is the point of the dedupe). */
   deduped?: boolean;
+  /** A workspace outbox item: the topic whose folder it came out of (R-workspaces-004). Absent for a repo. */
+  topic?: string;
 }
 
 /** Birth (creation) time in ms, falling back to mtime when the FS reports 0. */
@@ -250,6 +254,35 @@ function inboxDir(worktree: string, subdir = INBOX_SUBDIR): string {
  *  commit `.claude/inbox -> ~/.ssh`. An in-repo link, or no dir yet, is fine. */
 function transportDir(worktree: string, subdir = INBOX_SUBDIR): string | null {
   return containedReal(worktree, subdir);
+}
+
+/**
+ * Where a target's outbox folders are, as `rel` (worktree-relative, the key a file's `relPath` starts
+ * with) and `dir` (resolved, null-checked by `transportDir`). A repo has one per `OUTBOX_SUBDIRS`;
+ * a WORKSPACE has one per topic (R-workspaces-004, owner 2026-12-17: each topic's files move with it),
+ * so this is the ONE reader the gallery, the badge and the seen-stamp share. Only folders that exist.
+ */
+function outboxLocations(worktree: string): { rel: string; dir: string; topic?: string }[] {
+  const out: { rel: string; dir: string; topic?: string }[] = [];
+  for (const topic of transportBases(worktree)) {
+    const base = topic === null ? worktree : join(worktree, topic);
+    for (const sub of OUTBOX_SUBDIRS) {
+      const dir = transportDir(base, sub);
+      if (dir === null || !existsSync(dir)) continue;
+      out.push({ rel: topic === null ? sub : `${topic}/${sub}`, dir, ...(topic !== null ? { topic } : {}) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The folders under a target that each hold their own `.claude/outbox`: `null` is the target's root
+ * (a repo's only one), and a WORKSPACE adds one per topic. The workspace ROOT stays in the list: a
+ * session that starts there (a scheduled or backlog start with no topic, a plugin or peer launch)
+ * writes to `<ws>/.claude/outbox`, and a deliverable must not vanish for being one folder up.
+ */
+function transportBases(worktree: string): (string | null)[] {
+  return isWorkspace(worktree) ? [null, ...listTopics(worktree).map((t) => t.name)] : [null];
 }
 
 const NOT_PLAIN_INBOX = "inbox is not a plain folder in this repo";
@@ -371,27 +404,41 @@ export function listInbox(worktree: string): FileEntry[] {
  *  the agent's drop zone, not the inbox (the inbox is what this phone uploaded,
  *  which it already knows about). Counted through `discoverArtifacts` so the
  *  number is exactly what the outbox tab will list, dotfiles and non-viewable
- *  extensions included/excluded the same way. */
-export function countOutbox(worktree: string): number {
+ *  extensions included/excluded the same way. `topic` (a workspace's topic folder name) counts only
+ *  that topic's outbox, against the WORKSPACE's one seen mark: a topic folder is not a workspace and
+ *  keeps no mark of its own. */
+export function countOutbox(worktree: string, topic?: string): number {
   const marks = new Map<string, number>();
-  for (const sub of OUTBOX_SUBDIRS) {
-    const dir = transportDir(worktree, sub);
-    if (dir === null || !existsSync(dir)) continue;
-    let seenAt = 0;
-    try { seenAt = statSync(join(dir, SEEN_MARKER)).mtimeMs; } catch { /* never opened */ }
-    marks.set(sub, seenAt);
+  for (const loc of outboxLocations(worktree)) {
+    if (topic !== undefined && loc.topic !== topic) continue;
+    marks.set(loc.rel, seenMark(worktree, loc.dir));
   }
   if (!marks.size) return 0;
   const { files } = discoverArtifacts(worktree, { scope: "outbox", limit: 1000 });
   return files.filter((f) => {
-    const sub = OUTBOX_SUBDIRS.find((x) => f.relPath.startsWith(x + "/"));
-    return sub !== undefined && f.mtime > (marks.get(sub) ?? 0);
+    const rel = [...marks.keys()].find((x) => f.relPath.startsWith(x + "/"));
+    return rel !== undefined && f.mtime > (marks.get(rel) ?? 0);
   }).length;
 }
 
 /**
+ * The one mark a WORKSPACE keeps for all its topic outboxes: `<ws>/.claude/.outbox-seen`. A repo's two
+ * outbox folders are stamped together, so "the oldest mark" is a safe single edge for it. A workspace
+ * has one folder per topic, and a topic created (or first written to) after the last look has NO mark:
+ * the oldest mark is then 0 and a tap on the badge listed every old file too. One mark per target
+ * cannot disagree with itself, and a topic that appears later is simply newer than it.
+ */
+const WORKSPACE_SEEN = `${WORKSPACE_STATE}/.outbox-seen`;
+
+/** When `dir` (one of `worktree`'s outbox folders) was last opened: 0 = never. */
+function seenMark(worktree: string, dir: string): number {
+  const file = isWorkspace(worktree) ? containedReal(worktree, WORKSPACE_SEEN) : join(dir, SEEN_MARKER);
+  try { return file ? statSync(file).mtimeMs : 0; } catch { return 0; /* never opened */ }
+}
+
+/**
  * The instant `countOutbox` measured against: the OLDEST of the per-subdir
- * marks.
+ * marks (a workspace has the one mark of `WORKSPACE_SEEN`, so oldest = that).
  *
  * Oldest and not newest, deliberately — the count asks `mtime > marks[itsSub]`
  * per subdirectory, so a single boundary can only be safe in one direction. The
@@ -401,11 +448,8 @@ export function countOutbox(worktree: string): number {
  */
 export function outboxSeenAt(worktree: string): number | undefined {
   let oldest: number | undefined;
-  for (const sub of OUTBOX_SUBDIRS) {
-    const dir = transportDir(worktree, sub);
-    if (dir === null || !existsSync(dir)) continue;
-    let seenAt = 0;
-    try { seenAt = statSync(join(dir, SEEN_MARKER)).mtimeMs; } catch { /* never opened */ }
+  for (const { dir } of outboxLocations(worktree)) {
+    const seenAt = seenMark(worktree, dir);
     oldest = oldest === undefined ? seenAt : Math.min(oldest, seenAt);
   }
   return oldest;
@@ -413,9 +457,12 @@ export function outboxSeenAt(worktree: string): number | undefined {
 
 /** Stamp this repo's outbox as seen — zeroes the unread badge until the next drop. */
 export function markOutboxSeen(worktree: string): void {
-  for (const sub of OUTBOX_SUBDIRS) {
-    const dir = transportDir(worktree, sub);
-    if (dir === null || !existsSync(dir)) continue; // no dir ⇒ nothing to count ⇒ nothing to stamp
+  if (isWorkspace(worktree)) {
+    const file = containedReal(worktree, WORKSPACE_SEEN);
+    if (file) try { writeFileSync(file, ""); } catch { /* best-effort */ }
+    return;
+  }
+  for (const { dir } of outboxLocations(worktree)) {
     try { writeFileSync(join(dir, SEEN_MARKER), ""); } catch { /* best-effort */ }
   }
 }
@@ -450,7 +497,8 @@ export function deleteInboxFile(worktree: string, name: string): boolean {
  *  are the only locations the gallery offers a delete for. */
 export function deleteArtifact(worktree: string, relPath: string): boolean {
   const rel = relPath.replace(/\\/g, "/");
-  const allowedRoots = [INBOX_SUBDIR, ...OUTBOX_SUBDIRS];
+  // A workspace's topics each hold an outbox of their own, which the gallery lists and so must delete.
+  const allowedRoots = transportBases(worktree).flatMap((b) => [INBOX_SUBDIR, ...OUTBOX_SUBDIRS].map((r) => (b === null ? r : `${b}/${r}`)));
   // `containedReal`: a committed `.claude/outbox/evildir -> /` must not let a
   // delete under it unlink a file outside the tree.
   const full = containedReal(worktree, rel);
@@ -553,9 +601,9 @@ function* artifactWalk(worktree: string, opts: ArtifactWalkOpts): Generator<Walk
   const root = resolve(worktree);
   // Outbox can live in more than one place; seed the walk with every variant
   // that exists. Repo scope just starts at the worktree root.
-  const starts = scope === "outbox"
-    ? OUTBOX_SUBDIRS.map((sub) => transportDir(worktree, sub)).filter((d): d is string => d !== null && existsSync(d))
-    : (existsSync(root) ? [root] : []);
+  const locs = scope === "outbox" ? outboxLocations(worktree) : [];
+  const starts = scope === "outbox" ? locs.map((l) => l.dir) : (existsSync(root) ? [root] : []);
+  const topicOf = (relPath: string): string | undefined => locs.find((l) => l.topic && relPath.startsWith(l.rel + "/"))?.topic;
   if (!starts.length) return { files: [], truncated: false };
 
   const out: FileEntry[] = [];
@@ -583,7 +631,7 @@ function* artifactWalk(worktree: string, opts: ArtifactWalkOpts): Generator<Walk
       }
       if (isDir) {
         if (SKIP_DIRS.has(name)) continue;
-        if (scope === "repo" && !opts.includeInbox && full === inboxFull) continue; // inbox is phone→repo
+        if (scope === "repo" && !opts.includeInbox && (full === inboxFull || (e.isSymbolicLink() && name === "inbox" && basename(dir) === ".claude"))) continue; // inbox is phone→repo (a topic's is a link to the workspace's: listed once)
         if (full === nestedFull) continue; // other checkouts, not this tree's files
         stack.push(full);
       } else if (isFile && allow.has(extname(name).toLowerCase())) {
@@ -591,7 +639,9 @@ function* artifactWalk(worktree: string, opts: ArtifactWalkOpts): Generator<Walk
         const st = (yield { stat: full }) as WalkStat | null;
         if (!st) continue;
         if (cutoff && st.mtimeMs < cutoff) continue;
-        out.push({ name, relPath: relative(root, full).split(sep).join("/"), size: st.size, mtime: st.mtimeMs, ctime: birthMs(st) });
+        const relPath = relative(root, full).split(sep).join("/");
+        const topic = scope === "outbox" ? topicOf(relPath) : undefined;
+        out.push({ name, relPath, size: st.size, mtime: st.mtimeMs, ctime: birthMs(st), ...(topic ? { topic } : {}) });
       }
     }
   }
@@ -662,10 +712,11 @@ export async function discoverArtifactsAsync(worktree: string, opts: ArtifactWal
  * converts on the way to `shared/sweep.ts`.
  */
 export function listTransport(worktree: string, scope: "outbox" | "inbox"): FileEntry[] {
-  const subs = scope === "inbox" ? [INBOX_SUBDIR] : OUTBOX_SUBDIRS;
   const root = resolve(worktree);
   const out: FileEntry[] = [];
-  const stack = subs.map((sub) => transportDir(worktree, sub)).filter((d): d is string => d !== null && existsSync(d));
+  // The inbox is the target's own (a topic's `.claude/inbox` is a link to it); outboxes are one per topic too.
+  const stack = (scope === "inbox" ? [INBOX_SUBDIR] : transportBases(worktree).flatMap((b) => OUTBOX_SUBDIRS.map((o) => (b === null ? o : `${b}/${o}`))))
+    .map((sub) => transportDir(worktree, sub)).filter((d): d is string => d !== null && existsSync(d));
   while (stack.length) {
     const dir = stack.pop()!;
     let entries: string[];

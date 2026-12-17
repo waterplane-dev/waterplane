@@ -136,6 +136,7 @@ const SEND_SPLIT_FILES = {
   "send/WhenSection.tsx": 180,
   "send/WindowRule.tsx": 150,
   "send/sendSheetTypes.ts": 79,
+  "send/defaultRepoDir.ts": 20,
   "send/sendTargets.ts": 90,
   "send/useRuleFields.ts": 120, // the at-rule's fields, shared with BuildScheduleForm
   "send/useSendSheet.ts": 300, // was 350: the at-rule fields moved to useRuleFields.ts
@@ -508,9 +509,10 @@ const ANNOTATOR_SPLIT_FILES = {
   "annotator/annGeom.ts": 95,
   "annotator/annClip.ts": 115,
   "annotator/annKnobs.ts": 288,
-  "annotator/annLayout.ts": 123,
+  "annotator/annLayout.ts": 124, // +rotate (R-images-029)
   "annotator/annMove.ts": 91,
   "annotator/annReadPlan.ts": 87,
+  "annotator/annRotate.ts": 60,
   "annotator/annOcr.ts": 70,
   "annotator/annPointer.ts": 280,
   "annotator/annRead.ts": 115,
@@ -552,7 +554,7 @@ test("every file in annotator/ is listed once, under its cap", () => {
 
 /** The most lines each facade may have. Lower it when you move code out. */
 const WEBCLIENT_FACADES = {
-  "api.ts": 37,
+  "api.ts": 39, // +the workspace slice (import + spread): the workspace calls have a subject of their own (R-workspaces)
   "Gallery.tsx": 20,
   "repoHealthWords.ts": 61, // +the aim slice
 };
@@ -560,23 +562,25 @@ const WEBCLIENT_FACADES = {
 /** Every file in the split folders, by path under `packages/web/src`, and its cap. */
 const WEBCLIENT_SPLIT_FILES = {
   "webapi/apnsAnswer.ts": 10, // the iOS push registration answer, read
+  "webapi/webapiAnswer.ts": 30, // a 4xx the host worded is an answer (the Make it a repo plan)
   "webapi/webapiAskRules.ts": 30,
   "webapi/webapiBg.ts": 30,
   "webapi/webapiBody.ts": 50, // a body read with a stall fuse + progress, and JSON under it
   "webapi/webapiClipboard.ts": 43, // +fallback keeps focus and selection
-  "webapi/webapiFetch.ts": 105,
+  "webapi/webapiFetch.ts": 130, // +jgetBody, a GET whose refusal is an answer; +jpostAnswer, its POST twin
   "webapi/webapiFiles.ts": 153, // +fileBlob, the gallery combine's bytes; +abortXhr, the stall record
   "webapi/webapiGit.ts": 94, // +pull, +log/show/fetch, +blob progress, +explain, +the PR card (lease, merge, auto-merge, close, log), +the explain job's state, +check, +push up to
   "webapi/webapiHost.ts": 180, // +screenshot into the desktop clipboard, +dictate setup start/state (local whisper on a tap), +on-device whole-picture OCR, +plugin README (About fold), +handleAt (done on another desktop's alerts)
   "webapi/webapiNet.ts": 157, // +the iOS shell's APNs token (register, unsubscribe)
   "webapi/webapiPlugins.ts": 62, // the plugin README, asset, tile and per-repo tile switch routes (moved out of webapiHost.ts); +the tile's choose (2.14); +the tile's history list and one past picture (2.18, R-plugins-068)
   "webapi/webapiRepoOps.ts": 151, // +the set-up page's seen mark; earlier: +the Setup check (read, all repos, waive) and the efficiency-rules write (plan P1); earlier: // +skills switch (read, write, recommend); +opt-ins (read, choice, and the row cleaner); +compliance accept (exposure watch); +exposure re-run; +repo-health re-cut; +agent readings; +agent points and markers; +own readings read back (R-metrics-065); +setup block to the outbox (R-metrics-073); +lookup probe view, results, start (R-metrics-074)
-  "webapi/webapiRepos.ts": 70, // +plainFolders/initPlainFolder, rescan names a folder with no git; +setRepoDisplayName, the name a repo is shown under
+  "webapi/webapiRepos.ts": 94, // +plainFolders/initPlainFolder, rescan names a folder with no git; +setRepoDisplayName, the name a repo is shown under
   "webapi/webapiRoot.ts": 20,
   "webapi/webapiSessions.ts": 119, // +screenTail, the offline terminal of a session this phone never attached
   "webapi/webapiStats.ts": 85,
   "webapi/webapiTree.ts": 116, // +bookmark set/remove and the archived reader's two reads; +another backend's conversations list/delete
   "webapi/webapiTypes.ts": 145,
+  "webapi/webapiWorkspace.ts": 30, // add a workspace, its topics, make a topic a repo
   "gallery/DocIcon.tsx": 30,
   "gallery/GalleryBar.tsx": 105, // where/what moved to GalleryFilters
   "gallery/GalleryFilters.tsx": 65,

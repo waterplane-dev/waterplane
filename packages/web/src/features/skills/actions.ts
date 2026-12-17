@@ -3,7 +3,7 @@
  * applies itself: `saveChanges` runs on a tap, writes one named file (Save: one per scope the cards chose), and the host
  * refuses what it cannot write safely.
  */
-import type { SkillChange, SkillInventoryDoc, SkillRecommendResponse, SwitchLevel } from "@waterplane/shared";
+import { isCodeRepo, type SkillChange, SkillInventoryDoc, SkillRecommendResponse, SwitchLevel } from "@waterplane/shared";
 import { api } from "../../api";
 import { core } from "../../sdk";
 import { initialSkills, skillsEmbedAim, skillsState } from "./store";
@@ -33,7 +33,7 @@ export function closeSkills(): void {
 /** Setup & health's Skills section, brought on screen by a section tap: on the repo the last section was on. */
 export function enterSkills(repoId: string | null, _place: HealthPlace): void {
   const w = core().world;
-  const id = repoId ?? skillsState.get().repoId ?? w.activeRepo?.id ?? w.repos.find((r) => r.isPrimary)?.id ?? null;
+  const id = repoId ?? skillsState.get().repoId ?? w.activeRepo?.id ?? w.repos.find(isCodeRepo)?.id ?? null;
   if (!id) { skillsEmbedAim.set(null); return; }
   skillsEmbedAim.set({ repoId: id, backend: CLAUDE });
 }

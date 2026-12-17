@@ -120,6 +120,8 @@ export interface DemoModel {
   /** `/api/repos` targets (`RepoTarget`). `worktreePath` is what a create /
    *  backlog add names as its cwd; a cwd outside every one is refused. */
   repos?: unknown[];
+  /** The demo workspace's topic folders, newest first (`/api/workspace/topics`); seeded on first read. */
+  topics?: { name: string; mtime: number; outboxCount: number }[];
   sessions?: SessionInfo[];
   screens?: { [sessionId: string]: DemoScreen };
   history?: { [sessionId: string]: Frame<"session.history">["entries"] };

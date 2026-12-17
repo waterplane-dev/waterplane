@@ -5,7 +5,7 @@ import {
   Boxes, Check, CloudDownload, CloudOff, Download, Loader, PackageCheck, PackagePlus, Pause, Play, Plus,
   RotateCw, Save, Settings, Smartphone, Trash2, TriangleAlert, X,
 } from "lucide-react";
-import { BRAND, DEFAULT_AUTOPULL, type AutoPullConfig, type RepoTarget } from "@waterplane/shared";
+import { BRAND, DEFAULT_AUTOPULL, isCodeRepo, type AutoPullConfig, type RepoTarget } from "@waterplane/shared";
 import { autoPull, pulls, setAutoPull, type PullRecord } from "./pull";
 import { noApkHere } from "./pull/pullConsts";
 import { saveNow } from "./download";
@@ -136,7 +136,7 @@ export function PullSheet({ repos, configs, onLoadConfig, onSaveConfig, onDismis
   // door exists to skip. Read at MOUNT only: the sheet is a fresh mount per
   // open, and re-applying it on every render would fight the picker.
   const [repoDir, setRepoDir] = useState<string>(
-    rulesFor || repos.find((r) => r.isPrimary)?.worktreePath || repos[0]?.worktreePath || "");
+    rulesFor || repos.find(isCodeRepo)?.worktreePath || repos[0]?.worktreePath || "");
   const [pattern, setPattern] = useState("");
   // Which half of the sheet is on screen. The rules used to be a third section
   // BELOW the queue and the finished list, which is fine with four downloads and

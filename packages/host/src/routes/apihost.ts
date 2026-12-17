@@ -190,17 +190,17 @@ export const HOST_ROUTES: readonly ApiEntry[] = [
     // tool", which was false for twelve of the thirteen repos here and hid the
     // control on every one of them; `false` now means the DESKTOP has no
     // engine, which is a real fault and says so in `repoHealthUnavailableText`.
-    for (const t of targets) t.hasRepoHealth = canReadRepoHealth(t.worktreePath);
+    const repos = targets.filter((t) => t.kind !== "workspace"); // R-workspaces-002: no health, origin or ahead/behind
+    for (const t of repos) t.hasRepoHealth = canReadRepoHealth(t.worktreePath);
     // The health index from the watcher's cache only — the engine never runs in this request.
-    for (const t of targets) { const h = ctx.health?.summaryFor(t.worktreePath); if (h) t.healthIndex = h; }
-    // Which live session spawned each agent worktree, so the launcher draws
-    // it under that session. Off the CLI's own subagent records.
+    for (const t of repos) { const h = ctx.health?.summaryFor(t.worktreePath); if (h) t.healthIndex = h; }
+    // Which live session spawned each agent worktree (off the CLI's own subagent records), for the launcher.
     const owners = worktreeOwners(ctx.sessions.list());
     for (const t of targets) { const o = !t.isPrimary && owners.get(t.worktreePath); if (o) t.ownerSessionId = o; }
     // Within a budget: a repo whose `git status` is still running (WSL on `/mnt/c` can take a
     // minute) keeps its last count, or none yet — never holds the whole list (`changedCountsWithin`).
-    const counts = await changedCountsWithin(targets.map((t) => t.worktreePath), CHANGED_BUDGET_MS, CHANGED_REFRESH_MS);
-    for (const t of targets) {
+    const counts = await changedCountsWithin(repos.map((t) => t.worktreePath), CHANGED_BUDGET_MS, CHANGED_REFRESH_MS);
+    for (const t of repos) {
       const c = counts.get(t.worktreePath);
       if (!c) continue;
       t.changedCount = c.changed;

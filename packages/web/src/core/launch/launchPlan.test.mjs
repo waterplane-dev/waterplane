@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   answeredBudget, chainToast, driftLine, forkQueueLabel, forkTitle, forkToast, launchVerdict,
-  ownLaunch, relaunchPrompt, relaunchResume, resetLines, resumeForShell, splitChain,
+  ownLaunch, relaunchPrompt, relaunchResume, resetLines, resumeForShell, splitChain, workspaceToAsk,
 } from "./launchPlan.ts";
 
 const dead = [{ id: "claude", name: "claude", kind: "agent", unavailable: "claude is not installed" }, { id: "copilot", name: "copilot", kind: "agent" }];
@@ -89,4 +89,23 @@ test("the ask's budget answer wins; null means asked and none; undefined keeps t
   assert.equal(answeredBudget(undefined, 5), 5);
   assert.equal(answeredBudget(null, 5), undefined);
   assert.equal(answeredBudget(7, 5), 7);
+});
+
+test("mergeLaunch drops empty selections; reopenCantWords says the host's own sentence first, and nothing for an exact reopen", async () => {
+  const { mergeLaunch, reopenCantWords } = await import("./launchPlan.ts");
+  assert.deepEqual(mergeLaunch({ model: "a", effort: "high" }, { model: undefined, backend: "x" }), { effort: "high", backend: "x" });
+  assert.equal(reopenCantWords(null, { unadopted: "plugin not running" }, "id"), "plugin not running");
+  assert.equal(reopenCantWords(null, {}, "id"), null);
+});
+
+test("R-workspaces-004: a fresh start at a workspace's own folder asks its topic, from any door; nothing else does", () => {
+  const ws = { id: "w", kind: "workspace", worktreePath: "/dev/Workspace" };
+  const repo = { id: "r", worktreePath: "/dev/app" };
+  const repos = [ws, repo];
+  assert.equal(workspaceToAsk(repos, "/dev/Workspace", {}, false, false), ws);
+  assert.equal(workspaceToAsk(repos, "/dev/Workspace", { topic: "taxes" }, false, false), null, "already named");
+  assert.equal(workspaceToAsk(repos, "/dev/Workspace", {}, true, false), null, "a resume or a companion");
+  assert.equal(workspaceToAsk(repos, "/dev/Workspace", {}, false, true), null, "a shell has no topic");
+  assert.equal(workspaceToAsk(repos, "/dev/app", {}, false, false), null, "a repo");
+  assert.equal(workspaceToAsk(repos, "/dev/Workspace/taxes", {}, false, false), null, "a topic folder is not the root");
 });

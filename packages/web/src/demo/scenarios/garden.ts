@@ -43,6 +43,11 @@ export function repos(o: { outbox?: Partial<Record<"r1" | "r2" | "r3", number>>;
   ];
 }
 
+/** The demo's one workspace (R-workspaces-001) (its topics are `host/demohttp.ts`). */
+export const WORKSPACE = "~/dev/Workspace";
+export function demoWorkspace(o: { outbox?: number } = {}): NonNullable<DemoModel["repos"]>[number] {
+  return { id: "w1", kind: "workspace", git: true, repoName: "Workspace", branch: "", isPrimary: true, worktreePath: WORKSPACE, outboxCount: o.outbox ?? 0, changedCount: 0 };
+}
 /** The next Monday 09:00 Berlin (07:00 UTC in summer time, close enough for a seeded row), after `now`. */
 export function nextMonday(now: number): number {
   const d = new Date(now);

@@ -13,7 +13,7 @@
  */
 
 import type { ReactNode } from "react";
-import { ArrowUpRight, Circle, Crop, Eraser, EyeOff, Highlighter, Minus, Move, Square, Trash2, Type, Undo2 } from "lucide-react";
+import { ArrowUpRight, Circle, Crop, Eraser, EyeOff, Highlighter, Minus, Move, RotateCw, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { shownControls, type AnnControl } from "./annLayout";
 import { COLORS, THICKS, type Tool } from "./annTypes";
 import type { AnnModel } from "./useAnnotator";
@@ -30,7 +30,7 @@ const TOOL_ICONS: Partial<Record<AnnControl, { tool: Tool; icon: ReactNode; labe
 };
 
 export function AnnToolbar({ m }: { m: AnnModel }) {
-  const { tool, color, setColor, factor, setFactor, shapes, setShapes, moveMode, selected, setSelected, setTarget, setMoveNote, knobs, cropMode, paletteOpen, setPaletteOpen, moveRef, toggleCrop, pickTool, undoShape, toggleMove, toggleKnobs, deleteSelected, layout } = m;
+  const { tool, color, setColor, factor, setFactor, shapes, setShapes, moveMode, selected, setSelected, setTarget, setMoveNote, knobs, cropMode, paletteOpen, setPaletteOpen, moveRef, toggleCrop, rotateImage, pickTool, undoShape, toggleMove, toggleKnobs, deleteSelected, layout } = m;
   const thick = THICKS.find((t) => t.factor === factor)?.label ?? "M";
 
   const control = (id: AnnControl): ReactNode => {
@@ -47,6 +47,7 @@ export function AnnToolbar({ m }: { m: AnnModel }) {
         return <Button key={id} onClick={undoShape} disabled={!shapes.length} title="undo" aria-label="undo the last mark"><Undo2 size={16} /></Button>;
       case "crop":
         return <Button key={id} className={cropMode ? "active" : ""} onClick={toggleCrop} title="crop" aria-label="crop" aria-pressed={cropMode}><Crop size={16} /></Button>;
+      case "rotate": return <Button key={id} onClick={() => void rotateImage()} title="turn the picture a quarter turn clockwise" aria-label="turn the picture a quarter turn clockwise"><RotateCw size={16} /></Button>;
       case "move":
         return [
           <Button key={id} className={moveMode ? "active" : ""} onClick={toggleMove} disabled={!shapes.length} title="move/reshape a mark" aria-label="move a mark" aria-pressed={moveMode}><Move size={16} /></Button>,

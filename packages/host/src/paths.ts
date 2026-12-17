@@ -112,3 +112,12 @@ export function realResolve(p: string): string {
     head = parent;
   }
 }
+
+/** The roots of a comma-separated root setting (`WATERPLANE_ROOT`), trimmed, empties dropped. The ONE splitter. */
+export const rootsOf = (root: string): string[] => root.split(",").map((s) => s.trim()).filter(Boolean);
+
+/** `path` resolved inside the FIRST of the roots that holds it (`inRoot`, realpath on both sides), else null. */
+export function inRoots(root: string, path: string): string | null {
+  for (const r of rootsOf(root)) { const d = inRoot(r, path); if (d) return d; }
+  return null;
+}

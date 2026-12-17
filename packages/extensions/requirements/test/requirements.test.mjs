@@ -255,3 +255,17 @@ test("the manifest declares what it uses: setupFix newProject is 2.10", () => {
   const m = JSON.parse(readFileSync(new URL("../waterplane-plugin.json", import.meta.url), "utf8"));
   assert.equal(m.apiVersion, "2.10");
 });
+
+test("the decisions fix writes the skill and a README once, never over a file, and the parser's fields are in it", () => {
+  const wt = mkdtempSync(join(tmpdir(), "dec-"));
+  assert.deepEqual(req.scaffoldDecisions(wt), [".claude/skills/decisions/SKILL.md", "docs/decisions/README.md"]);
+  const skill = readFileSync(join(wt, ".claude/skills/decisions/SKILL.md"), "utf8");
+  for (const field of ["status", "decided-by", "kind", "affects", "superseded-by", "Why:", "Rejected:"]) assert.ok(skill.includes(field), field);
+  assert.ok(!/tools\/decisions|allowlist/.test(skill), "no waterplane-only parts");
+  assert.deepEqual(req.scaffoldDecisions(wt), []);
+  const wt2 = mkdtempSync(join(tmpdir(), "dec-"));
+  mkdirSync(join(wt2, "docs/decisions"), { recursive: true });
+  writeFileSync(join(wt2, "docs/decisions/README.md"), "mine");
+  assert.deepEqual(req.scaffoldDecisions(wt2), [".claude/skills/decisions/SKILL.md"]);
+  assert.equal(readFileSync(join(wt2, "docs/decisions/README.md"), "utf8"), "mine");
+});

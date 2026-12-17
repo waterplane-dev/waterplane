@@ -9,7 +9,7 @@
  * its index; the launcher's own state is `useLauncherModel`'s.
  */
 import { Fragment, useLayoutEffect, useRef } from "react";
-import { Activity, Archive, ArrowDownUp, Cpu, CalendarClock, CircleDot, Hourglass, OctagonPause, Camera, ChevronsDownUp, ChevronsUpDown, CloudOff, Download, Eraser, Flag, Gauge, House, Images, ListOrdered, ListRestart, ListTodo, Loader, Menu, MessageSquare, NotebookPen, Plus, RotateCw, ScrollText, Search, Settings, ShieldAlert, Split, SquareTerminal, Star, Terminal as TerminalIcon, Waypoints, X } from "lucide-react";
+import { Activity, Archive, ArrowDownUp, Cpu, CalendarClock, CircleDot, Hourglass, OctagonPause, Camera, ChevronsDownUp, ChevronsUpDown, CloudOff, Download, Eraser, Flag, FolderPlus, Gauge, House, Images, ListOrdered, ListRestart, ListTodo, Loader, Menu, MessageSquare, NotebookPen, Plus, RotateCw, ScrollText, Search, Settings, ShieldAlert, Split, SquareTerminal, Star, Terminal as TerminalIcon, Waypoints, X } from "lucide-react";
 import { BRAND, repoShown } from "@waterplane/shared";
 import { Empty } from "../../Empty";
 import { NetActivity } from "../../NetActivity";
@@ -47,10 +47,12 @@ import { navMenuKeyLabel } from "./navMenuKey";
 import { useHasKeyboard } from "../../ShortcutCard";
 import { detectMac } from "../../shortcuts";
 import { launcherScroll, useLauncherModel } from "./useLauncherModel";
-import { noReposWords } from "./model";
+import { noReposWords, unpinnedHeadAt } from "./model";
 import { listRead } from "../../listRead";
 import { RepoGroup } from "./RepoGroup";
+import { openNewWorkspace } from "../../features/workspaces";
 import { UnpinnedHead } from "./UnpinnedHead";
+import { ReposHead, WorkspacesHead } from "./WorkspacesHead";
 import { ClosedRows } from "./ClosedRows";
 import { PlainFolders, scanPlainFolders } from "./PlainFolders";
 import { CloseSheet } from "./CloseSheet";
@@ -211,6 +213,8 @@ export function LauncherScreen(p: LauncherProps) {
             <MenuGroup title="Start">
               <button className="more-act" title="pick a repo and open a new session in it"
                 onClick={() => { setNavMenu(false); setOverlay("new"); }}><Plus size={ICON} />New project…</button>
+              <button className="more-act" title="new workspace — a folder for questions, research and documents; no code project needed"
+                onClick={() => { setNavMenu(false); openNewWorkspace(); }}><FolderPlus size={ICON} />New workspace…</button>
               <button className="more-act" title="fan out — run one prompt in several repos at once (a fresh session each)"
                 onClick={() => { track("overlay:fanout"); setNavMenu(false); setOverlay("fanout"); }}><Split size={ICON} />Fan out</button>
               <button className="more-act" title="pad — write a thought now, decide where it goes later"
@@ -390,7 +394,7 @@ export function LauncherScreen(p: LauncherProps) {
                   the repo listing was stated there, and it is stated here now
                   for the same reason — a listing confirmed seconds ago needs no
                   sentence, one from before the tunnel died does. */}
-              <span>Sessions &amp; repos <span className="section-hint">· {visibleSessions.length} live in {repoGroups.length} repo{repoGroups.length > 1 ? "s" : ""}{sessionOrder.length ? " · custom order" : ""}
+              <span>Sessions &amp; repos <span className="section-hint">· {visibleSessions.length} live in {repoGroups.filter((g) => !g.workspace).length} repo{repoGroups.filter((g) => !g.workspace).length === 1 ? "" : "s"}{sessionOrder.length ? " · custom order" : ""}
                 {/* Said only when a re-read FAILED after the listing landed: an old
                     listing on its own means nobody asked (the repos are re-read on
                     a connect, a turn's end, coming back here), and stating the
@@ -551,10 +555,14 @@ export function LauncherScreen(p: LauncherProps) {
             </div>
           )}
           <PlainFolders refreshRepos={refreshRepos} />
-          {repoGroups.map(({ repoName, sessions: groupSessions, pinned }, i) => (
+          {/* Workspaces first and apart from the repos (R-workspaces-002); "New workspace" sits in this head, above the list.
+              Drawn unfiltered only: a filter shows the rows it counted, not a head with a button. */}
+          {!statusFilter && !textOn && repoGroups.some((g) => g.workspace) && <WorkspacesHead />}
+          {repoGroups.map(({ repoName, sessions: groupSessions, workspace }, i) => (
             <Fragment key={`g:${repoName}`}>
+              {!workspace && i > 0 && repoGroups[i - 1]!.workspace && !statusFilter && !textOn && <ReposHead />}
               {/* Where the pinned block ends: what the rest are and their order (drawn only once a repo is pinned). */}
-              {!pinned && i > 0 && repoGroups[i - 1]!.pinned && <UnpinnedHead n={repoGroups.length - i} />}
+              {unpinnedHeadAt(repoGroups, i) && <UnpinnedHead n={repoGroups.length - i} />}
               <RepoGroup p={p} m={m} repoName={repoName} sessions={groupSessions} />
             </Fragment>
           ))}

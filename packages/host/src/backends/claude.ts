@@ -22,7 +22,7 @@ import { COMPOSER_RULE_RE } from "../composer.js";
 import type { CoreBackendDescriptor, LaunchPlan, LaunchRequest } from "./types.js";
 import { claudeSources } from "./claude-sources.js";
 import { claudeModels } from "./claudemodels.js";
-import { ensureRepoClaudePlugin } from "../reposkill.js";
+import { ensureRepoClaudePlugin, ensureWorkspaceClaudePlugin } from "../reposkill.js";
 import { homedir } from "node:os";
 import { claudeBinResolution } from "../claudebin.js";
 import { claudeMissingRefusal } from "../doctorclaude.js";
@@ -154,7 +154,7 @@ function prepare(req: LaunchRequest): LaunchPlan {
   // Make the repo aware of the product: the core's repo-facing skill, as a plugin dir
   // (`reposkill.ts`). Absent when it could not be written — help, not a
   // precondition.
-  const pluginDir = ensureRepoClaudePlugin();
+  const pluginDir = req.workspace ? ensureWorkspaceClaudePlugin() : ensureRepoClaudePlugin();
   if (pluginDir) args.push("--plugin-dir", pluginDir);
   // Told through that plugin dir, and only when it was written — a launch without it was
   // told nothing, and says so. The ask rules are the CLI's own `permissions.ask`.

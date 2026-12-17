@@ -3,6 +3,15 @@
  * go to.
  */
 
+/**
+ * Is `active` the session a share just asked to open at `root`? Exactly that folder, or — for a
+ * WORKSPACE, whose new session starts in the topic folder the person names (R-workspaces-004) —
+ * a folder inside it.
+ */
+export function startedAt(root: string, isWorkspace: boolean, active: string): boolean {
+  return active === root || (isWorkspace && active.startsWith(root.endsWith("/") ? root : `${root}/`));
+}
+
 /** "2 pictures · 1 file · text" — what a share holds, by the routing it will
  *  get (pictures go through the annotator, everything else straight up). */
 export function shareSummary(s: { files: readonly { type: string; name: string }[]; text: string }): string {

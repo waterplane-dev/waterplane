@@ -18,6 +18,8 @@
  * synchronous and emits nothing on it, so wiring all fifteen at once, at the
  * position of today's first one, keeps every session listener's relative order.
  */
+import { isWorkspaceCwd } from "../workspace.js";
+import { transportFileRef as fileRef } from "../workspacetopic.js";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { keepLastLines } from "../jsonstore.js";
@@ -29,7 +31,6 @@ import { isMarkdownPath, readsInline } from "../files.js";
 import { stripFresh } from "./scan.js";
 import { forgetRules } from "../answergate.js";
 import { shownTitleForCwd } from "../reponames.js";
-import { targetId } from "../repos.js";
 import { detectPrompt, dialogEvidence, dialogStillUp, stripAnsi } from "../prompt.js";
 import { looksLikeQuestion, questionText } from "../question.js";
 import type { WebSocket } from "ws";
@@ -152,7 +153,7 @@ export function wireSessionEvents(ctx: ServerCtx) {
     // first session opened as already seen, and swallow the notification for a
     // file nobody has been told about.
     if (!ctx.outSeen.has(info.cwd)) ctx.outSeen.set(info.cwd, new Set(ctx.scanOutboxDocs(info.cwd).map((f) => f.relPath)));
-    const pullCfg = ctx.autopull.config(info.cwd);
+    const pullCfg = ctx.autopull.config(fileRef(info.cwd, "").repoDir); // the rule's owner: a topic session reads its WORKSPACE's, as `pullNewFiles` does
     void ctx.scanPullCandidates(info.cwd, pullCfg.scope).then((found) => {
       if (live() && !ctx.pullSeen.has(info.id)) ctx.pullSeen.set(info.id, { scope: pullCfg.scope, paths: new Set(found.map((f) => f.relPath)) });
     }, () => {});
@@ -161,7 +162,7 @@ export function wireSessionEvents(ctx: ServerCtx) {
     // the sweep, so a repo created between two sweeps is never driven unchecked.
     // In the background: this shells out to git and walks the tree, and a session create must not
     // wait for it — nor may it run on the loop that pumps every PTY (`checkInBackground` never throws).
-    void ctx.setupWatch.checkInBackground(info.cwd, basename(info.cwd));
+    if (!isWorkspaceCwd(info.cwd)) void ctx.setupWatch.checkInBackground(info.cwd, basename(info.cwd)); // a workspace or its topic has no setup reading (R-workspaces-002)
   });
   ctx.sessions.on("exit", (id: string) => {
     ctx.imgSeen.delete(id);
@@ -306,9 +307,9 @@ export function wireSessionEvents(ctx: ServerCtx) {
     const oSeen = ctx.outSeen.get(info.cwd);
     if (oSeen) {
       const freshDocs = ctx.scanOutboxDocs(info.cwd).filter((f) => !oSeen.has(f.relPath));
-      const repoIdDocs = targetId(info.cwd);
       for (const f of freshDocs.slice(0, 5)) {
         oSeen.add(f.relPath);
+        const ref = fileRef(info.cwd, f.relPath);
         console.log(`${logTag} outbox artifact · ${info.title} (${id}) · ${f.relPath} (${ctx.fmtSize(f.size)})`);
         ctx.notify("artifact", {
           title: `Outbox: ${f.name}`,
@@ -321,8 +322,8 @@ export function wireSessionEvents(ctx: ServerCtx) {
           // session id in it two sessions in one repo could only ever stack. The
           // baseline above already stops the second one being sent; this makes a
           // duplicate unrepresentable on the phone even if one ever is.
-          tag: `artifact-${repoIdDocs}-${f.relPath}`,
-          file: { repoId: repoIdDocs, relPath: f.relPath, name: f.name, size: f.size, mtime: f.mtime },
+          tag: `artifact-${ref.repoId}-${ref.relPath}`,
+          file: { repoId: ref.repoId, relPath: ref.relPath, name: f.name, size: f.size, mtime: f.mtime },
         });
       }
       freshDocs.slice(5).forEach((f) => oSeen.add(f.relPath)); // count them seen, no spam
@@ -337,8 +338,8 @@ export function wireSessionEvents(ctx: ServerCtx) {
       if (!seen) return;
       const fresh = stripFresh(seen, imgs);
       if (!fresh.length) return;
-      const repoId = targetId(info.cwd);
-      ctx.broadcast({ t: "session.images", id, repoId, images: fresh });
+      const repoId = fileRef(info.cwd, "").repoId;
+      ctx.broadcast({ t: "session.images", id, repoId, images: fresh.map((f) => ({ ...f, relPath: fileRef(info.cwd, f.relPath).relPath })) });
       const pics = fresh.filter((f) => !isMarkdownPath(f.relPath));
       if (!pics.length) return;
       const names = pics.slice(0, 3).map((f) => f.name).join(", ");
@@ -347,7 +348,7 @@ export function wireSessionEvents(ctx: ServerCtx) {
         body: names + (pics.length > 3 ? "…" : ""),
         sessionId: id,
         tag: `image-${id}`,
-        image: { repoId, relPath: pics[0]?.relPath ?? "" },
+        image: { repoId, relPath: fileRef(info.cwd, pics[0]?.relPath ?? "").relPath },
       });
     }, () => {});
   });

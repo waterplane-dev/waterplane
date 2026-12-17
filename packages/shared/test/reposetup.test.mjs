@@ -19,7 +19,7 @@ test("every offer has a known group, a preset implies a free tick, and no offer 
     if (d.preset) assert.equal(optInKind(d), "free", d.id);
     assert.notEqual(d.id, SETUP_BASICS);
   }
-  assert.deepEqual(OPT_INS.filter((d) => d.preset).map((d) => d.id), ["requirements", "exposure-watch", "apk-download"]);
+  assert.deepEqual(OPT_INS.filter((d) => d.preset).map((d) => d.id), ["requirements", "decisions", "exposure-watch", "apk-download"]);
 });
 
 test("the kind is the action's: fix and download free, agent and schedule paid, open and a confirm-gated fix a door", () => {
@@ -80,7 +80,7 @@ test("basics: the one-tap checklist fixes, each fix once, first in the list; gat
 
 test("R-onboarding-035: default ticks: the basics and the free presets; never a paid row, a door, or one already begun", () => {
   const all = flat(setupRows({ rows: every() }, [check("gitignore", "gitignore")]));
-  assert.deepEqual(setupDefaultTicks(all).sort(), ["apk-download", "basics", "exposure-watch", "requirements"]);
+  assert.deepEqual(setupDefaultTicks(all).sort(), ["apk-download", "basics", "decisions", "exposure-watch", "requirements"]);
   for (const status of ["waiting", "running", "open", "ended"]) {
     const sent = { at: 5, status };
     const rows = flat(setupRows({ rows: every({ sent }) }, []));

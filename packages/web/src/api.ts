@@ -3,6 +3,7 @@ import { sessionsApi } from "./webapi/webapiSessions";
 import { statsApi } from "./webapi/webapiStats";
 import { filesApi } from "./webapi/webapiFiles";
 import { reposApi } from "./webapi/webapiRepos";
+import { workspaceApi } from "./webapi/webapiWorkspace";
 import { gitApi } from "./webapi/webapiGit";
 import { treeApi } from "./webapi/webapiTree";
 import { repoOpsApi } from "./webapi/webapiRepoOps";
@@ -27,6 +28,7 @@ export const api = {
   ...statsApi,
   ...filesApi,
   ...reposApi,
+  ...workspaceApi,
   ...gitApi,
   ...treeApi,
   ...repoOpsApi,

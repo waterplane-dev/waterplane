@@ -9,6 +9,7 @@ import { Button, CountChips, FilterBar, Hint, SearchBox, StaleHead } from "@wate
 import { DECIDERS, DECISION_KINDS, type Decision } from "../shared/decisions.mts";
 import { bucket, cutWords, deciderWord, headWords, matches } from "./decisionCut.ts";
 import { clearCut, closeDecisions, decisionLists, decisionView, focusDecision, jumped, readDecisions, setCut, setSearch, toggleOpen } from "./decisions.ts";
+import { ReqTabs } from "./ReqTabs.tsx";
 
 export function DecisionsSheet() {
   const { repo, cut, q, open, jump } = useStore(decisionView);
@@ -26,7 +27,8 @@ export function DecisionsSheet() {
     <StaleHead title={<><Scale size={16} /> decisions · {repo?.repoName ?? ""}</>} onClose={closeDecisions}
       onRefresh={() => { if (repo) void readDecisions(repo); }} refreshTitle="read the decisions again" at={read?.at ?? null} />
   );
-  const only = (words: string) => <div className="sheet">{head}<div className="empty">{words}</div></div>;
+  const top = <>{head}{repo && <ReqTabs on="decisions" repo={repo} />}</>;
+  const only = (words: string) => <div className="sheet">{top}<div className="empty">{words}</div></div>;
   if (!repo) return only("No repo chosen — open this from a repo’s menu.");
   if (!read) return only("Reading the decisions…");
   if (!read.res.ok) return only(`The decisions could not be read: ${read.res.error}`);
@@ -37,10 +39,10 @@ export function DecisionsSheet() {
   const words = cutWords(cut, q, shown.length, items.length);
   return (
     <div className="sheet">
-      {head}
+      {top}
       <div className="sheet-scroll">
         <div className="search-row">
-          <SearchBox placeholder="search the decisions" value={q} onChange={(e) => setSearch(e.target.value)} />
+          <SearchBox placeholder="search decisions (ADRs, BDRs)" value={q} onChange={(e) => setSearch(e.target.value)} />
         </div>
         {/* A chip row scrolls sideways, so this column would squeeze it to nothing. */}
         <div style={{ flex: "none" }}>

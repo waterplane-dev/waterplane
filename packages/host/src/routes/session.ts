@@ -14,6 +14,9 @@ import { backendForkingSource, backendForksOnServer, derive, forkAtTurnRefusal, 
 import { rivalTexts } from "../opendeliveries.js";
 import { createToIntent } from "../intents/adapters.js";
 import { withoutBacklogMark } from "../backlog.js";
+import { isWorkspaceCwd } from "../workspace.js";
+import { choosesWorkspaceBackend, workspaceLaunch } from "../workspacebackend.js";
+import { resolveWorkspaceStart } from "../workspacetopic.js";
 import { localStartNotice } from "../localslot.js";
 import { searchArchivedPrompts } from "../archivesearch.js";
 import type { InputVerdict, Route, RouteArgs, RouteSpec, RouteTable } from "./types.js";
@@ -58,7 +61,25 @@ const onSessionCreate: RouteSpec<"session.create"> = {
   run: async (a) => {
       // create() emits "created" → broadcast happens in the sessions.on("created")
       // handler above. Here we just attach the creating socket so it streams.
-      const cwd = a.dir;
+      let cwd = a.dir;
+      // A workspace launch (R-workspaces-004): `cwd` is the workspace, `launch.topic` names the folder
+      // the session works in. The topic never rides on into the stored launch — its cwd says it.
+      const start = resolveWorkspaceStart(cwd, a.msg.launch);
+      if ("error" in start) {
+        a.c.send(a.ws, { t: "toast", text: start.error });
+        return { ok: false, reason: start.error };
+      }
+      cwd = start.cwd;
+      let launch = start.launch;
+      const topicTab = start.topicTab;
+      // A person's start in a workspace with no backend named: claude when signed in, else a local model
+      // when one is there (`workspaceLaunch`, R-workspaces-007). Chosen HERE, on the person's own create,
+      // so a start nobody made (backlog, schedule, intent) never becomes a local-model start behind the
+      // memory gate that reads `launch.backend`, and a parked create carries the choice into that gate.
+      if (choosesWorkspaceBackend(isWorkspaceCwd(cwd), launch, a.msg)) {
+        const chosen = await workspaceLaunch(launch ?? {}, resolveBackend().bin());
+        launch = Object.keys(chosen).length ? chosen : undefined;
+      }
       // ── A create off the WIRE is a person's, so it never wears the mark ───
       //
       // `backlog · ` is the ONLY thing that says a session belongs to
@@ -116,7 +137,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
         const posted = a.c.intents.post(createToIntent({
           id: a.msg.ackId || randomUUID().slice(0, 8),
           cwd, prompt: first, needs, now,
-          cols: a.msg.cols, rows: a.msg.rows, title, launch: a.msg.launch,
+          cols: a.msg.cols, rows: a.msg.rows, title, launch,
           replaceSessionId: a.msg.replaceSessionId, budget,
         }), now);
         if (posted.ok && posted.intent) {
@@ -243,7 +264,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
         // PLAINLY — `--fork-session` on top would fork the copy again and open a
         // third id. `"fork"` on the wire names the user's verb, not the flag.
         resumeMode: serverFork ? "fork" : a.msg.forkAtTurn ? "continue" : a.msg.resumeMode,
-        resumeSessionId, ...(serverFork ? { forkAtTurn: a.msg.forkAtTurn } : {}), launch: a.msg.launch, budget });
+        resumeSessionId, ...(serverFork ? { forkAtTurn: a.msg.forkAtTurn } : {}), launch, budget, ...(topicTab && !carry?.tabTitle ? { tabTitle: topicTab } : {}) });
       if (a.msg.replaceSessionId) {
         // Companions follow, and the killed session LEAVES the list — kept, it
         // sat there as `exited` beside its own replacement (`drive.supersede`).
@@ -252,7 +273,7 @@ const onSessionCreate: RouteSpec<"session.create"> = {
       }
       // A person's own start past the local-model cap is TOLD, never refused
       // (`localslot.ts`): "another local-model session is working — …".
-      const localOver = localStartNotice(a.msg.launch, { sessionId: info.id });
+      const localOver = localStartNotice(launch, { sessionId: info.id });
       if (localOver) a.c.send(a.ws, { t: "toast", text: localOver });
       a.att.add(info.id);
       a.c.recomputeWatched();

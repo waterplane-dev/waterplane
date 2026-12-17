@@ -16,12 +16,12 @@ const keys = (it) => [...it].sort();
 
 test("ticks: the page's own, with only the person's changes over them, whatever a reload brings", () => {
   const rows = flatRows(live().groups);
-  assert.deepEqual(keys(tickedKeys(rows, run(), none)), ["apk-download", "basics", "exposure-watch", "requirements"]);
+  assert.deepEqual(keys(tickedKeys(rows, run(), none)), ["apk-download", "basics", "decisions", "exposure-watch", "requirements"]);
   const mine = run({ ticks: { requirements: false, "local-ci": true } });
-  assert.deepEqual(keys(tickedKeys(rows, mine, none)), ["apk-download", "basics", "exposure-watch", "local-ci"]);
+  assert.deepEqual(keys(tickedKeys(rows, mine, none)), ["apk-download", "basics", "decisions", "exposure-watch", "local-ci"]);
   // The checklist arriving later adds its row ticked and moves nothing else.
   const early = flatRows(live({}, []).groups);
-  assert.deepEqual(keys(tickedKeys(early, mine, none)), ["apk-download", "exposure-watch", "local-ci"]);
+  assert.deepEqual(keys(tickedKeys(early, mine, none)), ["apk-download", "decisions", "exposure-watch", "local-ci"]);
   // A tick for a row no longer drawn, and a door, are not ticks.
   assert.ok(!tickedKeys(rows, run({ ticks: { links: true, nope: true } }), none).has("links"));
 });
@@ -87,7 +87,7 @@ test("R-onboarding-035: Go: every fix in one call, then the download, then one p
   const rows = flatRows(live().groups);
   const steps = goSteps(planNow(rows, run({ ticks: { "security-review": true, "local-ci": true } }), none));
   assert.deepEqual(steps.map((s) => s.kind), ["fix", "download", "post", "post"]);
-  assert.deepEqual(keys(steps[0].fixes), ["exposure-watch", "gitignore", "requirements"]);
+  assert.deepEqual(keys(steps[0].fixes), ["decisions", "exposure-watch", "gitignore", "requirements"]);
   assert.deepEqual(keys(steps.slice(2).map((s) => s.row.key)), ["local-ci", "security-review"]);
   assert.deepEqual(goSteps({ free: [], paid: [] }), []);
 });
@@ -147,7 +147,7 @@ test("leaving forgets a failure, never what landed, is queued, or has a refused 
 
 test("the line above the button says when the paid ones run, by the person's own auto switch", () => {
   const rows = flatRows(live().groups);
-  const of = (ticks) => planNow(rows, run({ ticks: { basics: false, requirements: false, "exposure-watch": false, "apk-download": false, ...ticks } }), none);
+  const of = (ticks) => planNow(rows, run({ ticks: { basics: false, requirements: false, decisions: false, "exposure-watch": false, "apk-download": false, ...ticks } }), none);
   assert.equal(planWords(of({ basics: true }), true), "Runs now, free: Fix the basics.");
   assert.equal(planWords(of({ "local-ci": true }), true), "1 goes to the backlog: it starts by itself when this repo is free.");
   assert.equal(planWords(of({ "local-ci": true }), false), "1 goes to the backlog: auto is off, so it waits there until you start it.");

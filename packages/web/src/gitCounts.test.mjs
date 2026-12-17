@@ -78,3 +78,14 @@ test("branch list: the current branch's upstream is the header's verdict — a g
   assert.equal(branchUpstream({ name: "feat", current: true, upstream: "origin/feat" }, undefined), "origin/feat", "no status read yet: the listing");
   assert.equal(branchUpstream({ name: "feat", current: true, upstream: "origin/feat" }, { branch: "main" }), "origin/feat", "a status of another branch says nothing about this one");
 });
+
+test("R-workspaces-002: a workspace is never 'no remote' — isWorkspace, and noOrigin stays false even if hasOrigin were false", async () => {
+  const { noOrigin } = await import("./gitCounts.ts");
+  const { isWorkspaceTarget: isWorkspace } = await import("@waterplane/shared");
+  assert.equal(isWorkspace({ kind: "workspace" }), true);
+  assert.equal(isWorkspace({}), false);
+  assert.equal(isWorkspace(null), false);
+  assert.equal(noOrigin({ hasOrigin: false, changedCount: 0 }), true, "a repo with no origin is still marked");
+  assert.equal(noOrigin({ kind: "workspace", hasOrigin: false, changedCount: 0 }), false);
+  assert.equal(noOrigin({ kind: "workspace", changedCount: 0 }), false);
+});

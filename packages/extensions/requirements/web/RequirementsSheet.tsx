@@ -12,6 +12,7 @@ import { CountChips, FilterBar, SearchBox, StaleHead, ago, useNow, Button, Hint 
 import { NO_CUT, areaBucket, builtWords, cutItems, cutWords, statusBucket } from "./cut.ts";
 import { closeRequirements, focusItem, handUpdate, lists, readList, setUp, view } from "./data.ts";
 import { ItemRow } from "./ItemRow.tsx";
+import { ReqTabs } from "./ReqTabs.tsx";
 
 const MANY_AREAS = 12;
 
@@ -38,17 +39,18 @@ export function RequirementsSheet() {
     <StaleHead title={<><ListChecks size={16} /> requirements · {repo?.repoName ?? ""}</>} onClose={closeRequirements}
       onRefresh={() => { if (repo) void readList(repo); }} refreshTitle="read the list again" at={read?.at ?? null} />
   );
-  if (!repo) return <div className="sheet">{head}<div className="empty">No repo chosen — open this from a repo’s menu.</div></div>;
-  if (!read) return <div className="sheet">{head}<div className="empty">Reading the list…</div></div>;
+  const top = <>{head}{repo && <ReqTabs on="requirements" repo={repo} />}</>;
+  if (!repo) return <div className="sheet">{top}<div className="empty">No repo chosen — open this from a repo’s menu.</div></div>;
+  if (!read) return <div className="sheet">{top}<div className="empty">Reading the list…</div></div>;
   if (!read.res.ok) {
-    return <div className="sheet">{head}<div className="empty">The list could not be read: {read.res.error}</div></div>;
+    return <div className="sheet">{top}<div className="empty">The list could not be read: {read.res.error}</div></div>;
   }
   const l = read.res.result;
   const { cut, q } = v;
 
   if (!l.setUp) {
     return (
-      <div className="sheet">{head}
+      <div className="sheet">{top}
         <div className="empty">
           The requirements list is optional and not set up in {l.repoName}. Setting it up writes two files — a skill that
           tells the agent the format, and an index — and spends nothing. After that this sheet lists what you asked
@@ -69,7 +71,7 @@ export function RequirementsSheet() {
   );
   return (
     <div className="sheet">
-      {head}
+      {top}
       <div className="sheet-scroll">
         <div className="annot-tools wrap">
           <Hint as="span" style={{ flex: "1 1 14em" }}>{builtWords(l, ago)}</Hint>

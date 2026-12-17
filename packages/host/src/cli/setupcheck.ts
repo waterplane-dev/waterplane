@@ -117,7 +117,7 @@ export function allReposLines(r: Rollup, machine: number): string[] {
 
 async function runAll(root: string, json: boolean, deps?: (root: string) => CollectDeps): Promise<number> {
   try {
-    const targets = (await discoverTargets(root)).filter((t) => t.isPrimary);
+    const targets = (await discoverTargets(root)).filter((t) => t.isPrimary && t.kind !== "workspace");
     const outcomes = new Map<string, RepoOutcome>();
     await sweepRepos((deps ?? cliDeps)(root), targets.map((t) => ({ id: t.id, name: repoShown(t), worktree: t.worktreePath })), outcomes);
     const inputs: RollupInput[] = targets.map((t) => {

@@ -65,6 +65,7 @@
 /packages/web/src/features/skills/ @johanneshoh
 /packages/web/src/features/slowjobs/ @johanneshoh
 /packages/web/src/features/whatsnew/ @johanneshoh
+/packages/web/src/features/workspaces/ @johanneshoh
 
 # In-repo extensions.
 /packages/extensions/token-stats/ @johanneshoh

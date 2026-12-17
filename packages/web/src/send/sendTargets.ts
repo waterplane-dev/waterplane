@@ -1,5 +1,6 @@
 /** Pure helpers over a target and a run window: where a send is aimed by default, the chain row's state word, the hh:mm clock. Split from `SendSheet.tsx` (docs/notes/send-architecture.md). */
 import type { Intent, RepoTarget, SessionInfo } from "@waterplane/shared";
+import { defaultRepoDir } from "./defaultRepoDir";
 import { type SendTarget } from "../sendIntent";
 
 /**
@@ -54,8 +55,7 @@ export function defaultTarget(live: SessionInfo[], repos: RepoTarget[], cwdHint?
   if (home) return { kind: "session", sessionId: home.id, cwd: home.cwd };
   if (cwdHint) return { kind: "repo", cwd: cwdHint };
   if (live[0]) return { kind: "session", sessionId: live[0].id, cwd: live[0].cwd };
-  const repo = repos.find((r) => r.isPrimary) ?? repos[0];
-  return { kind: "repo", cwd: repo?.worktreePath ?? "" };
+  return { kind: "repo", cwd: defaultRepoDir(repos) };
 }
 
 /** The session a "session" pick lands on: the one in the words' own repo if
@@ -70,7 +70,7 @@ export function firstSession(live: SessionInfo[], cwdHint?: string | null): Send
 export function cwdOf(t: SendTarget, repos: RepoTarget[], cwdHint?: string | null): string {
   if (t.kind === "repos") return t.dirs[0] ?? cwdHint ?? "";
   if (t.kind !== "shell" && "cwd" in t && t.cwd) return t.cwd;
-  return cwdHint ?? repos.find((r) => r.isPrimary)?.worktreePath ?? repos[0]?.worktreePath ?? "";
+  return cwdHint ?? defaultRepoDir(repos);
 }
 
 export function dirsOf(t: SendTarget, cwdHint?: string | null): string[] {

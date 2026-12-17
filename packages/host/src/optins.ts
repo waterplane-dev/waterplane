@@ -116,6 +116,18 @@ function requirements(wt: string, deps: OptInDeps): Probe {
   return { relevant: true, state: "off", detail: `Neither ${skill} nor ${state} exists.` };
 }
 
+function decisions(wt: string, deps: OptInDeps): Probe {
+  const ids = (deps.fixIds ?? contributedFixIds)();
+  if (!ids.includes("decisions")) return unfit("The requirements extension is not loaded on this desktop, so decision records cannot be set up.");
+  // The extension's own rule: its skill file, or a record already in the folder (a repo that keeps them by hand).
+  const skill = ".claude/skills/decisions/SKILL.md";
+  if (existsSync(join(wt, skill))) return { relevant: true, state: "on", detail: `${skill} exists.` };
+  let records = 0;
+  try { records = readdirSync(join(wt, "docs/decisions")).filter((f) => /^\d{4}-\d{2}-\d{2}-.+\.md$/.test(f)).length; } catch { /* no folder */ }
+  if (records) return { relevant: true, state: "on", detail: `docs/decisions/ holds ${records} record${records === 1 ? "" : "s"}.` };
+  return { relevant: true, state: "off", detail: `Neither ${skill} nor a record in docs/decisions/ exists.` };
+}
+
 function repoHealth(wt: string): Probe {
   if (!canReadRepoHealth(wt)) return unfit("No repo-health engine is available for this repo on this desktop.");
   const p = seriesPathOf(wt);
@@ -376,6 +388,7 @@ export async function inspectOptIns(worktree: string, deps: OptInDeps): Promise<
   try { remembered = (deps.sentTimes ?? optInSentTimes)(worktree); } catch { /* none */ }
   const probes: Record<string, () => Probe | Promise<Probe>> = {
     "requirements": () => requirements(worktree, deps),
+    "decisions": () => decisions(worktree, deps),
     "repo-health": () => repoHealth(worktree),
     "repo-health-own": () => repoHealthOwn(worktree),
     "security-review": () => securityReview(worktree, deps),

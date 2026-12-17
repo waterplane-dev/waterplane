@@ -6,7 +6,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CalendarClock, Camera, Check, ChevronDown, ChevronRight, CircleAlert, CircleSlash, ClipboardCheck, CloudOff, Download, ExternalLink, EyeOff, FileDiff, Flag, FolderTree, GitBranch, Hammer, HeartPulse, Hourglass, Images, LifeBuoy, ListChecks, ListTodo, Loader, Minus, MoreHorizontal, Plus, SendHorizontal, SquareCheckBig, Star, Terminal, X } from "lucide-react";
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
-import { branchLabel, horizonWords, isoWeekOf, repoBranchLabel, rescuedChipText, withShownName } from "@waterplane/shared";
+import { branchLabel, horizonWords, isoWeekOf, isWorkspaceTarget, repoBranchLabel, rescuedChipText, withShownName } from "@waterplane/shared";
 import { repoAccentStyle } from "../../format";
 import { isBudgetHeld } from "../../sendIntent";
 import { intentRowKey } from "../../activityRows";
@@ -31,7 +31,7 @@ import { healthChip } from "../../healthIndexWords";
 import { openBrowseFor, openGalleryFor, openOutboxFor, pickImageFor } from "../../features/images";
 import type { LauncherProps } from "./types";
 import type { LauncherModel } from "./useLauncherModel";
-import { openingText, openingTitle, queuedChipCut, setupMenuAim, setupMenuLabel, setupMenuTitle, setupTitle } from "./model";
+import { openingText, openingTitle, queuedChipCut, repoOnlyControls, setupMenuAim, setupMenuLabel, setupMenuTitle, setupTitle } from "./model";
 import { SessionRow } from "./SessionRow";
 import { RepoShownAs } from "./RepoShownAs";
 import { RepoPin } from "./RepoPin";
@@ -68,6 +68,9 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   // The group's KEY is `repoName` (colour, fold, filters, focus); WORDS say `shown` (`repoShown`).
   const shown = m.shownOf(repoName);
   const main = primaryRepo(repoName);
+  // A workspace is not a code repo: no changes/push door, no build, no health or setup readings (R-workspaces-002).
+  const ws = isWorkspaceTarget(main); // wording only; what a card carries is `repoOnly` (`repoOnlyControls`)
+  const repoOnly = repoOnlyControls(main);
   const wts = worktreesOf(repoName);
   const wt = wts.length;
   // Worktrees the host names no live owner for — not one whose owner is merely
@@ -78,7 +81,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   // Extension lines for the ⋯, by group: Requirements is work; the rest
   // (Permission rules, Vault: this repo, …) are about how the repo is set up.
   const extActions = { work: [] as RepoActionItem[], setup: [] as RepoActionItem[] };
-  if (main && repoMenu === repoName) for (const a of repoActions(main)) (WORK_EXT.has(a.feature) ? extActions.work : extActions.setup).push(a);
+  if (main && repoOnly && repoMenu === repoName) for (const a of repoActions(main)) (WORK_EXT.has(a.feature) ? extActions.work : extActions.setup).push(a);
   const extAct = (a: RepoActionItem) => (
     <ExtBoundary key={a.key} feature={a.feature} what={`its ${a.id} action`}>
       <button className="more-act" title={a.title} onClick={() => { track(`action:repo.ext.${a.id}`); setRepoMenu(null); a.run(); }}><a.icon size={ICON} />{capFirst(a.label)}</button>
@@ -173,7 +176,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
         {/* Always drawn: the git view is where a PUSH lives, and commits waiting
             to go out leave the tree clean — gating on changed files hid it
             exactly then. The counts are files, then ↑out ↓in. */}
-        {main && (
+        {main && repoOnly && (
           <button className={`focus-btn${gitParts(main).length ? "" : " count"}`} aria-label="Changes"
             title={main.gitFailed ? `the last ${main.gitFailed.verb} failed — open git to see why` : main.gitRunning ? `${main.gitRunning === "push" ? "a push" : main.gitRunning === "check" ? "a check" : "a pull"} is running on the desktop — open git to follow it` : gitTitle(main)}
             onClick={() => openGitFor(main.id)}>
@@ -194,7 +197,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             always-on 42px buttons need ~300px, which on a phone
             left no room for the name and broke the strip onto a
             line of its own under every header. */}
-        {main && <BuildHeaderButton repo={main} repoName={shown} />}
+        {main && repoOnly && <BuildHeaderButton repo={main} repoName={shown} />}
       </span>
       </div>
       <span className="repo-group-pin">
@@ -314,7 +317,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
           // colour, a called rise the calm one; otherwise a plain readout. The tap
           // opens the readings sheet, whose first section is this number.
           const hc = main ? healthChip(main.healthIndex, shown, isoWeekOf(new Date().toISOString().slice(0, 10))) : null;
-          if (!main || !hc) return null;
+          if (!main || !repoOnly || !hc) return null;
           const Arrow = hc.arrow === "down" ? ArrowDown : hc.arrow === "up" ? ArrowUp : hc.arrow === "flat" ? Minus : null;
           return (
             <button className={`repo-group-stat health${hc.tone ? ` ${hc.tone}` : ""}`} title={hc.title}
@@ -323,7 +326,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             </button>
           );
         })()}
-        {main?.setup && main.setup.issues > 0 && (
+        {repoOnly && main?.setup && main.setup.issues > 0 && (
           <button className={`repo-group-stat ${!main.setup.ok ? "bad" : "warn"}`} title={setupTitle(main.setup)}
             onClick={() => { track("action:repo.setup"); openSetupCheck(main.id, { weight: "finding" }); }}>
             <ListChecks size={13} />{main.setup.issues} to fix
@@ -476,7 +479,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             </button>
           );
         })()}
-        {main && repoChips().map((c) => (
+        {main && repoOnly && repoChips().map((c) => (
           <ExtBoundary key={c.key} feature={c.feature} what={`its ${c.def.id} chip`}><ExtRepoChip def={c.def} repo={main} /></ExtBoundary>
         ))}
         {(starredByRepo.get(repoName) ?? 0) > 0 && (() => {
@@ -516,12 +519,12 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
         <div className="row-more">
           <MenuGroup title="Work">
             <button className="more-act" onClick={() => { track("action:repo.backlog"); setRepoMenu(null); openBacklogFor(main); }}><ListTodo size={ICON} />Backlog</button>
-            <button className="more-act" onClick={() => { track("action:repo.assess"); setRepoMenu(null); openAssessFor(main); }}><ClipboardCheck size={ICON} />What is left</button>
+            {repoOnly && <button className="more-act" onClick={() => { track("action:repo.assess"); setRepoMenu(null); openAssessFor(main); }}><ClipboardCheck size={ICON} />What is left</button>}
             {/* Work, not Git: a shell is a general tool in the repo's folder, not a git action. */}
             {canShell && <button className="more-act" title="a plain terminal on the desktop in this repo — no agent"
               onClick={() => { setRepoMenu(null); openShell(main); }}><Terminal size={ICON} />Open a shell here</button>}
             {extActions.work.map(extAct)}
-            <button className="more-act" onClick={() => { track("action:repo.build"); setRepoMenu(null); openBuildFor(main); }}><Hammer size={ICON} />Build</button>
+            {repoOnly && <button className="more-act" onClick={() => { track("action:repo.build"); setRepoMenu(null); openBuildFor(main); }}><Hammer size={ICON} />Build</button>}
           </MenuGroup>
           <MenuGroup title="Files">
             {/* The repo TREE, the one entry point that does not need a
@@ -535,11 +538,11 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             <button className="more-act" title="what this repo downloads to this device by itself"
               onClick={() => { track("action:repo.pullrules"); setRepoMenu(null); openPullRules(main.worktreePath); }}><Download size={ICON} />Downloads</button>
           </MenuGroup>
-          <MenuGroup title="Git">
+          {repoOnly && <MenuGroup title="Git">
             <button className="more-act" onClick={() => { track("action:repo.git"); setRepoMenu(null); openGitFor(main.id); }}><FileDiff size={ICON} />Changes</button>
             <button className="more-act" onClick={() => { track("action:repo.branch"); setRepoMenu(null); setBranchPick(main); setOverlay("branches"); }}><GitBranch size={ICON} />Branch</button>
-          </MenuGroup>
-          <MenuGroup title="Set up">
+          </MenuGroup>}
+          {repoOnly && <MenuGroup title="Set up">
             {/* The page offered once over a first session; this line is where it stays. "this repo" keeps it
                 apart from the group's own title right above it. */}
             <button className="more-act" title="everything the desktop can turn on in this repo, on one page"
@@ -553,13 +556,13 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             <RepoHealthMenuItem repo={main} onOpen={() => { setRepoMenu(null); openRepoHealth(main); }} />
             <OptInMenuItem onOpen={() => { track("action:repo.optins"); setRepoMenu(null); openSetup(main.id, { region: "optins" }); }} />
             {extActions.setup.map(extAct)}
-          </MenuGroup>
+          </MenuGroup>}
           <MenuGroup title="On Home">
-            <RepoPin repoName={repoName} shown={m.groupNames} shownOf={m.shownOf} onDone={() => setRepoMenu(null)} />
+            {repoOnly && <RepoPin repoName={repoName} shown={m.repoGroupNames} shownOf={m.shownOf} onDone={() => setRepoMenu(null)} />}
             {!focusRepo && <button className="more-act" data-hint="repo.focus" onClick={() => { track("action:repo.focus"); setRepoMenu(null); openFocusWindow(repoName); }}><ExternalLink size={ICON} />{isNativeShell() ? "Focus this repo" : "Focus window"}</button>}
             {/* The name this repo wears on the phone (`RepoShownAs`): per repo, so it is HERE and not in Settings. */}
             <RepoShownAs repo={main} onSaved={() => { setRepoMenu(null); refreshRepos(); }} />
-            <button className="more-act" data-hint="repo.hide" onClick={() => { track("action:repo.hide"); setRepoMenu(null); toggleHideRepo(main.id); }}><EyeOff size={ICON} />Hide this repo</button>
+            <button className="more-act" data-hint="repo.hide" onClick={() => { track("action:repo.hide"); setRepoMenu(null); toggleHideRepo(main.id); }}><EyeOff size={ICON} />{ws ? "Hide this workspace" : "Hide this repo"}</button>
           </MenuGroup>
         </div>
       )}

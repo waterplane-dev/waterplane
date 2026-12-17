@@ -1,6 +1,7 @@
 import { FETCH_TIMEOUT_MS, TimeoutError, timedFetch } from "@waterplane/shared";
 import { labelForUrl, netBegin } from "../link/linkOps";
 import { noteBodyTimeout } from "../link/linkStalls";
+import { answerOrMissing, readAnswerOrRefusal } from "./webapiAnswer";
 
 /**
  * `fetch` for the JSON API, with the two things every call here needs: it is
@@ -71,6 +72,19 @@ export async function jget<T>(url: string, ms?: number, signal?: AbortSignal): P
   return fusedJson<T>(r, url, ms);
 }
 
+/**
+ * A GET whose refusal is an ANSWER: the host says why in a 4xx `{ error }` body (a topic with a live
+ * session, a topic that is gone), and that sentence is what the sheet shows. A non-2xx with no JSON
+ * body still throws (`jget`'s own words), so a dead host reads as an error, not as a refusal.
+ */
+export async function jgetBody<T extends { error?: string }>(url: string, ms?: number, signal?: AbortSignal, missing?: string): Promise<T> {
+  const r = await nfetch(url, signal ? { signal } : undefined, ms);
+  if (missing) return answerOrMissing<T>(r, url, missing);
+  const j = await readAnswerOrRefusal<T>(r, ms ?? FETCH_TIMEOUT_MS);
+  if (!j) throw new Error(`${r.status} ${url}`);
+  return j;
+}
+
 /** `jpost` that throws on a non-2xx, with the host's `error`/`message` words
  *  when it sent some — for a verb whose refusal must be SAID. */
 export async function jpostOk<T>(url: string, body: unknown, ms?: number): Promise<T> {
@@ -98,6 +112,12 @@ export async function jpost<T>(url: string, body: unknown, ms?: number): Promise
     body: JSON.stringify(body),
   }, ms);
   return fusedJson<T>(r, url, ms, "POST");
+}
+
+/** `jpost` whose refusal is an ANSWER (`jgetBody`'s way); `missing` words a host with no such route (404). */
+export async function jpostAnswer<T extends { error?: string }>(url: string, body: unknown, missing: string): Promise<T> {
+  const r = await nfetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return answerOrMissing<T>(r, url, missing);
 }
 
 export async function jdel(url: string): Promise<void> {

@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 export { inRoot, realResolve } from "./paths.js";
 import { inRoot } from "./paths.js";
 import { BRAND } from "@waterplane/shared";
-import { execFileP as pexec } from "./proc.js";
+import { writeTextAtomic } from "./jsonstore.js";
+import { cleanGitEnv, execFileP as pexec } from "./proc.js";
 
 function slug(name: string): string {
   return name.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -138,9 +139,10 @@ export async function initFolder(root: string, path: string): Promise<{ path: st
   try { if (!statSync(dir).isDirectory()) return { error: "not a folder" }; } catch { return { error: "no such folder" }; }
   if (existsSync(join(dir, ".git"))) return { error: "already a git repo" };
   try {
-    await pexec("git", ["init", "-b", DEFAULT_BRANCH], { cwd: dir }).catch(async () => {
-      await pexec("git", ["init"], { cwd: dir });
-      await pexec("git", ["symbolic-ref", "HEAD", `refs/heads/${DEFAULT_BRANCH}`], { cwd: dir }).catch(() => {});
+    const o = { cwd: dir, env: cleanGitEnv() }; // never a hook's GIT_DIR: this WRITES a repo
+    await pexec("git", ["init", "-b", DEFAULT_BRANCH], o).catch(async () => {
+      await pexec("git", ["init"], o);
+      await pexec("git", ["symbolic-ref", "HEAD", `refs/heads/${DEFAULT_BRANCH}`], o).catch(() => {});
     });
   } catch (err) {
     return { error: `git init failed: ${String(err)}` };
@@ -186,9 +188,10 @@ export async function newRepo(
   try {
     // `-b` needs git ≥ 2.28; older git reaches the same state via symbolic-ref,
     // which is legal while the repo has no commits.
-    await pexec("git", ["init", "-b", DEFAULT_BRANCH], { cwd: dir }).catch(async () => {
-      await pexec("git", ["init"], { cwd: dir });
-      await pexec("git", ["symbolic-ref", "HEAD", `refs/heads/${DEFAULT_BRANCH}`], { cwd: dir }).catch(() => {});
+    const o = { cwd: dir, env: cleanGitEnv() }; // never a hook's GIT_DIR: this WRITES a repo
+    await pexec("git", ["init", "-b", DEFAULT_BRANCH], o).catch(async () => {
+      await pexec("git", ["init"], o);
+      await pexec("git", ["symbolic-ref", "HEAD", `refs/heads/${DEFAULT_BRANCH}`], o).catch(() => {});
     });
   } catch (err) {
     return { error: `git init failed: ${String(err)}` };
@@ -233,19 +236,30 @@ export async function newRepo(
  * `git worktree add` needs — so fall back to a placeholder identity and say so
  * rather than silently shipping a repo that can't spawn worktrees.
  */
-async function firstCommit(dir: string, message: string): Promise<string | undefined> {
-  await pexec("git", ["add", "-A"], { cwd: dir }).catch(() => {});
+export async function firstCommit(dir: string, message: string, opts: { exclude?: readonly string[] } = {}): Promise<string | undefined> {
+  const o = { cwd: dir, env: cleanGitEnv() };
+  // `exclude`: paths left OUT of the commit (the caller named them to the person), literal, never a glob.
+  await pexec("git", ["add", "-A", ...(opts.exclude?.length ? ["--", ".", ...opts.exclude.map((p) => `:(exclude,literal)${p}`)] : [])], o).catch(() => {});
   const commit = ["commit", "--allow-empty", "-m", message, "--no-gpg-sign"];
   try {
-    await pexec("git", commit, { cwd: dir });
+    await pexec("git", commit, o);
     return undefined;
   } catch { /* most likely: no committer identity */ }
   try {
-    await pexec("git", ["-c", `user.name=${BRAND.name}`, "-c", `user.email=${BRAND.name}@localhost`, ...commit], { cwd: dir });
+    await pexec("git", ["-c", `user.name=${BRAND.name}`, "-c", `user.email=${BRAND.name}@localhost`, ...commit], o);
     return "initial commit used a placeholder identity — set git user.name / user.email";
   } catch (err) {
     return `initial commit failed: ${String(err)}`;
   }
+}
+
+/** Append each of `lines` to `<dir>/.gitignore` when no line equals it yet (atomic; the file is made when absent). */
+export function ensureGitignoreLines(dir: string, lines: readonly string[]): void {
+  const gi = join(dir, ".gitignore");
+  const had = existsSync(gi) ? readFileSync(gi, "utf8") : "";
+  const have = had.split("\n");
+  const add = lines.filter((l) => !have.includes(l));
+  if (add.length) writeTextAtomic(gi, (had ? had.replace(/\n?$/, "\n") : "") + add.join("\n") + "\n");
 }
 
 /** Write the starter files + working dirs. Never overwrites an existing file. */

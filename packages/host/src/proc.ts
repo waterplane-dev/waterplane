@@ -20,3 +20,14 @@ export function sleep(ms: number, opts: { unref?: boolean } = {}): Promise<void>
 export function pidAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
 }
+
+/**
+ * `process.env` without the `GIT_*` variables. A git hook (or a shell that exported `GIT_DIR`) names ANOTHER
+ * repo, and a host that WRITES to a repo it owns (a workspace's commits, `git config`) must never be
+ * redirected into it. Every git call that writes goes through this env.
+ */
+export function cleanGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base };
+  for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
+  return env;
+}

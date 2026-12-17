@@ -7,6 +7,7 @@ import { OPT_INS, type OptInReport, type OptInRow } from "@waterplane/shared";
 
 const ROWS: Record<string, Omit<OptInRow, "id">> = {
   "requirements": { relevant: true, state: "off", detail: "Neither .claude/skills/requirements/SKILL.md nor docs/requirements/.state.json exists." },
+  "decisions": { relevant: true, state: "off", detail: "Neither .claude/skills/decisions/SKILL.md nor a record in docs/decisions/ exists." },
   "security-review": { relevant: true, state: "off", detail: "No recurring schedule in this repo carries the security-review marker." },
   "exposure-watch": { relevant: true, state: "off", detail: "This repo is not on the watch list." },
   "npm-supply-chain": { relevant: true, state: "off", detail: "package.json is here and no .npmrc sets a release age." },

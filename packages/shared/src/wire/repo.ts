@@ -168,9 +168,21 @@ export interface GitBranch {
   inUseElsewhere: boolean;
 }
 
+/** One topic folder of a workspace, newest first (`GET /api/workspace/topics` answers `{ topics }` of these). */
+export interface WorkspaceTopic { name: string; mtime: number; outboxCount: number }
+
+/** The answer of "Make it a repo" (`POST /api/workspace/promote`): the new repo's folder and id, and what the workspace kept. */
+export interface PromoteResult { path?: string; name?: string; id?: string; keptInWorkspaceHistory?: boolean; warning?: string; error?: string }
+
 /** A git repo / worktree that a session can be started in. */
 export interface RepoTarget {
   id: string;
+  /** `"workspace"` = a general-purpose folder (R-workspaces-001), not a code repo: no origin probe,
+   *  never a `hasOrigin`. ABSENT = a repo (an older host never sends it). */
+  kind?: "workspace";
+  /** Workspaces only: the folder is a local git folder (history and undo, never a remote).
+   *  ABSENT or false = no git feature. */
+  git?: boolean;
   repoName: string;
   branch: string;
   isPrimary: boolean;
@@ -290,6 +302,24 @@ export interface RepoTarget {
   /** Nobody has seen this repo's set-up page: a primary checkout with no seen mark, opt-in choice
    *  or sent time on this desktop. ABSENT = seen, a linked worktree, or an older host. */
   setupUnseen?: true;
+}
+
+/**
+ * A general-purpose workspace (not a code repo): no remote, build, push, health or setup readings
+ * (R-workspaces-002). THE test for the target kind — the phone's grouping and wording and the host's
+ * filters ask this, never a string literal of their own. Tolerates null: a lookup that found nothing.
+ */
+export function isWorkspaceTarget(t: Pick<RepoTarget, "kind"> | null | undefined): boolean {
+  return t?.kind === "workspace";
+}
+
+/**
+ * A primary code repo: the only kind of target the repo readings (setup check, health, repo pickers,
+ * "many repos") are about. Not a worktree, not a workspace (R-workspaces-002: the host leaves
+ * workspaces out of every reading, so a picker that lists one asks for a reading that does not exist).
+ */
+export function isCodeRepo(t: Pick<RepoTarget, "kind" | "isPrimary">): boolean {
+  return t.isPrimary && !isWorkspaceTarget(t);
 }
 
 /**
@@ -652,4 +682,14 @@ export interface ComplianceFixResult {
   notes: string[];
   error?: string;
   report?: ComplianceReport;
+}
+
+/**
+ * Which repo a readings screen (setup check, Repo readings, repo health) falls back to when it is
+ * handed none: the active session's repo unless that is a workspace (a session in a workspace is not
+ * a reading on a workspace, R-workspaces-002), else the first primary code repo.
+ */
+export function defaultReadingsRepo<T extends Pick<RepoTarget, "kind" | "isPrimary">>(w: { activeRepo: T | null; repos: readonly T[] }): T | null {
+  const a = w.activeRepo;
+  return (a && !isWorkspaceTarget(a) ? a : null) ?? w.repos.find(isCodeRepo) ?? null;
 }

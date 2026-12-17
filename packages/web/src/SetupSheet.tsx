@@ -61,7 +61,7 @@ import {
 } from "lucide-react";
 import { AgentReadingsRegion } from "./AgentReadingsRegion";
 import { AGENT_REGION_WORDS } from "./agentReadingsWords";
-import { EXPOSURE_SUMMARY_ID, isSetupConsider, isSetupFinding, isWatchCheck } from "@waterplane/shared";
+import { EXPOSURE_SUMMARY_ID, isCodeRepo, isSetupConsider, isSetupFinding, isWatchCheck } from "@waterplane/shared";
 import type {
   ComplianceAcceptRequest, ComplianceCheck, ComplianceReport, ComplianceTriageRequest, RepoHealthView, RepoTarget,
 } from "@waterplane/shared";
@@ -184,7 +184,7 @@ export function SetupSheet({
   repos, initialRepoId, initialRegion, focus, onRemedy, onOpenFile, onSeed,
   sessionDoorsFor, onAllSessions, onSkills, skillsCant, onOpenInstructionFile, onClose, embedded, onRepoChange,
 }: Props) {
-  const primaryRepos = repos.filter((r) => r.isPrimary);
+  const primaryRepos = repos.filter(isCodeRepo);
   // A worktree can be badged too, so the picker (primaries only) may not list
   // the id we were handed — fall back rather than render an empty select.
   const [repoId, setRepoId] = useState(
@@ -360,7 +360,7 @@ export function SetupSheet({
               repo's first-parent history again. The current value stays listed
               (`RepoSelect` keeps it) when the sheet was opened on a worktree. */}
           <RepoSelect
-            repos={repos.filter((r) => r.isPrimary || r.id === repoId)}
+            repos={repos.filter((r) => isCodeRepo(r) || r.id === repoId)}
             value={repos.find((r) => r.id === repoId)?.worktreePath ?? ""}
             onChange={(dir) => { const r = repos.find((x) => x.worktreePath === dir); if (r) { setRepoId(r.id); onRepoChange?.(r.id); } }}
             aria-label="repo"

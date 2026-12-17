@@ -140,6 +140,13 @@ const ROUTES = [
   // The reach guard (reachguard.ts): the outage log, and the guard's data-free, local-only poke.
   "GET /api/host/outages",
   "POST /api/host/reach-guard/poke",
+  // An existing folder becomes a workspace (`workspace.ts`, R-workspaces-001/003); never in passive.ts.
+  "POST /api/workspace/add",
+  "GET /api/workspace/topics",
+  "POST /api/workspace/topic",
+  // "Make it a repo" (R-workspaces-005): the GET draws the confirm, the POST moves; never in passive.ts.
+  "GET /api/workspace/promote",
+  "POST /api/workspace/promote",
   // The repo scope: resolves the target, then the table below (relative to it).
   "* /api/repos/:id/*",
   "POST /api/repos/:id/archive/bookmark",

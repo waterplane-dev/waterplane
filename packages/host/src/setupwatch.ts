@@ -202,7 +202,7 @@ export class SetupWatcher {
     if (this.sweeping) return;
     this.sweeping = true;
     try {
-      const targets = (await discoverTargets(this.root)).filter((t) => t.isPrimary);
+      const targets = (await discoverTargets(this.root)).filter((t) => t.isPrimary && t.kind !== "workspace"); // a workspace has no setup reading (R-workspaces-002)
       const live = new Set(targets.map((t) => key(t.worktreePath)));
       let pruned = false;
       for (const wt of [...this.entries.keys()]) {

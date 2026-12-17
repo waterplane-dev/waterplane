@@ -87,3 +87,7 @@ test("the skill says how an app reaches the phone and that its updates are quiet
   assert.match(SKILL, /never from general Android\s+knowledge/);
   assert.match(SKILL, /You cannot see the phone's half/);
 });
+
+test("the repo text points a person with a loose idea at a workspace", () => {
+  assert.match(SKILL, /## Workspaces: where non-coding work lives/);
+});

@@ -8,8 +8,8 @@ unique across packages.
 
 ## api.ts → `webapi/`
 
-`api` was one 750-line object literal. It is now `{ ...sessionsApi, ...statsApi, ... }` over nine
-slices, in the original member order (pinned). Each slice is `export const xApi = { ... }`:
+`api` was one 750-line object literal. It is now `{ ...sessionsApi, ...statsApi, ... }` over
+its slices (one row each below, pinned by `tools/webclientpins.test.mjs`), in the original member order (pinned). Each slice is `export const xApi = { ... }`:
 
 | slice | holds |
 |---|---|
@@ -17,13 +17,15 @@ slices, in the original member order (pinned). Each slice is `export const xApi 
 | `webapiStats` | token stats, usage log, windows |
 | `webapiFiles` | inbox/outbox, uploads, sweep, host store |
 | `webapiRepos` | new folder/repo/worktree, onboarding, the `abs()` URLs |
+| `webapiWorkspace` | add a workspace, its topics, make a topic a repo |
 | `webapiGit` | git review |
 | `webapiTree` | conversation archive, worktree tree |
 | `webapiRepoOps` | branches, secrets, compliance, setup prefs, repo health |
 | `webapiHost` | host stat, screenshot, readText, dictate, clipboard |
 | `webapiNet` | speed test, netstats, push, pair, peers, devices |
+| `webapiPlugins` | the plugin manager and a plugin's own routes |
 
-Support: `webapiFetch` (`nfetch`, `jget`, `jpost`, `jpostOk`, `jdel` — the counted, fused fetch),
+Support: `webapiFetch` (`nfetch`, `jget`, `jgetBody`, `jpost`, `jpostOk`, `jdel` — the counted, fused fetch),
 `webapiBg` (`bgFetch`, `bgJson`), `webapiClipboard` (`copyText`), `webapiTypes` (every exported type).
 
 Rules kept: every `/api/...` URL stays a literal direct call argument inside its slice (the demo

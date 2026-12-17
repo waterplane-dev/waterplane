@@ -7,7 +7,7 @@ import { BudgetField } from "../BudgetField";
 import { useEffect, useRef, useState } from "react";
 import { budgetChipWords, capOnStart, keptNoteAt, keptOnEdit, launchSpendUnit, launchWindowsOff, sendBackend, type KeptCap } from "../budgetInput";
 import { SetWarn } from "../SettingsKit";
-import { RepoPicker, RepoSelect } from "../RepoPicker";
+import { RepoPicker, RepoSelect, sweepDirs, targetNoun } from "../RepoPicker";
 import { Unavailable } from "../Unavailable";
 import { clockSessionNote, budgetOfTarget, launchOfTarget, targetWords, withBudget, withLaunch } from "../sendIntent";
 import { Empty } from "../Empty";
@@ -140,7 +140,7 @@ export function ToSection({ m }: { m: SendSheetModel }) {
               ? firstSession(live, seed.cwdHint)
               : k === "repo"
                 ? withLaunch(withBudget({ kind: "repo", cwd: cwdOf(target, repos, seed.cwdHint) }, budgetOfTarget(target)), launchOnReturn(target, seed.target))
-                : withLaunch(withBudget({ kind: "repos", dirs: dirsOf(target, seed.cwdHint) }, budgetOfTarget(target)), launchOnReturn(target, seed.target)))} />
+                : withLaunch(withBudget({ kind: "repos", dirs: sweepDirs(repos, dirsOf(target, seed.cwdHint)) }, budgetOfTarget(target)), launchOnReturn(target, seed.target)))} />
           {/* The missing segment, as the sentence it is. `Unavailable` is the
               house form for exactly this — what a surface cannot do, said
               without being asked for, never a shape you can aim a thumb at. */}
@@ -168,7 +168,7 @@ export function ToSection({ m }: { m: SendSheetModel }) {
           {target.kind === "repo" && (
             <>
               <RepoSelect repos={repos} home={seed.cwdHint ?? null} value={target.cwd} worktreeFilter
-                onChange={(dir) => setTarget({ ...target, cwd: dir })} aria-label="repo" />
+                onChange={(dir) => setTarget({ ...target, cwd: dir })} aria-label={targetNoun(repos, target.cwd)} />
               {/* The one thing that was genuinely different about the retired
                   *work item* target: joining what the repo already knows.
                   `claude --continue`, so it needs no live session and nothing

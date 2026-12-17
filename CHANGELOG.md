@@ -5,6 +5,17 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.47
+
+### New
+
+- **Workspaces hold the work that does not belong in a repo.** They are listed above your repos, and one called Workspace is set up for you. You can also add a new one or use a folder you already have.
+- **Each topic in a workspace gets its own folder.** New session asks for a new or recent topic, and files you send and get back stay with it. Where the workspace uses local git, the topic is committed when the session ends, leaving out files over 25 MB.
+- **A topic can become a repo when it grows.** "Make it a repo" on its row moves the folder out and commits it. It creates no remote.
+- **Workspaces also work with a local model.** It can fetch web pages there. If Claude Code is signed out and Ollama has a model, a new workspace session uses it unless you pick another.
+- **You can turn a picture before you send it.** A key in the marking screen rotates it a quarter turn, and your marks turn with it.
+- **Decision records are easier to start and find.** A repo's set-up page and new projects offer to set them up, and a switch at the top moves between requirements and decisions.
+
 ## 0.1.46
 
 ### New

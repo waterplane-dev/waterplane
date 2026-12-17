@@ -49,8 +49,9 @@ import { baseName } from "../../format.ts";
 import { pickShell, type ReturnTo } from "./shellTab.ts";
 import { rememberShell, shellTabs } from "./shellReturn.ts";
 import { useAfterStart } from "./afterStart.ts";
-import { DIRTY_PEEK_MS, answeredBudget, chainToast, driftLine, forkQueueLabel, forkTitle, forkToast, launchVerdict, ownLaunch, relaunchPrompt, relaunchResume, resetLines, resumeForShell, splitChain } from "./launchPlan.ts";
+import { DIRTY_PEEK_MS, answeredBudget, chainToast, driftLine, forkQueueLabel, forkTitle, forkToast, launchVerdict, ownLaunch, relaunchPrompt, relaunchResume, mergeLaunch, reopenCantWords, resetLines, resumeForShell, splitChain } from "./launchPlan.ts";
 import { offerRepoSetup } from "../../features/repoSetup";
+import { askTopicFirst } from "./topicFirst.ts";
 
 /** What a shell tap says on a desktop whose host lists no shell backend. */
 const SHELL_CANT = "This desktop can’t open a shell — it needs an update.";
@@ -162,13 +163,7 @@ export function useLaunch(deps: LaunchDeps) {
       .catch(() => { setReposFailAt(Date.now()); /* keep the last snapshot — `reposAt` stays where it was, so its age keeps growing */ });
   }
   function setLaunchOpt(patch: Partial<LaunchOpts>) {
-    setLaunch((l) => {
-      const n: LaunchOpts = { ...l, ...patch };
-      // Drop empty selections so we fall back to Claude Code defaults.
-      (Object.keys(n) as (keyof LaunchOpts)[]).forEach((k) => { if (!n[k]) delete n[k]; });
-      lsSetJson(LS.launch, n);
-      return n;
-    });
+    setLaunch((l) => { const n = mergeLaunch(l, patch); lsSetJson(LS.launch, n); return n; });
   }
   /**
    * The launch opts as they may go on the wire (`backendCaps.launchFor`).
@@ -256,9 +251,17 @@ export function useLaunch(deps: LaunchDeps) {
     /** `onCancel`: what to do if the question is DISMISSED rather than
      *  answered. A caller that was holding words for this tap passes the way
      *  back to them; one that was holding nothing passes nothing. */
-    opts: { resume?: boolean; override?: boolean; launch?: LaunchOpts; onCancel?: () => void; budget?: SessionBudget },
+    /** `topicIn`: the folder this start is for. A WORKSPACE's own root asks its TOPIC first, R-workspaces-004,
+     *  see topicFirst.ts, then the launch ask; `run` gets the launch WITH the topic and this returns true even
+     *  when no launch ask follows. `skip`: a resume or companion. EVERY start site passes it. */
+    opts: { resume?: boolean; override?: boolean; launch?: LaunchOpts; topicIn?: { cwd: string; skip: boolean }; onCancel?: () => void; budget?: SessionBudget },
     run: (launch: LaunchOpts, budget?: AskedBudget) => void,
   ): boolean {
+    const l0 = opts.launch;
+    if (opts.topicIn && l0 && askTopicFirst(deps.repos, isShellBackend(backendsRef.current, l0.backend), opts.topicIn.cwd, l0, opts.topicIn.skip, (withTopic) => {
+      const runT = (l: LaunchOpts, b?: AskedBudget) => run({ ...l, topic: withTopic.topic }, b);
+      if (!askLaunchFirst(title, { ...opts, launch: withTopic, topicIn: undefined }, runT)) runT(withTopic);
+    }, opts.onCancel)) return true;
     // **A backend the host says cannot start now is not started.** The launch ask
     // is off by default, so its Start-replacing sentence is not on the path most
     // taps take; without this the create is queued and the session dies inside
@@ -350,13 +353,8 @@ export function useLaunch(deps: LaunchDeps) {
    * reopen button beside it works, it is simply less precise than it looks.
    */
   const reopenCant = (r: { cwd: string; launch?: LaunchOpts; claudeSessionId?: string; backendSessionId?: string; unadopted?: string }) => {
-    // A still-running pane the host could not take back (its backend's plugin is
-    // not running) says so, in the host's own sentence, before anything else.
-    if (r.unadopted) return createElement(CantInline, null, r.unadopted);
-    if (isShellBackend(backends, r.launch?.backend)) return null; // a fresh shell, nothing approximate about it
-    if (resumeIdOf(r)) return null;
-    const reason = capReason(backends, r.launch?.backend, "resumePick");
-    return reason ? createElement(CantInline, null, reason) : null;
+    const why = reopenCantWords(backends, r, resumeIdOf(r));
+    return why ? createElement(CantInline, null, why) : null;
   };
   /* What the NEW-SESSION model control may offer now lives in `ModelField`,
      which the per-session ask shares. The pair that stood here offered
@@ -400,17 +398,18 @@ export function useLaunch(deps: LaunchDeps) {
     // Asked BEFORE the pending screen, not after: the screen is the session, and
     // one that appears while the question is still up is a session already
     // started under the defaults the question exists to override.
-    // The sheet SAYS the repo as it is shown ("Start waterplane"): `askLaunchFirst` does that rewording, once, from the folder-named title.
-    if (askLaunchFirst(repoStartTitle(t), { launch }, (l, b) => openRepoWith(t, l, b ?? undefined, offerSetup))) return;
-    openRepoWith(t, launch, undefined, offerSetup);
+    // `askLaunchFirst` words the sheet from the folder-named title ("Start waterplane") and asks a workspace's TOPIC first.
+    const runRepo = (l: LaunchOpts, b?: AskedBudget) => openRepoWith(t, l, b ?? undefined, offerSetup && l.topic === undefined);
+    if (askLaunchFirst(repoStartTitle(t), { launch, topicIn: { cwd: t.worktreePath, skip: false } }, runRepo)) return;
+    runRepo(launch);
   }
   /** The rest of `openRepo`, once the launch is settled — by the defaults, or by
    *  the answer to `askLaunchFirst`. */
   function openRepoWith(t: RepoTarget, launch: LaunchOpts, budget?: SessionBudget, offerSetup = false) {
-    const createAck = newAckId();
+    const createAck = newAckId(), title = launch.topic ?? repoBranchLabel(t); // a workspace start is named for the TOPIC it carries
     const offline = queueOp(
-      createOp({ cwd: t.worktreePath, title: repoBranchLabel(t), launch, ...(budget ? { budget } : {}) }),
-      `create:${t.worktreePath}`, `open ${repoBranchLabel(t)}`, { cwd: t.worktreePath, focus: true, ackId: createAck },
+      createOp({ cwd: t.worktreePath, title, launch, ...(budget ? { budget } : {}) }),
+      `create:${t.worktreePath}`, `open ${title}`, { cwd: t.worktreePath, focus: true, ackId: createAck },
     );
     if (offline) track("action:repo.new.offline");
     enterPending(createAck);
@@ -507,7 +506,7 @@ export function useLaunch(deps: LaunchDeps) {
     if (resume && isShellBackend(backendsRef.current, launchOverride?.backend)) {
       ({ resume, mode: resumeMode, id: resumeSessionId } = resumeForShell(true, resume, resumeMode, resumeSessionId));
     }
-    if (askLaunchFirst(title, { resume, override: !!launchOverride, launch: launchOverride ?? launch },
+    if (askLaunchFirst(title, { resume, override: !!launchOverride, launch: launchOverride ?? launch, topicIn: { cwd, skip: resume || !!companionOf } },
       (l, b) => { openCwd(cwd, title, resume, resumeMode, l, resumeSessionId, answeredBudget(b, budget), companionOf, onCreated); })) return null;
     track(resume ? "action:session.resume" : "action:session.new");
     const createAck = newAckId();
@@ -692,7 +691,8 @@ export function useLaunch(deps: LaunchDeps) {
     // would be a second copy of this function's rules.
     // The caller's budget STARTS the ask's field and the ask's answer wins
     // (`null` is "asked, and none"); a launch that was never asked keeps it.
-    if (askLaunchFirst(title, { override: !!launchOverride, launch: launchOverride ?? launch, onCancel, budget },
+    // A workspace's folder asks its topic first, inside `askLaunchFirst`; a sweep never reaches here (`sweepRepos`).
+    if (askLaunchFirst(title, { override: !!launchOverride, launch: launchOverride ?? launch, onCancel, budget, topicIn: { cwd, skip: !!resume } },
       (l, b) => startSessionWithPrompt(cwd, title, prompts, sequential, l, resume, onCancel, answeredBudget(b, budget), onCreated))) return;
     const opts = launchOverride ?? launch;
     track("action:session.newprompt");

@@ -203,6 +203,13 @@ export interface LaunchRequest {
    * says how it reached its CLI (`instructionsVia`). Absent = "" (a test, `--doctor`).
    */
   readonly instructions?: string;
+  /**
+   * The launch is in a workspace (a workspace folder or a topic of one, `workspace.ts`
+   * `isWorkspaceCwd`): the claude backends hand the WORKSPACE plugin dir instead of the repo
+   * one, and `claude-local` keeps `WebFetch` in its lean tool list. Absent = a repo launch,
+   * byte-identical to before workspaces.
+   */
+  readonly workspace?: boolean;
 }
 
 /** One file the HOST writes before the spawn (`launchfiles.ts`): `session:<name>` lands in

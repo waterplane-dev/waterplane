@@ -104,6 +104,9 @@ export const ONBOARD_START_SCOPE = "onboard.start";
 export const ONBOARD_RESUME_SCOPE = "onboard.resume";
 /** `PUT /api/askrules`, bound to the list's `rev` (`askrules.ts`). */
 export const ASK_RULES_SCOPE = "askrules";
+/** `POST /api/workspace/promote`: the sheet that named the topic and its new repo is the consent screen. */
+export const PROMOTE_SCOPE = "workspace.promote";
+export const promoteBind = (workspace: string, topic: string) => `${workspace}\0${topic}`;
 export const fixBind = (worktree: string, fixId: string) => `${worktree}\0${fixId}`;
 
 /** A report the phone will draw: one token per confirm-gated fix it offers, for that worktree. */

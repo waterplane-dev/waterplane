@@ -34,7 +34,7 @@ Steps ([full](../../../docs/notes/web-architecture.md#adding-a-feature-step-by-s
   **A button is `Button`, a row `Row`/`RowTitle`/`RowSub`, a note `Hint`/`SetNote`/`SetWarn` (layout line `SetLine`), a chip `Tag`**; raw only
   with a reason in a comment ([why](../../../docs/notes/web-architecture.md#the-kit-one-component-per-repeated-pattern)).
 - `sdk/` — an extension's web half imports only `@waterplane/sdk` (the `sdk/index.ts` barrel: `core()`, `createStore`/`useStore`, `usePref`, `pluginClient`, `extStorage`, …), `@waterplane/kit`, `@waterplane/shared`, react(-dom) and lucide-react; a feature imports `sdk` by its index, never `sdk/<file>`.
-- `webapi/` — `api.ts` (src root) spreads 9 slices; the rest are helpers. A new endpoint's call goes in the slice of its SUBJECT as a literal
+- `webapi/` — `api.ts` (src root) spreads its slices (listed in webclient-architecture.md, pinned); the rest are helpers. A new endpoint's call goes in the slice of its SUBJECT as a literal
   `/api/...` argument (`demo/contract.test.mjs`); raw `fetch` is lint-banned elsewhere.
 - `demo/` — never branch UI on demo; own chunk, never lazy.
 

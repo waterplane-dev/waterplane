@@ -15,11 +15,12 @@
  * itself stays in `main.ts`.
  */
 import { statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import type { BuildRun, NewImage, PullItem } from "@waterplane/shared";
 import { buildAttentionKey } from "@waterplane/shared";
 import { discoverArtifacts, discoverArtifactsAsync, isMarkdownPath } from "../files.js";
 import { targetId } from "../repos.js";
+import { transportFileRef } from "../workspacetopic.js";
 import { catchUpCandidates } from "../autopull.js";
 import type { ServerCtx } from "./ctx.js";
 import type { NotifyParams } from "../routes/types.js";
@@ -118,12 +119,15 @@ export function createScan(ctx: ServerCtx) {
   });
 
   /** Offer a repo's freshly-detected files to its auto-pull rule. Repo identity is
-   *  derived the same way every other artifact reference does it (`targetId`), so
-   *  the queued item's `repoId` is directly usable against the artifact endpoint. */
+   *  derived the same way every other artifact reference does it (`transportFileRef`: a
+   *  topic session is addressed as its workspace, the topic leading `relPath`), so the
+   *  queued item's `repoId` is directly usable against the artifact endpoint and the
+   *  rule is read from the target that owns it. `files` are relative to `cwd`. */
   function considerPull(cwd: string, files: { name: string; relPath: string; size: number; mtime: number }[], source: "outbox" | "build"): void {
     if (!files.length) return;
     try {
-      ctx.autopull.consider({ repoId: targetId(cwd), repoDir: cwd, repoName: basename(cwd) }, files, source);
+      const { repoId, repoDir, repoName } = transportFileRef(cwd, "");
+      ctx.autopull.consider({ repoId, repoDir, repoName }, files.map((f) => ({ ...f, relPath: transportFileRef(cwd, f.relPath).relPath })), source);
     } catch { /* a pull rule must never break a turn end or a build */ }
   }
 
@@ -180,7 +184,7 @@ export function createScan(ctx: ServerCtx) {
    *  is new. A snapshot taken under a different scope (or none) is re-seeded and
    *  this round queues nothing — "new" has to mean new, not "first look". */
   async function pullNewFiles(id: string, cwd: string): Promise<void> {
-    const cfg = ctx.autopull.config(cwd);
+    const cfg = ctx.autopull.config(transportFileRef(cwd, "").repoDir);
     if (!cfg.enabled) return;
     const found = await scanPullCandidates(cwd, cfg.scope);
     const prev = pullSeen.get(id);
@@ -211,12 +215,17 @@ export function createScan(ctx: ServerCtx) {
    * the queue.
    */
   async function pullCatchUp(cwd: string): Promise<PullItem[]> {
-    const cfg = ctx.autopull.config(cwd);
+    const ref = transportFileRef(cwd, "");
+    const { repoId, repoDir, repoName } = ref;
+    const cfg = ctx.autopull.config(repoDir);
     if (!cfg.enabled) return [];
-    const repo = { repoId: targetId(cwd), repoDir: cwd, repoName: basename(cwd) };
+    const repo = { repoId, repoDir, repoName };
     const queued: PullItem[] = [];
     try {
-      queued.push(...ctx.autopull.consider(repo, catchUpCandidates(await scanPullCandidates(cwd, cfg.scope)), "outbox"));
+      // `ref.relPath` is the prefix every file of this cwd gets ("<topic>/" for a topic, "" otherwise): resolved
+      // ONCE, not per scanned file (up to 1000, each a marker read), because the cut to three comes after.
+      const found = (await scanPullCandidates(cwd, cfg.scope)).map((f) => ({ ...f, relPath: ref.relPath + f.relPath }));
+      queued.push(...ctx.autopull.consider(repo, catchUpCandidates(found), "outbox"));
       if (cfg.builds) {
         const run = ctx.builds.runsFor(cwd).find((r) => r.status === "done" && r.artifacts?.length);
         const arts: { name: string; relPath: string; size: number; mtime: number }[] = [];

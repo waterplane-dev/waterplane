@@ -1,10 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import type { RepoTarget } from "@waterplane/shared";
-import { branchLabel, repoBranchLabel, repoShown, withShownName } from "@waterplane/shared";
+import { isWorkspaceTarget, type RepoTarget } from "@waterplane/shared";
+import { orderRepos, repoBranchLine, repoOptionLabel, repoTitle, sweepRepos, visibleRepos } from "./core/send/repoPickerWords";
 import { Empty } from "./Empty";
 import { RowTitle, RowSub } from "./kit/Row";
 import { Hint } from "./kit/Hint";
+
+export { orderRepos, repoBranchLine, repoOptionLabel, repoTitle, sweepDirs, sweepRepos, targetNoun, visibleRepos } from "./core/send/repoPickerWords";
 
 /**
  * **Which repo?** — asked once, in one place.
@@ -39,31 +41,6 @@ import { Hint } from "./kit/Hint";
  * and not the markup is the point: they cannot drift, and neither one is forced
  * into the other's shape.
  */
-
-/** Primaries, plus any worktree that is currently picked (never hide a choice). */
-export function visibleRepos(repos: RepoTarget[], withWorktrees: boolean, keep: readonly string[] = []): RepoTarget[] {
-  if (withWorktrees) return repos;
-  const keepSet = new Set(keep);
-  return repos.filter((r) => r.isPrimary || keepSet.has(r.worktreePath));
-}
-
-/** `home` first, everything else in the order it arrived. */
-export function orderRepos(repos: RepoTarget[], home?: string | null): RepoTarget[] {
-  if (!home) return repos;
-  const at = repos.findIndex((r) => r.worktreePath === home);
-  if (at < 0) return repos;
-  const homeRepo = repos[at];
-  if (!homeRepo) return repos;
-  return [homeRepo, ...repos.slice(0, at), ...repos.slice(at + 1)];
-}
-
-/** The title a repo row carries: its name, or its branch when it is a worktree. */
-export const repoTitle = (r: RepoTarget) => (r.isPrimary ? repoShown(r) : r.branch);
-/** The line under it — the other half of the same two facts, or nothing when
- *  the branch is the ordinary one (`shared/naming.ts`'s `branchLabel`). */
-export const repoBranchLine = (r: RepoTarget) => (r.isPrimary ? (branchLabel(r) ?? "") : `worktree · ${repoShown(r)}`);
-/** The `<option>` label: both facts on one line, since a select has one. */
-export const repoOptionLabel = (r: RepoTarget) => repoBranchLabel(withShownName(r));
 
 /** Does this list hold anything the worktree toggle would reveal? */
 const hasWorktrees = (repos: RepoTarget[]) => repos.some((r) => !r.isPrimary);
@@ -126,9 +103,11 @@ export function RepoPicker({
     [selected, home, value],
   );
   const listed = useMemo(
-    () => visibleRepos(ordered, !offerFilter || withWorktrees, keep),
-    [ordered, offerFilter, withWorktrees, keep],
+    () => visibleRepos(multi ? sweepRepos(ordered, selected) : ordered, !offerFilter || withWorktrees, keep),
+    [ordered, offerFilter, withWorktrees, keep, multi, selected],
   );
+  // A sweep names repos only; say what it leaves out, as a filtered list does (R-workspaces-004).
+  const leftOut = multi ? repos.filter((r) => isWorkspaceTarget(r) && !selected.includes(r.worktreePath)).length : 0;
   const sel = useMemo(() => new Set(selected), [selected]);
 
   const toggle = (r: RepoTarget) => {
@@ -163,6 +142,7 @@ export function RepoPicker({
           </span>
         </div>
       )}
+      {leftOut > 0 && <Hint>{leftOut === 1 ? "A workspace is left out" : `${leftOut} workspaces are left out`}: each task there starts in its own topic folder, which a sweep cannot ask for. Start one from its card on Home.</Hint>}
       <div className={listClass}>
         {listed.map((r) => {
           const isHome = !!home && r.worktreePath === home;

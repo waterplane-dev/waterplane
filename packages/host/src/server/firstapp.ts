@@ -9,6 +9,7 @@
  */
 import { OnboardManager, makeOnboardDeps } from "../onboard.js";
 import { hostStateDir } from "../branddirs.js";
+import { startDefaultWorkspace } from "../workspacedefault.js";
 import type { ServerCtx } from "./ctx.js";
 
 export function createFirstApp(ctx: ServerCtx): OnboardManager {
@@ -33,5 +34,6 @@ export function createFirstApp(ctx: ServerCtx): OnboardManager {
     broadcast: (job) => ctx.broadcast({ t: "onboard.progress", job }),
   }));
   if (!ctx.DOCTOR) ob.boot();
+  if (!ctx.DOCTOR) void startDefaultWorkspace(ctx.ROOT);
   return ob;
 }

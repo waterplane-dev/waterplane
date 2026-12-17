@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, Loader2, Rocket } from "lucide-react";
-import type { BackendInfo, NewProjectOptions, RepoTarget } from "@waterplane/shared";
+import { isCodeRepo, type BackendInfo, type NewProjectOptions, type RepoTarget } from "@waterplane/shared";
 import { api, isOffline } from "../../api";
 import { track } from "../../usage";
 import { SheetHead } from "../../Sheet";
@@ -53,14 +53,15 @@ export function NewMenu({ root, repos, onOpen, onChanged, onClose, backends, bac
   const [picks, setPicks] = useState(() => newProjectPicks(lsJson(LS.newProjectPicks, null)));
   const options = extras.data?.options ?? [];
   const ticked = initSetup ? tickedOptions(options, picks) : [];
-  const [repoId, setRepoId] = useState(repos[0]?.id ?? "");
+  // A worktree branches from a CODE repo: a workspace is never offered (R-workspaces-002), nor chosen by default.
+  const primaryRepos = repos.filter(isCodeRepo);
+  const [repoId, setRepoId] = useState(primaryRepos[0]?.id ?? "");
   const [branch, setBranch] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   /** A created repo we did NOT auto-open because git had something to say. */
   const [made, setMade] = useState<{ path: string; title: string; offerSetup: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const primaryRepos = repos.filter((r) => r.isPrimary);
   const verb = tab === "clone" ? "Clone & open" : tab === "repo" ? "Create project & open" : tab === "folder" ? "Create folder" : "Create worktree & open";
   /** What the form still needs before its one verb can run — said, never greyed (`Unavailable.tsx`). */
   const missing = tab === "worktree"

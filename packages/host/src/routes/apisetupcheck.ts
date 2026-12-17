@@ -30,7 +30,7 @@ export const SETUP_CHECK_ROUTES: readonly ApiEntry[] = [
   // `hidden` = repo ids the phone hides from its launcher (left out, and counted back).
   route("GET", "/api/setupcheck/repos", async ({ res, url }, ctx) => {
     const hidden = new Set((url.searchParams.get("hidden") || "").split(",").filter(Boolean));
-    const targets = (await discoverTargets(ctx.root)).filter((t) => t.isPrimary);
+    const targets = (await discoverTargets(ctx.root)).filter((t) => t.isPrimary && t.kind !== "workspace");
     const shown = targets.filter((t) => !hidden.has(t.id));
     const v = await storeOf(ctx).getAll(shown.map((t) => ({ id: t.id, name: repoShown(t), worktree: t.worktreePath })));
     const inputs: RollupInput[] = shown.flatMap((t): RollupInput[] => {

@@ -31,6 +31,9 @@ export const SHARED = BRAND.sharedDirName;
  * ack ledger, sessions and settings. Pinned here, every `join(ROOT, STATE, …)`
  * a script reads stays the file the host wrote.
  */
+// The default workspace (`workspace.ts`) would add a target to every throwaway root and break every count of
+// repos: off for the whole suite, spawned hosts inherit it. `e2e-workspaces.mjs` turns it back on.
+process.env[`${BRAND.envPrefix}WORKSPACE_DEFAULT`] ??= "0";
 export const rootEnv = (root) => ({ [E.ROOT]: root, [E.STATE_DIR]: join(root, BRAND.stateDirName) });
 /** Prefix of every phone-synced settings key (`${LS}pad`). */
 export const LS = BRAND.storagePrefix;

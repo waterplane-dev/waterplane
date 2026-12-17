@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ExternalSession, Intent, RepoTarget, SessionInfo } from "@waterplane/shared";
-import { HORIZON_LABEL, horizonLead, horizonWords, repoLabel, repoShown } from "@waterplane/shared";
+import { HORIZON_LABEL, horizonLead, horizonWords, isWorkspaceTarget, repoLabel, repoShown } from "@waterplane/shared";
 import { createStore, useStore, type Store } from "../../sdk";
 import { COLLAPSED_REPOS_KEY, SESSION_DRAG_MS, SESSION_ORDER_KEY, loadCollapsedRepos, loadSessionOrder } from "../../localState";
 import { matchesFilterKind, resumeIdOf, sessionStatus, type SessionFilter } from "../../sessionFacts";
@@ -323,11 +323,12 @@ export function useLauncherModel(p: LauncherProps) {
     () => repoGroupsOf(shownSessions, visibleRepos, !!statusFilter || textOn, sessionRepoName,
       statusFilter?.status === "worktrees" && statusFilter.repo ? [statusFilter.repo]
         : textOn && !statusFilter ? visibleRepos.filter((r) => matchesText(textQuery, [repoLabel(r), r.displayName, r.branch])).map((r) => repoLabel(r)) : [],
-      openByRepo, pinnedRepos),
+      openByRepo, pinnedRepos, new Set(visibleRepos.filter(isWorkspaceTarget).map((r) => repoLabel(r)))),
     [shownSessions, visibleRepos, statusFilter, repos, textQuery, openByRepo, pinnedRepos], // eslint-disable-line react-hooks/exhaustive-deps -- `sessionRepoName` closes over `repos`, `textOn` derives from `textQuery`
   );
-  // The repos on screen right now: a pin names a place only among these (`RepoPin`).
-  const groupNames = useMemo(() => new Set(repoGroups.map((g) => g.repoName)), [repoGroups]);
+  // The REPOS on screen right now: a pin names a place only among these (`RepoPin`). A workspace always sorts above
+  // every repo whatever the pins say, so it is neither a place to name nor a card that pins.
+  const repoGroupNames = useMemo(() => new Set(repoGroups.filter((g) => !g.workspace).map((g) => g.repoName)), [repoGroups]);
   const allReposCollapsed = repoGroups.length > 0 && repoGroups.every((g) => collapsedRepos.has(g.repoName));
   const noRepoCollapsed = repoGroups.every((g) => !collapsedRepos.has(g.repoName));
 
@@ -572,7 +573,7 @@ export function useLauncherModel(p: LauncherProps) {
     // names
     repoForCwd, sessionRepo, sessionRepoName, sessionRepoLabel, sessionRowBranch, sessionRowTitle,
     // the list
-    visibleSessions, hiddenSessions, sortedSessions, shownSessions, repoGroups, groupNames, allReposCollapsed, noRepoCollapsed, primaryRepo, worktreesOf, shownOf,
+    visibleSessions, hiddenSessions, sortedSessions, shownSessions, repoGroups, repoGroupNames, allReposCollapsed, noRepoCollapsed, primaryRepo, worktreesOf, shownOf,
     attentionByRepo, waitingTotal, repliesBySession, waitingRepliesByRepo, waitingRepliesTotal, blockedTotal, codingTotal,
     starredByRepo, starredTotal, flaggedByRepo, flaggedTotal, sessionNumbers, shellsTotal, queuedByRepo, rescuedByRepo, intentById,
     visibleExternal, openFocusWindow, clearFocus,

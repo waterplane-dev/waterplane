@@ -212,3 +212,44 @@ test("a --model with cmd.exe metacharacters is refused before any spawn; real id
     assert.equal(plan({ launch: { model: ok } }).args[plan({ launch: { model: ok } }).args.indexOf("--model") + 1], ok);
   }
 });
+
+// ── Workspaces (R-workspaces-006, R-workspaces-007) ──────────────────────────────────────────
+const WS_PLUGIN = ["--plugin-dir", join(process.env[envName("CONFIG_DIR")], "claude-plugin-workspace")];
+const lean = async () => {
+  process.env[envName("CLAUDE_LOCAL_KEEP_ALIVE")] = "off";
+  const m = await import("../dist/backends/claude-local.js");
+  m.measureDeps.measure = async () => null;
+  return m;
+};
+
+/** An argv with the minted session id blanked and the value after `flag` replaced. */
+const norm = (a, ...flags) => a.map((x, i) => (a[i - 1] === "--session-id" || flags.includes(a[i - 1]) ? "_" : x));
+
+test("R-workspaces-006: a workspace claude launch passes the workspace plugin dir, never the repo one", () => {
+  const ws = plan({ workspace: true }).args;
+  assert.deepEqual(ws.slice(ws.indexOf("--plugin-dir")), WS_PLUGIN);
+  assert.equal(ws.filter((a) => a === "--plugin-dir").length, 1, "one plugin dir");
+  assert.ok(!ws.includes(PLUGIN[1]), "the repo plugin dir is not passed");
+  assert.deepEqual(plan({}).args.slice(-2), PLUGIN, "a repo launch is as before");
+  assert.deepEqual(norm(plan({ workspace: false }).args), norm(plan({}).args), "workspace: false is a repo launch");
+  assert.deepEqual(norm(ws, "--plugin-dir"), norm(plan({}).args, "--plugin-dir"), "nothing else differs");
+});
+
+test("R-workspaces-007, R-workspaces-013: claude-local on a workspace adds WebFetch to the lean tools and nothing else; a repo launch is unchanged", async () => {
+  const { claudeLocalBackend, claudeLocalLeanArgs } = await lean();
+  const req = { launch: { model: "qwen3:8b" }, hookPort: PORT };
+  const repo = claudeLocalBackend.prepare(req).args;
+  const ws = claudeLocalBackend.prepare({ ...req, workspace: true }).args;
+  const tools = (a) => a[a.indexOf("--tools") + 1];
+  assert.equal(tools(repo), "Read,Edit,Write,Bash,Grep,Glob,Skill", "repo lean list unchanged");
+  assert.equal(tools(ws), "Read,Edit,Write,Bash,Grep,Glob,Skill,WebFetch");
+  assert.ok(!tools(ws).includes("WebSearch"));
+  const at = ws.indexOf("--append-system-prompt");
+  assert.ok(at > 0 && ws[at + 1].includes("outbox"), "the workspace text rides always-on, so a local model need not choose to read it");
+  assert.equal(repo.includes("--append-system-prompt"), false, "a repo launch carries none");
+  const wsRest = [...ws.slice(0, at), ...ws.slice(at + 2)];
+  assert.deepEqual(norm(wsRest, "--tools", "--plugin-dir"), norm(repo, "--tools", "--plugin-dir"), "every other flag is the same");
+  assert.deepEqual(ws.slice(ws.indexOf("--plugin-dir"), ws.indexOf("--plugin-dir") + 2), WS_PLUGIN);
+  assert.deepEqual(repo.slice(repo.indexOf("--plugin-dir"), repo.indexOf("--plugin-dir") + 2), PLUGIN);
+  assert.deepEqual(claudeLocalLeanArgs(), claudeLocalLeanArgs(false), "no argument = repo launch");
+});

@@ -1,7 +1,7 @@
 /**
  * Every writer of the repo-readings feature's stores, and its doors.
  */
-import type { RepoTarget } from "@waterplane/shared";
+import { defaultReadingsRepo, type RepoTarget } from "@waterplane/shared";
 import type { SendSeed } from "../../sendIntent";
 import { core } from "../../sdk";
 import { REPO_HEALTH_EVENT } from "../../demoEntry";
@@ -29,7 +29,7 @@ export function openRepoHealth(repo: RepoTarget): void {
 /** The frame's readings body: aimed at a repo and a section by a section tap (`setupHealth.ts`). */
 export function enterReadings(repoId: string | null, place: HealthPlace): void {
   const w = core().world;
-  const id = repoId ?? setupRepo.get() ?? healthRepo.get()?.id ?? w.activeRepo?.id ?? w.repos.find((r) => r.isPrimary)?.id ?? null;
+  const id = repoId ?? setupRepo.get() ?? healthRepo.get()?.id ?? defaultReadingsRepo(w)?.id ?? null;
   setupRepo.set(id);
   setupAim.set({ region: regionOfSection(place.section) });
 }
@@ -92,7 +92,7 @@ export function bootRepoHealthEvent(): () => void {
   const on = (e: Event) => {
     const c = core();
     const id = (e as CustomEvent<{ repoId?: string | null }>).detail?.repoId ?? null;
-    const repo = (id ? c.world.repos.find((r) => r.id === id) : null) ?? c.world.activeRepo ?? c.world.repos.find((r) => r.isPrimary) ?? null;
+    const repo = (id ? c.world.repos.find((r) => r.id === id) : null) ?? defaultReadingsRepo(c.world);
     if (repo) openRepoHealth(repo);
   };
   window.addEventListener(REPO_HEALTH_EVENT, on);

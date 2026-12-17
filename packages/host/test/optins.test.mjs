@@ -25,13 +25,26 @@ function repo(n, { init = true } = {}) {
 }
 const put = (wt, rel, text) => { mkdirSync(join(wt, rel, ".."), { recursive: true }); writeFileSync(join(wt, rel), text); };
 const commit = (wt) => { git(wt, "add", "."); git(wt, "commit", "-q", "-m", "x"); };
-const deps = (o = {}) => ({ standingPrompts: () => [], fixIds: () => ["requirements"], choices: () => ({}), sentTimes: () => ({}), ...o });
+const deps = (o = {}) => ({ standingPrompts: () => [], fixIds: () => ["requirements", "decisions"], choices: () => ({}), sentTimes: () => ({}), ...o });
 const row = async (wt, id, d) => (await inspectOptIns(wt, d ?? deps())).find((r) => r.id === id);
 
 test("one row per catalog entry, in order", async () => {
   const rows = (await inspectOptIns(repo("all"), deps()));
   assert.deepEqual(rows.map((r) => r.id), OPT_INS.map((d) => d.id));
   for (const r of rows) assert.ok(r.detail.length > 0);
+});
+
+test("decisions: unfit without the fix, off, then on by the skill or by a record", async () => {
+  const wt = repo("dec");
+  assert.equal((await row(wt, "decisions", deps({ fixIds: () => ["requirements"] }))).relevant, false);
+  assert.equal((await row(wt, "decisions")).state, "off");
+  put(wt, "docs/decisions/README.md", "# d");
+  assert.equal((await row(wt, "decisions")).state, "off", "a README is not a record");
+  put(wt, "docs/decisions/2026-12-17-x.md", "# x");
+  assert.match((await row(wt, "decisions")).detail, /holds 1 record\./);
+  const wt2 = repo("dec2");
+  put(wt2, ".claude/skills/decisions/SKILL.md", "# d");
+  assert.equal((await row(wt2, "decisions")).state, "on");
 });
 
 test("requirements: unfit without the fix, off, then on", async () => {

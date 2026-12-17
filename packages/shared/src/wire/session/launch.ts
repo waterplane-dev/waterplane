@@ -32,6 +32,13 @@ export interface LaunchOpts {
    * so an old launch is indistinguishable from launching claude explicitly.
    */
   backend?: string;
+  /**
+   * A workspace launch only (R-workspaces-004): the topic folder to work in. `session.create`'s `cwd` is
+   * then the WORKSPACE; the host makes (or reuses) the direct subfolder of that name, runs the session
+   * there and names the tab after it. Ignored when `cwd` is not a workspace. Never persisted with the
+   * session: its own `cwd` is the topic folder from then on.
+   */
+  topic?: string;
 }
 
 /** A `claude` process running on the host outside waterplane (started in a terminal). */

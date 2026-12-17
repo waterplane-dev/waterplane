@@ -69,6 +69,7 @@ import { hostStateDir } from "./branddirs.js";
 import { listStoreLosses } from "./jsonstore.js";
 import { inRoot } from "./paths.js";
 import { clearThumbCache, thumbCacheUsage } from "./thumbs.js";
+import { DEFAULT_WORKSPACE_FILE } from "./workspace.js";
 
 /** The store directory — the one every store constructor writes under. */
 export function hostStoreDir(root: string): string {
@@ -170,7 +171,7 @@ const LIVE_FILES = new Set([
   // `agentreadings.json`: the pre-shard agent readings, present only until the first boot
   // that seeds `agentreadings/` from it renames it to `.json.migrated` (`agentreadings.ts`).
   "agentreadings.json",
-  "acks.json", "assess.json", "auth.json", "backend-catalogue.json", "backlog-config.json", "backlog.json",
+  "acks.json", "assess.json", DEFAULT_WORKSPACE_FILE, "auth.json", "backend-catalogue.json", "backlog-config.json", "backlog.json",
   "budget.json", "burnwatch.json", "clihealth.json", "closed.json", "contextlimits.json", "ctxwindow.json", "explains.json",
   "installs.json", "intents-archive.jsonl", "intents.json", "lan-browser.json", "lan-identity.json", "lan-tls.json", "launches.json", "limit.json",
   "notify.json", "oracle.json", "peer-jobs.json", "plugins.json", "pr-merges-asked.json", "pulls.json", "push-subs.json", "apns-subs.json", "reviews.json",

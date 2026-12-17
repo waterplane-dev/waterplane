@@ -4,7 +4,7 @@
  * second tap of a ConfirmButton (or a plain fix the host already treats as idempotent), a waive is
  * one reversible tap.
  */
-import { DEFAULT_CONTEXT_LIMITS, remedyPrompt } from "@waterplane/shared";
+import { DEFAULT_CONTEXT_LIMITS, defaultReadingsRepo, isCodeRepo, remedyPrompt } from "@waterplane/shared";
 import type { EvidenceRoute, Finding, FindingScope, RemedyFacts, RepoTarget } from "@waterplane/shared";
 import { api } from "../../api";
 import type { SendSeed } from "../../sendIntent";
@@ -15,7 +15,7 @@ import { agentRowsOf, doorRepoId, landingScope, menuAim, tabOfScope, waiveBody, 
 import { setupCheckAim } from "./store";
 import { leaveHealth, placeHealth, type HealthPlace } from "../../setupHealth";
 
-const primaryIds = (): string[] => core().world.repos.filter((r) => r.isPrimary).map((r) => r.id);
+const primaryIds = (): string[] => core().world.repos.filter(isCodeRepo).map((r) => r.id);
 
 /**
  * **The sheet's own Back steps.** All repos → a rule's repos → a repo (or this machine) is a drill-down,
@@ -185,7 +185,7 @@ export const findingAskKey = (f: Finding, repoId: string | null): string => `set
 export function agentRemedy(f: Finding, repoId: string | null): { ok: true } | { ok: false; why: string } {
   if (f.remedy.kind !== "agent") return { ok: false, why: "no prompt" };
   const c = core();
-  const repo = repoOf(repoId) ?? c.world.activeRepo ?? c.world.repos.find((r) => r.isPrimary) ?? null;
+  const repo = repoOf(repoId) ?? defaultReadingsRepo(c.world);
   if (!repo) return { ok: false, why: REMEDY_NEEDS_REPO };
   const { checkId, label, detail } = f.remedy;
   const prompt = checkRemedyPrompt([{ id: checkId, label, detail, status: "warn", fix: null }], repo.repoName, setupRows());
@@ -209,7 +209,7 @@ export function agentRemedyAll(rows: readonly Finding[], repoId: string | null):
   const picked = agentRowsOf(rows);
   if (picked.length === 0) return { ok: false, why: "no prompt" };
   const c = core();
-  const repo = repoOf(repoId) ?? c.world.activeRepo ?? c.world.repos.find((r) => r.isPrimary) ?? null;
+  const repo = repoOf(repoId) ?? defaultReadingsRepo(c.world);
   if (!repo) return { ok: false, why: REMEDY_NEEDS_REPO };
   const checks = picked.map((f) => {
     const r = f.remedy as Extract<Finding["remedy"], { kind: "agent" }>;
@@ -232,7 +232,7 @@ export function agentRemedyAll(rows: readonly Finding[], repoId: string | null):
 export function seedRemedy(f: Finding, repoId: string | null): { ok: true } | { ok: false; why: string } {
   if (f.remedy.kind !== "seed") return { ok: false, why: "no prompt" };
   const c = core();
-  const repo = repoOf(repoId) ?? c.world.activeRepo ?? c.world.repos.find((r) => r.isPrimary) ?? null;
+  const repo = repoOf(repoId) ?? defaultReadingsRepo(c.world);
   if (!repo) return { ok: false, why: REMEDY_NEEDS_REPO };
   const facts = f.remedy.facts;
   const num = (k: string): number | undefined => (typeof facts[k] === "number" ? (facts[k] as number) : undefined);

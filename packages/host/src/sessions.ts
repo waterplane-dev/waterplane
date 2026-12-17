@@ -33,7 +33,7 @@ import * as boxes from "./sessions/boxes.js"; import * as boxread from "./sessio
 import * as drive from "./sessions/drive.js";
 import * as record from "./sessions/record.js"; import { handlePtyData } from "./sessions/ptydata.js"; import { rediscover } from "./sessions/rediscover.js";
 import { endSession } from "./sessions/endsession.js";
-import * as links from "./sessions/links.js"; import * as mode from "./sessions/livemode.js"; import * as halt from "./sessions/haltall.js"; import { finishLaunch } from "./launchfiles.js"; import { repoInstructions, withHostApi } from "./reposkill.js";
+import * as links from "./sessions/links.js"; import * as mode from "./sessions/livemode.js"; import * as halt from "./sessions/haltall.js"; import { finishLaunch } from "./launchfiles.js"; import { repoInstructions, withHostApi, workspaceInstructions } from "./reposkill.js"; import { isWorkspaceCwd } from "./workspace.js"; import { resolveWorkspaceStart } from "./workspacetopic.js";
 import type { Clock } from "./waitclock.js";
 import { env } from "./env.js"; import type { AuthorRef } from "./promptby.js"; import { answerTermQueries, lateQueryLog } from "./termqueries.js"; import { hostTermColors } from "./themeoverlay.js";
 /**
@@ -212,12 +212,13 @@ export class SessionManager extends EventEmitter {
   }
 
   /** Async for a plugin's `prepare()`; a core backend's plan is sync, so it spawns + registers before any await. */
-  async create(cwd: string, opts: { cols?: number; rows?: number; title?: string; resume?: boolean; resumeMode?: "continue" | "pick" | "fork"; resumeSessionId?: string; forkAtTurn?: string; launch?: LaunchOpts; origin?: SessionOrigin; budget?: SessionBudget; carry?: record.SessionCarry | null } = {}): Promise<SessionInfo> {
+  async create(cwd: string, opts: { cols?: number; rows?: number; title?: string; resume?: boolean; resumeMode?: "continue" | "pick" | "fork"; resumeSessionId?: string; forkAtTurn?: string; launch?: LaunchOpts; origin?: SessionOrigin; budget?: SessionBudget; carry?: record.SessionCarry | null; tabTitle?: string } = {}): Promise<SessionInfo> {
     const id = randomUUID().slice(0, 8);
     // Same floor as `resize()`: a create carries the client's geometry too, and
     // a session BORN three rows tall is a session nothing can be confirmed in.
     const { cols, rows } = ptySize(opts.cols ?? 80, opts.rows ?? 30);
-    const launch = opts.launch ?? {};
+    const started = resolveWorkspaceStart(cwd, opts.launch); if ("error" in started) throw new Error(started.error); cwd = started.cwd; // a launch naming a workspace TOPIC (backlog, schedule, fan-out reach here directly) runs in its folder; the route already resolved its own
+    const workspace = isWorkspaceCwd(cwd); const launch = started.launch ?? {}; if (started.topicTab && !opts.tabTitle) opts = { ...opts, tabTitle: started.topicTab }; // a workspace/topic session: its own skill; its default BACKEND is the create route's choice (a person's start only)
     // `resume: true` defaults to continue; everything else about what the argv
     // means is the BACKEND's business (`backends/claude.ts`), which is where the
     // resume modes, the minted `--session-id` and the hook injection now live.
@@ -233,7 +234,7 @@ export class SessionManager extends EventEmitter {
     // Two ids, never one field: `sessionId` is claude's uuid (a log path), `backendSessionId` the other backend's own; at most one, only when KNOWN (`backends/types.ts`).
     // Order (prepare → files → spawn → persist → register): a refused plan writes nothing, spawns nothing.
     const askRules = askRulesForCwd(cwd); // read per launch; the plan says how they hold
-    const asked = backend.prepare({ resumeMode, resumeSessionId: opts.resumeSessionId, launch, hookPort: this.port, cwd, hostSessionId: id, ...(opts.forkAtTurn ? { forkAtTurn: opts.forkAtTurn } : {}), askRules, instructions: repoInstructions() });
+    const asked = backend.prepare({ resumeMode, resumeSessionId: opts.resumeSessionId, launch, hookPort: this.port, cwd, hostSessionId: id, ...(opts.forkAtTurn ? { forkAtTurn: opts.forkAtTurn } : {}), askRules, instructions: workspace ? workspaceInstructions() : repoInstructions(), ...(workspace ? { workspace } : {}) });
     const { args, sessionId: claudeSessionId, backendSessionId, createsRecord, env: launchEnv, exec, dropEnv, instructionsVia: told0, askRulesVia } = finishLaunch(backend, asked instanceof Promise ? await asked : asked, this.root, id); const told = backend.caps.turns === false ? undefined : told0; // a shell has no agent to tell
     // The gate holds them (`answergate.ts`) — released again if the spawn throws (no session to forget them).
     const proc = holdAskRulesFor(id, askRulesVia, askRules, () => this.spawnBackend(id, cwd, cols, rows, args, exec ? { ...backend, bin: () => exec } : backend, withHostApi(this.port, launchEnv), dropEnv)); // `exec`: opencode's waiter (`LaunchPlan.exec`)
@@ -244,7 +245,7 @@ export class SessionManager extends EventEmitter {
       title: opts.title ?? basename(cwd),
       remoteControl: true,
       running: true,
-      ...backendField(backend), ...record.shellTitleField(backend, cwd), ...(opts.origin?.companionOf ? { companionOf: opts.origin.companionOf } : {}), ...(opts.origin ? { origin: opts.origin } : {}),
+      ...backendField(backend), ...record.shellTitleField(backend, cwd), ...(opts.tabTitle ? { tabTitle: opts.tabTitle } : {}), ...(opts.origin?.companionOf ? { companionOf: opts.origin.companionOf } : {}), ...(opts.origin ? { origin: opts.origin } : {}),
       model: launch.model,
       effort: launch.effort,
       permissionMode: launch.permissionMode,
@@ -265,7 +266,7 @@ export class SessionManager extends EventEmitter {
     this.roster.applyStar(info);
     // Persist so a boot after a restart can rebuild this session from tmux.
     this.persistLive({ id, cwd, title: info.title, launch, createdAt: info.createdAt, claudeSessionId, backendSessionId, told, askRulesVia, ...(askRulesVia === "gate" ? { askRules } : {}), ...(opts.origin ? { origin: opts.origin } : {}), ...(opts.budget ? { budget: opts.budget } : {}) });
-    const out = this.register(id, proc, info, launch, cols, rows, backend, createsRecord === true); const made = this.sessions.get(id); if (made && opts.origin) made.origin = opts.origin; const carry = opts.carry ?? this.closedCarry(opts.resumeSessionId, resumeMode); if (made && carry) record.adoptCarry(this.core, made, carry); readSpawnVersion(this.core, made); readSignInAtSpawn(this.core, made); if (made) record.shellTabTitle(this.core, made); return out;
+    const out = this.register(id, proc, info, launch, cols, rows, backend, createsRecord === true); const made = this.sessions.get(id); if (made && opts.origin) made.origin = opts.origin; const carry = opts.carry ?? this.closedCarry(opts.resumeSessionId, resumeMode); if (made && carry) record.adoptCarry(this.core, made, carry); readSpawnVersion(this.core, made); readSignInAtSpawn(this.core, made); if (made) record.shellTabTitle(this.core, made, !!opts.tabTitle); return out;
   }
 
   /**

@@ -256,3 +256,23 @@ test("proposal names are short and safe, and only waiting rows count", () => {
   assert.equal(isPendingProposal({ origin: "proposed:s", manual: true, status: "queued", at: { nextAt: 1 } }), false);
   assert.deepEqual(pendingProposals([r({ id: 1 }), r({ id: 2, state: "done" }), r({ id: 3 })]).map((x) => x.id), [1, 3]);
 });
+
+test("R-workspaces-004: an agent's backlog item posted from a topic is filed under the WORKSPACE and carries the topic", async () => {
+  const { mkdtempSync, realpathSync, mkdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createWorkspace } = await import("../dist/workspacemake.js");
+  const { createTopic } = await import("../dist/workspacetopic.js");
+  const r = realpathSync(mkdtempSync(join(tmpdir(), "waterplane-ai-")));
+  const ws = await createWorkspace(r, join(r, "WS"), { git: "none" });
+  const topic = createTopic(ws.path, "trip");
+  mkdirSync(join(r, "plain"));
+  const added = [];
+  const deps = { containRepoDir: async (d) => d, backlog: { add: (text, dir, _l, _t, _a, opts) => { added.push({ text, dir, launch: opts.launch }); return { id: "i", status: "queued" }; } } };
+  await addClientBacklogItem(deps, { repoDir: topic.path, text: "later", launch: { effort: "low" } });
+  await addClientBacklogItem(deps, { repoDir: ws.path, text: "root", launch: undefined });
+  await addClientBacklogItem(deps, { repoDir: join(r, "plain"), text: "repo", launch: { effort: "low" } });
+  assert.deepEqual(added[0], { text: "later", dir: ws.path, launch: { effort: "low", topic: "trip" } });
+  assert.deepEqual(added[1], { text: "root", dir: ws.path, launch: undefined });
+  assert.deepEqual(added[2], { text: "repo", dir: join(r, "plain"), launch: { effort: "low" } }, "a repo is untouched");
+});

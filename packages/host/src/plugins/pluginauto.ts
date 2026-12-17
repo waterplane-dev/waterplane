@@ -10,7 +10,7 @@
  *   name one, never bring one.
  */
 import { join } from "node:path";
-import type { AutoOnProbe } from "@waterplane/shared";
+import { isCodeRepo, type AutoOnProbe } from "@waterplane/shared";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
 import { androidReposProbe } from "../androidenv.js";
 import { discoverTargets } from "../repos.js";
@@ -26,7 +26,7 @@ export type AutoProbes = Partial<Record<AutoOnProbe, () => Promise<boolean | nul
  */
 export function hostAutoProbes(root: string): AutoProbes {
   return {
-    androidRepo: () => androidReposProbe(async () => (await discoverTargets(root)).filter((t) => t.isPrimary).map((t) => t.worktreePath)),
+    androidRepo: () => androidReposProbe(async () => (await discoverTargets(root)).filter(isCodeRepo).map((t) => t.worktreePath)),
   };
 }
 

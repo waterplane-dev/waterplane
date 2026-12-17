@@ -18,6 +18,7 @@ import { SessionBookmark } from "../sessions/bookmark";
 import { HINTS } from "../../hints";
 import { shortModel } from "../../sessionFacts";
 import { isShellBackend, shellBackend, type BackendList } from "../../backendCaps";
+import { toolbarItemFitsTarget } from "./toolbarFit";
 import { orderedToolbarItems, toolbarGroup, TOOLBAR_GROUPS, type ToolbarCfg, type ToolbarItem } from "../../toolbar";
 import { Unavailable } from "../../Unavailable";
 import { featureToolbarItem } from "../toolbarItems";
@@ -86,6 +87,8 @@ export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false
   const isShell = isShellBackend(backends, active?.backend);
   if (t.id === "model" && isShell) return null;
   if (t.id === "logins" && !isShell) return null;
+  // A workspace has no project to diff and no build commands (R-workspaces-002).
+  if (!toolbarItemFitsTarget(t.id, activeRepo)) return null;
   // A companion shell belongs to a session that is not itself a shell, and
   // needs a host that can open one at all.
   if (t.id === "companion" && (isShell || pending || !shellBackend(backends))) return null;

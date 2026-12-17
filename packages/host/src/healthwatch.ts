@@ -328,7 +328,7 @@ export class HealthWatch {
 export function createHealthWatch(root: string, notify: HealthWatchDeps["notify"]): HealthWatch {
   return new HealthWatch({
     root, notify,
-    repos: async () => (await discoverTargets(root)).filter((t) => t.isPrimary).map((t) => ({ id: t.id, repoName: t.displayName || t.repoName /* the name a push SAYS; the id is the key */, worktreePath: t.worktreePath })),
+    repos: async () => (await discoverTargets(root)).filter((t) => t.isPrimary && t.kind !== "workspace").map((t) => ({ id: t.id, repoName: t.displayName || t.repoName /* the name a push SAYS; the id is the key */, worktreePath: t.worktreePath })),
     mayStart: (wt) => canReadRepoHealth(wt) && optInChoices(wt)["repo-health"] !== "declined",
     refresh: async (wt, measureOnly) => {
       // A repo's own committed engine never runs unapproved: skip, don't throw.

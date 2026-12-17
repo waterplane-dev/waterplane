@@ -1,9 +1,11 @@
+import type { RepoTarget } from "@waterplane/shared";
+
 /** Which repo the sheet shows: the cut's, then the session's, then the last
  *  used, then one that has items, then the first. `derived` is true only for
  *  the items-based pick — the one that moves when rows go, so the sheet pins
  *  it into the cut once instead of re-deriving it every render. */
 export function scopedRepo(a: {
-  repos: readonly { worktreePath: string }[];
+  repos: readonly { worktreePath: string; kind?: RepoTarget["kind"]; isPrimary?: boolean }[];
   items: readonly { repoDir?: string | null; archived?: boolean }[];
   cutRepo: string | null | undefined;
   sessionRepo: string | null | undefined;
@@ -15,5 +17,7 @@ export function scopedRepo(a: {
   if (known(a.saved)) return { repoDir: a.saved, derived: false };
   const withItems = a.items.find((it) => !it.archived && known(it.repoDir))?.repoDir;
   if (withItems) return { repoDir: withItems, derived: true };
-  return { repoDir: a.repos[0]?.worktreePath ?? "", derived: false };
+  // The first code repo, not a workspace that merely sorts first; a list with none keeps its first.
+  const first = a.repos.find((r) => r.isPrimary === true && r.kind !== "workspace") ?? a.repos[0];
+  return { repoDir: first?.worktreePath ?? "", derived: false };
 }

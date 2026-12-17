@@ -306,3 +306,10 @@ test("the red rescued chip counts its own rows once: marked, open, not archived,
   assert.deepEqual(queuedChipCut(only, intents), { kind: "backlog", cwd: "/r/a", ids: ["r1", "r2"] });
   assert.equal(queuedChipCut(res, intents).kind, "activity", "a phone-side row is not on the Backlog yet, so the cut is Activity");
 });
+
+test("R-workspaces-002: workspaces are listed first, apart from the repos, whatever the sort or pins", () => {
+  const repos = [repo("alpha", "/d/alpha"), repo("Notes", "/d/Notes", { kind: "workspace", branch: ""}), repo("zed", "/d/zed")];
+  const groups = repoGroupsOf([ses("1", "/d/zed", 1)], repos, false, repoOf, [], new Map([["zed", 1]]), ["zed"], new Set(["Notes"]));
+  assert.deepEqual(groups.map((g) => g.repoName), ["Notes", "zed", "alpha"], "workspace, then the pinned repo, then the rest");
+  assert.deepEqual(groups.map((g) => g.workspace), [true, false, false]);
+});

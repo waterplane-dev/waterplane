@@ -10,6 +10,8 @@
  */
 import { namesStoreReader } from "../backends/index.js";
 import type { Session, SessionCore } from "./core.js";
+import { autoCommitWorkspace, describeAutoCommit } from "../workspacegit.js";
+import { workspaceOfCwd } from "../workspace.js";
 
 /** What the PTY said on its way out, and the one resume-ladder fact the closed row needs. */
 export interface EndFacts {
@@ -78,4 +80,21 @@ export function endSession(core: SessionCore, session: Session, facts: EndFacts)
   // session (and any backlog work) comes back on its own. Gated by
   // auto-continue + the attempts cap; never for a user kill.
   core.maybeScheduleResurrect(session);
+  commitWorkspaceOf(session.info.cwd);
+}
+
+/**
+ * A session that worked in a workspace (or one of its topics) leaves a local-git commit behind
+ * (`workspacecommit.ts`: deterministic message, files over 25 MB left out and logged, nothing for
+ * `git: "none"`). Fire and forget: it can never fail or delay the end of a session.
+ */
+function commitWorkspaceOf(cwd: string): void {
+  try {
+    const w = workspaceOfCwd(cwd);
+    if (!w) return;
+    void autoCommitWorkspace(w.ws, w.topic).then((r) => {
+      const line = describeAutoCommit(r, w.topic ?? w.ws);
+      if (line) console.log(line);
+    }, () => {});
+  } catch { /* never fails the end of a session */ }
 }

@@ -143,6 +143,12 @@ test("scopedRepo: cut, then session, then saved, then a repo with items; only th
   assert.deepEqual(scopedRepo({ repos, items: [], cutRepo: null, sessionRepo: null, saved: null }), { repoDir: "/r/a", derived: false });
 });
 
+test("scopedRepo: the first-repo fallback skips a workspace that sorts first", () => {
+  const mixed = [{ worktreePath: "/w", kind: "workspace", isPrimary: true }, { worktreePath: "/r/a", isPrimary: true }];
+  assert.equal(scopedRepo({ repos: mixed, items: [], cutRepo: null, sessionRepo: null, saved: null }).repoDir, "/r/a");
+  assert.equal(scopedRepo({ repos: mixed.slice(0, 1), items: [], cutRepo: null, sessionRepo: null, saved: null }).repoDir, "/w", "a workspace-only list still answers");
+});
+
 test("the hook pins a repo derived from items into the cut (an effect, so the source is read)", () => {
   const hook = readFileSync(new URL("../../backlog/useBacklogFilters.ts", import.meta.url), "utf8");
   assert.match(hook, /useEffect\(/);

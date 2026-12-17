@@ -13,5 +13,9 @@ export const area: DoorArea = {
     // `features/repoSetup`: its one standing door is a line in each repo's own ⋯ menu, which no door list names
     // (a door's label is the screen's title, and this title names the repo).
     repoSetup: "opened for one repo by its path (openRepoSetup): its ⋯ menu › set up this repo, and by itself once over that repo's first session",
+    // `features/workspaces`: the question a workspace's New session asks, and the launcher's Workspaces head.
+    topic: "asked by New session on a workspace (its topic): no standing door, it is the start of a session",
+    promote: "the Make it a repo key on a topic row of the topic list (New session on a workspace)",
+    newworkspace: "the New workspace key in Home's Workspaces head (above the list), and the main menu's New workspace line",
   },
 };

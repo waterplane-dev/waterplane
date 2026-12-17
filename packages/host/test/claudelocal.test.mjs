@@ -322,3 +322,16 @@ test("the person's user settings: dropped by default for local sessions, kept by
     assert.equal(claudeBackend.prepare(req({ model: "m" })).args.includes("--setting-sources"), false, "plain claude never");
   } finally { delete process.env.WATERPLANE_CLAUDE_LOCAL_USER_SETTINGS; }
 });
+
+test("R-workspaces-007: a workspace launch on a local model is told ALWAYS-ON (--append-system-prompt), a repo launch is not", () => {
+  const append = (p) => p.args[p.args.indexOf("--append-system-prompt") + 1];
+  const ws = claudeLocalBackend.prepare(req({ model: "mistral-nemo" }, { workspace: true }));
+  assert.notEqual(ws.instructionsVia, "plugin-dir", "plugin-dir alone left the model reading a 600-char description");
+  assert.equal(ws.instructionsVia, "flag");
+  assert.match(append(ws), /ONE|outbox/i, "the workspace text, with the outbox rule in it");
+  assert.ok(append(ws).length < 6000, "small: it is paid on every turn of a 32-64k window");
+  assert.ok(ws.args.includes("--plugin-dir"), "the Skill listing stays");
+  const repo = claudeLocalBackend.prepare(req({ model: "mistral-nemo" }));
+  assert.equal(repo.args.includes("--append-system-prompt"), false);
+  assert.equal(repo.instructionsVia, "plugin-dir");
+});

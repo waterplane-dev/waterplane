@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { visibleMarks } from "../annNote";
 import { drawBadges, drawCropOverlay, drawSelection, drawShape } from "./annDraw";
 import { editActions } from "./annEdit";
+import { rotateActions } from "./annRotate";
 import { clampRect, normRect } from "./annGeom";
 import { pointerActions } from "./annPointer";
 import { useStrayTouches } from "./annStray";
@@ -271,7 +272,7 @@ export function useAnnotator({ source, repoId, index, total, facts, onUploaded, 
     editRead, setEditRead, readDraft, setReadDraft, readInputRef, setPaletteOpen, setView, viewRef, fitRef,
     pointers, strays, gesture, redraw, clampToImage,
   };
-  const edit = editActions(ctx);
+  const edit = { ...editActions(ctx), ...rotateActions(ctx) };
   const read = readActions(ctx);
   const pointer = pointerActions(ctx);
   useStrayTouches(wrapRef, pointers, strays, pointer);

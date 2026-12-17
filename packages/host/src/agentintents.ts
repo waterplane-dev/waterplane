@@ -63,6 +63,7 @@ import {
 import { localProcessRefusal } from "./net.js";
 import type { IntentManager } from "./intents/manager.js";
 import type { BacklogManager } from "./backlog.js";
+import { workspaceOfCwd } from "./workspace.js";
 
 /** Settled for good — `intents/contract.ts`'s test, which a flat module may not import. */
 const isTerminal = (i: Intent): boolean => i.state === "done" || i.state === "failed" || i.state === "canceled";
@@ -146,10 +147,16 @@ export async function addClientBacklogItem(
     estimate?: string; value?: ItemValue; rescued?: Rescued;
   },
 ): Promise<{ ok: false; refusedCwd: true } | { ok: true; item: BacklogItem }> {
-  const repoDir = await deps.containRepoDir(p.repoDir);
-  if (!repoDir) return { ok: false, refusedCwd: true };
+  const contained = await deps.containRepoDir(p.repoDir);
+  if (!contained) return { ok: false, refusedCwd: true };
+  // A workspace TOPIC is never a target of its own: the phone lists a backlog by the workspace's path, so
+  // an item an agent posted from `$PWD` in a topic is filed under the WORKSPACE and carries the topic in
+  // its launch, which every opener resolves back to that folder (`resolveWorkspaceStart`).
+  const ws = workspaceOfCwd(contained);
+  const repoDir = ws?.topic ? ws.ws : contained;
+  const launch = ws?.topic ? { ...p.launch, topic: ws.topic } : p.launch;
   const item = deps.backlog.add(p.text, repoDir, p.label, p.targetSessionId, p.autoFire,
-    { steps: p.steps, resume: p.resume, closeWhenDone: p.closeWhenDone, flagWhenDone: p.flagWhenDone, budget: p.budget, launch: p.launch, id: p.id, origin: p.origin, manual: p.manual, estimate: p.estimate, value: p.value, rescued: p.rescued });
+    { steps: p.steps, resume: p.resume, closeWhenDone: p.closeWhenDone, flagWhenDone: p.flagWhenDone, budget: p.budget, launch, id: p.id, origin: p.origin, manual: p.manual, estimate: p.estimate, value: p.value, rescued: p.rescued });
   return { ok: true, item };
 }
 

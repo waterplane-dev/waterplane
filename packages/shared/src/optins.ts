@@ -224,6 +224,17 @@ export const OPT_INS: readonly OptInDef[] = [
     action: { kind: "fix", fix: "requirements" },
   },
   {
+    id: "decisions",
+    group: "track",
+    preset: true,
+    title: "Decision records",
+    short: "Why it is built this way, and what was turned down.",
+    pitch: "One short file per decision (technical, product or business), written by the agent as it works or taken from your own words, with the reason and the rejected alternatives. Read on the phone beside the requirements.",
+    cost: "Setting it up writes a small skill and an empty docs/decisions/ and spends nothing. Each record is a few lines the agent writes while it is already working.",
+    verb: "set it up",
+    action: { kind: "fix", fix: "decisions" },
+  },
+  {
     id: "repo-health",
     group: "quality",
     title: "Repo health series",

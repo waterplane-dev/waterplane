@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
-import { checkedCountWords, repoShown } from "@waterplane/shared";
+import { checkedCountWords, isCodeRepo, repoShown } from "@waterplane/shared";
 import type { ComplianceReport } from "@waterplane/shared";
 import { api } from "../../api";
 import { core, useStore } from "../../sdk";
@@ -83,10 +83,10 @@ export function SetupCheckSheet({ embedded, tab }: { embedded?: boolean; tab?: H
   const checkAgain = () => { setAgain({ before: doc ?? null, key: againKey, sawBusy: false }); res.reload({ quiet: true }); };
   const ctx = { repoId, profile: c.world.billing?.profile, reload, confirmFor: (id: string) => rep.data?.confirm?.[id] };
 
-  const manyRepos = repos.filter((r) => r.isPrimary).length >= 2;
+  const manyRepos = repos.filter(isCodeRepo).length >= 2;
   // A chip says a number only when the document it counts is the one it opens: "all repos" counts rule
   // groups (not repos) and "this repo" with no repo chosen reads a repo-less document, so both go bare.
-  const allChips = doc || isAll ? chipRows(scopeChips(!!repoId || repos.some((r) => r.isPrimary), manyRepos), (k) => ({ count: doc && k !== "all" ? chipCountOf(doc, k) : 0 }), (k) => SCOPE_WORDS[k]).map((ch) => (ch.key === "all" || (ch.key === "repo" && !repoId) ? { ...ch, text: SCOPE_WORDS[ch.key] } : ch)) : [];
+  const allChips = doc || isAll ? chipRows(scopeChips(!!repoId || repos.some(isCodeRepo), manyRepos), (k) => ({ count: doc && k !== "all" ? chipCountOf(doc, k) : 0 }), (k) => SCOPE_WORDS[k]).map((ch) => (ch.key === "all" || (ch.key === "repo" && !repoId) ? { ...ch, text: SCOPE_WORDS[ch.key] } : ch)) : [];
   const chips = embedded && tab ? allChips.filter((ch) => scopesOfTab(tab).includes(ch.key)) : allChips;
   const counts = view ? headCounts(view) : null;
   // A cut's bar (the spend screen, one rule, the badge) says `n of N findings`; the head line then leaves the findings count to it.
@@ -99,7 +99,7 @@ export function SetupCheckSheet({ embedded, tab }: { embedded?: boolean; tab?: H
       <div className="sheet-scroll sc-scroll">
         {scope === "repo" && (
           <RepoSelect
-            repos={repos.filter((r) => r.isPrimary || r.id === repoId)}
+            repos={repos.filter((r) => isCodeRepo(r) || r.id === repoId)}
             value={repos.find((r) => r.id === repoId)?.worktreePath ?? ""}
             onChange={(dir) => { const r = repos.find((x) => x.worktreePath === dir); if (r) setRepo(r.id); }}
             aria-label="repo"

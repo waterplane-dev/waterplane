@@ -56,6 +56,9 @@ const env = {
   // The silence sweep's window. Well above the busy loop's 0.5 s beat, so a
   // turn still printing is never read as ended.
   [E.IDLE_MS]: "3000",
+  // The minimal env above does not inherit lib-brand's default of 0: without this the host creates a
+  // default Workspace at boot, which is the first target and not the repo this test drives.
+  [E.WORKSPACE_DEFAULT]: "0",
 };
 
 /** The claude CLI's own conversation log for a cwd — `e2e-settle.mjs`'s shape. */

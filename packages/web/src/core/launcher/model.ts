@@ -11,7 +11,7 @@
  * second copy of the rule.
  */
 import type { Intent, RepoSetupState, RepoTarget, SessionInfo } from "@waterplane/shared";
-import { branchLabel, glueCompanions, isBacklogRow, isRescuedOpen, isScheduleRow, repoLabel, repoShown } from "@waterplane/shared";
+import { branchLabel, glueCompanions, isBacklogRow, isRescuedOpen, isScheduleRow, isWorkspaceTarget, repoLabel, repoShown } from "@waterplane/shared";
 import type { OutboxEntry, OutboxStatus } from "../../outbox";
 import { baseName } from "../../format.ts";
 import { intentRowKey, queueRowKey } from "../../activityRows.ts";
@@ -273,7 +273,9 @@ export function unpin(pins: readonly string[], name: string): string[] {
 
 export function repoGroupsOf(shown: readonly SessionInfo[], visibleRepos: readonly RepoTarget[], filtered: boolean,
   repoName: (s: SessionInfo) => string, keep: readonly string[] = [],
-  openByRepo?: ReadonlyMap<string, number>, pins: readonly string[] = []): { repoName: string; sessions: SessionInfo[]; pinned: boolean }[] {
+  openByRepo?: ReadonlyMap<string, number>, pins: readonly string[] = [],
+  /** Group keys that are workspaces (R-workspaces-002): listed first, apart from the repos, whatever the sort or pins. */
+  workspaces: ReadonlySet<string> = new Set()): { repoName: string; sessions: SessionInfo[]; pinned: boolean; workspace: boolean }[] {
   const byName = new Map<string, SessionInfo[]>();
   const order: string[] = [];
   for (const s of shown) {
@@ -285,12 +287,13 @@ export function repoGroupsOf(shown: readonly SessionInfo[], visibleRepos: readon
   for (const r of visibleRepos) { const n = repoLabel(r); if ((!filtered || keep.includes(n)) && !byName.has(n)) { byName.set(n, []); order.push(n); } }
   const pinRank = new Map(pins.map((n, i) => [n, i] as const));
   order.sort((a, b) => {
+    if (workspaces.has(a) !== workspaces.has(b)) return workspaces.has(a) ? -1 : 1;
     const pa = pinRank.get(a), pb = pinRank.get(b);
     if (pa !== undefined || pb !== undefined) return (pa ?? Infinity) - (pb ?? Infinity);
     return (openByRepo ? (openByRepo.get(b) ?? 0) - (openByRepo.get(a) ?? 0) : 0)
       || a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
   });
-  return order.map((name) => ({ repoName: name, sessions: byName.get(name) ?? [], pinned: pinRank.has(name) }));
+  return order.map((name) => ({ repoName: name, sessions: byName.get(name) ?? [], pinned: pinRank.has(name), workspace: workspaces.has(name) }));
 }
 
 /** What the launcher says in place of the repo list, or null when it has rows to draw. An unread
@@ -479,4 +482,28 @@ export function matchesText(query: string, fields: readonly (string | null | und
   if (!words.length) return true;
   const hay = fields.filter(Boolean).join("\n").toLowerCase();
   return words.every((w) => hay.includes(w));
+}
+
+/**
+ * Does this Home card carry the repo-only controls (R-workspaces-002)? A workspace is a folder for
+ * questions and documents, not a code repo: it has no changes/push door, build, health or setup
+ * reading, no assessment, no git or set-up menu group, no pin, and none of the extensions' repo lines and
+ * chips (requirements, decisions, scorecard, links, vault: all read a repo's own files). ONE answer:
+ * `RepoGroup` draws a repo-only control only behind it, so there is no list of controls here to keep in
+ * step with the card. A control added WITHOUT it is not caught by a test: the `screen-review` agent looks for that.
+ */
+export const repoOnlyControls = (main: Pick<RepoTarget, "kind"> | null | undefined): boolean => !!main && !isWorkspaceTarget(main);
+
+/** The slice of a Home group the heads between groups are cut from. */
+export interface HeadGroup { pinned: boolean; workspace?: boolean }
+
+/**
+ * Whether the "n not pinned · by …" head sits above group `i`: where the pinned REPOS end. A workspace
+ * is listed before every repo whatever the pins say, so a pinned workspace above the first repo is
+ * not a pinned repo — the head would stack under "Repos" and offer an order for repos when none is
+ * pinned. Only a pinned repo above an unpinned one ends the block.
+ */
+export function unpinnedHeadAt(groups: readonly HeadGroup[], i: number): boolean {
+  const g = groups[i], prev = groups[i - 1];
+  return !!g && !!prev && !g.workspace && !g.pinned && !prev.workspace && prev.pinned;
 }

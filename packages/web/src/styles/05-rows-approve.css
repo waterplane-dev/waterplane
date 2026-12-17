@@ -78,6 +78,14 @@
    is already there: the alternative was pushing the pills down past a 3-line
    prompt gist. */
 .row-acts { flex: 0 0 100%; order: -1; display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-6) var(--sp-8) 0; }
+/* Rows that wrap their own keys beside the title (the row-acts strip's neighbours): a workspace topic
+   (`features/workspaces/TopicSheet.tsx`, its two verbs) and a plain folder (`core/launcher/PlainFolders.tsx`). */
+.row-wrap[data-slot="topic"] { flex-wrap: wrap; gap: var(--sp-6); }
+.row-wrap[data-slot="topic"] > .row.grow { flex: 1 1 8em; min-width: 0; }
+/* A plain folder: the name and two worded keys wrap on a phone, and the "git or no git?" question takes a line of its own so its sentence and two keys are readable and reachable. */
+.row-wrap[data-slot="plain-folder"] { flex-wrap: wrap; gap: var(--sp-6); }
+.row-wrap[data-slot="plain-folder"] > .row.grow { flex: 1 1 8em; min-width: 0; }
+.row-wrap[data-slot="plain-folder"] > .row.grow[data-slot="plain-ask"] { flex: 1 0 100%; flex-wrap: wrap; gap: var(--sp-6); }
 /* A SESSION card turns that round: title and prompts first, the chip + button
    strip floored at the bottom. With the strip on top the eye landed on a wall
    of chips (images, status, context, RC, repo counts) before it found out

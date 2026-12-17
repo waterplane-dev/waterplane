@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TITLE } from "../../sheetNames";
 import { ShieldCheck } from "lucide-react";
-import { BRAND, type RepoTarget } from "@waterplane/shared";
+import { BRAND, isCodeRepo, type RepoTarget } from "@waterplane/shared";
 import { api, type EnvFileInfo, type SecretResult, type WriteTarget } from "../../api";
 import { track } from "../../usage";
 import { RepoSelect } from "../../RepoPicker";
@@ -29,7 +29,7 @@ interface Props {
  */
 export function SecretSheet({ repos, onClose }: Props) {
   const [scope, setScope] = useState<"host" | "repo">("host");
-  const primaryRepos = repos.filter((r) => r.isPrimary);
+  const primaryRepos = repos.filter(isCodeRepo);
   const [repoId, setRepoId] = useState(primaryRepos[0]?.id ?? "");
   const [file, setFile] = useState(".env");
   const [targetId, setTargetId] = useState("env");

@@ -28,7 +28,7 @@ import { ORIGIN_SCHEDULE_WORK, PROTOCOL_VERSION, intentVerdict, nextFireAt, type
 import type { DemoScenario } from "../host/index.ts";
 import { demoUsage } from "../host/handlers.ts";
 import type { DemoModel, DemoStep } from "../host/model.ts";
-import { DAY, G, GARDEN, HOUR, MIN, NOTES, R0, TRAIL, bullet, repos, screen, tool } from "./garden.ts";
+import { DAY, G, GARDEN, HOUR, MIN, NOTES, R0, TRAIL, bullet, demoWorkspace, repos, screen, tool } from "./garden.ts";
 import { CLAUDE_BANNER, claudeBanner } from "../host/banner.ts";
 
 /** What the queued prompt says; the journey and the test both look for it. */
@@ -165,7 +165,7 @@ export function queueAndSchedule(now: number): DemoScenario {
   ];
 
   const model: DemoModel = {
-    repos: repos(),
+    repos: [...repos(), demoWorkspace()],
     sessions: [
       {
         id: g1, cwd: GARDEN, title: "todo-garden · main", tabTitle: "Due-date picker", remoteControl: true, running: true,

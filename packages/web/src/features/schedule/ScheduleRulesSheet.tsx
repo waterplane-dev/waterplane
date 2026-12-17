@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo } from "react";
 import type { ScheduleEntry, WeekBurnStatus } from "@waterplane/shared";
-import { fmtWhen, repoShown } from "@waterplane/shared";
+import { fmtWhen, isCodeRepo, repoShown } from "@waterplane/shared";
 import { onceIn } from "../../sendIntent";
 import { intentRowKey } from "../../activityRows";
 import { useCore, useQueueEntries, useStore } from "../../sdk";
@@ -112,7 +112,7 @@ export function ScheduleRulesSheet() {
     // schedule form, on the Build sheet of its repo.
     onEdit={(e) => e?.action.kind === "build" ? openBuildRule(e) : core.nav.openSend(e ? core.send.seedFromSchedule(e) : {
       when: onceIn(3600e3),
-      target: { kind: "repo", cwd: active?.cwd ?? visibleRepos.find((r) => r.isPrimary)?.worktreePath ?? "" },
+      target: { kind: "repo", cwd: active?.cwd ?? visibleRepos.find(isCodeRepo)?.worktreePath ?? "" },
       cwdHint: active?.cwd ?? null,
       origin: "New schedule",
     })}

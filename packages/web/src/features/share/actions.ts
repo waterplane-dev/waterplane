@@ -5,11 +5,12 @@
  * shared file and a picked one cannot be treated differently.
  */
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
-import { repoBranchLabel } from "@waterplane/shared";
+import { isWorkspaceTarget, repoBranchLabel } from "@waterplane/shared";
 import { copyText } from "../../api";
 import { onShellShare, type SharedItems } from "../../shellShare";
 import type { Overlay } from "../../routing";
 import { core } from "../../sdk";
+import { startedAt } from "./logic";
 import { shared } from "./store";
 
 /** Listen for shares; the manifest's boot. */
@@ -109,12 +110,13 @@ export async function shareTo(t: ShareTarget): Promise<void> {
   }
   const cwd = repo.worktreePath;
   const repoId = repo.id;
+  const ws = isWorkspaceTarget(repo);
   if (sid && s.text) c.compose.seedDraft(sid, s.text);
   if (failed) c.say.toast(`${failed} shared file${failed === 1 ? "" : "s"} couldn't be read`);
   const t0 = Date.now();
   const land = () => {
     const a = core().world.active;
-    const here = sid ? a?.id === sid : !!a && a.id !== prevId && a.cwd === cwd;
+    const here = sid ? a?.id === sid : !!a && a.id !== prevId && startedAt(cwd, ws, a.cwd);
     if (!here) {
       if (Date.now() - t0 > SHARE_WAIT_MS) {
         // Never dropped: back on the share sheet, to be aimed again.

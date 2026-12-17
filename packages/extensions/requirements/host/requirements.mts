@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import type { ComplianceCheck, RequirementsState, TranscriptPrompt } from "@waterplane/shared";
+import { DECISIONS_DIR_REL, DECISIONS_README, DECISIONS_SKILL, DECISIONS_SKILL_REL } from "./decisionsskill.mjs";
 import {
   BRAND, REQ_DIR_REL, claudeConfigDirFromEnv, REQ_SKILL_REL, REQ_STALE_PROMPTS, REQ_STATE_REL,
   countRequirements, promptSeen, requirementsSkillText, transcriptDirName, transcriptPrompt,
@@ -321,6 +322,20 @@ export function scaffoldRequirements(worktree: string): string[] {
   if (!existsSync(readme) && !lstatOrNull(readme)) {
     jobs.push({ rel: `${REQ_DIR_REL}/README.md`, file: readme, text: `# Requirements\n\nNot built yet. ${BRAND.name}'s setup checklist says how to build it; the format is in ` +
       `\`${REQ_SKILL_REL}\`.\n` });
+  }
+  writeAllInside(worktree, jobs);
+  return jobs.map((j) => j.rel);
+}
+
+/**
+ * The `decisions` fix: the skill and a README for `docs/decisions/`, each only when absent, all or
+ * nothing like the requirements preset. No model call: records are written later by whoever decides.
+ */
+export function scaffoldDecisions(worktree: string): string[] {
+  const jobs: { rel: string; file: string; text: string }[] = [];
+  for (const [rel, text] of [[DECISIONS_SKILL_REL, DECISIONS_SKILL], [`${DECISIONS_DIR_REL}/README.md`, DECISIONS_README]] as const) {
+    const file = join(worktree, rel);
+    if (!existsSync(file) && !lstatOrNull(file)) jobs.push({ rel, file, text });
   }
   writeAllInside(worktree, jobs);
   return jobs.map((j) => j.rel);

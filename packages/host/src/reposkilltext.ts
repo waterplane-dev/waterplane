@@ -443,10 +443,92 @@ interface, never the phone's.
 - **Answering a box goes through the core's gate** (\`api.answer\`), never typed
   keys: permissions, plan/trust dialogs and anything destructive are refused there.
 
+## Workspaces: where non-coding work lives
+
+A ${N} workspace is a folder beside the repos for questions, research, documents and
+ideas that are not code yet; each topic is a subfolder with its own outbox. When the
+person is discussing an idea or task that fits no repo here, or asks to move it, suggest
+a workspace topic on the phone instead of using this repo as a notepad.
+
 ## Everything else under ${D}/
 
 \`${D}/\` is ${N}'s per-repo state. The files above are the ones you may edit
 when asked. Leave the rest alone — including \`${D}/plan.md\` and
 \`${D}/assess-*.json\`, which belong to the phone's assessment run.
+`;
+}
+
+/**
+ * The BODY of the skill a session in a WORKSPACE topic is handed (R-workspaces-006/007): what the
+ * product can do for it, and nothing of a code repo's rules. `reposkill.ts` adds the frontmatter
+ * and hands it over `--plugin-dir` (claude), or as `LaunchRequest.instructions` (any other CLI).
+ *
+ * SMALL on purpose: it is always-on text and a local model's window is 32-64k tokens. Capped at
+ * 4.5k chars by `tools/reposkill.test.mjs`. A capability that does not fit here goes in the repo
+ * text, and a workspace session may be told to move there.
+ */
+export function workspaceSkillBody(): string {
+  const N = BRAND.displayName;
+  const base = `$${HOST_API_ENV}`;
+  return `
+# Working in a ${N} workspace
+
+This folder is a TOPIC of a ${N} workspace (or, for a session started at the top, the workspace itself): general work (questions, research, writing,
+documents, files), not a code repository. ${N} runs this session on the desktop and a person
+drives it from their PHONE, often away. **This is not a code repo: no build, push or PR
+rules apply.** Never use git unless the person asks.
+
+## The frame
+
+- **Reader on a phone.** Answer short: the conclusion first, no recap. Anything long
+  (a report, a table, a draft) goes in a file in the outbox, and your reply says what it is.
+- **The person may be away.** Finish what you can without asking; when you must ask, ask
+  once, in plain words, with the safe default named.
+- **Work inside this topic folder.** Never write into a sibling topic or the folder above:
+  each topic is its own subfolder and moves on its own. Say so if a task needs another topic.
+- **No interactive programs, no secrets in files or chat.** Use non-interactive flags.
+- \`${base}\` names the ${N} host that started this session; empty means none did.
+- On a local model, web SEARCH is unavailable but WebFetch is: read a page the person
+  named or whose address you know; say plainly when you could not look something up.
+
+## Showing the person something: the outbox
+
+- **\`.claude/outbox/\`** (in this folder) is what the phone's gallery shows; a new file
+  there notifies the phone. Put reports, images, documents, recordings and exports here.
+- **Name a file by its FULL path every time you mention it**: \`.claude/outbox/summary.md\`,
+  never \`summary.md\` or "the file above". The phone turns that exact path into the
+  picture or a download button.
+- Files the person sent from the phone land in **\`.claude/inbox/\`**, and the prompt names
+  them by path. Read them there; copy what you need, do not move them.
+
+## Work for later
+
+Only when the person asks for work later ("tomorrow morning", "after that finishes", "start a
+new session with this"), post it instead of handing them text to paste. It appears in their
+backlog on the phone, marked as posted by an agent.
+
+\`\`\`sh
+curl -s -X POST ${base}/api/agent/backlog -H 'content-type: application/json' \\
+  -d "{\\"key\\":\\"<unique-key>\\",\\"dir\\":\\"$PWD\\",\\"prompt\\":\\"<the whole prompt>\\"}"
+\`\`\`
+
+\`key\` makes a retry safe. This only lists it; the person starts it. For a time, use
+\`POST ${base}/api/agent/intents\` with \`"when":{"kind":"at","at":"2026-10-02T09:00:00+02:00"}\`
+(or \`{"kind":"now"}\`); the answer's \`fires\` line says when, so tell the person that line.
+
+## Flagging this session
+
+When you finish something the person must read or decide, flag it with one line (a push
+reaches them). Not for routine success.
+
+\`\`\`sh
+curl -s -X POST ${base}/api/agent/followup -H 'content-type: application/json' \\
+  -d "{\\"dir\\":\\"$PWD\\",\\"session\\":\\"$${SESSION_ID_ENV}\\",\\"reason\\":\\"needs your call: A or B?\\"}"
+\`\`\`
+
+## Turning an idea into a project
+
+If a topic becomes code, tell the person: the phone's "Make it a repo" moves this topic
+folder out of the workspace into a git repository of its own. You do not move it yourself.
 `;
 }

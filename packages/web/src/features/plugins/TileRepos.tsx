@@ -8,7 +8,7 @@
  */
 import { useState } from "react";
 import { X } from "lucide-react";
-import { repoShown } from "@waterplane/shared";
+import { isCodeRepo, repoShown } from "@waterplane/shared";
 import type { PluginView } from "@waterplane/shared";
 import { Button } from "../../kit";
 import { useCore } from "../../sdk";
@@ -21,7 +21,7 @@ export function TileRepos({ p }: { p: PluginView }) {
   if (p.state !== "active" || !p.tile) return null;
   const id = p.manifest.id;
   const kept = p.tile.repos ?? [];
-  const mains = core.world.repos.filter((r) => r.isPrimary)
+  const mains = core.world.repos.filter(isCodeRepo)
     .sort((a, b) => repoShown(a).localeCompare(repoShown(b)));
   const nameOf = (path: string) => {
     const r = mains.find((m) => m.worktreePath === path);

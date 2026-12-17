@@ -1,4 +1,4 @@
-import type { GitBranch, GitStatus, RepoTarget } from "@waterplane/shared";
+import { isWorkspaceTarget, type GitBranch, type GitStatus, type RepoTarget } from "@waterplane/shared";
 import { ago } from "./format.ts";
 
 /**
@@ -9,7 +9,7 @@ import { ago } from "./format.ts";
  * `ahead`/`behind` are ABSENT for a branch with no upstream — nothing is drawn
  * for them then, never a 0.
  */
-type GitCounted = Pick<RepoTarget, "changedCount" | "ahead" | "behind" | "hasOrigin" | "fetchedAt">;
+type GitCounted = Pick<RepoTarget, "changedCount" | "ahead" | "behind" | "hasOrigin" | "fetchedAt" | "kind">;
 
 /**
  * How old a ↓ count may be before it is drawn as unknown rather than as a number. git counts
@@ -55,6 +55,7 @@ export function incomingWords(inc: IncomingReading, up: string, now = Date.now()
 
 /** Local only: the host looked and found no `origin`. Absent (not known) is NOT this. */
 export function noOrigin(r: GitCounted): boolean {
+  if (isWorkspaceTarget(r)) return false; // a workspace has no remote on purpose (R-workspaces-002)
   return r.hasOrigin === false;
 }
 

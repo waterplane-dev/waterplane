@@ -39,7 +39,7 @@ import { readFile, stat } from "node:fs/promises";
 import { envName } from "@waterplane/shared";
 import { env } from "../env.js";
 import { ACCOUNTLESS_CLAUDE_FACTS, claudeBackend, CLAUDE_SPAWN_ENV } from "./claude.js";
-import { leanArgs, windowFromShow } from "./claude-local.js";
+import { leanArgs, withWorkspaceInstructions, WORKSPACE_LEAN_TOOLS, windowFromShow } from "./claude-local.js";
 import { measuredOverhead } from "./overhead.js";
 import type { CoreBackendDescriptor, BackendModels, LaunchPlan, LaunchRequest } from "./types.js";
 import { expandHome } from "../pathx.js";
@@ -162,9 +162,11 @@ export function endpointLaunch(req: LaunchRequest, cfg: EndpointConfig = endpoin
   const base = claudeBackend.prepare(req);
   const helper = apiKeyHelperCommand(cfg.key);
   let args = helper ? withSettings(base.args, { apiKeyHelper: helper }) : [...base.args];
-  if (cfg.lean) args = [...args, ...leanArgs({ lean: true, tools: cfg.tools })];
+  if (cfg.lean) args = [...args, ...leanArgs({ lean: true, tools: cfg.tools, extraTools: req.workspace === true ? WORKSPACE_LEAN_TOOLS : [] })];
   const window = cfg.windows[req.launch.model] ?? measuredWindow.get(req.launch.model) ?? null;
-  return { ...base, args, env: claudeEndpointEnv(cfg, window) };
+  const plan: LaunchPlan = { ...base, args, env: claudeEndpointEnv(cfg, window) };
+  // A lean launch is the small-model one: the workspace text is told always-on there (`withWorkspaceInstructions`).
+  return cfg.lean && req.workspace === true ? withWorkspaceInstructions(plan) : plan;
 }
 
 /**

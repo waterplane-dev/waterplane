@@ -12,11 +12,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { BRAND } from "@waterplane/shared";
 import { repoStateDir } from "./branddirs.js";
+import { cleanGitEnv } from "./proc.js";
 
 /** `{ code, out }`; a git that could not run at all is code 128. Never rejects. */
 function git(cwd: string, args: string[]): Promise<{ code: number; out: string }> {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k]; // a hook's GIT_DIR names another repo
+  const env = cleanGitEnv();
   return new Promise((res) => {
     execFile("git", args, { cwd, env, timeout: 20_000 }, (err, out) => {
       const code = (err as { code?: unknown } | null)?.code;

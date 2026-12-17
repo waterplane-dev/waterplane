@@ -13,7 +13,7 @@
  */
 
 export type AnnControl =
-  | "undo" | "circle" | "rect" | "arrow" | "line" | "text" | "marker" | "blur" | "crop" | "move"
+  | "undo" | "circle" | "rect" | "arrow" | "line" | "text" | "marker" | "blur" | "rotate" | "crop" | "move"
   | "style" | "clear";
 
 /** `auto`: whichever side leaves the picture drawn larger (`autoPlace`); before its size is known, a rail on a phone-sized screen, a row otherwise. */
@@ -34,6 +34,7 @@ export const ANN_CONTROLS: { id: AnnControl; label: string }[] = [
   { id: "text", label: "text label" },
   { id: "marker", label: "highlight text" },
   { id: "blur", label: "blur / redact" },
+  { id: "rotate", label: "turn the picture" },
   { id: "crop", label: "crop" },
   { id: "move", label: "move a mark" },
   { id: "style", label: "colour & stroke" },

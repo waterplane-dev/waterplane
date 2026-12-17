@@ -221,10 +221,28 @@ test("every fresh start hands the launch-ask seam the launch it would otherwise 
     // at any of these sites.
     const call = body.slice(at, at + 400);
     assert.match(
-      call, /askLaunchFirst\([^,]+,\s*\{[^{}]*\blaunch\b[^{}]*\}/,
+      call, /askLaunchFirst\([^,]+,\s*\{[^{}]*\blaunch\b/,
       `${name}() calls askLaunchFirst without passing \`launch\`. The seam gates a hosted model on ` +
       "the launch that is about to run; with nothing handed over there is nothing to check, and " +
       "this start site quietly stops showing the hosted-model notice.",
+    );
+  }
+});
+
+/**
+ * …and the FOURTH: a start at a workspace's own folder asks its topic first (R-workspaces-004), and that
+ * question rides the same seam (`topicIn`), never a copy of it in the start site. A fresh start that
+ * leaves `topicIn` out starts a workspace session at its root, mixing its files with every other task,
+ * and nothing else fails.
+ */
+test("every fresh start names the folder it starts in, so a workspace asks its topic first", () => {
+  for (const name of FRESH_STARTS) {
+    const body = bodyOf(name);
+    const at = body.indexOf("askLaunchFirst(");
+    assert.notEqual(at, -1, `${name}() no longer calls askLaunchFirst`);
+    assert.match(
+      body.slice(at, at + 400), /askLaunchFirst\([^,]+,\s*\{[^{}]*\btopicIn:\s*\{/,
+      `${name}() calls askLaunchFirst without \`topicIn\`: a workspace folder would start at its root with no topic (R-workspaces-004).`,
     );
   }
 });
@@ -366,7 +384,8 @@ test("a row that cannot be reopened exactly SAYS so, on the row", () => {
   assert.match(body, /resumeIdOf\(/,
     "reopenCant must stay silent for a row that HAS an id: that reopen is exact, and a warning " +
     "about the folder's conversation would be false.");
-  assert.match(body, /capReason\([^)]*"resumePick"\)/,
+  assert.match(body, /reopenCantWords\(/, "the row's sentence is `launchPlan.reopenCantWords`, one function for both lists");
+  assert.match(readFileSync(new URL("./core/launch/launchPlan.ts", import.meta.url), "utf8"), /capReason\([^)]*"resumePick"\)/,
     "the sentence must come from `capReason` — worded once, in `backendCaps.ts`, so the absent " +
     "picker and the inexact reopen cannot say two different things.");
   // …and it is actually rendered, on both lists of reopenable rows.
