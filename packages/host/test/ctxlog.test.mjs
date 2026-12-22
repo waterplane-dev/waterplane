@@ -226,6 +226,25 @@ test("a compaction carries its trigger and both sides of the drop", () => {
   assert.equal(doc.windowTok, undefined); // the window is the caller's, not the log's
 });
 
+test("R-token-stats-012: a compaction after a long pause is not where a full window compacts", () => {
+  const MIN = 60_000;
+  const rows = [
+    turn(T0, "m1", 360_000), compact(T0 + 1_000, "auto", 367_000, 9_000),
+    turn(T0 + 2_000, "m2", 226_000), compact(T0 + 2_000 + 54 * MIN, "auto", 226_000, 9_000),
+  ];
+  assert.equal(readContextLog(logFile(rows)).autoCompactTok, 367_000);
+  assert.equal(readContextLog(logFile(rows.slice(2))).autoCompactTok, null);
+  // The pause straddles two reads: it is timed against the last row of the read before.
+  const f = logFile([rows[2]]);
+  const cur = updateContextLog(f, null);
+  appendFileSync(f, rows[3] + "\n");
+  assert.equal(updateContextLog(f, cur).autoCompactTok, null);
+  appendFileSync(f, turn(T0 + 55 * MIN, "m3", 364_000) + "\n");
+  updateContextLog(f, cur);
+  appendFileSync(f, compact(T0 + 55 * MIN + 9_000, "auto", 365_000, 9_000) + "\n");
+  assert.equal(updateContextLog(f, cur).autoCompactTok, 365_000);
+});
+
 test("a manual /compact is not an auto-compact threshold", () => {
   const doc = readContextLog(logFile([compact(T0, "manual", 116_187, 6_521)]));
   assert.equal(doc.events[0].trigger, "manual");
@@ -234,6 +253,7 @@ test("a manual /compact is not an auto-compact threshold", () => {
 
 test("the newest auto-compact wins — the threshold can move mid-conversation", () => {
   const doc = readContextLog(logFile([
+    turn(T0 - 1_000, "m1", 180_000),
     compact(T0, "auto", 180_000, 6_000),
     compact(T0 + 10_000, "auto", 900_000, 7_000),
   ]));

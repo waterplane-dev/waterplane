@@ -46,3 +46,7 @@ sheet-draft trio (`loadSheetDraft`/`seedSheetDraft`/`appendSheetDraft`, keyed by
 `seedFromRoute` (App calls it in render with its first `parseHash()` — on every render, and a
 module flag makes every call after the first a no-op), `annotatorBusy` (App's reload guard ORs it
 with the upload buffer's), `NewImagesStrip`, `NewImagesTag`, `galleryCtxForFile`.
+
+**Words an opener knows about a picture** (`attachFiles`/`annotate`'s `facts`, R-plugins-071) are kept on the File itself
+(`nameFacts`/`factsOf` in `store.ts`), so reordering in the combine sheet, a batch and *send all* keep them with the right
+picture; a combined picture names them per panel (`panelFacts`).

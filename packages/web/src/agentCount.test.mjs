@@ -81,3 +81,16 @@ test("rows: only sessions that count, busiest first", () => {
   const r = (id, working, n) => ({ id, label: id, repo: "r", working, agents: Array.from({ length: n }, () => ({ what: "x", startedAt: 0 })) });
   assert.deepEqual(orderAgentRows([r("a", true, 0), r("b", false, 0), r("c", false, 3), r("d", true, 3)]).map((x) => x.id), ["d", "c", "a"]);
 });
+
+test("the graph's window steps back a whole window at a time and newer returns to the live edge", async () => {
+  const { agentWindow, stepAgentWindow, olderExists, spanMs } = await import("./agentCount.ts");
+  const now = 10_000_000, H = spanMs("1h");
+  assert.deepEqual(agentWindow(null, H, now), { from: now - H, to: now });
+  const back = stepAgentWindow(null, H, -1, now);
+  assert.equal(back, now - H);
+  assert.equal(stepAgentWindow(stepAgentWindow(back, H, -1, now), H, 1, now), back);
+  assert.equal(stepAgentWindow(back, H, 1, now), null, "onto now is the live edge, not a frozen copy of it");
+  assert.equal(olderExists(now - H, now - 2 * H), true);
+  assert.equal(olderExists(now - H, now - H / 2), false);
+  assert.equal(olderExists(now - H, null), false);
+});

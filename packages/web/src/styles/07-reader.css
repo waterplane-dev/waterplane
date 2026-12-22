@@ -220,6 +220,41 @@
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-14);
   padding: var(--sp-8) var(--sp-10); background: var(--raise); border-left: 3px solid var(--accent); border-radius: var(--r-6);
 }
+/* A message another claude session sent (`transcript/crossMsg.ts`, `TvXMsg.tsx`):
+   a card of its own in the agent teal (`--fu-agent`, the palette's "an agent did
+   this"), so it never reads as something the person typed. Header names the
+   sender first; the body keeps the prompt's markdown. */
+.tr-xmsg {
+  margin: var(--sp-2) 0; border: 1px solid rgb(var(--fu-agent-rgb) / .35); border-radius: var(--r-8);
+  background: linear-gradient(180deg, rgb(var(--fu-agent-rgb) / .12), rgb(var(--fu-agent-rgb) / .04) 64px), var(--panel);
+  overflow: hidden;
+}
+.tr-xmsg + .tr-you, .tr-you + .tr-xmsg, .tr-xmsg + .tr-xmsg { margin-top: var(--sp-8); }
+.tr-xmsg-head {
+  display: flex; align-items: center; gap: var(--sp-10); padding: var(--sp-10) var(--sp-12) var(--sp-8);
+  border-bottom: 1px solid rgb(var(--fu-agent-rgb) / .2);
+}
+.tr-xmsg-icon {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  color: var(--fu-agent); background: rgb(var(--fu-agent-rgb) / .16); border: 1px solid rgb(var(--fu-agent-rgb) / .4);
+}
+.tr-xmsg-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tr-xmsg-label {
+  font-size: calc(var(--fs-11) * var(--ui-font, 1)); letter-spacing: 0.04em; text-transform: uppercase; color: var(--fu-agent);
+}
+.tr-xmsg-name {
+  font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-14); font-weight: var(--fw-semibold);
+  color: var(--fg); overflow-wrap: anywhere;
+}
+.tr-xmsg-body {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--sp-8) var(--sp-12) var(--sp-10);
+  font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-15);
+}
+.tr-xmsg-body > .tr-p:first-child { margin-top: 0; }
+.tr-xmsg-body > .tr-p:last-child { margin-bottom: 0; }
+.tr-xmsg-body a { color: var(--accent); }
+.tr-xmsg-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--fs-12) * var(--ui-font, 1)); padding: 1px var(--sp-4); background: var(--raise); border-radius: var(--r-4); }
+.tr-xmsg-foot { padding: 0 var(--sp-12) var(--sp-8); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); }
 .tr-say { font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-15); overflow-wrap: anywhere; }
 .tr-p { margin: var(--sp-8) 0; white-space: pre-wrap; }
 .tr-h { font-weight: var(--fw-semibold); margin: var(--sp-12) 0 var(--sp-4); }

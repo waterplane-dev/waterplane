@@ -1,7 +1,7 @@
 /**
  * The public snapshot leaves the PRIVATE extensions out — the allow-list's whole-folder carve-outs,
  * `!packages/extensions/<id>/**` (`deploy/public-allowlist.txt`; read by `privateExtensions`, so this
- * file names none of them) — so nothing PUBLIC may need one or name one. Three cheap halves here, on
+ * file names none of them) — so nothing PUBLIC may need one or name one. Four cheap checks here, on
  * every `npm run test:unit`:
  *
  *  1. every tracked file under a private extension's folder is private by the allow-list (a later
@@ -12,7 +12,9 @@
  *     `publictree.json` (`names`, regex sources — its id, its identifier prefixes, its CSS classes),
  *     matched with comments stripped, outside the explicit `NAMED_OK` list below. The patterns live
  *     in the private folder on purpose: the public tree carries neither the extension nor its names,
- *     and this check runs where both are (the repository the snapshot is cut from).
+ *     and this check runs where both are (the repository the snapshot is cut from);
+ *  4. no public file's WORDS name one, comments and markdown included: the `prose` patterns of the same
+ *     file, for an extension whose existence is not public yet (its display name, its plan, its folder).
  *
  * Core finds extensions by folder (`packages/host/src/plugins/builtin.ts`, `features/registry.ts`'s
  * glob, `scripts/run-e2e.mjs`, the `packages/extensions/*\/test` glob in `test:host`), and reaches
@@ -140,6 +142,27 @@ test("no public file's code names a private extension", () => {
     });
   }
   assert.deepEqual(bad, [], "public code names a private extension — move it into the extension, reach it through a seam, or (with a reason) list the file in NAMED_OK");
+});
+
+test("no public file's words name an extension that is not public yet", () => {
+  const pats = [];
+  for (const id of PRIVATE) {
+    const f = join(ROOT, "packages/extensions", id, "publictree.json");
+    if (!existsSync(f)) continue;
+    for (const n of JSON.parse(readFileSync(f, "utf8")).prose ?? []) pats.push({ id, re: new RegExp(n, "gi") });
+  }
+  if (!pats.length) return; // a public copy has neither the extensions nor their patterns
+  const bad = [];
+  for (const p of tracked) {
+    // The allow-list has to name the folders it leaves out.
+    if (p === "deploy/public-allowlist.txt" || !/\.(?:[cm]?[jt]sx?|mts|md|txt|css|html|json|java|kt|swift|xml|sh|ya?ml)$|(?:^|\/)\.env\.example$/.test(p) || !isPublic(p)) continue;
+    let text;
+    try { text = readFileSync(join(ROOT, p), "utf8"); } catch { continue; }
+    text.split("\n").forEach((line, k) => {
+      for (const { id, re } of pats) for (const m of line.matchAll(re)) bad.push(`${p}:${k + 1}: ${m[0]}  (${id})`);
+    });
+  }
+  assert.deepEqual(bad, [], "a public file's text names an extension that is not public yet: say what the public half does, in general words");
 });
 
 test("every NAMED_OK exception is a file that still exists", () => {

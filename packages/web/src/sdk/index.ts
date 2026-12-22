@@ -10,7 +10,7 @@
  * feature needs it, not before.
  */
 export type {
-  Availability, CommandDef, ImageTextReader, ConnInfo, ContributionIcon, CoreApi, DurableOp, FeatureManifest, LauncherItemCount, LauncherItemDef, LedgerSummary, MenuItemDef, SecretFillContext, SecretFillerDef, SecretFillerEntry, LedgerViewDef, LedgerViewParts, LedgerViewProps,
+  ApprovalLine, ApprovalLineDef, ApprovalLineEntry, Availability, CommandDef, ImageTextReader, ConnInfo, ContributionIcon, CoreApi, DurableOp, FeatureManifest, LauncherItemCount, LauncherItemDef, LedgerSummary, MenuItemDef, SecretFillContext, SecretFillerDef, SecretFillerEntry, LedgerViewDef, LedgerViewParts, LedgerViewProps,
   LeaveReason, MessageHandlers, QueueBacklogOpts, RepoActionDef, RepoChipCount, RepoChipDef, RepoSetupSectionDef, ReturnTo, SessionViewDef, SettingsGroupId, SettingsRowsDef, SetupRowDef, SheetDef, SheetId,
   ToolbarItemDef, UploadApi, UploadBuf, UploadProgress,
 } from "./types.ts";
@@ -62,6 +62,7 @@ export { aimEvidence, cutByIds, evidenceCutWords, peekEvidence, useEvidenceFocus
 /** A host list's rows with its read time, read as unread / empty / rows (`listRead.ts`). */
 export { listRead, type HostList, type ListRead } from "../listRead.ts";
 export { secretFillers } from "./secretFillers.ts";
+export { approvalLines } from "./approvalLines.ts";
 /** Open a URL outside the app — the one call that works in both a browser tab and the Android shell. */
 export { openExternal } from "../openExternal.ts";
 // Under an ask-the-agent button: the session that button started last time (a seed's `askKey`, `lastAsk.ts`).
@@ -77,7 +78,11 @@ export {
 export { explainCostPrompt, type CostSubject } from "../explainCost.ts";
 export { plainHostRoute, plainShellRoute } from "../hostUrl.ts";
 export { pqKem, type PqKem, type PqKemPair } from "../pqKem.ts";
-export { nativeKeystore, isKeystoreError, KEYSTORE_CODES, type KeystoreCode, type KeystoreError, type KeystoreStatus, type NativeKeystore, type PromptText } from "../nativeKeystore.ts";
+export { nativeKeystore, isKeystoreError, KEYSTORE_CODES, MACHINE_CHECK_UPDATE_APP, type KeystoreCode, type KeystoreError, type KeystoreStatus, type MachinePin, type MachinePinStatus, type MachineVerdict, type NativeKeystore, type PromptText } from "../nativeKeystore.ts";
 export { hasShellTls, shellTls, shellTlsRefusal } from "./shellTls.ts";
+/** What a session is doing as one of five words (`exited`, `blocked`, `wait`, `done`, `coding`): the one
+ *  reading core's attention counts and tab dots use, so an extension's number cannot disagree with them.
+ *  Pass the backend list (or null) so a shell, which has no turns, reads `done`. */
+export { sessionStatus, type SessionStatus } from "../attention.ts";
 export { useViewerFlag } from "./useViewerFlag.ts";
 export { SDK_VERSION } from "./version.ts";

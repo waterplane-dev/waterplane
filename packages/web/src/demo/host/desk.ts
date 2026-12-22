@@ -381,7 +381,7 @@ function landArtifact(d: Desk, id: string, repoId: string, relPath: string, size
   if (!files.some((f) => (f as { relPath?: unknown })?.relPath === relPath)) files.unshift({ name, relPath, size, mtime: now, ctime: now });
   const repo = (d.m.repos ?? []).find((r) => !!r && typeof r === "object" && (r as { id?: unknown }).id === repoId) as { outboxCount?: number; repoName?: string } | undefined;
   if (repo) repo.outboxCount = (repo.outboxCount ?? 0) + 1;
-  d.broadcast({ t: "session.images", id, repoId, images: [{ name, relPath, mtime: now }] });
+  d.broadcast({ t: "session.images", id, repoId, images: [{ name, relPath, mtime: now, ctime: now }] });
   const item = {
     id: mint(d.m, "n"), ts: now, kind: "image" as const, title: `New screenshot in ${repo?.repoName ?? "the repo"}`, body: name,
     sessionId: id, image: { repoId, relPath },

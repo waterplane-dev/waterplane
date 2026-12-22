@@ -32,7 +32,7 @@
  * never a mutation and never a refusal. `resolveBackend()` in `./index.ts` is
  * where an unknown id turns into a sentence a person can act on.
  */
-import type { AskRulesVia, BackendFacts, BackendSources, InstructionsVia, LaunchOpts, PermissionMode } from "@waterplane/shared";
+import type { AskRulesVia, BackendFacts, BackendSources, InstructionsVia, LaunchOpts, ModeWords, PermissionMode } from "@waterplane/shared";
 
 /** Whose slash-command vocabulary the composer is speaking. */
 export type BackendSlash = "claude" | "own" | "none";
@@ -61,6 +61,8 @@ export interface BackendCaps {
   readonly permissionModes: readonly PermissionMode[];
   /** 2.2: the subset of `permissionModes` a session can START in; absent = all of them (`launchModesOf`). */
   readonly launchModes?: readonly PermissionMode[];
+  /** 2.20: this CLI's own words for its modes, cleaned (`cleanModeWords`). */
+  readonly modeWords?: ModeWords;
   /** 2.3: the native unit this backend bills in ("AI credits"); absent = tokens or dollars. */
   readonly spendUnit?: string;
   /** The binary accepts a remote-control flag. */

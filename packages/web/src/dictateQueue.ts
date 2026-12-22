@@ -219,7 +219,7 @@ export function subscribeDictations(fn: () => void): () => void {
  * an id that has no blob behind it is a promise this module cannot keep, which
  * is the same rule `queueImageUpload` follows for an attachment.
  */
-export async function holdDictation(wav: Blob, o: { seconds: number; lang?: string; armed?: ArmedSend }): Promise<{ id: string } | { error: string }> {
+export async function holdDictation(wav: Blob, o: { seconds: number; lang?: string; armed?: ArmedSend; home?: string }): Promise<{ id: string } | { error: string }> {
   const held = load();
   const refusal = holdRefusal(held, wav.size);
   if (refusal) return { error: refusal };
@@ -232,7 +232,7 @@ export async function holdDictation(wav: Blob, o: { seconds: number; lang?: stri
     return { error: "this device would not store the recording, so it was not kept" };
   }
   const armed = o.armed;
-  save([...load(), { id, ts: Date.now(), seconds: o.seconds, bytes: wav.size, lang: o.lang, tries: 0, ...(armed ? { armed } : {}) }]);
+  save([...load(), { id, ts: Date.now(), seconds: o.seconds, bytes: wav.size, lang: o.lang, tries: 0, ...(armed ? { armed } : {}), ...(o.home ? { home: o.home } : {}) }]);
   void pumpDictations();
   return { id };
 }
@@ -246,6 +246,18 @@ export async function holdDictation(wav: Blob, o: { seconds: number; lang?: stri
 export function claimDictation(id: string, land: (text: string) => boolean): () => void {
   landers.set(id, land);
   return () => { if (landers.get(id) === land) landers.delete(id); };
+}
+
+/**
+ * "Words for this home are mine" — a box that stays the same box across a
+ * remount or a reload (`VoiceBox.home`). Asked only when the clip's own claim
+ * is gone, and only for a clip parked with that home: the newest box of a home
+ * on screen takes them, appended to what it holds AT LANDING.
+ */
+const homes = new Map<string, (text: string) => boolean>();
+export function adoptDictations(home: string, land: (text: string) => boolean): () => void {
+  homes.set(home, land);
+  return () => { if (homes.get(home) === land) homes.delete(home); };
 }
 
 /** Forget one clip completely — index, bytes and any claim on it. */
@@ -341,6 +353,9 @@ async function landWords(clip: HeldClip, text: string): Promise<void> {
   if (!said || saidNothing(said)) { drop(clip.id); showToast("nothing was said"); return; }
   const take = landers.get(clip.id);
   if (typeof take === "function" && take(said)) { drop(clip.id); return; }
+  // Its own mic has gone, but the box it was said into is back on screen (`homes`).
+  const adopt = clip.home ? homes.get(clip.home) : undefined;
+  if (typeof adopt === "function" && adopt(said)) { drop(clip.id); return; }
   // Re-read: `clip` is from before the transcription's await, and the Send may have been called off since.
   const armed = load().find((c) => c.id === clip.id)?.armed;
   if (armed && landArmed(clip, armed, said)) return;

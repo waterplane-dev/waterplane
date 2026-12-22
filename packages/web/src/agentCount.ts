@@ -20,37 +20,10 @@
 import { useEffect, useRef, useState } from "react";
 import { LS, lsJson, lsSetJson } from "./storage.ts";
 
-/** What one session contributes: is its own turn running, and how many
- *  subagents run under it. The bridge decides both off `sessionFacts`. */
-export interface AgentRow { working: boolean; agents: number }
-
-export interface AgentCount {
-  /** Sessions whose main loop is mid-turn. */
-  sessions: number;
-  /** Subagents running under any session. */
-  subagents: number;
-  total: number;
-  /**
-   * Sessions whose own turn has ended but which still have subagents running
-   * (the terminal's "Waiting for 1 dynamic workflow to finish"). NOT in
-   * `total`: such a session runs no model of its own, its work is counted
-   * through its subagents — this only says how many sessions stand behind them.
-   */
-  waiting: number;
-}
-
-export function countAgents(rows: readonly AgentRow[]): AgentCount {
-  let sessions = 0;
-  let subagents = 0;
-  let waiting = 0;
-  for (const r of rows) {
-    const n = Math.max(0, r.agents | 0);
-    if (r.working) sessions++;
-    else if (n > 0) waiting++;
-    subagents += n;
-  }
-  return { sessions, subagents, total: sessions + subagents, waiting };
-}
+// The rule and the sum are shared with the desktop's own record (`shared/agentcount.ts`),
+// so the live number and the recorded line count the same thing.
+export { countAgents, type AgentCount, type AgentRow } from "@waterplane/shared";
+import type { AgentCount } from "@waterplane/shared";
 
 /** The two marks: above `warn` is amber, above `alarm` is red. `0` is off. */
 export interface AgentWarnCfg { warn: number; alarm: number }
@@ -167,6 +140,43 @@ export interface AgentSessionRow {
 export function orderAgentRows(rows: readonly AgentSessionRow[]): AgentSessionRow[] {
   const n = (r: AgentSessionRow) => r.agents.length + (r.working ? 1 : 0);
   return rows.filter((r) => n(r) > 0).sort((a, b) => n(b) - n(a) || a.label.localeCompare(b.label));
+}
+
+// ── The desktop's record: which window the graph shows (pure) ─────────────
+
+/** The windows the graph steps through; the desktop keeps `AGENT_KEEP_DAYS` of readings. */
+export const AGENT_SPANS = [
+  { key: "1h", label: "1 h", ms: 3_600_000 },
+  { key: "6h", label: "6 h", ms: 6 * 3_600_000 },
+  { key: "24h", label: "24 h", ms: 24 * 3_600_000 },
+  { key: "7d", label: "7 d", ms: 7 * 86_400_000 },
+  { key: "30d", label: "30 d", ms: 30 * 86_400_000 },
+  { key: "90d", label: "90 d", ms: 90 * 86_400_000 },
+] as const;
+export type AgentSpanKey = (typeof AGENT_SPANS)[number]["key"];
+
+export function spanMs(key: AgentSpanKey): number {
+  return AGENT_SPANS.find((s) => s.key === key)?.ms ?? 3_600_000;
+}
+
+/** The window a view shows: ending `end`, or now when `end` is null (the live edge). */
+export function agentWindow(end: number | null, span: number, now: number): { from: number; to: number } {
+  const to = end ?? now;
+  return { from: to - span, to };
+}
+
+/**
+ * One window older (`-1`) or newer (`+1`). Stepping newer onto or past now
+ * returns null: the live edge, which keeps moving with the clock.
+ */
+export function stepAgentWindow(end: number | null, span: number, dir: -1 | 1, now: number): number | null {
+  const next = (end ?? now) + dir * span;
+  return next >= now ? null : next;
+}
+
+/** Is there anything recorded before this window? */
+export function olderExists(from: number, oldest: number | null): boolean {
+  return oldest != null && oldest < from;
 }
 
 // ── The store ───────────────────────────────────────────────────────────────

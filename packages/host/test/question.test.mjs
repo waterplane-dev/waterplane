@@ -158,3 +158,31 @@ test("the CLI's recap is not the agent speaking, and a question above it still c
   assert.equal(looksLikeQuestion(asked), true);
   assert.equal(askLine(asked), "⏺ Want the padding too?");
 });
+
+test("a question the person already answered is not the turn's ending", () => {
+  const rule = "─".repeat(60);
+  const grid = (closing) => [
+    "  Approve the asc-api-key card on your phone (\"swap new QR-pairing",
+    "  store builds into App Review\"), then tell me so I can rerun it?",
+    "",
+    "✻ Churned for 8s · done 9:22 AM",
+    "",
+    "❯ approved, run it again",
+    "",
+    "⏺ Ran 1 shell command",
+    "",
+    closing,
+    "",
+    "✻ Worked for 4s · done 9:45 AM · 1 shell still running",
+    "",
+    rule,
+    "❯ Did it go through?",
+    rule,
+    "  ⏵⏵ auto mode on · 1 shell · ← 3 agents · ↓ to manage",
+  ].join("\n");
+  assert.equal(looksLikeQuestion(grid("⏺ The resubmit is running. I'll report back when it's done.")), false);
+  // A new question after the answer still counts, and is the one quoted.
+  const asked = grid("⏺ It failed again. Retry with the old key?");
+  assert.equal(looksLikeQuestion(asked), true);
+  assert.equal(askLine(asked), "⏺ It failed again. Retry with the old key?");
+});

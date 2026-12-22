@@ -4,7 +4,8 @@
  * slider runs oldest → "now", so position `n` (= entries.length) is the live picture and position
  * `p < n` is `entries[n - 1 - p]`. No timers, no DOM, no fetch here (`tileHistoryActions.ts` runs them).
  */
-import type { PluginTileHistoryAnswer, PluginTileHistoryEntry } from "@waterplane/shared";
+import type { PluginTileAbout, PluginTileHistoryAnswer, PluginTileHistoryEntry } from "@waterplane/shared";
+import { cleanAbout } from "./tileLogic";
 
 /** How long the finger must rest on a slider position before its picture is fetched. */
 export const SCRUB_REST_MS = 120;
@@ -61,6 +62,11 @@ export function neighbourIds(entries: readonly PluginTileHistoryEntry[], pos: nu
   return [entryAt(entries, pos - 1), entryAt(entries, pos + 1)].filter((e): e is PluginTileHistoryEntry => e !== null).map((e) => e.id);
 }
 
+/** Whether the picture asked for (`want`; null = "now") is still on its way: another one is drawn, and no failure was said. */
+export function pictureLoading(want: string | null, drawn: string | null, error: string | null): boolean {
+  return want !== null && want !== drawn && error === null;
+}
+
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
 /** "11:12:04" in the phone's own time zone, 24 h. */
@@ -69,17 +75,28 @@ export function secClock(ts: number): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
+/** What a picture shows, each fact once: its label, the app, the device (the picked one's name only when the device does not already say it). */
+export function pictureWords(label: string | null | undefined, shows: string | null | undefined, about: PluginTileAbout | null | undefined): string[] {
+  const out: string[] = [];
+  for (const w of [label, about?.app, shows, about?.device].map((x) => x?.trim() ?? "")) {
+    if (!w || out.includes(w)) continue;
+    if (w === shows?.trim() && about?.device?.includes(w)) continue;
+    out.push(w);
+  }
+  return out;
+}
+
 /**
  * When a past picture was on screen: "11:12:04 · 3m ago", or for one seen over several readings
- * "shown 11:10:02–11:12:40 · 3m ago" (the age of the last sighting), then its label and which
- * one it shows when the desktop named them.
+ * "shown 11:10:02–11:12:40 · 3m ago" (the age of the last sighting), then its label, the app
+ * and the device when the desktop named them.
  */
 export function historyWhenWords(e: PluginTileHistoryEntry, now: number, ago: (ts: number, now?: number) => string): string {
   const span = e.lastSeenAt - e.capturedAt >= 1000;
   // Past 20 h a bare clock could be today or yesterday: the weekday goes first.
   const day = now - e.capturedAt > 20 * 3600e3 ? `${new Date(e.capturedAt).toLocaleDateString([], { weekday: "short" })} ` : "";
   const when = span ? `shown ${day}${secClock(e.capturedAt)}–${secClock(e.lastSeenAt)}` : `${day}${secClock(e.capturedAt)}`;
-  return [when, ago(span ? e.lastSeenAt : e.capturedAt, now), e.label?.trim(), e.shows?.trim()].filter(Boolean).join(" · ");
+  return [when, ago(span ? e.lastSeenAt : e.capturedAt, now), ...pictureWords(e.label, e.shows, e.about)].filter(Boolean).join(" · ");
 }
 
 /** The second line while looking back, only when the 2 s loop was on: it waits until "back to live". Null = no line. */
@@ -110,9 +127,10 @@ export function cleanHistory(a: PluginTileHistoryAnswer): PluginTileHistoryAnswe
   }).map((e) => {
     // R-plugins-070: a measurement outside 0..1 is not one, never drawn.
     const ok = (v: unknown): boolean => v === undefined || (typeof v === "number" && v >= 0 && v <= 1);
-    if (ok(e.change) && ok(e.novel)) return e;
-    const { change, novel, ...rest } = e;
-    return { ...rest, ...(ok(change) ? { change } : {}), ...(ok(novel) ? { novel } : {}) };
+    const about = cleanAbout(e.about);
+    if (ok(e.change) && ok(e.novel) && !e.about) return e;
+    const { change, novel, about: _raw, ...rest } = e;
+    return { ...rest, ...(about ? { about } : {}), ...(ok(change) ? { change } : {}), ...(ok(novel) ? { novel } : {}) };
   });
   const rec = a.recording as { everyMs?: unknown } | null;
   const recording = rec && typeof rec === "object" && typeof rec.everyMs === "number" ? { everyMs: rec.everyMs } : null;

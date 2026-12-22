@@ -1030,3 +1030,23 @@ excepted because it reads `claude -p --output-format json`'s envelope, a differe
 
 - `agentlogs.ts`: the listing of a conversation's agent logs, kept apart from `agents.ts` because the VS Code extension bundles it and must not ship a process launcher. It imports only `node:fs` and `node:path`.
 - `pricefetch.ts`: reads Anthropic's price page so a new model or a changed rate is priced the day the page says so. One `GET` of the fixed `PRICE_LIST_URL` with a generic user agent, no cookies and nothing about this desktop. It runs at boot when the last good read is over a day old, then daily and on demand. `pricegap.ts` is the ledgers' dependency-free line to it.
+
+## `agentcountlog.ts` — how many agents ran at once, recorded (2026-12-21)
+
+*This desktop*'s "Agents running at once" graph used to be the phone's own ring: one reading every
+10 seconds while the app was open, an hour at most, gone on a reload. The owner asked to scroll back
+much further, and only the desktop sees the count while no phone is watching, so the desktop records it.
+
+- **One rule.** The count is `shared/agentcount.ts`'s `agentRowOf` (a main loop mid-turn by the row
+  badge's own call; subagents minus backgrounded MCP calls) summed by `countAgents`. The phone's strip
+  counts with the same two functions, so the live number and the recorded line cannot disagree.
+- **When.** On every `sessions` event (`created`, `updated`, `exit`, `superseded`) the count is taken
+  and written only when it moved; a heartbeat rewrites it every 5 minutes. A reading stands for at
+  most `AGENT_GAP_MS` (7 minutes), so a stretch with the host down reads as a break, never bridged.
+- **Where.** One JSON line per reading in `<state>/agent-count/<UTC day>.jsonl`; a window reads only
+  the day files it touches (plus the day before, for the count carried in). Days past 90 are deleted
+  at boot and on the first write of each day. A line that does not parse is skipped, never repaired.
+- **What the phone gets.** `GET /api/host/agentcount?from=&to=` cuts the window into about 360 equal
+  steps (never finer than 10 s), each the HIGHEST count in force during it, so a five-second burst of
+  thirty agents is not averaged away in a 30-day view. The phone says so under the graph.
+- **An older host** answers 404; the phone then draws its own in-memory hour and says why.

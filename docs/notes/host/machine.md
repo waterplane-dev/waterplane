@@ -406,7 +406,7 @@ what is on disk, the session view is what was sent.
 ### `auto-compact` — how large one conversation may grow (`autocompact.ts`)
 
 Measured first: a subagent in one repo ran 819 requests averaging 484k of context and peaking at
-967k of a 1M window, about a quarter of a week's usage. The CLI's `autoCompactWindow` defaults to
+967k of a 1M window, about a quarter of a week's usage. The CLI's `autoCompactWindow` then defaulted to
 `auto`, which compacts near the MODEL's window — on a 1M model, ~1M re-read on every step. So the
 checklist states which value a session waterplane spawns in the repo would see, and from where.
 
@@ -414,8 +414,11 @@ checklist states which value a session waterplane spawns in the repo would see, 
   starts from `ptyEnv()`, and claude's `spawnEnv` carries only `DISABLE_AUTOUPDATER`) beats every settings file — read out of
   the installed CLI bundle, which returns `source:"env"` before it looks at settings. Between the
   files it is Claude Code's documented merge, `.claude/settings.local.json` > `.claude/settings.json`
-  > `~/.claude/settings.json` (`CLAUDE_CONFIG_DIR` honoured); that part was not re-derived for this
-  key. A pane in an existing tmux server takes the server's environment, which
+  > `~/.claude/settings.json` (`CLAUDE_CONFIG_DIR` honoured), measured for this key on 2.1.353.
+  Within ONE file `modelSettings.<model>.autoCompactWindow` (what `/autocompact` saves) beats the
+  top-level key for that model; a higher file's top-level value still beats it. A session asks for
+  its own model; the checklist asks for none, so it lists the per-model windows and passes when every
+  one is a size within the line. A pane in an existing tmux server takes the server's environment, which
   this read cannot see.
 - **Values**: `auto`, `400k`, `1M`, `1.5M`, a bare integer, a JSON number. Anything else is
   UNPARSEABLE and the row quotes it — never a guessed number. A settings file that is not a JSON
@@ -1162,6 +1165,43 @@ These were named by no sub-skill until the host's every-module-has-an-owner chec
 - **Exposure watch.** `exposurewatch.ts`: the target list (`<state dir>/exposure/targets.json`) the daily runner reads, matched by realpath. `exposurerun.ts`: re-check one worktree's target from the phone with the model-free collector, so no paid call. `exposurepush.ts`: stores, sweeps and sends one push per new finding (`pushed.json`); the shared module of the same name decides. `eraseen.ts`: the `era-seen` fix, which runs the daily runner's own command.
 - **Git state.** `gitfetchfail.ts`: why a `git fetch` failed, and whether the cause is the network (it passes by itself) or something a person fixes. `landedbase.ts`: the one owner of "the base this branch is measured against" when the question is local and must stay offline-safe (it was guessed three different ways before). `pushlanded.ts`: a push refused only because the ref already moved is DONE when the remote holds exactly what it sent. `pushreach.ts`: whether a branch's work reached its remote, read off local refs, never a fetch. `prmergestore.ts`: merges asked for on the PR card whose outcome is not settled yet, kept across restarts.
 - `setupshare.ts`: the desktop half of the setup block. It gives the repo's identity as the origin URL as written, and writes the exported block into `.claude/outbox/`, never into git.
+
+## Auto-compact settings (`compactsettings.ts`)
+
+The sheet beside `/compact` on the phone's context sheet changes `autoCompactWindow` for one repo or
+for every repo, and shows idle compaction. Claude Code moves these knobs between releases, so a knob
+is offered only with a proof (`COMPACT_WINDOW_PROOF`, `IDLE_COMPACTION_PROOF` in shared
+`compactsettings.ts`), and the window's proof is re-run rather than remembered.
+
+- **The probe.** `claude -p "/context" --no-session-persistence --output-format json --tools ""`,
+  in the repo, with the session's model. It sends no request (`total_cost_usd: 0`, ~1.5 s, measured
+  2026-12-21 on 2.1.353) and prints the window in force (`Tokens: 20k / 400k`). It drops
+  `runSummaryTask`'s `--setting-sources user` on purpose: the repo's own settings are the question.
+  Cached per (cwd, model, CLI binary and its mtime, the three settings files' mtimes, the env var);
+  never while halted; a CLI version whose reply ever carries a cost is never probed again.
+- **What it found.** A settings file's window counts only as a JSON number of at least 100000.
+  `"400k"`, `"300000"`, `"auto"` as text and numbers under 100k are ignored without a word, and the
+  next layer decides; the env var still takes `300k`. The checklist's fix had been writing `"400k"`,
+  so 17 repos on this desktop held a value the CLI skipped (Haiku and Sonnet stayed on 1M). The
+  resolver (`autocompact.ts`) now skips text the way the CLI does and lists it in `ignored`, which
+  makes the checklist row warn; every write is a number. On auto, Fable 5.2, Sonnet 5.5 and Haiku 5.5
+  all ran up to 1M. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50` moved nothing, so it is not offered.
+  Precedence measured with numbers: local > project > user; a file's per-model value beats its own
+  top-level one; a repo's top-level value beats the user file's per-model one.
+- **Writes** go to the file that decides at that scope: the repo's `settings.local.json` when it
+  already holds the key, else `settings.json` (committed, so every checkout gets it); the user's
+  `settings.json`, whose own per-model windows are overwritten too (otherwise the button would
+  visibly do nothing for that model). Containment as `writeAutoCompact`. The reply is the whole
+  document read again with a fresh probe, so its alarms ARE the check.
+- **Detectors** (`compactAlarms`): an ignored value; the probe reporting another window than the
+  settings give; the daemon's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beating every file; a window-full
+  compaction past the window in a conversation BEGUN after the deciding file last changed (its model's
+  own window, top-level logs only: subagents do not follow the setting); an idle compaction after
+  `idleCompaction: false`, same rule. The logs are the newest 30 top-level `.jsonl` of the repo, each
+  under 40 MB, cached by (mtime, size); the cause is `compactcause.ts`'s silence rule.
+- **Idle compaction** fires ~54 minutes after the last message, so no quick probe exists; a 5-minute
+  cache TTL (`CLAUDE_CODE_PROMPT_CACHE_TTL=5m`) did not move it. Its switch stays off the phone until
+  a live run shows `"idleCompaction": false` stopping one (R-token-stats-015).
 
 ## The reach guard
 

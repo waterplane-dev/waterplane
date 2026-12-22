@@ -7,7 +7,7 @@
  * the grid slot — no randomness, so a repaint or a second watch never moves a reading. The first watch on a desk back-fills
  * the last two minutes so the line has a shape at once; a renewal sends only the slots since.
  */
-import type { LocalRuntimeSample, ReachOutageReport } from "@waterplane/shared";
+import { AGENT_STEPS, agentCountSteps, type AgentCountHistory, type AgentCountReading, type LocalRuntimeSample, type ReachOutageReport } from "@waterplane/shared";
 import type { Desk } from "./model.ts";
 
 const STEP_MS = 5_000;
@@ -54,4 +54,26 @@ export function demoOutages(now: number): ReachOutageReport {
         readings: { pressure: "critical", swapUsedGb: 31.4, swapFreeGb: 0.6 }, action: "unloaded qwen3:32b" },
     ],
   };
+}
+
+/**
+ * The demo desktop's agent-count record: a reading every 7 minutes on a fixed grid, the count a
+ * pure function of the slot (busy afternoons, quiet nights, a weekend), and nothing before 21 days
+ * ago — so stepping back reaches an honest "nothing older".
+ */
+export function demoAgentCount(from: number, to: number, now: number): AgentCountHistory {
+  const STEP = 7 * 60_000;
+  const oldest = Math.floor((now - 21 * 86_400_000) / STEP) * STEP;
+  const readings: AgentCountReading[] = [];
+  for (let k = Math.max(Math.floor(from / STEP) - 1, oldest / STEP); k * STEP < Math.min(to, now); k++) {
+    const at = k * STEP;
+    const h = new Date(at).getHours();
+    const day = new Date(at).getDay();
+    const busy = day === 0 || day === 6 ? 0.3 : h >= 9 && h < 19 ? 1 : h >= 19 && h < 23 ? 0.5 : 0;
+    const wave = (Math.sin(k * 0.37) + Math.sin(k * 0.11) + 2) / 4;
+    const s = Math.round(busy * (1 + 2 * wave));
+    const a = Math.round(busy * 9 * wave * wave);
+    readings.push({ at, s, a, w: a > 0 && s === 0 ? 1 : Math.round(a / 4) });
+  }
+  return { ok: true, from, to, ...agentCountSteps(readings, from, to, Math.min(AGENT_STEPS, Math.floor((to - from) / 10_000)), now, STEP + 60_000), oldest };
 }

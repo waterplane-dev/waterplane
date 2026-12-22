@@ -22,6 +22,8 @@ import { searchArchivedPrompts } from "../archivesearch.js";
 import type { InputVerdict, Route, RouteArgs, RouteSpec, RouteTable } from "./types.js";
 import { notePosted, type AuthorRef } from "../promptby.js";
 import { personOn, personProof } from "../personlink.js";
+import { sourceCommand, stopTurn } from "../sourceverbs.js";
+import { recordSent } from "../sentlog.js";
 
 /** Replaced session id → the session that replaced it, for this process's
  *  life. In memory on purpose: the duplicate it stops arrives seconds after the
@@ -409,6 +411,33 @@ function forkFromInput(a: Parameters<Route<"session.input">>[0], ackId: string):
   return true;
 }
 
+/**
+ * A command the CLI's own server runs (`CommandSource.run`: opencode's `/compact`) is asked for there, not
+ * typed. Same at-most-once as `forkFromInput`: in flight under its ackId, its verdict remembered. `null` from
+ * the backend ⇒ delivered as before, under the same ackId.
+ */
+function commandFromInput(a: RouteArgs<"session.input">, ackId: string): Promise<InputVerdict> | null {
+  const { c, msg } = a;
+  // The gates `deliverInput` applies come first: a command is a send like any other. A session that is gone is
+  // rescued there, and one with remote control off is refused there; neither reaches the CLI's server from here.
+  const text = msg.data.trim();
+  if (!/^\/\S/.test(text)) return null;
+  const info = c.sessions.get(msg.id);
+  if (!info || !info.running) return null;
+  if (!info.remoteControl) return Promise.resolve({ ok: false, reason: "remote control is off for this session" });
+  const asked = sourceCommand(msg.id, text);
+  if (!asked) return null;
+  // An Esc still owed for a budget crossing would stop the turn this command starts (as `deliverInput` settles it).
+  c.sessions.settleBudgetEsc(msg.id, true);
+  return asked.then((r) => {
+    if (!r) return c.deliverInput(msg.id, msg.data, ackId, msg.cwd, msg.view, typedBy(a));
+    notePosted(msg.id, [text], typedBy(a));
+    recordSent({ sessionId: msg.id, actor: "user", source: "compose", kind: "command", text, result: r.ok ? "ok" : "failed",
+      detail: "run through the CLI's own server" + (r.reason ? ` — ${r.reason}` : "") });
+    return { ok: r.ok, reason: r.reason };
+  });
+}
+
 /** Who wrote a composed send. One tap can also send a PROPOSAL of claude's or a plugin's: the person chose those words, but did not write them. */
 function typedBy(a: RouteArgs<"session.input">): AuthorRef | undefined {
   const s = a.c.sessions.get(a.msg.id), said = a.msg.data.trim();
@@ -483,7 +512,7 @@ const onSessionInput: Route<"session.input"> = (a) => {
       if (forkFromInput(a, ackId)) return;
       // `view` is carried for the audit row only — see `DeliverOpts.view`.
       const fastAnswer = setsInPlace(a.msg.data) ? a.c.sessions.watchFast(a.msg.id) : null;
-      const settled = a.c.deliverInput(a.msg.id, a.msg.data, ackId, a.msg.cwd, a.msg.view, typedBy(a));
+      const settled = commandFromInput(a, ackId) ?? a.c.deliverInput(a.msg.id, a.msg.data, ackId, a.msg.cwd, a.msg.view, typedBy(a));
       a.c.inputsInFlight.set(ackId, settled);
       void settled
         .then((v) => {
@@ -700,6 +729,16 @@ const onSessionMode: Route<"session.mode"> = (a) => {
     void a.c.sessions.setMode(a.msg.id, a.msg.mode).then((r) => a.c.send(a.ws, { t: "session.moded", id: a.msg.id, ...r }));
 };
 
+/** Stop the running turn (`session.stop`): the CLI's own server, else Esc (`sourceverbs.ts`). Live only. */
+const onSessionStop: Route<"session.stop"> = (a) => {
+    // A phone may only act on a session it may type into: neither the server's stop nor the Esc (an automation write) checks it.
+    if (a.c.sessions.get(a.msg.id)?.remoteControl === false) {
+      a.c.send(a.ws, { t: "toast", text: "not stopped: remote control is off for this session" });
+      return;
+    }
+    void stopTurn(a.c.sessions, a.msg.id).then((r) => { if (!r.ok) a.c.send(a.ws, { t: "toast", text: r.why }); });
+};
+
 /**
  * Set or clear a session's own budget (`session.budget.set`). Not durable and
  * never queued — a cap delivered late would hold or release a session on a
@@ -836,6 +875,7 @@ export const sessionRoutes: RouteTable = {
   "session.rename": onSessionRename,
   "session.name": onSessionName,
   "session.mode": onSessionMode,
+  "session.stop": onSessionStop,
   "session.budget.set": onSessionBudgetSet,
   "session.remoteControl": onSessionRemoteControl,
   "session.star": onSessionStar,

@@ -157,7 +157,7 @@ final class ShellBundleVerify {
 
     // ── keys and signatures ──────────────────────────────────────────────
     /** A P-256 public key, or null for anything else: another curve, a compressed point, not DER. */
-    private static PublicKey publicKey(String spkiBase64) {
+    static PublicKey publicKey(String spkiBase64) {
         byte[] der = unbase64(spkiBase64);
         if (der == null || der.length != P256_SPKI_LENGTH) return null;
         if (!Arrays.equals(Arrays.copyOf(der, P256_SPKI_HEADER.length), P256_SPKI_HEADER)) return null;

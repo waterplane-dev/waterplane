@@ -44,6 +44,7 @@ export const TITLE = {
   secret: "Add a secret",
   context: "Context window & cost",
   sessionBudget: "Budget",
+  compactSettings: "Auto-compact",
   outline: "Outline",
   scrollback: "Scrollback",
   toolbar: "Customize toolbar",

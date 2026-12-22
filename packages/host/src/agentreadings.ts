@@ -48,7 +48,7 @@ import { walkLogs } from "./tokenscan.js";
 import { slot } from "./slot.js";
 
 /** Bump when a summary's shape or a classification rule changes: the store then rebuilds from the logs. */
-const VERSION = 6; // 6: a session that switched model carries no `md`
+const VERSION = 7; // 7: compactions by cause (`cc`)
 const MAX_FILE = 256 * 1024 * 1024;
 const FLUSH_MS = 5_000;
 const YIELD_EVERY = 32;

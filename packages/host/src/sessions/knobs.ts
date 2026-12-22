@@ -135,6 +135,8 @@ export const SUBMIT_NAV_SETTLE_MS = 160;
 export const MODE_MAX_PRESSES = 6;
 export const MODE_PRESS_WAIT_MS = 1500;
 export const MODE_POLL_MS = 60;
+/** Between the two reads that must agree when the footer is read under output (`recheckMode`). */
+export const MODE_SETTLE_MS = 250;
 /** How long, and how often, the CLI's answer to `/fast on|off` is looked for (`watchFast`). */
 export const FAST_ANSWER_WAIT_MS = 6000;
 export const FAST_ANSWER_POLL_MS = 250;
@@ -156,9 +158,9 @@ export const CHOOSE_NAV_SETTLE_MS = 400;
  *  only has to cover a tall box plus the rows it is anchored against. */
 export const PROMPT_CELL_ROWS = 60;
 export const IDLE_PING_MS = Number(env("IDLE_PING_MS") || 4000); // quiet ⇒ "turn done"
-/** Ceiling on how stale the published CLI proposal may get while output never
- *  stops (a background agent's panel ticks every second, so the quiet tick never comes). */
-export const CLI_SUGGEST_RECHECK_MS = 5000;
+/** Ceiling on how stale the published CLI proposal and footer (mode, ultracode) may get while
+ *  output never stops (a spinner or an agent's panel keeps ticking, so the quiet tick never comes). */
+export const SCREEN_RECHECK_MS = 5000;
 
 /**
  * How long a `Stop` hook is treated as a CLAIM before it is believed.

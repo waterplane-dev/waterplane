@@ -92,7 +92,7 @@ const MAX_LETS = {
   "link/linkSync.ts": 1,
   "localRt.ts": 12,
   "nativeInstall.ts": 2,
-  "nativeKeystore.ts": 1, // latch: the one no-sheet reading of the lock words was asked for (the words themselves are a store)
+  "nativeKeystore.ts": 2, // latch: the one no-sheet reading of the lock words was asked for (the words themselves are a store); the machine report's source, bound once (nobody watches it)
   "newSheetTab.ts": 1,
   "offlineCache.ts": 2,
   "outbox.ts": 3,
@@ -133,6 +133,7 @@ const MAX_LETS = {
   "sdk/install.ts": 2,
   "sdk/ledgers.ts": 1,
   "sdk/secretFillers.ts": 1,
+  "sdk/approvalLines.ts": 1, // the registry's binding, set once by core/extensionPoints.ts (nobody watches it), as secretFillers
   "sessionTabs.ts": 6,
   "settings.ts": 3,
   "setupRemedy.ts": 1,

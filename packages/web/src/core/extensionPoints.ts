@@ -19,6 +19,7 @@ import {
 } from "./featureRun.ts";
 import { bindLedgerViews } from "../sdk/ledgers.ts";
 import { bindSecretFillers } from "../sdk/secretFillers.ts";
+import { approvalLineEntries, bindApprovalLines } from "../sdk/approvalLines.ts";
 import { bindImageTextFeatures, bindPluginList } from "../sdk/extensions.ts";
 import { pluginsLive, pluginsOn } from "../features/plugins";
 import { bindMenuCatalog } from "../toolbar.ts";
@@ -73,6 +74,10 @@ export const secretFillers = (ctx: SecretFillContext): ContributedEntry[] =>
   (secretFillerTable ??= createSecretFillerTable(FEATURES, core, hide)).items(ctx);
 // The same buttons for an extension's own masked field (the live desktop's protected typing).
 bindSecretFillers(secretFillers);
+
+const approvalFail = createFailReporter(true);
+/** The lines extensions add to another extension's approval cards (`ApprovalLineDef`); not cached: `hideWhen` follows the plugin list. */
+bindApprovalLines(() => approvalLineEntries(FEATURES, hide(core()), (f, what, e) => approvalFail(f, what, e, core())));
 
 let marks: { key: string; feature: string; d: TabMarkDef }[] | null = null;
 /** Every tab mark def (`TabMarkDef`), registry order; [] when none, which leaves a tab as it was. */

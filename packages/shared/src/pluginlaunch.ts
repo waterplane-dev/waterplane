@@ -4,6 +4,7 @@
  * for size only; `plugin.ts` re-exports all of it, so it is the same contract and the same docs.
  */
 import type { LaunchOpts, PermissionMode } from "./wire/session.js";
+import type { ModeWords } from "./launchmodes.js";
 
 /** What `prepare` is handed. `hookPort` is the daemon's loopback port. */
 export interface PluginLaunchRequest {
@@ -106,6 +107,8 @@ export interface BackendCapsV2 {
    * relaunch) whose mode falls outside, in words at create.
    */
   launchModes?: readonly PermissionMode[];
+  /** 2.20: a mode's name and one line about it in this CLI's own words, where claude's would be untrue. */
+  modeWords?: ModeWords;
   /**
    * 2.3: the backend's own spend unit as a person reads it (`"AI credits"`), when its bill is not
    * tokens or dollars — the unit a `native` session budget is capped in. It must be the exact

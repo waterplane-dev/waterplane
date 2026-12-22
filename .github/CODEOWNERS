@@ -58,12 +58,14 @@
 /packages/web/src/features/shells/ @johanneshoh
 /packages/web/src/features/shellLogins/ @johanneshoh
 /packages/web/src/features/sessionBudget/ @johanneshoh
+/packages/web/src/features/compactSettings/ @johanneshoh
 /packages/web/src/features/onboard/ @johanneshoh
 /packages/web/src/features/newSession/ @johanneshoh
 /packages/web/src/features/repoSetup/ @johanneshoh
 /packages/web/src/features/repoSync/ @johanneshoh
 /packages/web/src/features/skills/ @johanneshoh
 /packages/web/src/features/slowjobs/ @johanneshoh
+/packages/web/src/features/starAsk/ @johanneshoh
 /packages/web/src/features/whatsnew/ @johanneshoh
 /packages/web/src/features/workspaces/ @johanneshoh
 

@@ -8,6 +8,8 @@ import {
   releaseCollage, renderCollage, type CollageGap, type CollageItem, type CollageResult,
 } from "./collage";
 import { collagePanelNote } from "@waterplane/shared";
+import { panelFacts } from "./logic";
+import { factsOf } from "./store";
 import { effectiveMaxWidth, widthLabel } from "../../uploadScale";
 import { fmtSize } from "../../format";
 import { track } from "../../usage";
@@ -234,7 +236,7 @@ export function CollageSheet({ files, onCombine, onSeparate, onClose }: Props) {
     setReduced(res.reduced);
     onCombine(
       new File([res.blob], collageFileName(items.length, res.layout.cols), { type: "image/jpeg" }),
-      collagePanelNote(items.length, res.layout.cols, labels),
+      [collagePanelNote(items.length, res.layout.cols, labels), panelFacts(items.map((i) => factsOf(i.file)))].filter(Boolean).join("; "),
     );
   }
 

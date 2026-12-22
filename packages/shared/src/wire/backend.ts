@@ -16,6 +16,7 @@
  */
 
 import type { PermissionMode } from "./session.js";
+import type { ModeWords } from "../launchmodes.js";
 
 /** Where a model runs. Deliberately two values and an ABSENT third state — see
  *  `BackendInfo.models.where`: "not in the map" is unknown, not hosted. */
@@ -96,6 +97,10 @@ export interface BackendInfo {
      *  switches into live but has no launch flag for is left out). ABSENT means INHERIT:
      *  every `permissionModes` entry. Sent only when the backend declares it, never empty. */
     launchModes?: PermissionMode[];
+    /** 2.20, OPTIONAL: this CLI's own words for its modes. ABSENT = the app's (claude's) words. */
+    modeWords?: ModeWords;
+    /** 2.20, OPTIONAL: `session.stop` reaches the CLI's own server. ABSENT = Stop is the Esc key. */
+    stop?: boolean;
     /** 2.3, OPTIONAL (c2): the backend's own spend unit (`"AI credits"`) — what a `native`
      *  session budget is capped in, offered before any reading exists. ABSENT = no native unit;
      *  sent only when the descriptor declares one (claude's three never do: the pin). */

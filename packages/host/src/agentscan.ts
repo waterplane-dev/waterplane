@@ -15,7 +15,8 @@
 import { open } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { CONTINUED_RE, EDIT_TOOLS, classifyRework, isLookCall, startPartsOf, weekOfMs, type AgentLogSummary, type ConvSummary, type StartSummary, type WeekTally } from "./agentclass.js";
-import type { StartPart } from "@waterplane/shared";
+import { compactCause, type CompactCauses, type StartPart } from "@waterplane/shared";
+import { WORK_LOOKBACK, isMessageLine, lastWorkAt } from "./convlog.js";
 import { SCAN_CHUNK } from "./tokenscan.js";
 import { SKILL_CALL_MARK, skillCallsOf } from "./skills/skilluse.js";
 import { firstSightIn, isAnchor, usageRecordOf, type UsageRecord } from "./ctxlog/usagerecord.js";
@@ -184,6 +185,9 @@ export async function summarizeConv(path: string, id: string, size: number, mtim
   let ex: [number, number, number, number] = [0, 0, 0, 0];
   let edited = false;
   let cp = 0;
+  const cc: Partial<CompactCauses> = {};
+  /** The newest message rows, raw, so a compaction can be timed against them without dating every line. */
+  const recent: string[] = [];
   let cm = false;
   /**
    * A fork's copied prefix: the CLI's `--fork-session` and `convfork.ts` copy the parent's
@@ -240,7 +244,14 @@ export async function summarizeConv(path: string, id: string, size: number, mtim
     const wantAttach = sr.wantsAttachments && line.includes('"type":"attachment"');
     const wantSkill = line.includes(SKILL_CALL_MARK);
     const wantResult = (commits.size > 0 || repairCalls.size > 0) && line.includes('"tool_result"');
-    if (!prefix && line.includes('"compact_boundary"')) cp++;
+    if (!prefix && line.includes('"compact_boundary"')) {
+      cp++;
+      const b = pre ?? parse(line);
+      const at = b ? tsOf(b) : NaN;
+      const before = lastWorkAt(recent, recent.length);
+      const cause = compactCause((b?.compactMetadata as { trigger?: unknown } | undefined)?.trigger, before === null || !Number.isFinite(at) ? null : at - before);
+      cc[cause] = (cc[cause] ?? 0) + 1;
+    }
     if (!(isHead || wantUsage || wantTitle || wantPrompt || wantResult || wantAttach || wantSkill)) return;
     const row = pre ?? parse(line);
     if (!row) return;
@@ -301,7 +312,13 @@ export async function summarizeConv(path: string, id: string, size: number, mtim
     }
   };
 
-  if (!await eachLine(path, size, handle, chunkBytes)) return null;
+  const each = (line: string): void => {
+    handle(line);
+    if (!isMessageLine(line)) return;
+    recent.push(line);
+    if (recent.length > WORK_LOOKBACK) recent.shift();
+  };
+  if (!await eachLine(path, size, each, chunkBytes)) return null;
   if (!any && t0 === undefined) return null;
   // A fork's first prompt is the parent's: its own work is a different task, so it is not classed by it.
   const cls: { c: ConvSummary["c"]; word?: string } = forked ? { c: "unknown" } : classifyRework(prompt, title);
@@ -313,7 +330,7 @@ export async function summarizeConv(path: string, id: string, size: number, mtim
     c: cls.c, ...(cls.word ? { cw: cls.word } : {}),
     ...(t0 !== undefined ? { t0 } : {}), ...(t1 !== undefined ? { t1 } : {}),
     ...(edited ? { ex } : {}),
-    wk, cp,
+    wk, cp, ...(cp ? { cc } : {}),
     ...(cm ? { cm: 1 as const } : {}),
     ...(rr.length ? { rr } : {}),
     ...(start ? { sr: start } : {}),

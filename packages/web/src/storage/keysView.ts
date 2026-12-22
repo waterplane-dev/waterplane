@@ -214,6 +214,8 @@ export const LS_VIEW = {
   notifInfoNote: lsKey("notifInfoNote"),
   /** What's new: the desktop version this phone last announced (or was told about) — the launcher row shows once per version. */
   whatsNewSeen: lsKey("whatsNewSeen"),
+  /** `{since, sends}`: the person's own prompts counted on this device, up to 20 (`features/starAsk`). */
+  starUse: lsKey("starUse"),
   /**
    * The sentences this phone has shown as toasts, newest first and bounded.
    *

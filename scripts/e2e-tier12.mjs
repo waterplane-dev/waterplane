@@ -101,7 +101,7 @@ uassert(!detectPrompt("1. " + "x".repeat(200) + "\n2. No\n", { lenient: true }),
 uassert(!detectPrompt("2. second\n3. third\n", { lenient: true }), "lenient still requires indices starting at 1");
 
 
-const PORT = 8797;
+const PORT = 8897;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-t12-`));
 const env = { ...process.env, [E.PREFLIGHT]: "0", [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: process.cwd() + "/scripts/claude-stub.sh", [E.MAX_UPLOAD]: "10" };
 const host = spawn("node", ["packages/host/dist/main.js"], { env, stdio: ["ignore", "pipe", "pipe"] });

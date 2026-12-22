@@ -11,8 +11,8 @@ import { api } from "../../api";
 import { HISTORY_CACHE_MAX, cleanHistory, createLru } from "./tileHistoryLogic";
 
 const revoke = (url: string): void => { try { URL.revokeObjectURL(url); } catch { /* not ours to fail on */ } };
-const pictures = createLru<string>(HISTORY_CACHE_MAX, revoke);
-const out = new Map<string, Promise<{ src: string } | { error: string }>>();
+const pictures = createLru<{ src: string; blob: Blob }>(HISTORY_CACHE_MAX, (p) => revoke(p.src));
+const out = new Map<string, Promise<{ src: string; blob: Blob } | { error: string }>>();
 const key = (id: string, entryId: string): string => `${id}/${entryId}`;
 
 /** The tile's history as the desktop lists it now (newest first), cleaned; a refusal or no link is a sentence. */
@@ -27,28 +27,35 @@ export async function loadTileHistory(id: string): Promise<PluginTileHistoryAnsw
 
 /** A picture already fetched, without asking anybody; null = not in memory. */
 export function cachedPicture(id: string, entryId: string): string | null {
-  return pictures.get(key(id, entryId)) ?? null;
+  return pictures.get(key(id, entryId))?.src ?? null;
 }
 
 /** One past picture as an object URL (from memory when it is there). One fetch per picture at a time. */
-export function historyPicture(id: string, entryId: string): Promise<{ src: string } | { error: string }> {
+export function historyPicture(id: string, entryId: string): Promise<{ src: string; blob: Blob } | { error: string }> {
   const k = key(id, entryId);
   const have = pictures.get(k);
-  if (have) return Promise.resolve({ src: have });
+  if (have) return Promise.resolve(have);
   const held = out.get(k);
   if (held) return held;
   if (core().conn.status !== "open") return Promise.resolve({ error: "no connection — the past pictures are on the desktop." });
   const p = api.pluginTileHistoryFrame(id, entryId).then(
-    (b): { src: string } | { error: string } => {
+    (b): { src: string; blob: Blob } | { error: string } => {
       if (!(b instanceof Blob)) return { error: b.error };
       const src = URL.createObjectURL(b);
-      pictures.set(k, src);
-      return { src };
+      const got = { src, blob: b };
+      pictures.set(k, got);
+      return got;
     },
     () => ({ error: "the desktop did not answer." }),
   ).finally(() => out.delete(k));
   out.set(k, p);
   return p;
+}
+
+/** One past picture's bytes, for a copy that outlives the cache (a selected picture, `tilePickActions.ts`). */
+export async function historyBlob(id: string, entryId: string): Promise<Blob | { error: string }> {
+  const r = await historyPicture(id, entryId);
+  return "blob" in r ? r.blob : r;
 }
 
 /** Fetch ahead (the neighbours of the shown one), quietly: a failure here is said only if the person steps onto it. */

@@ -59,9 +59,9 @@ function TileCard({ p, at }: { p: PluginView; at: string }) {
           <span className="set-state">{open ? "on" : "off"}</span>
         </button>
         {/* Folded keeps the open and refresh keys' slot, so the on/off pill never moves under the thumb. */}
-        {open ? <OpenHead p={p} /> : <span className="tile-refresh-slot" aria-hidden="true" />}
+        {open ? <OpenHead p={p} at={at} /> : <span className="tile-refresh-slot" aria-hidden="true" />}
       </div>
-      {open && <TileOpen p={p} />}
+      {open && <TileOpen p={p} at={at} />}
     </div>
   );
 }
@@ -71,12 +71,12 @@ function TileCard({ p, at }: { p: PluginView; at: string }) {
  * The open key is there with or without a picture: a tile with none (nothing running) still has its buttons
  * (close, hold) in the enlarged view, and this is the one way to them.
  */
-function OpenHead({ p }: { p: PluginView }) {
+function OpenHead({ p, at }: { p: PluginView; at: string }) {
   const id = p.manifest.id;
   const s = useStore(tiles)[id] ?? EMPTY_TILE;
   return (
     <>
-      <Button title={`enlarge ${p.tile?.title ?? p.manifest.name}, with its buttons`} aria-label="enlarge" onClick={() => openTile(id)}>
+      <Button title={`enlarge ${p.tile?.title ?? p.manifest.name}, with its buttons`} aria-label="enlarge" onClick={() => openTile(id, at)}>
         <Maximize2 size={14} />
       </Button>
       <TileRefresh p={p} s={s} />
@@ -90,7 +90,7 @@ function idleTail(s: TileState, now: number): string[] {
   return errorWords(s, now, ago) ? dim : [...dim, ageWords(s, now, ago)];
 }
 
-function TileOpen({ p }: { p: PluginView }) {
+function TileOpen({ p, at }: { p: PluginView; at: string }) {
   const id = p.manifest.id;
   const s = useStore(tiles)[id] ?? EMPTY_TILE;
   const auto = !!useStore(autoOn)[id];
@@ -100,7 +100,7 @@ function TileOpen({ p }: { p: PluginView }) {
     <>
       <div className="tile-row">
         {/* No picture (nothing running, not read yet): no empty box, the note is a line in the body. */}
-        {s.src && <TilePicture s={s} onTap={() => openTile(id)} />}
+        {s.src && <TilePicture s={s} onTap={() => openTile(id, at)} />}
         <div className="tile-body">
           <TileChoices p={p} s={s} />
           {/* No picture: the note, the dim lines and the age are ONE line ("The simulator is not running · 6s

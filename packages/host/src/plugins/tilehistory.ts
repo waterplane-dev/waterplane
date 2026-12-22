@@ -29,7 +29,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync } 
 import { join } from "node:path";
 import {
   BRAND, PLUGIN_ID_RE, PLUGIN_TILE_HISTORY_ENTRY_RE, PLUGIN_TILE_HISTORY_MAX_AGE_MS, PLUGIN_TILE_HISTORY_MAX_BYTES,
-  PLUGIN_TILE_HISTORY_MAX_ENTRIES, type PluginTileHistoryEntry,
+  PLUGIN_TILE_HISTORY_MAX_ENTRIES, type PluginTileAbout, type PluginTileHistoryEntry,
 } from "@waterplane/shared";
 import { isAtomicTmpLeftover, readJsonGuarded, writeBytesAtomic, writeJsonAtomic } from "../jsonstore.js";
 import { frameMime } from "./plugintile.js";
@@ -54,7 +54,7 @@ interface TileIndex {
 const MEASURED = 2;
 
 /** A picture to file. `seenAt`: when it was seen (a reading: now; a plugin frame: its `capturedAt`). */
-export interface TileFrameIn { mime: Mime; bytes: Uint8Array; capturedAt: number; seenAt: number; label?: string; shows?: string }
+export interface TileFrameIn { mime: Mime; bytes: Uint8Array; capturedAt: number; seenAt: number; label?: string; shows?: string; about?: PluginTileAbout }
 
 export interface TileHistoryLimits { maxEntries: number; maxBytes: number; maxAgeMs: number }
 
@@ -69,12 +69,14 @@ const tag = `[${BRAND.slug}] tile history:`;
 function isEntry(v: unknown): v is StoredTileEntry {
   if (!v || typeof v !== "object") return false;
   const e = v as Record<string, unknown>;
+  const about = e.about as Record<string, unknown> | null | undefined;
   return typeof e.id === "string" && PLUGIN_TILE_HISTORY_ENTRY_RE.test(e.id)
     && typeof e.hash === "string" && HASH_RE.test(e.hash) && e.id.endsWith(`-${e.hash.slice(0, 12)}`)
     && (e.mime === "image/png" || e.mime === "image/jpeg")
     && Number.isSafeInteger(e.bytes) && (e.bytes as number) > 0
     && Number.isSafeInteger(e.capturedAt) && Number.isSafeInteger(e.lastSeenAt)
     && (e.label === undefined || typeof e.label === "string") && (e.shows === undefined || typeof e.shows === "string")
+    && (about === undefined || (!!about && typeof about === "object" && [about.app, about.device].every((v) => v === undefined || typeof v === "string")))
     && (e.change === undefined || (typeof e.change === "number" && e.change >= 0 && e.change <= 1))
     && (e.novel === undefined || (typeof e.novel === "number" && e.novel >= 0 && e.novel <= 1));
 }
@@ -88,9 +90,14 @@ const THUMB_CACHE_MAX = 16;
 function wireEntry(e: StoredTileEntry): PluginTileHistoryEntry {
   return {
     id: e.id, mime: e.mime, bytes: e.bytes, capturedAt: e.capturedAt, lastSeenAt: e.lastSeenAt,
-    ...(e.label ? { label: e.label } : {}), ...(e.shows ? { shows: e.shows } : {}),
+    ...(e.label ? { label: e.label } : {}), ...(e.shows ? { shows: e.shows } : {}), ...(e.about ? { about: e.about } : {}),
     ...(e.change !== undefined ? { change: e.change } : {}), ...(e.novel !== undefined ? { novel: e.novel } : {}),
   };
+}
+
+/** `a`'s facts, with `b`'s where `a` has none: the first thing said of a picture stays. */
+function mergeAbout(a: PluginTileAbout | undefined, b: PluginTileAbout | undefined): PluginTileAbout | undefined {
+  return a && b ? { ...b, ...a } : a ?? b;
 }
 
 export class TileHistory {
@@ -215,7 +222,10 @@ export class TileHistory {
     const prevSame = TileHistory.sameShows(idx, at, f.shows, -1);
     const reencoded = !!prev && prev === prevSame && prev.hash !== hash && !!thumb && (() => { const t = this.thumbOfEntry(dir, prev); return !!t && sameScreen(t, thumb); })();
     if (prev && (reencoded || prev.hash === hash) && (prev.shows ?? "") === (f.shows ?? "")) {
-      if (seenAt <= prev.lastSeenAt && (prev.label || !f.label)) return false;
+      const about = mergeAbout(prev.about, f.about);
+      const told = about?.app !== prev.about?.app || about?.device !== prev.about?.device;
+      if (seenAt <= prev.lastSeenAt && (prev.label || !f.label) && !told) return false;
+      if (told) prev.about = about;
       prev.lastSeenAt = Math.max(prev.lastSeenAt, seenAt);
       if (!prev.label && f.label) prev.label = f.label;
     } else {
@@ -227,10 +237,11 @@ export class TileHistory {
       const next = idx.entries[at];
       const same = !!next && next.hash === hash && (next.shows ?? "") === (f.shows ?? "");
       const label = f.label || (same ? next!.label : undefined);
+      const about = mergeAbout(f.about, same ? next!.about : undefined);
       const change = prevSame && thumb ? this.changeTo(dir, prevSame, thumb) : undefined;
       idx.entries.splice(at, same ? 1 : 0, {
         id, hash, mime: f.mime, bytes: f.bytes.length, capturedAt, lastSeenAt: same ? Math.max(seenAt, next!.lastSeenAt) : seenAt,
-        ...(label ? { label } : {}), ...(f.shows ? { shows: f.shows } : {}), ...(change !== undefined ? { change } : {}),
+        ...(label ? { label } : {}), ...(f.shows ? { shows: f.shows } : {}), ...(about ? { about } : {}), ...(change !== undefined ? { change } : {}),
       });
       // A picture filed between two others: the next one of its choice now changed from this one.
       const after = TileHistory.sameShows(idx, at, f.shows, 1);

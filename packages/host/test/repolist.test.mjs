@@ -2,10 +2,12 @@
  * Repo discovery without a git process per repo, and the launcher's listing. A `.git` directory
  * with no `worktrees/` is read off `HEAD` (no spawn: from WSL on `/mnt/c` that was ~1.6 s a repo);
  * concurrent scans share one; the listing answers a fresh scan when it is quick, so a repo made a
- * moment ago is listed. No real git needed — the fixtures are bare `.git` dirs.
+ * moment ago is listed. The fixtures are bare `.git` dirs, except
+ * where linked worktrees are the subject: those are real git.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -68,4 +70,20 @@ test("repolist: cachedTargets answers the last finished scan and walks only when
   const copy = await cachedTargets(root);
   copy[0].repoName = "mutated";
   assert.notEqual((await cachedTargets(root))[0].repoName, "mutated", "each caller gets its own copies");
+});
+
+test("R-navigation-020: a clone is named after its main checkout, not a linked worktree beside it that sorts first", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "repolist-")));
+  const main = join(root, "garmin", "mono");
+  mkdirSync(main, { recursive: true });
+  const env = { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
+  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: main, env, stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "--no-verify", "-m", "x");
+  git("worktree", "add", "-q", "-b", "auto", join(root, "garmin", "auto"));
+  const ts = await discoverTargets(root);
+  assert.deepEqual(ts.map((t) => [t.worktreePath, t.repoName, t.isPrimary]), [
+    [main, "mono", true],
+    [join(root, "garmin", "auto"), "mono", false],
+  ]);
 });

@@ -1,6 +1,6 @@
 import { Clock, Copy, CornerDownRight, FoldVertical, GitFork, Terminal as TerminalIcon, Wrench } from "lucide-react";
 import { answeredOnlyInCli, nextTurnText, type TranscriptTurn } from "@waterplane/shared";
-import { Markdown } from "../Markdown";
+import { TvPrompt } from "./TvXMsg";
 import { CostFold } from "../TurnCostCard";
 import { ForkTurnRow } from "../ForkTurn";
 import { clock, turnText, turnTs } from "../transcriptUtil";
@@ -13,9 +13,9 @@ import { Button, Tag, RowSub } from "../kit";
 /** One turn: its header, the prompt, the notes about how it was sent, its blocks and its foot. */
 export function TvTurn({ m, t }: { m: TvModel; t: TranscriptTurn }) {
   const {
-    turns, seenMark, newIdx, unread, markRead, copy, fork, forkTurn, setForkTurn, doc, files, q, stillGoing,
+    turns, seenMark, newIdx, unread, markRead, copy, fork, forkTurn, setForkTurn, doc, stillGoing,
     whyTurnId, costLastOpen, costOpen, toggleCost, mixSlotsDoc, agentsSoFar, usdPerWeekPct, weekIncl, weekRefused,
-    onOpenCost, nextTurn, onShowCli, today,
+    onOpenCost, nextTurn, onShowCli,
   } = m;
           const isNew = seenMark > 0 && turnTs(t) > seenMark;
           const firstNew = isNew && newIdx !== -1 && turns[newIdx]?.id === t.id;
@@ -93,12 +93,7 @@ export function TvTurn({ m, t }: { m: TvModel; t: TranscriptTurn }) {
       )}
       {/* Prompts get the same markdown treatment — pasted specs, lists and
           fenced snippets are common in what you send from the phone. */}
-      {t.prompt && (
-        <div className="tr-you">
-          <Markdown src={t.prompt} q={q} onCopy={copy} files={files} />
-          {t.sentAt && new Date(t.sentAt).toDateString() !== today ? <div className="tr-when">posted {stamp(t.sentAt)}</div> : null}
-        </div>
-      )}
+      {t.prompt && <TvPrompt m={m} prompt={t.prompt} sentAt={t.sentAt} />}
       {/* …and the empty body under it is SAID, never left blank: a turn
           with no blocks reads as one the agent answered with silence. */}
       {t.queued && (

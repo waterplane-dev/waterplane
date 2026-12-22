@@ -35,6 +35,7 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   `usage.ts` (`host-ledgers`) is no sidecar but IS an unattended `claude` in a PTY: same halt gate,
   never started under `--doctor`.
   `packages/host/test/sidecar.test.mjs`, `scripts/e2e-sidecar.mjs`.
+- `pluginask.ts` (`plugins/`) — `api.askModel` (plugin API 2.22): a plugin's one toolless call through `runCompletionTask` (`runSummaryTask`'s knob and flags + `--thinking disabled`; answer trimmed and capped, never `tidy()`'d; every failure a SENTENCE). Halt and bad input refused BEFORE spending, cwd a private temp folder (never a repo), metered `plugin:<id>`, words never logged, never rejects. `pluginaskmodel.test.mjs`.
 - `probe.ts` (+ `sidecar/sidecarprobe.ts`, the seam half) — **the lookup probe** (R-metrics-071): a seeded
   draw of the repo's committed `.waterplane-shared/probe.json`, asked of THIS desktop's setup in a detached scratch
   worktree under the tmpdir (pool file deleted from it, removed after; ours only, swept by prefix,

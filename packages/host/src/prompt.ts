@@ -60,7 +60,14 @@ function boundedQuestion(text: string): { text: string; truncated: boolean } {
     : { text: normalized, truncated: false };
 }
 
-const FOOTER_RE = /enter to (confirm|select)|esc to (cancel|exit|interrupt)/i;
+const FOOTER_RE = /enter to (confirm|select)|esc to (cancel|exit)/i;
+/**
+ * The working line's hint, printed by every busy session. NOT a box's footer and no evidence of one:
+ * it used to count as both, so a status line without "shift+tab to cycle" (a shell and agents
+ * running) was taken for a box's bottom edge, the composer above it went unseen, and a numbered
+ * checklist in the previous answer was published as buttons (live 2026-12-20).
+ */
+const WORKING_HINT_RE = /esc to interrupt/i;
 /**
  * The footer of an interactive DIALOG specifically — "esc to interrupt" (the
  * TUI's working line, printed by every busy session) is excluded on purpose, so
@@ -479,9 +486,8 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
   const options: PromptOption[] = [];
   const questionParts: string[] = [];
   let footerSeen = false;
-  /** The DIALOG footer specifically. `FOOTER_RE` also matches "esc to interrupt"
-   *  \u2014 the TUI's working line, printed by every busy session \u2014 which is fine as
-   *  weak evidence but is NOT proof a box is open. */
+  /** The DIALOG footer specifically: `FOOTER_RE` also takes "esc to exit", which
+   *  is weak evidence and not proof a box is open. */
   let dialogFooterSeen = false;
   let cursorSeen = false;
   let multi = false;
@@ -507,6 +513,7 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
       if (options[0]?.index === 1 && questionParts.length) break;
       continue;
     }
+    if (!FOOTER_RE.test(line) && WORKING_HINT_RE.test(line)) continue; // neither box nor question
     if (FOOTER_RE.test(line)) {
       footerSeen = true;
       boxSeen = true;
@@ -572,9 +579,8 @@ export function detectPrompt(rawTail: string, opts: DetectOpts = {}): DetectedPr
   if (first === undefined || first < 1) return null;
   /**
    * Dropping the index-1 anchor needs PROOF of a box, not merely evidence: the
-   * assistant's own prose can be a numbered list, and a busy session prints
-   * "esc to interrupt" on its working line the whole time \u2014 so `footerSeen`
-   * alone would read "2. \u2026 3. \u2026" mid-answer as a truncated dialog. The
+   * assistant's own prose can be a numbered list, and weak footer evidence
+   * ("esc to exit") would read "2. … 3. …" in it as a truncated dialog. The
    * dialog footer or the "\u276f" cursor is the evidence that a real box is open,
    * and the lenient gate (which has neither by design) keeps the anchor.
    */

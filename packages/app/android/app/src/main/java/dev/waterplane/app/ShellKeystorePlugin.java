@@ -20,6 +20,7 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -233,6 +234,205 @@ public class ShellKeystorePlugin extends Plugin {
         } catch (RuntimeException e) {
             fail(call, FAILED, "could not read the lock state: " + e.getMessage(), e);
         }
+    }
+
+    // ── The machine watcher's report (ShellMachineCheck) ──────────────────
+
+    /**
+     * The pinned watcher keys, ONE PER MACHINE (the watcher's own signed {@code hostId}), each with the
+     * highest counter accepted for it. Public keys: not secret. Entries are {@code spki.<id>},
+     * {@code fp.<id>}, {@code counter.<id>}, {@code name.<id>} and {@code replaced.<id>} (unix seconds).
+     */
+    private static final String MACHINE = "shell.machine";
+    private static final String MACHINE_SPKI = "spki.";
+    private static final String MACHINE_FINGERPRINT = "fp.";
+    private static final String MACHINE_COUNTER = "counter.";
+    private static final String MACHINE_NAME = "name.";
+    private static final String MACHINE_REPLACED = "replaced.";
+    /** Unix seconds a key was last pinned for a machine while others were already pinned; one value for the phone. */
+    private static final String MACHINE_ADDED = "added";
+
+    private SharedPreferences machine() {
+        return getContext().getSharedPreferences(MACHINE, Context.MODE_PRIVATE);
+    }
+
+    private static boolean anyPin(SharedPreferences m) {
+        for (String k : m.getAll().keySet()) if (k.startsWith(MACHINE_SPKI)) return true;
+        return false;
+    }
+
+    /** Authenticators for REPLACING a pinned key: the phone's PIN, a different gesture than an everyday fingerprint approval (API 30+; before it the combination is all the system offers). */
+    static int replaceAuthenticatorsFor(int sdk) {
+        return sdk >= Build.VERSION_CODES.R ? BiometricManager.Authenticators.DEVICE_CREDENTIAL : authenticatorsFor(true);
+    }
+
+    /**
+     * Check {@code envelope} against the key pinned for the machine it names and store a higher
+     * counter, so a later, lower one reads as a replay. A report from a machine with no pin never
+     * borrows another machine's key. Never throws, never blocks.
+     */
+    private synchronized ShellMachineCheck.Verdict machineVerdict(@Nullable String envelope) {
+        ShellMachineCheck.Verdict v = machineVerdictOf(envelope);
+        // On every sheet, whichever envelope the page handed in (see pinNotes).
+        String notes = ShellMachineCheck.pinNotes(machine().getAll(), System.currentTimeMillis() / 1000);
+        return notes == null ? v : v.withLine(v.line + "\n" + notes);
+    }
+
+    private ShellMachineCheck.Verdict machineVerdictOf(@Nullable String envelope) {
+        SharedPreferences m = machine();
+        String hid = ShellMachineCheck.claimedHostId(envelope);
+        boolean any = anyPin(m);
+        ShellMachineCheck.Verdict v;
+        try {
+            if (hid != null && m.getString(MACHINE_SPKI + hid, null) != null) {
+                v = ShellMachineCheck.check(envelope, m.getString(MACHINE_SPKI + hid, null),
+                        m.getLong(MACHINE_COUNTER + hid, 0), System.currentTimeMillis() / 1000, hid);
+                if (v.advances) m.edit().putLong(MACHINE_COUNTER + hid, v.counter).commit();
+            } else if (envelope == null || envelope.trim().isEmpty() || !any) {
+                v = ShellMachineCheck.check(envelope, null, 0, System.currentTimeMillis() / 1000);
+                if (any && envelope != null && !envelope.trim().isEmpty()) v = ShellMachineCheck.Verdict.of(ShellMachineCheck.OTHER_MACHINE, "Machine report from a machine whose key is not pinned");
+                else if (any) v = ShellMachineCheck.Verdict.of(ShellMachineCheck.NONE_GIVEN, "No machine report given");
+            } else if (hid == null) {
+                v = ShellMachineCheck.Verdict.of(ShellMachineCheck.MALFORMED, "Machine report unreadable");
+            } else {
+                v = ShellMachineCheck.Verdict.of(ShellMachineCheck.OTHER_MACHINE, "Machine report from a machine whose key is not pinned");
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "machine report check failed", e);
+            v = ShellMachineCheck.Verdict.of(ShellMachineCheck.MALFORMED, "Machine report unreadable");
+        }
+        return v;
+    }
+
+    /**
+     * The native line for a fingerprint sheet, or null for none. Once any key is
+     * pinned EVERY sheet carries one, so a page that hands in nothing reads
+     * "No machine report given", never clean. Before that, only a page that
+     * knows the check (it sent {@code machineEnvelope}, even null) gets the
+     * "not set up" line, so a phone without a watcher is not nagged.
+     */
+    @Nullable
+    private String machineLine(PluginCall call) {
+        boolean asked = call.getData().has("machineEnvelope");
+        if (!anyPin(machine()) && !asked) return null;
+        String envelope = call.getData().optString("machineEnvelope", null);
+        if (call.getData().isNull("machineEnvelope")) envelope = null;
+        return machineVerdict(envelope).line;
+    }
+
+    /** Which watcher keys are pinned (one per machine), and the highest counter seen for each. No sheet. */
+    @PluginMethod
+    public void machineStatus(PluginCall call) {
+        SharedPreferences m = machine();
+        JSObject ret = new JSObject();
+        JSArray pins = new JSArray();
+        long highest = 0;
+        for (String k : new java.util.TreeSet<>(m.getAll().keySet())) {
+            if (!k.startsWith(MACHINE_SPKI)) continue;
+            String hid = k.substring(MACHINE_SPKI.length());
+            String fp = m.getString(MACHINE_FINGERPRINT + hid, null);
+            if (fp == null) continue;
+            long counter = m.getLong(MACHINE_COUNTER + hid, 0);
+            highest = Math.max(highest, counter);
+            JSObject p = new JSObject();
+            p.put("hostId", hid);
+            p.put("hostName", m.getString(MACHINE_NAME + hid, ""));
+            p.put("fingerprint", fp);
+            p.put("fingerprintGrouped", ShellBundleVerify.grouped(fp));
+            p.put("highestCounter", counter);
+            p.put("replacedAt", m.getLong(MACHINE_REPLACED + hid, 0));
+            pins.put(p);
+        }
+        ret.put("pinned", pins.length() > 0);
+        ret.put("pins", pins);
+        ret.put("highestCounter", highest);
+        call.resolve(ret);
+    }
+
+    /** The native verdict on {@code envelope} (null or absent: none given). No sheet. */
+    @PluginMethod
+    public void machineVerify(PluginCall call) {
+        String envelope = call.getData().isNull("machineEnvelope") ? null : call.getString("machineEnvelope");
+        ShellMachineCheck.Verdict v = machineVerdict(envelope);
+        JSObject ret = new JSObject();
+        ret.put("word", v.word);
+        ret.put("line", v.line);
+        ret.put("counter", v.counter);
+        ret.put("ageSeconds", v.ageSeconds);
+        ret.put("changes", v.changes);
+        ret.put("checksFailed", v.checksFailed);
+        call.resolve(ret);
+    }
+
+    /**
+     * Pin (or replace) the watcher key of ONE machine. {@code spki} = base64 SPKI DER, and
+     * {@code machineEnvelope} = a report SIGNED by that key: the machine's id and name are read from
+     * its signed bytes, so a key is bound to the machine it signs for (a report from another machine
+     * is never checked with it). The page can only ASK: the key is stored after a sheet whose every
+     * word is written here, showing the machine and the key's fingerprint to compare with the copy kept
+     * off the machine. Replacing a machine's key, and pinning a key for another machine once any key is
+     * pinned, need the phone's PIN (a different gesture than an everyday approval); a replacement resets that
+     * machine's counter and shows "Watcher key replaced N h ago" and an addition shows "Watcher key added for
+     * another machine N h ago", on every sheet for a week. Only the first pin on the phone is an everyday gesture.
+     */
+    @PluginMethod
+    public void machinePin(PluginCall call) {
+        String spki = call.getString("spki");
+        if (spki == null || !ShellBundleVerify.validKey(spki)) {
+            fail(call, BAD_INPUT, "spki is not a base64 P-256 public key (SPKI DER)", null);
+            return;
+        }
+        String[] who = ShellMachineCheck.signedMachine(call.getString("machineEnvelope"), spki);
+        if (who == null) {
+            fail(call, BAD_INPUT, "machineEnvelope is not a report signed by that key", null);
+            return;
+        }
+        final String hid = who[0];
+        final String name = who[1];
+        String fp = ShellBundleVerify.fingerprint(spki);
+        final SharedPreferences pins = machine();
+        String current = pins.getString(MACHINE_FINGERPRINT + hid, null);
+        // Only the very first pin on this phone is an everyday gesture. The id and name come from the report
+        // the new key signed, so a key for a machine nobody pinned is not "new": it is as strong a claim as a
+        // replacement and costs the same (the phone's PIN, a sheet that names what is pinned, a note on every sheet).
+        final boolean another = current == null && anyPin(pins);
+        final java.util.List<String> pinnedNames = new java.util.ArrayList<>();
+        for (String k : new java.util.TreeSet<>(pins.getAll().keySet())) {
+            if (!k.startsWith(MACHINE_SPKI)) continue;
+            String n = pins.getString(MACHINE_NAME + k.substring(MACHINE_SPKI.length()), "");
+            pinnedNames.add(n.isEmpty() ? "(unnamed)" : n);
+        }
+        if (fp.equals(current)) {
+            JSObject ret = new JSObject();
+            ret.put("pinned", true);
+            ret.put("fingerprint", fp);
+            ret.put("unchanged", true);
+            call.resolve(ret);
+            return;
+        }
+        showSheet(call, ShellMachineCheck.pinTitle(current != null, another), null,
+                ShellMachineCheck.pinDescription(fp, current, name, pinnedNames),
+                current != null || another ? replaceAuthenticatorsFor(Build.VERSION.SDK_INT) : authenticatorsFor(true), null, result -> {
+                    synchronized (this) {
+                        SharedPreferences.Editor e = machine().edit()
+                                .putString(MACHINE_SPKI + hid, spki)
+                                .putString(MACHINE_FINGERPRINT + hid, fp)
+                                .putString(MACHINE_NAME + hid, name)
+                                .putLong(MACHINE_COUNTER + hid, 0);
+                        if (current != null) e.putLong(MACHINE_REPLACED + hid, System.currentTimeMillis() / 1000);
+                        else e.remove(MACHINE_REPLACED + hid);
+                        if (another) e.putLong(MACHINE_ADDED, System.currentTimeMillis() / 1000);
+                        if (!e.commit()) {
+                            fail(call, FAILED, "could not store the pinned key", null);
+                            return;
+                        }
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("pinned", true);
+                    ret.put("fingerprint", fp);
+                    ret.put("unchanged", false);
+                    call.resolve(ret);
+                }, null);
     }
 
     // ── Making the key ───────────────────────────────────────────────────
@@ -537,10 +737,34 @@ public class ShellKeystorePlugin extends Plugin {
     /**
      * The one sheet every kind of check goes through, and so the one busy latch
      * and the one error mapping. {@code crypto} is null for a check that has no
-     * Cipher to hand over. Same settling promise as {@link #prompt}.
+     * Cipher to hand over. Same settling promise as {@link #prompt}. The page
+     * writes the words, except the machine line ({@link #machineLine}), which
+     * is written here and leads the description.
      */
     private void showPrompt(PluginCall call, int authenticators, @Nullable BiometricPrompt.CryptoObject crypto,
                             Passed then, @Nullable Runnable cleanup) {
+        String title = nonEmpty(call.getString("title"), "Confirm it's you");
+        String subtitle = call.getString("subtitle");
+        String description = call.getString("description");
+        String machine = null;
+        try {
+            machine = machineLine(call);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "no machine line", e);
+        }
+        if (machine != null) {
+            // The native line leads the description; a page line that could pass for it goes.
+            subtitle = ShellMachineCheck.withoutMachineLines(subtitle);
+            if (ShellMachineCheck.looksLikeMachineLine(title)) title = "Confirm it's you";
+            description = ShellMachineCheck.description(machine, description);
+        }
+        showSheet(call, title, subtitle, description, authenticators, crypto, then, cleanup);
+    }
+
+    /** {@link #showPrompt} with text written natively: the page's words are not read. */
+    private void showSheet(PluginCall call, String title, @Nullable String subtitle, @Nullable String description,
+                           int authenticators, @Nullable BiometricPrompt.CryptoObject crypto,
+                           Passed then, @Nullable Runnable cleanup) {
         FragmentActivity activity = getActivity();
         if (activity == null) {
             if (cleanup != null) cleanup.run();
@@ -555,9 +779,6 @@ public class ShellKeystorePlugin extends Plugin {
             }
             prompting = true;
         }
-        String title = nonEmpty(call.getString("title"), "Confirm it's you");
-        String subtitle = call.getString("subtitle");
-        String description = call.getString("description");
         activity.runOnUiThread(() -> {
             try {
                 BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()

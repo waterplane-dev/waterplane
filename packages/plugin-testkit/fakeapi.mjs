@@ -81,6 +81,8 @@ export function fakeHold(maxHoldMs = 8000) {
  * @param {{dialogKeysThenTyped?:boolean}|false} [opts.supports]  `api.supports` (false/absent: member missing, as on an older host)
  * @param {string[]} [opts.omit]        members to DELETE, to emulate an older host (e.g. ["ruleAllows","rules","forgetRules"])
  * @param {object[]} [opts.repoApps]    what `repoApps()` answers (default [])
+ * @param {(req: {system: string, prompt: string, maxChars?: number}) => any} [opts.askModel]  what `askModel()` answers
+ *                                      (default `{ ok:false, why }`: the fake has no model)
  */
 export function fakeApi(opts = {}) {
   const manifest = opts.manifest ?? null;
@@ -88,7 +90,7 @@ export function fakeApi(opts = {}) {
   const root = mkdtempSync(join(tmpdir(), `${id}-plugin-test-`));
   const calls = {
     backend: [], onHook: [], setStatus: [], onSettings: [], on: [], setBadge: [], decision: [], ruleAllows: [], bind: [], log: [],
-    seedSettings: [], suggest: [], answer: [], meter: [], notify: [], notifyDone: [], notifyDoneExcept: [], revokeDevice: [], devicePaired: [], handle: [], push: [], handToAgent: [], route: [], stream: [],
+    seedSettings: [], suggest: [], answer: [], meter: [], askModel: [], notify: [], notifyDone: [], notifyDoneExcept: [], revokeDevice: [], devicePaired: [], handle: [], push: [], handToAgent: [], route: [], stream: [],
     offerFile: [], screenReader: [], storeReader: [], thermalReader: [], screenCapture: [], tile: [], usageProbe: [], setupCheck: [], setupFinding: [], setupFix: [], optIn: [], sessionOf: [],
   };
   const screens = new Map();
@@ -144,6 +146,10 @@ export function fakeApi(opts = {}) {
     setBadge: (sid, badge) => { calls.setBadge.push({ sid, badge }); },
     decision: (row) => { calls.decision.push(row); },
     meter: (c) => { calls.meter.push(c); },
+    askModel: async (req) => {
+      calls.askModel.push(req);
+      return opts.askModel ? await opts.askModel(req) : { ok: false, why: "No model in the fake host." };
+    },
     notify: (n) => { calls.notify.push(n); },
     notifyDone: (tag) => { calls.notifyDone.push(tag); },
     notifyDoneExcept: (keep) => { calls.notifyDoneExcept.push([...keep]); },

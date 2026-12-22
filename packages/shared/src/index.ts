@@ -183,6 +183,7 @@ export * from "./localrt.js";
 export * from "./wire/localusage.js";
 export * from "./localusage.js";
 export * from "./reachguard.js";
+export * from "./agentcount.js";
 
 /** A backend's own token ledger (`GET /api/tokenstats/<id>`) — never summed with claude's. */
 export * from "./wire/backendtokens.js";
@@ -270,6 +271,8 @@ export * from "./runningwords.js";
 /** Which `autoCompactWindow` a spawned session would see, and from where —
  *  env > repo local > repo > user. Behind the checklist's auto-compact row. */
 export * from "./autocompact.js";
+export * from "./compactcause.js";
+export * from "./compactsettings.js";
 
 /** Opt-ins: the advanced things a repo can turn on — one catalog, a probe per
  *  offer on the host, three states the person controls, counted in nothing. */

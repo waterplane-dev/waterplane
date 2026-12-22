@@ -6,6 +6,10 @@
  * Stateless functions over the `Session` record, reaching the rest of the
  * manager only through `core`.
  *
+ * - **Read mid-turn too** (`recheckMode`): a working CLI repaints its spinner
+ *   several times a second, so the quiet tick never comes during a turn. Without
+ *   it, `/effort ultracode on` typed into a working session stayed unknown on the
+ *   phone until the turn ended (live 2026-12-22).
  * - **liveMode is the screen NOW, or absent.** Re-read on the quiet tick
  *   (`turn.ts`'s `markIdle`, beside the context meter): a shift+tab typed at
  *   the desk is output, and four seconds after it the reading follows. A null
@@ -43,7 +47,7 @@ import { sourceKeysProblem } from "../sourceanswer.js";
 import { readKeyHints } from "../keyhints.js";
 import { fastAnswerRows, permModeWords, readFastMode, readFastRefusal, readPermMode, readUltracode, ultracodeVerdict } from "../permmode.js";
 import type { Session, SessionCore } from "./core.js";
-import { FAST_ANSWER_POLL_MS, FAST_ANSWER_WAIT_MS, MODE_MAX_PRESSES, MODE_POLL_MS, MODE_PRESS_WAIT_MS } from "./knobs.js";
+import { FAST_ANSWER_POLL_MS, FAST_ANSWER_WAIT_MS, MODE_MAX_PRESSES, MODE_POLL_MS, MODE_PRESS_WAIT_MS, MODE_SETTLE_MS } from "./knobs.js";
 import { derive } from "../backends/derive.js";
 
 /** shift+tab, as the terminal sends it. */
@@ -89,8 +93,10 @@ function applySourceMode(s: Session, mode: PermissionMode | null): boolean {
 /** The live grid — the recorder's VT, a buffer read. `""` = unknown. */
 const gridOf = (s: Session): string => s.screenLog?.gridText() ?? "";
 
-/** Write what one grid says onto the info. Returns whether a field moved. */
-function applyGrid(s: Session, grid: string): boolean {
+/** Write what one grid says onto the info. Returns whether a field moved. `midTurn`: only the
+ *  composer's own frame and footer count, never the rows above it — those are output going by
+ *  (a diff that prints `Fast mode OFF`), and both facts they feed are sticky. */
+function applyGrid(s: Session, grid: string, midTurn = false): boolean {
   let changed = false;
   const mode = grid ? readPermMode(grid) : null;
   if (mode !== (s.info.liveMode ?? null)) {
@@ -107,9 +113,9 @@ function applyGrid(s: Session, grid: string): boolean {
   if (grid) {
     const r = readUltracode(grid);
     if (r.border === "label") s.ultracodeLabelSeen = true;
-    const on = ultracodeVerdict(r, !!s.ultracodeLabelSeen);
+    const on = ultracodeVerdict(midTurn ? { border: r.border, line: null } : r, !!s.ultracodeLabelSeen);
     if (on !== null && on !== s.info.ultracode) { s.info.ultracode = on; changed = true; }
-    const fast = readFastMode(grid);
+    const fast = midTurn ? null : readFastMode(grid);
     if (fast !== null && fast !== s.info.fastMode) { s.info.fastMode = fast; changed = true; }
     if (fast !== null) {
       const why = readFastRefusal(grid) ?? undefined;
@@ -122,12 +128,33 @@ function applyGrid(s: Session, grid: string): boolean {
   return changed;
 }
 
-/** The quiet-tick re-read. Emits `updated` only on a change. */
-export function checkMode(core: SessionCore, s: Session): void {
+/** The quiet-tick re-read (`midTurn`: `recheckMode`'s). Emits `updated` only on a change. */
+export function checkMode(core: SessionCore, s: Session, midTurn = false): void {
   if (!s.info.running) return;
   const via = statesMode(s);
   if (!via && !readsFooter(s)) return;
-  if (via ? applySourceMode(s, sourceMode(s, modeVia(s))) : applyGrid(s, gridOf(s))) core.emit("updated", s.info);
+  if (via ? applySourceMode(s, sourceMode(s, modeVia(s))) : applyGrid(s, gridOf(s), midTurn)) core.emit("updated", s.info);
+}
+
+/** Everything a mid-turn `applyGrid` reads off one grid, as one comparable string. */
+const readingOf = (grid: string): string =>
+  JSON.stringify([readPermMode(grid), readKeyHints(grid), readUltracode(grid).border]);
+
+/**
+ * The re-read under constant output (`boxread.ts`'s `scheduleChecks`, at most one per
+ * `SCREEN_RECHECK_MS`). The screen is moving, so one grid may be half painted — a rule
+ * whose label has not landed yet reads as "off". Two reads `MODE_SETTLE_MS` apart must
+ * agree before anything is applied; when they don't, the next recheck asks again.
+ * Fast mode has no mark on the frame, so it still waits for the quiet tick or `watchFast`.
+ */
+export function recheckMode(core: SessionCore, s: Session): void {
+  if (!s.info.running || s.copyMode) return;
+  if (statesMode(s)) { checkMode(core, s); return; }
+  if (!readsFooter(s)) return;
+  const first = readingOf(gridOf(s));
+  void sleep(MODE_SETTLE_MS).then(() => {
+    if (s.info.running && !s.copyMode && readingOf(gridOf(s)) === first) checkMode(core, s, true);
+  });
 }
 
 /** Re-read now — the source where the backend states its mode, else the footer — publish a

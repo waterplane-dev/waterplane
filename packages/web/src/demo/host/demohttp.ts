@@ -9,7 +9,7 @@
  * `/api/health` stays in index.ts — it belongs to the disconnect fault.
  */
 import { demoAllRepos, demoSetupCheck } from "./setupcheck.ts";
-import { ASK_RULE_BACKENDS, PRICES_AS_OF, cleanRepoDisplayName, isSlowJobKind, isWorkspaceTarget, SUGGESTED_ASK_RULES, filterGalleryRows, summarizeWaiting, zeroCost, zeroTotals, type GalleryQuery, type RepoTarget, type GalleryRow, type TokenStatsDoc } from "@waterplane/shared";
+import { ASK_RULE_BACKENDS, COMPACT_WINDOW_PROOF, IDLE_COMPACTION_PROOF, PRICES_AS_OF, compactAlarms, type CompactSettingsDoc, cleanRepoDisplayName, isSlowJobKind, isWorkspaceTarget, SUGGESTED_ASK_RULES, filterGalleryRows, summarizeWaiting, zeroCost, zeroTotals, type GalleryQuery, type RepoTarget, type GalleryRow, type TokenStatsDoc } from "@waterplane/shared";
 import { demoCostWindow, demoTokenStats, demoTokenWindows, demoUsageLog, parseWindowSpecs } from "./ledger.ts";
 import { demoOptIns } from "./optins.ts";
 import { demoRepoHealth } from "./repohealth.ts";
@@ -18,7 +18,7 @@ import { demoHealthIndex } from "./healthindex.ts";
 import { findSession, screenLines, sessions } from "./desk.ts";
 import { NOT_IN_DEMO, notInDemo } from "./verdict.ts";
 import { demoGitTree } from "./gitstubs.ts";
-import { demoOutages } from "./machine.ts";
+import { demoAgentCount, demoOutages } from "./machine.ts";
 import type { DemoModel } from "./model.ts";
 import type { DemoHttpRequest, DemoHttpResponse } from "./types.ts";
 
@@ -307,6 +307,12 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
 
   // The reach guard's outage log: two plausible outages, so This desktop shows its section as a Mac would.
   if (path === "/api/host/outages" && method === "GET") return json(demoOutages(now));
+  // The agent-count record: three weeks of plausible readings, so the graph steps back as on a real desktop.
+  if (path === "/api/host/agentcount" && method === "GET") {
+    const to = Math.min(Number(q.to) || now, now);
+    const from = Number(q.from) || to - 3_600_000;
+    return from < to ? json(demoAgentCount(from, to, now)) : json({ ok: false, error: "from must be before to" }, 400);
+  }
 
   if (path === "/api/storage/transport" && method === "GET") {
     return json(m.storage?.transport ?? { at: now, repos: [], total: { count: 0, bytes: 0 }, partial: false });
@@ -320,6 +326,11 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
   if (path === "/api/storage/host/clear" && method === "POST") {
     return json({ deleted: 0, bytes: 0, failed: 0, refused: "The demo's desktop keeps no files, so there is nothing to clear." });
   }
+
+  // The auto-compact sheet: a repo whose committed window is TEXT, which the CLI ignores — the alarm
+  // a real desktop shows most — and a write refused in words, since there is no CLI here to prove it.
+  if (path === "/api/compact-settings" && method === "GET") return json({ ok: true, doc: demoCompactDoc(q.cwd ?? "/demo", now) });
+  if (path === "/api/compact-settings" && method === "POST") return json({ ok: false, error: notInDemo("change Claude Code's settings") }, 400);
 
   // Ask rules (agent-authority §2): the demo's desktop launches no claude, so it holds an empty
   // list with the suggested rules offered — and a save is refused in words, never pretended.
@@ -389,3 +400,18 @@ function transcriptDoc(m: DemoModel, id: string, now: number) {
  *  contract suite's health check, scripts/contract/checks.mjs). */
 export const healthCounts = (m: DemoModel): { ptys: null; sessions: number } =>
   ({ ptys: null, sessions: sessions(m).length });
+
+function demoCompactDoc(cwd: string, now: number): CompactSettingsDoc {
+  const ignored = [{ where: `${cwd}/.claude/settings.json`, raw: "400k" }];
+  return {
+    cwd, model: "claude-opus-5-5", cliVersion: "2.1.353",
+    repo: { file: ".claude/settings.json", window: "400k", perModel: [], idle: null, unreadable: false },
+    user: { file: "~/.claude/settings.json", window: null, perModel: [{ model: "claude-opus-5-5", raw: "400000" }], idle: null, unreadable: false },
+    window: { source: "user", raw: "400000", value: { kind: "size", tokens: 400_000 }, where: "~/.claude/settings.json", unreadable: [], ignored },
+    idle: { on: true, source: "unset" }, env: null,
+    probe: { model: "claude-opus-5-5", windowTok: 400_000, at: now },
+    alarms: compactAlarms({ expectedTok: 400_000, probe: { model: "claude-opus-5-5", windowTok: 400_000 }, windowSince: null, idleOff: false, idleSince: null, events: [], ignored }),
+    seen: { since: now - 5 * 3_600_000, full: 1, idle: 3 },
+    knobs: { window: COMPACT_WINDOW_PROOF, idle: IDLE_COMPACTION_PROOF },
+  };
+}

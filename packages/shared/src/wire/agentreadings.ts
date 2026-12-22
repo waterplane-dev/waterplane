@@ -13,8 +13,8 @@
  *  - `rework`  — the share of the week's tokens spent in sessions whose work
  *    was repairing earlier work, beside feature and UNKNOWN (never folded into
  *    feature).
- *  - `compact` — compactions per session that ran a successful `git commit`:
- *    context pressure on work that finished.
+ *  - `compact` — compactions per session that ran a successful `git commit`,
+ *    by cause: only a full window is context pressure, an idle one is a break.
  *  - `escaped` — crash-triage marks and backlog items marked as a bug.
  *
  * READINGS, not index entries: nothing here is judged, ranked or coloured, and
@@ -23,6 +23,7 @@
  * `{ absent }`. A total always travels with its split (`TokenTotals`).
  */
 import { BRAND } from "../brand.js";
+import type { CompactCauses } from "../compactcause.js";
 import type { TokenTotals } from "./telemetry.js";
 import type { SeriesLoadsValue, SeriesValue } from "../agentseries/types.js";
 import type { AgentMarker } from "../agentseries/types.js";
@@ -86,6 +87,9 @@ export interface AgentCompactReading {
   /** Every session that ended this week, and their compactions — the split around the ratio. */
   sessionsAll: number;
   compactionsAll: number;
+  /** `compactions` and `compactionsAll` by cause, each adding up to its total. Absent on an older host. */
+  by?: CompactCauses;
+  byAll?: CompactCauses;
 }
 
 export interface AgentEscapedReading {

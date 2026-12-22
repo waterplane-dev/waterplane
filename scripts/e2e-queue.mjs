@@ -17,7 +17,7 @@ import { SERIAL_STARTUP_MS, adoptReferencedUploads, answerInsertAt, applyRelease
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8797;
+const PORT = 8897;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-queue-`));
 const env = { ...process.env, [E.PREFLIGHT]: "0", [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: process.cwd() + "/scripts/claude-stub.sh" };
 const host = spawn("node", ["packages/host/dist/main.js"], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -529,18 +529,23 @@ bootWait(PORT, 900, async () => {
   ws.on("error", (e) => bail("ws error " + e.message));
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // What must ARRIVE is waited for, never slept for: a host stalled past a fixed 300 ms failed
+  // step 4 (2026-12-20). What must NOT happen still gets a fixed pause, after the receipt.
+  const until = async (cond, ms = 5000) => { for (const end = Date.now() + ms; !cond() && Date.now() < end;) await sleep(20); };
+  const acked = (id) => acks.filter((a) => a.ackId === id).length;
   const input = (data, ackId) => ws.send(JSON.stringify({ t: "session.input", id: sid, data, ackId }));
 
   async function runSteps() {
     // 1. First delivery of a queued message.
     input(RETRIED, "retry-ack-1");
-    await sleep(400);
+    await until(() => acked("retry-ack-1") >= 1 && count(RETRIED) >= 1);
     check(count(RETRIED) === 1, `first delivery types the text once (saw ${count(RETRIED)})`);
     check(acks.filter((a) => a.ackId === "retry-ack-1").length === 1 && acks[0].ok === true, "first delivery is acked ok");
 
     // 2. The phone never saw that receipt (socket died) and re-sends the same
     //    entry. The host must NOT type it again.
     input(RETRIED, "retry-ack-1");
+    await until(() => acked("retry-ack-1") >= 2);
     await sleep(400);
     check(count(RETRIED) === 1, `re-send of a known ackId is NOT retyped (still ${count(RETRIED)})`);
     const repeats = acks.filter((a) => a.ackId === "retry-ack-1");
@@ -549,14 +554,16 @@ bootWait(PORT, 900, async () => {
     // 3. Dedupe is keyed on the ackId, not the text: the same words sent as a
     //    genuinely new message must go through.
     input(RETRIED, "retry-ack-2");
-    await sleep(400);
+    await until(() => acked("retry-ack-2") >= 1 && count(RETRIED) >= 2);
+    await sleep(200);
     check(count(RETRIED) === 2, `same text under a NEW ackId is delivered (saw ${count(RETRIED)})`);
 
     // 4. A receipt for a session that is gone stays not-ok on repeat too — the
     //    client must keep the text rather than believe a retry fixed it.
     ws.send(JSON.stringify({ t: "session.input", id: "nosuchsession", data: FRESH, ackId: "dead-ack-1" }));
-    await sleep(200);
+    await until(() => acked("dead-ack-1") >= 1);
     ws.send(JSON.stringify({ t: "session.input", id: "nosuchsession", data: FRESH, ackId: "dead-ack-1" }));
+    await until(() => acked("dead-ack-1") >= 2);
     await sleep(300);
     const dead = acks.filter((a) => a.ackId === "dead-ack-1");
     check(dead.length === 2 && dead.every((a) => a.ok === false), "a gone session stays ok:false on retry");
@@ -566,7 +573,7 @@ bootWait(PORT, 900, async () => {
     //    sends it once the text is confirmed) — it must still reach the PTY.
     const before = screen.length;
     ws.send(JSON.stringify({ t: "session.input", id: sid, data: "\r" }));
-    await sleep(400);
+    await until(() => screen.length > before);
     check(screen.length > before, "a bare Return still writes through (no ackId needed)");
 
     // 6. The full client sequence, end to end: the phone goes offline mid-use,
@@ -616,10 +623,17 @@ bootWait(PORT, 900, async () => {
         t: "backlog.add", text: "QUEUED_ITEM", repoDir: repos.targets[0].worktreePath,
         label: "QUEUED_ITEM", ackId: "bk-ack-1",
       }));
-      add();
-      setTimeout(add, 250);                                            // the offline re-send
-      setTimeout(() => ws2.send(JSON.stringify({ t: "backlog.list" })), 600);
-      setTimeout(resolve, 1100);
+      (async () => {
+        add();
+        await until(() => backlogAcks.length >= 1);
+        add();                                                         // the offline re-send
+        await until(() => backlogAcks.length >= 2);
+        await sleep(300);
+        items = null; // only the list asked for now, not one pushed between the two adds
+        ws2.send(JSON.stringify({ t: "backlog.list" }));
+        await until(() => items);
+        resolve();
+      })();
     });
     check(backlogAcks.length === 2 && backlogAcks.every((a) => a.ok), "a queued work item is acked, and the re-send is acked again");
     check(backlogAcks[0]?.itemId && backlogAcks[0].itemId === backlogAcks[1]?.itemId, "both receipts name the SAME item");
@@ -627,7 +641,9 @@ bootWait(PORT, 900, async () => {
     check(mine.length === 1, `a re-sent work item is added exactly once (saw ${mine.length})`);
     // The stub is a shell: the command having RUN (not just echoed) is the proof
     // the Return took. Its output appears without the `echo ` prefix.
-    check(/^QUEUED_RAN/m.test(screen.replace(/\r/g, "\n")), "ack-gated Return actually submitted it (command output seen)");
+    const ran = () => /^QUEUED_RAN/m.test(screen.replace(/\r/g, "\n"));
+    await until(ran);
+    check(ran(), "ack-gated Return actually submitted it (command output seen)");
     try { ws2.close(); } catch { /* already closing */ }
 
     done();

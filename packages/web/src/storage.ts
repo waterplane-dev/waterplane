@@ -136,7 +136,7 @@ export const KEY_SCOPE = {
   snippets: "host", headerCmds: "host", fanoutPresets: "host", toolbar: "host", launch: "host",
   launchAsk: "host", sideColumn: "host", sideColWidth: "host", spendWarn: "host", newStripHide: "host", newStripSessOff: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", dictateTerms: "host",
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
-  hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", syncTs: "host",
+  hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", starAsked: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
   healthAxis: "device", pluginTileAuto: "device", pluginTileFolded: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", tokenSealTry: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
   hostSwitch: "device", hostSwitchFailed: "device", pairCodesSent: "device", hostOpenAfter: "device", hostsGone: "device",
@@ -172,7 +172,7 @@ export const KEY_SCOPE = {
   typingRoom: "device", hintChip: "device", termCornerPos: "device", wideSideW: "device", wideBesideW: "device", widePanelW: "device", sessChromeH: "device", agentListH: "device", outlineH: "device", launcherChromeH: "device", repoTilesH: "device", closeKbOnSend: "device", shortcutCard: "device", busySend: "device", btwToCli: "device", theme: "device", textScale: "device", iconScale: "device", termZoom: "device",
   readerZoom: "device", scrollZoom: "device", gitZoom: "device", gitExplainFoci: "device", gitExplainNote: "device", gitExplainLast: "device", textDumpWrap: "device", readerTableWrap: "device", closeCustomH: "device",
   schedPctLeft: "device", schedLeadMin: "device", closeBy: "device", closeKeepStar: "device", collageGap: "device",
-  collageLabels: "device", toastLog: "device", hostedAck: "device", notifInfoNote: "device", whatsNewSeen: "device",
+  collageLabels: "device", toastLog: "device", hostedAck: "device", notifInfoNote: "device", whatsNewSeen: "device", starUse: "device",
   // dismissals and the app's own update machinery
   dismissInsecure: "device", dismissPhoneSetup: "device", codeFolderLater: "device", dismissedUpdate: "device", dismissedSelfUpdate: "host", updatesReceiptSeen: "host", annHintHidden: "device",
   stowed: "device", stowExplained: "device", toldNoticed: "device", hostBoots: "device",

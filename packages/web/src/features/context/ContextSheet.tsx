@@ -30,7 +30,7 @@
  *    above its chart, and the drag readout is a text line under it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, Bot, ChevronRight, Coins, ListChecks, Loader, RefreshCw, RotateCcw, Scissors, SearchCheck, Wallet } from "lucide-react";
+import { BarChart3, Bot, ChevronRight, Coins, ListChecks, Loader, RefreshCw, RotateCcw, Scissors, SearchCheck, SlidersHorizontal, Wallet } from "lucide-react";
 import type { AgentRun, ContextSample, ContextSeriesDoc } from "@waterplane/shared";
 import {
   coldStartText, sessionCostOfSeries, tokenTotal as tokenTot,
@@ -64,7 +64,7 @@ const CHART_H = 220;
  *  are equally hard to read rather than that one is the answer to the other. */
 const SPEND_H = 110;
 
-export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan, replanCant, replanNote, agentWarn, budget, onFresh, onCompact, compactCant, onExplainCost, unmeasured, backendLabel, onOpenSetup, setupCant, onOpenSkills, skillsCant, onOpenAllSessions, onClose }: {
+export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan, replanCant, replanNote, agentWarn, budget, onFresh, onCompact, compactCant, onCompactSettings, onExplainCost, unmeasured, backendLabel, onOpenSetup, setupCant, onOpenSkills, skillsCant, onOpenAllSessions, onClose }: {
   sessionId: string;
   /** The session's own name, so the sheet says WHICH conversation this is. */
   title: string;
@@ -148,6 +148,12 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
    * reason is a line of text — never a dimmed control, and never silence.
    */
   compactCant?: string;
+  /**
+   * Open the auto-compact settings for this session's repo and for every repo (`features/compactSettings`):
+   * the window `/compact`'s neighbour sets for the next conversations. Absent where the caller has no
+   * directory to aim it at, or the backend is not claude (it reads none of these settings).
+   */
+  onCompactSettings?: () => void;
   /**
    * Start a NEW session whose prompt explains what made this one expensive and
    * outlines how it could be cheaper — a reading that implements nothing until
@@ -471,6 +477,11 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
                 reason in TEXT, said here once. */}
             <div className="ctx-chart-title ctx-chart-title-row">
               <span>Context window</span>
+              {onCompactSettings && (
+                <Button onClick={onCompactSettings}>
+                  <SlidersHorizontal size={14} /> auto-compact
+                </Button>
+              )}
               {onCompact && (
                 <Button onClick={onCompact}>
                   <Scissors size={14} /> /compact
@@ -653,7 +664,7 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
           )}
           <div className="empty ctx-note">
             {axisNote(doc?.windowFrom, windowTok, doc?.model, backendLabel)}
-            {doc?.autoCompactTok != null && " The dashed line is where a compaction was last observed to fire — a measurement, not a setting."}
+            {doc?.autoCompactTok != null && " The dashed line is where a compaction was last observed to fire because the window was full — a measurement, not a setting."}
             {doc?.autoCompactSet && ` ${autoCompactSetText(doc.autoCompactSet)}`}
           </div>
           {gaps.length > 0 && (

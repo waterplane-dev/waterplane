@@ -92,7 +92,7 @@ export function repoRules(f: FindingFacts): FindingsResult {
   { const c = need("auto-compact", "auto-compact");
     const ac = f.autoCompact;
     const decidedElsewhere = c !== null && c.status !== "pass" && ac !== undefined && (ac.source === "user" || ac.source === "unset" || ac.source === "env");
-    if (c && !decidedElsewhere) fromCheck(a, "repo.auto-compact", "auto-compact", c, { kind: "quality", evidence: null, remedy: { kind: "fix", fixId: c.fix ?? "auto-compact" }, via: "ignore" }); }
+    if (c && !decidedElsewhere) fromCheck(a, "repo.auto-compact", "auto-compact", c, { kind: "quality", evidence: null, remedy: c.fix ? { kind: "fix", fixId: c.fix } : { kind: "howto", text: "Lower autoCompactWindow in the settings file the check names." }, via: "ignore" }); }
 
   // env-gitignored
   { const c = need("env-gitignored", "env-gitignored");

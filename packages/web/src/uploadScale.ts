@@ -282,3 +282,25 @@ export async function decodeImage(blob: Blob): Promise<ImageBitmap | HTMLImageEl
     img.src = url;
   });
 }
+
+/**
+ * `createImageBitmap`, asked again when refused. On a phone a refusal is
+ * usually memory, not format: 2026-12-18 "keep separate" on camera photos
+ * failed in the annotator for files the collage sheet had just decoded, while
+ * its bitmaps and canvases were still being let go. `beforeRetry` frees what
+ * the caller holds; the waits give the WebView time to free the rest.
+ */
+export async function decodeBitmapPatiently(blob: Blob, beforeRetry: () => void, waits = [300, 1200]): Promise<ImageBitmap | null> {
+  for (let i = 0; ; i++) {
+    try { return await createImageBitmap(blob); } catch { /* below */ }
+    const wait = waits[i];
+    if (wait === undefined) return null;
+    beforeRetry();
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
+/** Free a decoded picture now rather than at GC: a camera photo is ~50 MB decoded. */
+export function releaseBitmap(img: unknown): void {
+  if (typeof ImageBitmap !== "undefined" && img instanceof ImageBitmap) img.close();
+}

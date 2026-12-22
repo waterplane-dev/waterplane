@@ -427,6 +427,9 @@ Prose verbatim as it stood in the skill; the rules stay there.
   repainting every frame, was never quiet enough to be re-asked and wore "at limit" the whole time
   while visibly running. A turn STARTING on a session believed blocked asks directly too
   (`setTurn`), that being the earliest moment the belief can be shown wrong.
+  The gate is `wall.ts`'s `sweepLimit`, and it guards the SCREEN only: a backend's own `usage.wall` is asked
+  mid-repaint too, because a CLI retrying its provider repaints for as long as the wall stands (some
+  spinners about every 80 ms) and would never be quiet enough to be marked. `limitsslot.test.mjs`.
 - **A turn IN FLIGHT outranks a banner still on screen** (`servingNow`,
   `WATERPLANE_LIMIT_SERVING_MS`). Running `checkLimit` more often fixes nothing on its own: the screen
   branch re-marks the block while `det.blocked` holds, and when `limitlog.ts` answers `unknown` —

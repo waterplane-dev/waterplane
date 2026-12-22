@@ -19,7 +19,7 @@ import { Button, Hint } from "../../kit";
 import { setTileLookingBack } from "./tileActions";
 import { cachedPicture, historyPicture, loadTileHistory, prefetchPictures } from "./tileHistoryActions";
 import {
-  SCRUB_REST_MS, canScrub, entriesFor, entryAt, secClock, historyEmptyWords, historyWhenWords, listStale, livePos, lookBackWords, neighbourIds, stepPos,
+  SCRUB_REST_MS, canScrub, entriesFor, entryAt, secClock, historyEmptyWords, historyWhenWords, listStale, livePos, lookBackWords, neighbourIds, pictureLoading, stepPos,
 } from "./tileHistoryLogic";
 import { changeLegendWords, changeMarks, eventAt, eventJoinMs, eventWords, nextEventPos, prevEventPos, tileEvents, type Mark } from "./tileEventsLogic";
 
@@ -37,6 +37,8 @@ export interface TileHistoryView {
   pos: number;
   /** The last past picture fetched (shown while the next one loads); null = none yet. */
   src: string | null;
+  /** The picture the slider rests on is still on its way: `src` is an earlier one (R-plugins-072). */
+  loading: boolean;
   frameError: string | null;
   go: (pos: number, rest: boolean) => void;
   live: () => void;
@@ -55,7 +57,7 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
   const hist = useMemo(() => (all ? { ...all, entries: entriesFor(all.entries, shows) } : null), [all, shows]);
   const [listError, setListError] = useState<string | null>(null);
   const [view, setView] = useState<PluginTileHistoryEntry | null>(null);
-  const [src, setSrc] = useState<string | null>(null);
+  const [got, setGot] = useState<{ id: string; src: string } | null>(null);
   const [frameError, setFrameError] = useState<string | null>(null);
   const seq = useRef(0);
   const want = useRef<string | null>(null);
@@ -83,14 +85,14 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
 
   // A new tile (or the sheet opening): start at "now" with a fresh list.
   useEffect(() => {
-    setHist(null); setListError(null); setView(null); setSrc(null); setFrameError(null); want.current = null; loaded.current = null;
+    setHist(null); setListError(null); setView(null); setGot(null); setFrameError(null); want.current = null; loaded.current = null;
     return () => { window.clearTimeout(timer.current); setTileLookingBack(id, false); };
   }, [id]);
   // Each live reading while at "now" (and the first): the list follows. Looking back, nothing moves under the finger.
   useEffect(() => { if (view === null && listStale(loaded.current, keyNow.current, Date.now())) reload(); }, [liveAt, reload]); // eslint-disable-line react-hooks/exhaustive-deps -- a step back must not re-read: only a live reading (or "back to live") moves the list, and only one with a new picture (`listStale`)
   useEffect(() => { setTileLookingBack(id, view !== null); }, [id, view]);
   // Another simulator picked: its own timeline, from "now".
-  useEffect(() => { window.clearTimeout(timer.current); want.current = null; setView(null); setSrc(null); setFrameError(null); }, [shows]);
+  useEffect(() => { window.clearTimeout(timer.current); want.current = null; setView(null); setGot(null); setFrameError(null); }, [shows]);
 
   const entries = hist?.entries ?? NO_ENTRIES;
   // An entry that aged out under the finger keeps its picture and its words; the slider rests at the oldest end.
@@ -100,7 +102,7 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
   const fetchShown = useCallback((entryId: string, at: number) => {
     void historyPicture(id, entryId).then((r) => {
       if (want.current !== entryId) return; // the finger moved on
-      if ("src" in r) { setSrc(r.src); setFrameError(null); } else setFrameError(r.error);
+      if ("src" in r) { setGot({ id: entryId, src: r.src }); setFrameError(null); } else setFrameError(r.error);
     });
     prefetchPictures(id, neighbourIds(entries, at));
   }, [id, entries]);
@@ -108,11 +110,12 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
   const go = useCallback((to: number, rest: boolean) => {
     const e = entryAt(entries, to);
     window.clearTimeout(timer.current);
-    if (!e) { want.current = null; setView(null); setSrc(null); setFrameError(null); return; }
+    if (!e) { want.current = null; setView(null); setGot(null); setFrameError(null); return; }
     want.current = e.id;
     setView(e);
     const have = cachedPicture(id, e.id);
-    if (have) { setSrc(have); setFrameError(null); prefetchPictures(id, neighbourIds(entries, to)); return; }
+    if (have) { setGot({ id: e.id, src: have }); setFrameError(null); prefetchPictures(id, neighbourIds(entries, to)); return; }
+    setFrameError(null); // the last one's failure is not this one's
     if (rest) timer.current = window.setTimeout(() => fetchShown(e.id, to), SCRUB_REST_MS);
     else fetchShown(e.id, to);
   }, [entries, id, fetchShown]);
@@ -126,7 +129,8 @@ export function useTileHistory(id: string, liveAt: number | null, liveKey: strin
     if (held.current) { setHist(held.current); held.current = null; }
   }, []);
 
-  return { hist, listError, viewing: view, pos, src, frameError, go, live, startScrub: refresh, grab, release };
+  const loading = pictureLoading(view?.id ?? null, got?.id ?? null, frameError);
+  return { hist, listError, viewing: view, pos, src: got?.src ?? null, loading, frameError, go, live, startScrub: refresh, grab, release };
 }
 
 /** The slider with its two steps; at either end the step gives way to the end's name ("oldest", "now"). Nothing without a past. */

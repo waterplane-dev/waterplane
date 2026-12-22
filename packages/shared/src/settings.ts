@@ -224,6 +224,12 @@ export const SYNCED_SETTING_KEYS = [
    */
   lsKey("agentWindowWarn"),
   /**
+   * The one-time star question was answered (`web/features/starAsk`). Synced
+   * because it is asked once per person: a "no thanks" on the phone must hold
+   * on the laptop too.
+   */
+  lsKey("starAsked"),
+  /**
    * The session-tab strip's order and its open history, SHARED — read in place
    * of the per-device pair (`sessionTabs.order`, `sessionTabs.opens`) while a
    * device has "sync tab order" on (`web/sessionTabs.ts`; the default). The

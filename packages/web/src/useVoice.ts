@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DICTATE_MAX_SECONDS, DICTATE_MIN_SECONDS, DICTATE_RATE, appendDictation, applyDictateTerms, floatToPcm16, pcm16ToWav, type DictateStatus } from "@waterplane/shared";
 import { api } from "./api";
 import { dictateLang, dictateTerms, speechLang } from "./dictateLang";
-import { armDictations, armedDictationIds, claimDictation, dictationState, disarmDictations, heldDictationIds, holdDictation, subscribeDictations, wasFiledArmed } from "./dictateQueue";
+import { adoptDictations, armDictations, armedDictationIds, claimDictation, dictationState, disarmDictations, heldDictationIds, holdDictation, subscribeDictations, wasFiledArmed } from "./dictateQueue";
 import { linkSnapshot, subscribeLink } from "./link";
 import { showToast } from "./toast";
 import { randId } from "./randId";
@@ -10,6 +10,7 @@ import { mergeSpeechResults } from "./speechMerge";
 import { askOnLinkBack, dictateFallbackWhy, MIC_REFUSED_BY_FRAME, frameAllowsMic } from "./dictateFallback";
 import { CAP_WARN_SECONDS, captureStall, clock, stallToast } from "./dictateWatch";
 import { appendedSince, type ArmedSend } from "./dictateHold";
+import { shellInterface } from "./shellBridge";
 
 /**
  * Push-to-talk dictation, with two engines and one button.
@@ -193,6 +194,37 @@ function closeCapture(cap: Capture) {
   void cap.ctx.close().catch(() => {});
 }
 
+/**
+ * AUDIO FOCUS. Other apps' audio paused while the microphone is open. A podcast or music app playing under a
+ * dictation only DUCKED (got quieter): nothing here asked Android for audio focus, and the
+ * WebView's own capture does not. The Android shell takes the push instead —
+ * `ShellAndroidInterface.setAudioFocus` — holding `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`, the focus
+ * Android names for speech recognition: a well-behaved player PAUSES and resumes when it is given
+ * back. An older APK has no such method; the call is then a no-op and says so (`false`).
+ */
+function pushFocus(on: boolean): boolean {
+  const iface = shellInterface<{ setAudioFocus?: (on: boolean) => void }>();
+  if (!iface?.setAudioFocus) return false;
+  try { iface.setAudioFocus(on); } catch { return false; }
+  return true;
+}
+
+/** Several mics can be mounted at once (the compose bar, a sheet, a file remark), and a release
+ *  by one that never recorded must not take the focus from the one that is. So it is counted per
+ *  holder: the shell is told on the first hold and after the last release. */
+const focusHolders = new Set<object>();
+
+function holdAudioFocus(holder: object): boolean {
+  if (focusHolders.has(holder)) return false;
+  focusHolders.add(holder);
+  return focusHolders.size === 1 ? pushFocus(true) : false;
+}
+
+function releaseAudioFocus(holder: object): boolean {
+  if (!focusHolders.delete(holder)) return false;
+  return focusHolders.size === 0 ? pushFocus(false) : false;
+}
+
 function wavFrom(cap: Capture): Blob {
   const all = new Float32Array(cap.frames);
   let at = 0;
@@ -230,6 +262,11 @@ export interface VoiceBox {
   read: () => string;
   write: (next: string) => void;
   key?: () => string;
+  /** This box is the same box after a remount or a reload (one per screen,
+   *  e.g. `"simple"`). Its recordings carry it, and words whose own mic has
+   *  gone land here instead of being rescued (`adoptDictations`). Leave it off
+   *  wherever which box is meant can change — a session, a chain turn. */
+  home?: string;
 }
 
 export interface Voice {
@@ -296,6 +333,8 @@ export function useVoice(box: VoiceBox): Voice {
   /** The screen kept on while recording — a screen timing out is the usual way
    *  a long dictation stopped hearing anything, silently. */
   const wakeRef = useRef<{ release(): Promise<void> } | null>(null);
+  /** This mic's claim on the phone's audio focus (`holdAudioFocus` below), one per mounted mic. */
+  const focusHolder = useRef({}).current;
   /** The browser recogniser was stopped by a tap (or a box change), so its
    *  `onend` is expected rather than a microphone that stopped by itself. */
   const meantStopRef = useRef(false);
@@ -339,6 +378,13 @@ export function useVoice(box: VoiceBox): Voice {
     waiters.current = still;
   }
   useEffect(() => { settle(); });
+  // A home box takes words whose own mic has gone (a remount, a reload).
+  const home = box.home;
+  useEffect(() => (home ? adoptDictations(home, (text) => {
+    const b = boxRef.current;
+    b.write(appendDictation(b.read(), text));
+    return true;
+  }) : undefined), [home]);
   /** For the mount effect's subscription, which outlives this render. */
   const settleRef = useRef(settle);
   settleRef.current = settle;
@@ -470,7 +516,7 @@ export function useVoice(box: VoiceBox): Voice {
     // box — the pad takes them instead (`dictateQueue.ts`).
     const madeIn = boxRef.current.key?.() ?? "";
     const armed = armedFor.current.get(madeIn);
-    const held = await holdDictation(wav, { seconds, lang: dictateLang(), armed });
+    const held = await holdDictation(wav, { seconds, lang: dictateLang(), armed, home: boxRef.current.home });
     if ("error" in held) { showToast(held.error); return; }
     // Send unread answered while this clip was being stored: arm it now.
     const armedNow = armedFor.current.get(madeIn);
@@ -575,9 +621,12 @@ export function useVoice(box: VoiceBox): Voice {
   }
 
   async function holdWake() {
+    // Holding the mic also holds the phone's audio focus, so a podcast pauses rather than ducks.
+    holdAudioFocus(focusHolder);
     try { wakeRef.current = await (navigator as any).wakeLock?.request("screen") ?? null; } catch { wakeRef.current = null; }
   }
   function releaseWake() {
+    releaseAudioFocus(focusHolder);
     void wakeRef.current?.release().catch(() => {});
     wakeRef.current = null;
   }

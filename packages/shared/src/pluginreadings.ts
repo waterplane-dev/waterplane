@@ -115,6 +115,21 @@ export const PLUGIN_TILE_RECORD_IDLE_MS = 30_000;
 /** An entry id: `<capturedAt>-<first 12 hex of the picture's sha256>`. Anything else is refused. */
 export const PLUGIN_TILE_HISTORY_ENTRY_RE = /^\d{10,16}-[0-9a-f]{12}$/;
 
+/** Each of a picture's `about` facts is trimmed and cut to this many characters. */
+export const PLUGIN_TILE_ABOUT_MAX = 120;
+
+/**
+ * What a tile's picture is a picture OF (since 2.21): said by the plugin, kept with the picture in the tile's
+ * history, and sent along in words when a person hands the picture to an agent. A field the plugin does not
+ * know for certain is left out, never guessed.
+ */
+export interface PluginTileAbout {
+  /** The app on screen ("dev.waterplane.app"). Where only the running one can be known, say that ("HangboardWatch running"). */
+  app?: string;
+  /** The simulated (or real) device: its model, and system when known ("vívoactive 6", "iPhone 18 Pro · iOS 27.0"). */
+  device?: string;
+}
+
 /**
  * One picture a plugin captured ITSELF (since 2.18), handed to the core by `PluginTileDef.history`:
  * a screen no tile reading sampled (each step of a test job). Cleaned like a tile frame — PNG or
@@ -127,6 +142,8 @@ export interface PluginTileHistoryFrame {
   bytes: Uint8Array;
   capturedAt: number;
   label?: string;
+  /** Since 2.21: the app and the device on it when it was taken. */
+  about?: PluginTileAbout;
 }
 
 /**
@@ -149,6 +166,8 @@ export interface PluginTileHistoryEntry {
   label?: string;
   /** Which of the tile's choices the picture shows (the chosen emulator's label). Absent = the reading named none. */
   shows?: string;
+  /** The app and the device on it (since 2.21), as the plugin said with the picture. Absent = it said neither. */
+  about?: PluginTileAbout;
   /**
    * How much of the screen changed from the entry before it: the share (0..1) of a coarse brightness grid
    * that moved, measured by the core. Absent = not measured (the oldest entry, a picture the core cannot
@@ -209,7 +228,7 @@ export interface PluginTileFrame {
  * What a tile's `read()` answers: its status lines, the latest picture or null when there is none,
  * and an optional note saying why there is no picture ("No emulator is running"). Since 2.18 the core
  * KEEPS each picture it accepted in the tile's history on disk (`PluginTileHistoryAnswer`: the cleaned
- * bytes, with the chosen choice's label as `shows`) while the tile is on for at least one repo; the
+ * bytes, with the chosen choice's label as `shows` and its `about`) while the tile is on for at least one repo; the
  * lines, the note and the users are kept nowhere. Never the outbox.
  */
 export interface PluginTileReading {
@@ -233,6 +252,8 @@ export interface PluginTileReading {
    * `PLUGIN_TILE_USERS_MAX` are looked at. Absent or empty = nobody named. A 2.14 host ignores it.
    */
   users?: PluginTileUser[];
+  /** Since 2.21: the app and the device the `frame` shows. A 2.20 host ignores it. */
+  about?: PluginTileAbout;
 }
 
 /**
@@ -317,5 +338,7 @@ export type PluginTileAnswer =
      * pid was given. Absent when none of them runs under a session (or the desktop could not tell).
      */
     usedBy?: PluginTileUsedBy[];
+    /** Since 2.21, cleaned: what the `frame` shows. Present only with a frame and at least one fact. */
+    about?: PluginTileAbout;
   }
   | { ok: false; error: string };

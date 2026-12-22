@@ -93,6 +93,11 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .tile-pic.large { display: flex; width: 100%; max-height: none; height: auto; min-height: 120px; margin-bottom: var(--sp-8); }
 .tile-pic.large img { height: auto; max-height: 70svh; }
 .tile-pic.large.short img { max-height: 55svh; }
+/* A past picture on its way (R-plugins-072): the earlier one dims under a badge. Both wait 150 ms, so a picture already at hand never flickers. */
+.tile-pic.large { position: relative; }
+.tile-pic.loading img { opacity: .4; transition: opacity 120ms linear 150ms; }
+.tile-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: var(--sp-6); padding: var(--sp-8) var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--panel); color: var(--fg); font-size: calc(var(--fs-13) * var(--ui-font, 1)); white-space: nowrap; font-variant-numeric: tabular-nums; animation: tile-loading-in 120ms linear 150ms backwards; }
+@keyframes tile-loading-in { from { opacity: 0; } }
 /* Time travel under the enlarged picture (TileHistory.tsx, R-plugins-068): steps either side of a slider whose thumb fits a thumb. */
 .tile-scrub { display: flex; align-items: center; gap: var(--sp-6); margin-bottom: var(--sp-6); }
 .tile-scrub .tile-range { flex: 1 1 auto; min-width: 0; height: 44px; }
@@ -109,6 +114,15 @@ details[open] > summary > .sk-chev { transform: rotate(90deg); }
 .tile-marks { position: absolute; left: 14px; right: 14px; top: calc(50% + 6px); height: 10px; width: calc(100% - 28px); pointer-events: none; overflow: visible; }
 .tile-events { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-6); margin-bottom: var(--sp-6); }
 .tile-hop-end { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); padding: 0 var(--sp-6); }
+/* Selecting pictures to annotate (TilePicks.tsx): the two keys, then the selected ones as a strip that scrolls sideways. */
+.tile-picks { margin-bottom: var(--sp-6); }
+.tile-picks-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.tile-picks-acts .key { min-height: 44px; display: inline-flex; align-items: center; gap: var(--sp-4); }
+.tile-picks-strip { display: flex; gap: var(--sp-6); overflow-x: auto; overscroll-behavior-x: contain; padding: var(--sp-6) 0; }
+.tile-pick { flex: none; min-width: 64px; padding: var(--sp-4); display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); background: none; border: 1px solid var(--line); border-radius: var(--r-8); color: var(--fg); font: inherit; cursor: pointer; }
+.tile-pick img { display: block; height: 52px; max-width: 96px; object-fit: contain; }
+.tile-pick-cap { display: inline-flex; align-items: center; gap: var(--sp-4); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.tile-pick-shows { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-live { margin: var(--sp-6) 0; display: inline-flex; align-items: center; gap: var(--sp-4); }
 .tile-note { padding: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); text-align: center; }
 .tile-body { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }

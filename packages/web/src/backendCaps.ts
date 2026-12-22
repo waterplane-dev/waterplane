@@ -107,6 +107,9 @@ export function backendInfo(list: BackendList, id?: string): BackendInfo | null 
   return list.find((b) => b.id === (id || CLAUDE)) ?? null;
 }
 
+/** The CLI's own server stops a turn, so the stop key asks it instead of typing Esc (2.x wants two). */
+export const serverStops = (list: BackendList, s: { backend?: string }): boolean => backendInfo(list, s.backend)?.caps.stop === true;
+
 /**
  * `false` when delivery does NOT answer this backend's folder-trust box (the host says so with
  * `caps.autoAcceptsTrust: false` — Copilot's box waits for a person's tap), else undefined:

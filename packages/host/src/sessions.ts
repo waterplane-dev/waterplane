@@ -12,7 +12,6 @@ import type { ClosedRow, LiveMeta, RecentRow, Session, SessionCore } from "./ses
 // After the flat imports, before the slices (which import knobs too). Not behaviour: nothing
 // in the host assigns process.env at import (tools/hostshape.test.mjs checks that).
 import {
-  IDLE_PING_MS,
   LIMIT_SWEEP_MS,
 } from "./sessions/knobs.js";
 // After knobs, which tmux.ts also imports: knobs is still evaluated first.
@@ -98,14 +97,14 @@ export class SessionManager extends EventEmitter {
       // convid.ts
       detectClaudeId: (s) => detectClaudeId(this.core, s), adoptClaudeId: (s, cid, o) => adoptClaudeId(this.core, s, cid, o),
       watchClaudeId: (s) => watchClaudeId(this.core, s), stopClaudeIdWatch: (s) => stopClaudeIdWatch(s),
-      detectBackendId: (s) => detectBackendId(this.core, s), adoptBackendId: (s, id) => adoptBackendId(this.core, s, id),
+      detectBackendId: (s) => detectBackendId(this.core, s), adoptBackendId: (s, id, o) => adoptBackendId(this.core, s, id, o),
       watchBackendId: (s) => watchBackendId(this.core, s), refreshModel: (s, transcriptPath) => refreshModel(this.core, s, transcriptPath),
       // health.ts
       noteFor: (s, id, outcome, opts) => noteFor(s, id, outcome, opts),
       noteContextHealth: (s, cleaned, pct) => noteContextHealth(s, cleaned, pct),
       noteLogHealth: (s, outcome, raw, fixture) => noteLogHealth(s, outcome, raw, fixture),
       // ctxseries.ts
-      refreshSpark: (s) => this.ctx.refreshSpark(s), checkContext: (s) => this.ctx.checkContext(s), checkMode: (s) => mode.checkMode(this.core, s), // + livemode.ts
+      refreshSpark: (s) => this.ctx.refreshSpark(s), checkContext: (s) => this.ctx.checkContext(s), checkMode: (s) => mode.checkMode(this.core, s), recheckMode: (s) => mode.recheckMode(this.core, s), // + livemode.ts
       storeFor: (id) => this.ctx.storeFor(id), logFor: (id) => this.ctx.logFor(id), judgeBudget: (s) => this.budget.judge(s), clearIdle: (s) => idle.clearIdle(this.core, s), // + idlewatch.ts
       // roster.ts
       rememberRecent: (s) => this.roster.rememberRecent(s), applyStar: (info) => this.roster.applyStar(info),
@@ -181,32 +180,7 @@ export class SessionManager extends EventEmitter {
         // immediately when the log has not moved.
         try { if (this.ctx.refreshSpark(s)) this.emit("updated", s.info); } catch { /* keep sweeping */ }
         if (!s.sawData) continue;
-        // Mid-turn, EXCEPT while the flag says blocked AND no resume of this
-        // session is in flight.
-        //
-        // The skip is here so a scan does not run against a half-drawn repaint.
-        // A session already marked blocked is the one case where that trade is
-        // backwards: the other two paths into `checkLimit` both hang off
-        // silence — `markIdle` runs IDLE_PING_MS after the last byte, and this
-        // sweep skipped anything newer than that — so a session that came back
-        // at the reset and worked for an hour straight, spinner repainting
-        // every frame, was never quiet enough for either to fire, and wore "at
-        // limit" for the whole hour while visibly running.
-        //
-        // A session `resumingIds` holds is carved back out, and that exemption
-        // is load-bearing rather than caution: a resume has just typed
-        // "continue", and between that echo and the CLI's answer the trimmed
-        // scan sees no banner while `attempts > 0` already holds — which is a
-        // clearing reason. Sweeping there clears the block a few hundred ms
-        // before the wall reprints, so the resume never returns a
-        // still-blocked verdict, the host-wide hold-off is never armed, and the
-        // rest of the queue walks into the same wall spending an attempt each.
-        // `e2e-limitqueue.mjs` fails exactly that way without this clause. The
-        // verdict paths (`releaseResume`, the settle watchdog) are what ask
-        // about a resuming session, and they are unaffected.
-        if (Date.now() - s.lastDataAt < IDLE_PING_MS
-            && !(s.info.limit?.blocked && !this.resume.isResuming(s.info.id))) continue;
-        try { this.checkLimit(s); } catch { /* keep sweeping */ }
+        try { this.wall.sweepLimit(s); } catch { /* keep sweeping */ } // holds the quiet-screen gate
       }
     }, LIMIT_SWEEP_MS).unref();
   }
@@ -415,7 +389,6 @@ export class SessionManager extends EventEmitter {
   setAutoContinue(enabled: boolean): void { this.wall.setAutoContinue(enabled); }
   setSessionLimitOverride(id: string, override: boolean | null): void { this.wall.setSessionLimitOverride(id, override); }
   private newLimitState(): SessionLimit { return this.wall.newLimitState(); }
-  private checkLimit(s: Session): void { this.wall.checkLimit(s); }
   private clearLimitTimer(s: Session): void { this.wall.clearLimitTimer(s); this.net.clear(s); this.signIn.clear(s); } // …and a pending network retry (sessions/apiretry.ts) and its sign-in wait (sessions/signinwait.ts) go with the session
   signInContinue(ids: readonly string[]): { taken: string[]; ignored: string[] } { return this.signIn.continueIds(ids); } // the phone's continue after a sign-in (`signin.continue`)
   netRetryCancel(id: string): void { this.net.cancelById(id); } netRetryNow(id: string): void { this.net.retryNow(id); } netRetrySwitched(on: boolean): void { this.net.switched(on); } // the phone's Cancel / Retry now on `SessionInfo.netRetry`; the switch

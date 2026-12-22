@@ -50,6 +50,7 @@ import { manifest as share } from "./share";
 import { manifest as shells } from "./shells";
 import { manifest as shellLogins } from "./shellLogins";
 import { manifest as sessionBudget } from "./sessionBudget";
+import { manifest as compactSettings } from "./compactSettings";
 import { manifest as onboard } from "./onboard";
 import { manifest as codeFolder } from "./codeFolder";
 import { manifest as demoTour } from "./demoTour";
@@ -61,6 +62,7 @@ import { manifest as cliRestart } from "./cliRestart";
 import { manifest as repoSetup } from "./repoSetup";
 import { manifest as repoSync } from "./repoSync";
 import { manifest as whatsnew } from "./whatsnew";
+import { manifest as starAsk } from "./starAsk";
 import { manifest as skills } from "./skills";
 import { manifest as slowjobs } from "./slowjobs";
 import { manifest as workspaces } from "./workspaces";
@@ -105,6 +107,7 @@ export const FEATURES: readonly FeatureManifest[] = [
   shells,
   shellLogins,
   sessionBudget,
+  compactSettings,
   onboard,
   codeFolder,
   demoTour,
@@ -116,6 +119,7 @@ export const FEATURES: readonly FeatureManifest[] = [
   repoSetup,
   repoSync,
   whatsnew,
+  starAsk,
   skills,
   slowjobs,
   workspaces,

@@ -93,6 +93,8 @@ const ROUTES = [
   "POST /api/host/root",
   "GET /api/host/setupprefs",
   "POST /api/host/setupprefs",
+  "GET /api/compact-settings",
+  "POST /api/compact-settings",
   // Ask rules (agent-authority §2): PUT needs a browser Origin.
   "GET /api/askrules",
   "PUT /api/askrules",
@@ -139,6 +141,8 @@ const ROUTES = [
   "* /api/relay",
   // The reach guard (reachguard.ts): the outage log, and the guard's data-free, local-only poke.
   "GET /api/host/outages",
+  // How many agents ran at once, recorded by this desktop (agentcountlog.ts).
+  "GET /api/host/agentcount",
   "POST /api/host/reach-guard/poke",
   // An existing folder becomes a workspace (`workspace.ts`, R-workspaces-001/003); never in passive.ts.
   "POST /api/workspace/add",

@@ -142,7 +142,7 @@ const ROWS: readonly RowSpec[] = [
     cost: "An extension's engine fetched from the desktop — the text-in-marks reader is about 8 MB. Re-downloaded when it is switched on again.",
     // A sentence, not a button here: deleting under a switched-ON extension would leave it saying
     // "Ready" over nothing. Its own row offers the delete once it is off.
-    cant: "switch the extension off in Settings › Tools & diagnostics › plugins — its row there then offers to delete the download.",
+    cant: "switch the extension off in Settings › Desktops and connection › plugins — its row there then offers to delete the download.",
   },
   // ── the only copy on this phone ──────────────────────────────────────────
   {

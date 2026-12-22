@@ -171,7 +171,7 @@ bootWait(PORT, 900, async () => {
     // ── auto-compact: the write keeps every other key and the row passes ─
     mkdirSync(join(repo.path, ".claude"), { recursive: true });
     writeFileSync(join(repo.path, ".claude/settings.json"),
-      JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, autoCompactWindow: "1M" }, null, 2) + "\n");
+      JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, autoCompactWindow: 1000000 }, null, 2) + "\n");
     const rep0 = await j(`/api/repos/${id}/compliance`);
     const ac0 = find(rep0, "auto-compact");
     check(ac0 && ac0.status === "warn" && /1M/.test(ac0.detail) && /settings\.json/.test(ac0.detail),
@@ -196,7 +196,7 @@ bootWait(PORT, 900, async () => {
     const replay = await postB(`/api/repos/${id}/compliance/fix`, { fixes: ["auto-compact"], confirm: tok });
     check(replay.status === 403 && /already used|expired/.test(replay.error ?? ""), "a used token does not work twice");
     const sj = JSON.parse(readFileSync(join(repo.path, ".claude/settings.json"), "utf8"));
-    check(fxa.ok && fxa.applied.includes("auto-compact") && sj.autoCompactWindow === "400k" &&
+    check(fxa.ok && fxa.applied.includes("auto-compact") && sj.autoCompactWindow === 400000 &&
       sj.permissions?.allow?.[0] === "Bash(ls)", "auto-compact fix writes 400k and keeps the other keys");
     rmSync(join(repo.path, ".claude/settings.json"), { force: true });
 
@@ -219,13 +219,13 @@ bootWait(PORT, 900, async () => {
     check(pref.ok && pref.autoCompactDefault === "700k" && pref.chosen === true, "the chosen window is stored");
     const rP = await j(`/api/repos/${id}/compliance`);
     check(rP.autoCompactDefault === "700k", "the report carries the chosen window");
-    writeFileSync(join(repo.path, ".claude/settings.json"), JSON.stringify({ autoCompactWindow: "600k" }) + "\n");
+    writeFileSync(join(repo.path, ".claude/settings.json"), JSON.stringify({ autoCompactWindow: 600000 }) + "\n");
     check(find(await j(`/api/repos/${id}/compliance`), "auto-compact").status === "pass",
       "a window at or under the chosen one passes, even past the shipped 500k line");
     rmSync(join(repo.path, ".claude/settings.json"), { force: true });
     const rP2 = await j(`/api/repos/${id}/compliance`);
     await postB(`/api/repos/${id}/compliance/fix`, { fixes: ["auto-compact"], confirm: rP2.confirm?.["auto-compact"] });
-    check(JSON.parse(readFileSync(join(repo.path, ".claude/settings.json"), "utf8")).autoCompactWindow === "700k",
+    check(JSON.parse(readFileSync(join(repo.path, ".claude/settings.json"), "utf8")).autoCompactWindow === 700000,
       "the fix writes the chosen window");
     rmSync(join(repo.path, ".claude/settings.json"), { force: true });
     const back = await post("/api/host/setupprefs", { autoCompactDefault: null });

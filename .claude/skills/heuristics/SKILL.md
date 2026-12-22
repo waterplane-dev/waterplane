@@ -61,6 +61,7 @@ Narrative and incidents: [protocol-and-security.md](../../../docs/notes/protocol
   (`sessions/boxread.ts`'s `readTwice`, `PROMPT_SETTLE_MS`): tmux paints in chunks, and a read between two is a
   label cut mid-word that `mergeBox` would keep for ever (`e2e-promptlive.mjs`). **A box that has scrolled UP is a box that was ANSWERED** —
   retired the moment the CLI draws its COMPOSER under it (`isComposerRow`), never on a row count.
+  "esc to interrupt" is the WORKING line, never box evidence: the status line may carry it without `shift+tab`.
   **Output never retires a prompt — only the strict verifier clears it.** A box may be TALLER than
   the terminal, so the strict pass does not anchor on index 1. A checkbox box is SUBMITTED on its own
   row (`navToSubmit` measures the gap in SELECTABLE ROWS) — **and that row says `Submit` OR `Next`**

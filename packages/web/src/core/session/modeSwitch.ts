@@ -9,11 +9,11 @@
  * `session.moded` to `noteModed`.
  */
 import { useSyncExternalStore } from "react";
-import type { PermissionMode } from "@waterplane/shared";
+import type { ModeWords, PermissionMode } from "@waterplane/shared";
 import { MODE_SWITCH_MS, modedText, modeTimeoutText } from "./modePick";
 import { showToast } from "../../toast";
 
-interface InFlight { mode: PermissionMode; timer: number }
+interface InFlight { mode: PermissionMode; timer: number; words?: ModeWords }
 
 const flying = new Map<string, InFlight>();
 const listeners = new Set<() => void>();
@@ -21,16 +21,16 @@ const emit = () => { for (const fn of listeners) fn(); };
 
 /** Mark `id` as switching to `mode`. A second tap replaces the first: the
  *  target is a state, so only the newest ask is the one to wait for. */
-export function beginModeSwitch(id: string, mode: PermissionMode): void {
+export function beginModeSwitch(id: string, mode: PermissionMode, words?: ModeWords): void {
   const prev = flying.get(id);
   if (prev) window.clearTimeout(prev.timer);
   const timer = window.setTimeout(() => {
     if (flying.get(id)?.timer !== timer) return;
     flying.delete(id);
     emit();
-    showToast(modeTimeoutText(mode));
+    showToast(modeTimeoutText(mode, words));
   }, MODE_SWITCH_MS);
-  flying.set(id, { mode, timer });
+  flying.set(id, { mode, timer, words });
   emit();
 }
 
@@ -39,7 +39,7 @@ export function beginModeSwitch(id: string, mode: PermissionMode): void {
 export function noteModed(msg: { id: string; mode?: PermissionMode; reason?: string }): void {
   const f = flying.get(msg.id);
   if (f) { window.clearTimeout(f.timer); flying.delete(msg.id); emit(); }
-  showToast(modedText(msg));
+  showToast(modedText(msg, f?.words));
 }
 
 /** The mode `id` is being switched to right now, or null. */

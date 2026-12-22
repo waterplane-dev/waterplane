@@ -23,6 +23,33 @@ export function stamp(row: { timestamp?: unknown }): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/** How many message rows back `lastWorkAt` looks for a dated one that was work. */
+export const WORK_LOOKBACK = 64;
+
+/** A message row by its raw text: the only rows a pause is measured from. */
+export const isMessageLine = (line: string): boolean => line.includes('"type":"user"') || line.includes('"type":"assistant"');
+
+/**
+ * When the conversation last WORKED before `end`: the newest dated message or tool result, or null.
+ * Not simply the last dated row: during a pause the CLI still writes queue notices, an away summary
+ * and frame links, and a typed `/model` writes user rows that reach no model. Any of those made a
+ * 54-minute pause read as seconds (measured 2026-12-20).
+ */
+export function lastWorkAt(lines: readonly string[], end: number): number | null {
+  for (let i = end - 1, seen = 0; i >= 0 && seen < WORK_LOOKBACK; i--) {
+    const line = lines[i];
+    if (!line || line.charCodeAt(0) !== 123 || !isMessageLine(line)) continue;
+    seen++;
+    if (line.includes("<local-command-") || line.includes("<command-name>")) continue;
+    try {
+      const row = JSON.parse(line) as { type?: unknown; timestamp?: unknown };
+      const t = row.type === "user" || row.type === "assistant" ? stamp(row) : null;
+      if (t !== null) return t;
+    } catch { /* a cut line dates nothing */ }
+  }
+  return null;
+}
+
 /**
  * An instant that may be seconds or milliseconds, as ms.
  *

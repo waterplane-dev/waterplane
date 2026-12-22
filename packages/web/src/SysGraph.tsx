@@ -27,13 +27,15 @@ interface Props {
   /** First and last reading's clock, for the time line under the plot. */
   from?: number;
   to?: number;
+  /** How the two ends of the time line are written; `hhmm` by default. */
+  stamp?: (ts: number) => string;
   h?: number;
 }
 
 /** Room on the right for the axis labels. */
 const GUTTER = 46;
 
-export function SysGraph({ lines, lo, hi, fmt, from, to, h = 92 }: Props) {
+export function SysGraph({ lines, lo, hi, fmt, from, to, stamp = hhmm, h = 92 }: Props) {
   const roRef = useRef<ResizeObserver | null>(null);
   const [width, setWidth] = useState(0);
   const boxRef = useCallback((el: HTMLDivElement | null) => {
@@ -100,8 +102,8 @@ export function SysGraph({ lines, lo, hi, fmt, from, to, h = 92 }: Props) {
       </div>
       {from != null && to != null && to > from && (
         <div className="sg-time" style={{ marginRight: GUTTER }}>
-          <span>{hhmm(from)}</span>
-          <span>{hhmm(to)}</span>
+          <span>{stamp(from)}</span>
+          <span>{stamp(to)}</span>
         </div>
       )}
     </div>

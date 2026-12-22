@@ -1,8 +1,8 @@
 /** Advance a cursor over what the CLI appended: updateContextLog. Moved from ctxlog.ts. */
 import { statSync } from "node:fs";
 import type { TokenTotals } from "@waterplane/shared";
-import { addCost, addTotals, costOf, isColdRebuild, isFastSpeed, normalizeModel, priceGeneration, priceKeyOf, tokenTotal, zeroCost, zeroTotals } from "@waterplane/shared";
-import { localDay, stamp, toMs } from "../convlog.js";
+import { addCost, addTotals, compactCause, costOf, isColdRebuild, isFastSpeed, normalizeModel, priceGeneration, priceKeyOf, tokenTotal, zeroCost, zeroTotals } from "@waterplane/shared";
+import { lastWorkAt, localDay, stamp, toMs } from "../convlog.js";
 import { opensTurn } from "../transcript/transcriptlog.js";
 import { isAnchor, usageRecordOf } from "./usagerecord.js";
 import { RAW_CAP, EVENT_CAP, readRange, num, blankCold, blankCompaction, addSaved, remember, blank, skillLoadOf, pushSkill, blankCarried, carriedPartsOf, foldCarried, CARRIED_MARKS } from "./ctxcursor.js";
@@ -45,13 +45,13 @@ export function updateContextLog(path: string, prev?: SeriesCursor | null): Seri
     cur.compaction = blankCompaction(); cur.shedAuto = 0; cur.shedManual = 0;
     cur.pendingRebuild = null;
     cur.prevTok = 0; cur.prevAt = 0; cur.cold = blankCold();
-    cur.autoCompactTok = null; cur.model = null; cur.effort = null; cur.skills = []; cur.carried = blankCarried(); cur.truncated = false;
+    cur.tailAt = null; cur.autoCompactTok = null; cur.model = null; cur.effort = null; cur.skills = []; cur.carried = blankCarried(); cur.truncated = false;
     cur.seen.clear(); cur.seenOrder.length = 0;
   }
 
   let added = 0;
   for (;;) {
-  for (const line of read.lines) {
+  for (const [at, line] of read.lines.entries()) {
     if (!line || line.charCodeAt(0) !== 123 /* { */) continue;
     // Cheap pre-filter: three quarters of a conversation log is tool results,
     // and `JSON.parse` on 20 MB of them is the whole cost of this function.
@@ -107,7 +107,13 @@ export function updateContextLog(path: string, prev?: SeriesCursor | null): Seri
       });
       // Newest wins: the threshold is a property of the CLI version and the
       // model in force, and both can change inside one conversation.
-      if (trigger === "auto" && preTok) cur.autoCompactTok = preTok;
+      // Only a FULL window says where that is: an idle conversation is compacted
+      // far below it (200k+ under a 400k window), and drawing that as the
+      // threshold was a wrong number.
+      if (preTok && trigger === "auto") {
+        const before = lastWorkAt(read.lines, at) ?? cur.tailAt;
+        if (compactCause(trigger, before === null ? null : t - before) === "full") cur.autoCompactTok = preTok;
+      }
       // …and into the ledger. A boundary the log did not date with BOTH ends,
       // or did not say who asked for, is counted in `unmeasured` and enters no
       // figure: attributing it to the wrong trigger would answer "was typing
@@ -285,6 +291,7 @@ export function updateContextLog(path: string, prev?: SeriesCursor | null): Seri
 
   const moved = read.consumed > cur.consumed;
   cur.consumed = read.consumed;
+  cur.tailAt = lastWorkAt(read.lines, read.lines.length) ?? cur.tailAt;
   cur.size = read.size;
   cur.mtime = read.mtime;
 

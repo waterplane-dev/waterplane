@@ -10,9 +10,9 @@
  * phone gets those sessions (`usedBy`), never a pid, and the plugin gets nothing back.
  */
 import {
-  PLUGIN_TILE_CHOICE_ID_MAX, PLUGIN_TILE_CHOICE_LABEL_MAX, PLUGIN_TILE_CHOICES_MAX,
+  PLUGIN_TILE_ABOUT_MAX, PLUGIN_TILE_CHOICE_ID_MAX, PLUGIN_TILE_CHOICE_LABEL_MAX, PLUGIN_TILE_CHOICES_MAX,
   PLUGIN_TILE_FRAME_MAX, PLUGIN_TILE_HISTORY_BATCH_MAX, PLUGIN_TILE_HISTORY_LABEL_MAX, PLUGIN_TILE_LINES_MAX, PLUGIN_TILE_LINE_MAX, PLUGIN_TILE_USERS_MAX, trimDefaultBranch,
-  type PluginTileAnswer, type PluginTileChoice, type PluginTileLine, type PluginTileUsedBy, type SessionInfo,
+  type PluginTileAbout, type PluginTileAnswer, type PluginTileChoice, type PluginTileLine, type PluginTileUsedBy, type SessionInfo,
 } from "@waterplane/shared";
 import { walkToPane, type SessionOfPane } from "./plugintoolkit/sessionof.js";
 
@@ -59,6 +59,14 @@ export function cleanTileChoices(rawChoices: unknown, rawChosen: unknown): { cho
   return typeof rawChosen === "string" && seen.has(rawChosen) ? { choices: out, chosen: rawChosen } : { choices: out };
 }
 
+/** A picture's `about` (2.21), cleaned: each fact trimmed, without control characters, cut; undefined when neither is left. */
+export function cleanTileAbout(raw: unknown): PluginTileAbout | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const fact = (v: unknown): string => (typeof v === "string" && !CONTROL.test(v) ? cut(v.trim(), PLUGIN_TILE_ABOUT_MAX) : "");
+  const app = fact((raw as { app?: unknown }).app), device = fact((raw as { device?: unknown }).device);
+  return app || device ? { ...(app ? { app } : {}), ...(device ? { device } : {}) } : undefined;
+}
+
 /** `canChoose`: the tile has a `choose()` — without one, choices are never offered (nothing could act on a tap). */
 export function cleanTileReading(raw: unknown, now: number, name: string, canChoose = false): PluginTileAnswer {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -96,7 +104,8 @@ export function cleanTileReading(raw: unknown, now: number, name: string, canCho
     }
   }
   const picks = canChoose ? cleanTileChoices(r.choices, r.chosen) : null;
-  return { ok: true, at: now, lines, frame, ...(note ? { note } : {}), ...(picks ?? {}) };
+  const about = frame ? cleanTileAbout((raw as { about?: unknown }).about) : undefined;
+  return { ok: true, at: now, lines, frame, ...(note ? { note } : {}), ...(picks ?? {}), ...(about ? { about } : {}) };
 }
 
 /**
@@ -153,7 +162,7 @@ export function tileUsedBy(
 }
 
 /** A history frame cleaned for the store (2.18): the bytes the signature vouched for and the mime it proves. */
-export interface CleanHistoryFrame { mime: "image/png" | "image/jpeg"; bytes: Buffer; capturedAt: number; label?: string }
+export interface CleanHistoryFrame { mime: "image/png" | "image/jpeg"; bytes: Buffer; capturedAt: number; label?: string; about?: PluginTileAbout }
 
 /**
  * What a tile's `history(since)` answered (2.18), cleaned: an array, each frame PNG/JPEG by signature,
@@ -176,8 +185,9 @@ export function cleanTileHistoryFrames(raw: unknown, since: number, now: number)
     if (typeof at !== "number" || !Number.isFinite(at) || at <= since || at > now + FUTURE_SLACK_MS) continue;
     const rawLabel = (f as { label?: unknown }).label;
     const label = typeof rawLabel === "string" && !CONTROL.test(rawLabel) ? cut(rawLabel.trim(), PLUGIN_TILE_HISTORY_LABEL_MAX) : "";
+    const about = cleanTileAbout((f as { about?: unknown }).about);
     // A copy: the plugin may reuse its buffer after answering.
-    out.push({ mime, bytes: Buffer.from(bytes), capturedAt: Math.floor(at), ...(label ? { label } : {}) });
+    out.push({ mime, bytes: Buffer.from(bytes), capturedAt: Math.floor(at), ...(label ? { label } : {}), ...(about ? { about } : {}) });
   }
   out.sort((a, b) => a.capturedAt - b.capturedAt);
   return out.slice(0, PLUGIN_TILE_HISTORY_BATCH_MAX);

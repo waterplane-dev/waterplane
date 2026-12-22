@@ -589,6 +589,12 @@ export function isAdoption(top: string | undefined, key: string, a: Adoption): b
   return ta === a.from && ka === a.to && to === ko && tr === kr;
 }
 
+/** Whether `key` is the screen of `top` with sheet `from` turned into sheet `to`. */
+function onlySheetMoved(top: string, key: string, from: string, to: string): boolean {
+  const [ta, tf, tr] = top.split("|"), [ka, kt, kr] = key.split("|");
+  return tf === from && kt === to && ta === ka && tr === kr;
+}
+
 /**
  * What the routing effect does when the route becomes `key`, and what it FILES with the entry it
  * lands on (`routeLanded`'s `how`) — one pure decision, node-tested, so no branch's filing can
@@ -603,7 +609,7 @@ export function isAdoption(top: string | undefined, key: string, a: Adoption): b
  * - `push` — a new entry over the top. `vacate`: the depth of a screen that is finished but has a step still over
  *   it (a spent sheet under the hint card whose "do it" was Start). It cannot be replaced from above, so it
  *   and its steps go vacant and Back passes them.
- * - `replace` — a new entry IN PLACE of a spent sheet's (`SPENT_ON_LEAVE`).
+ * - `replace` — a new entry IN PLACE of a spent sheet's (`SPENT_ON_LEAVE`), or of the answered combine question.
  * - `rename` — the pending screen became its session (`noteAdoption`): same entry, the session's key. `under`: its
  *   depth, when something is still drawn over it (an open picker, which stays open: `renameUnder`).
  */
@@ -631,6 +637,9 @@ export function routeLanding(keys: readonly (string | undefined)[], depth: numbe
   // A bare screen leaving a SPENT sheet (the session a Send sheet's Start opened) takes its entry (`SPENT_ON_LEAVE`).
   const top = keys[depth];
   if (depth > 0 && top && top === screenOfKey(top) && SPENT_ON_LEAVE.has(top.split("|")[1] ?? "") && !key.split("|")[1]) return { kind: "replace", how: "push" };
+  // The combine-or-not question, answered, gives its entry to the annotator it opens: left below, closing the annotator
+  // could not land on the Send sheet (it was pushed again) and every Back passed an empty screen.
+  if (depth > 0 && top && onlySheetMoved(top, key, "collage", "image")) return { kind: "replace", how: "push" };
   let under = depth;
   while (under > 0 && (keys[under] === VACANT || (keys[under] !== undefined && keys[under] !== screenOfKey(keys[under]!)))) under--;
   const over = under > 0 && under < depth ? keys[under] ?? "" : "";

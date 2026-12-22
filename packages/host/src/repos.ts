@@ -78,6 +78,18 @@ async function repoWorktrees(repoDir: string): Promise<{ path: string; branch: s
   return gitWorktrees(repoDir);
 }
 
+/**
+ * The folder a clone is NAMED after: its main checkout, not whichever of its folders the walk met
+ * first. A linked worktree beside the repo that sorts before it (`garmin-auto-screen` next to
+ * `garmin-monorepo`) used to rename the whole card, and with it the colour and fold keys. `dir`
+ * stays the answer when it is the main checkout itself (a symlink keeps its own name) or when
+ * git's first entry is no checkout (a bare repo's `.bare`, a submodule's git dir).
+ */
+async function cloneDir(dir: string, primary: string | undefined): Promise<string> {
+  const isMain = (d: string) => stat(join(d, ".git")).then((s) => s.isDirectory(), () => false);
+  return primary && !(await isMain(dir)) && (await isMain(primary)) ? primary : dir;
+}
+
 /** A caller's own copy. The seen mark is read HERE, not in the scan: a listing answered from the
  *  last scan must not offer a set-up page that was closed since. */
 function copyOut(t: RepoTarget): RepoTarget {
@@ -178,8 +190,9 @@ async function scanTargets(root: string): Promise<RepoTarget[]> {
     }
 
     if (entries.some((e) => e.name === ".git")) {
-      const name = dir.split("/").pop() || dir;
       const worktrees = await repoWorktrees(dir);
+      const clone = await cloneDir(dir, worktrees[0]?.path);
+      const name = basename(clone) || clone;
       for (let i = 0; i < worktrees.length; i++) {
         const wt = worktrees[i];
         if (!wt) continue;
@@ -197,7 +210,7 @@ async function scanTargets(root: string): Promise<RepoTarget[]> {
           changedCount: 0,
         };
         targets.push(t);
-        cloneOf.set(t, dir);
+        cloneOf.set(t, clone);
       }
       return;
     }

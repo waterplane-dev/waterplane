@@ -54,6 +54,41 @@ test("a repaint that swallowed the spaces still reads as a dialog footer", () =>
   assert.equal(hasDialogFooter("nothing here"), false);
 });
 
+/** Live 2026-12-20: a checklist ending the last answer, a new turn running under it. With a shell and
+ *  agents up, the status line drops "shift+tab to cycle" and keeps "esc to interrupt". */
+const CHECKLIST_BUSY = [
+  "  When the beta arrives, please check:",
+  "  1. Swipe quickly through the pages until the QUICK START card",
+  "     appears. The next swipe should take you past it.",
+  "  2. On the Rest Coach page, press START to switch the coach on and",
+  "     off. Is everything readable?",
+  "",
+  "✻ Cogitated for 40m 41s · done 10:25 AM",
+  "",
+  "❯ Ok can you please also quickly check the venu 3 screens right",
+  "  after a session is ended.",
+  "",
+  "✻ Recombobulating… (24s · ↓ 2.0k tokens)",
+  "",
+  "─".repeat(70),
+  "❯ ",
+  "─".repeat(70),
+  "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ← 3 agents · ↓ to …",
+];
+
+test("a numbered list in an answer is no box while the next turn runs under it", () => {
+  assert.equal(detectPrompt(CHECKLIST_BUSY.join("\n")), null);
+});
+
+test("'esc to interrupt' alone never proves a box, even with no composer drawn", () => {
+  const halfPainted = [...CHECKLIST_BUSY.slice(0, 6), "✻ Thinking… (esc to interrupt)"];
+  assert.equal(detectPrompt(halfPainted.join("\n")), null);
+});
+
+test("an answered box above a busy composer with no shift+tab hint stays retired", () => {
+  assert.equal(detectPrompt([BOX, ...CHECKLIST_BUSY.slice(11)].join("\n")), null);
+});
+
 test("'esc to interrupt' is the working line, not a dialog", () => {
   // Printed by every busy session. Treating it as a box is how a working
   // session grows a phantom approve bar.

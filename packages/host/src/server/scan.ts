@@ -138,7 +138,7 @@ export function createScan(ctx: ServerCtx) {
   // Images, videos AND markdown — the strip shows all three (`kind: "strip"`).
   async function scanImages(cwd: string): Promise<NewImage[]> {
     const { files } = await discoverArtifactsAsync(cwd, { scope: "repo", kind: "strip", limit: 1000 });
-    return files.map((f) => ({ name: f.name, relPath: f.relPath, mtime: f.mtime }));
+    return files.map((f) => ({ name: f.name, relPath: f.relPath, mtime: f.mtime, ctime: f.ctime }));
   }
   /**
    * Per-REPO outbox baseline (non-image artifacts: APKs, zips, pdfs …). Images

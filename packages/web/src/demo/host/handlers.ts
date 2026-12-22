@@ -413,6 +413,7 @@ export const HANDLERS = {
   // own words (a toast: the message has no receipt there either).
   // Live only on the real host too (never queued): flips `liveMode` on the
   // session list and answers `session.moded` through its receipt.
+  "session.stop": { tier: "A", run: (c) => input(c.desk, { id: c.msg.id, data: "\x1b" }) },
   "session.mode": { tier: "A", run: (c) => switchMode(c.desk, c.msg.id, c.msg.mode) },
   "session.budget.set": {
     tier: "A",

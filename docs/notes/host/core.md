@@ -1031,6 +1031,14 @@ boolean from caps OR a source, so the phone sees no new field, and a source neve
 merged object feeds both the direct spawn and the `env(1)` prefix, so a per-launch variable cannot
 reach one and not the other (`tmuxenv.test.mjs`, `backendregistry.test.mjs`).
 
+#### `sourceverbs.ts` — a server verb instead of a key
+
+Two optional verbs of a backend's own server (plugin API 2.20), each with the old behaviour as its fallback.
+`stopTurn` asks `turns.stop` and else presses one Esc: the phone's `session.stop` and the budget interrupt both
+use it, because one Esc does not stop an opencode 2.x turn. `session.stop` is live only, never queued: an hour
+late it would stop a later turn. `sourceCommand` offers a typed `/command` to `commands.run`; null means the
+server has no such command and it is typed as ever, under the same ackId, so a retry never runs it twice.
+
 #### The side channel and the one answer dispatcher (WP1b)
 
 `sessions/sidechannel.ts` (`ChannelSlice`) is where a backend's `sources` are CONSUMED for the two
@@ -1632,7 +1640,7 @@ The `host-core` bullet as it stood, including the `(S2)…(S11)` plan labels:
   shell's create needs `origin.kind: "hand"` (`shellOpenRefusal`), its pane drops the daemon's
   `*_API_KEY`/`*_KEY_FILE`/`*_KEYCHAIN` (`LaunchPlan.dropEnv`), and it writes no prompt history.
   `livemode.ts` is stateless functions: `SessionInfo.liveMode`/`.ultracode` off `permmode.ts`
-  (`checkMode` on `markIdle`'s quiet tick; a null reading DELETES `liveMode`, `ultracode` is sticky;
+  (`checkMode` on `markIdle`'s quiet tick, `recheckMode` under constant output; a null reading DELETES `liveMode`, `ultracode` is sticky;
   memory only) and `setMode` (`session.mode`): one shift+tab via `write`, re-read the LIVE grid until
   the footer changes, stop on the target / a repeat (not in the cycle) / 6 presses; refused in words
   with a box open or the footer unreadable; serialised per session (`modeChain`). Never counts positions.

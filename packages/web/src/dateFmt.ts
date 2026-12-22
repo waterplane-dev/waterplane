@@ -65,5 +65,14 @@ export const dateTimeText = (ts: number): string => shared.dateTimeText(ts, patt
 /** HH:MM, 24-hour. */
 export const clockText = (ts: number): string => shared.clockText(ts);
 
+/** A file's own times in one line: `created …`, plus `changed …` once it was
+ *  written again a minute or more later. With no creation time (an older host,
+ *  a path opened from a mention) only `changed` is claimed. `""` knows nothing. */
+export function fileTimesText(t: { mtime?: number; ctime?: number }): string {
+  if (!t.ctime) return t.mtime ? `changed ${dateTimeText(t.mtime)}` : "";
+  const again = t.mtime && t.mtime - t.ctime >= 60_000;
+  return `created ${dateTimeText(t.ctime)}${again ? ` · changed ${dateTimeText(t.mtime!)}` : ""}`;
+}
+
 // Read at module load, before the first paint.
 apply(read());

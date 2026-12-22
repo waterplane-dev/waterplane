@@ -1,10 +1,11 @@
+import "../../../../../scripts/lib-tsload.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+const {
   HISTORY_CACHE_MAX, LIST_FRESH_MS, SCRUB_REST_MS, canScrub, cleanHistory, createLru, entriesFor, entryAt, historyEmptyWords, historyWhenWords, listStale, livePos,
-  lookBackWords, neighbourIds, posOf, secClock, stepPos,
-} from "./tileHistoryLogic.ts";
-import { shouldPoll } from "./tileLogic.ts";
+  lookBackWords, neighbourIds, pictureLoading, posOf, secClock, stepPos,
+} = await import("./tileHistoryLogic.ts");
+const { shouldPoll } = await import("./tileLogic.ts");
 
 const ago = (t, now) => `${Math.round((now - t) / 60000)}m ago`;
 const e = (id, capturedAt, lastSeenAt = capturedAt, more = {}) => ({ id, mime: "image/png", bytes: 10, capturedAt, lastSeenAt, ...more });
@@ -34,6 +35,23 @@ test("R-plugins-068 steps stay inside oldest..now; neighbours are fetched ahead,
   assert.deepEqual(neighbourIds(list, 2), ["b"]);
   assert.deepEqual(neighbourIds(list, 0), ["b"]);
   assert.equal(SCRUB_REST_MS, 120);
+});
+
+test("R-plugins-073 a past picture's line names its app and device, each once", () => {
+  const ago = () => "3m ago", t = new Date(2026, 11, 5, 11, 12, 4).getTime();
+  const one = (more) => ({ id: "a", mime: "image/png", bytes: 1, capturedAt: t, lastSeenAt: t, ...more });
+  assert.equal(historyWhenWords(one({ label: "my-app", about: { app: "my-app", device: "fenix 8" } }), t, ago), "11:12:04 · 3m ago · my-app · fenix 8");
+  assert.equal(historyWhenWords(one({ shows: "Pixel_9", about: { device: "Pixel_9 · sdk_gphone64" } }), t, ago), "11:12:04 · 3m ago · Pixel_9 · sdk_gphone64");
+  const cleaned = cleanHistory({ ok: true, entries: [one({ about: { app: 7, device: " fenix 8 " } })], recording: null });
+  assert.deepEqual(cleaned.entries[0].about, { device: "fenix 8" });
+});
+
+test("R-plugins-072 loading: while another picture than the one asked for is drawn, until it lands or fails", () => {
+  assert.equal(pictureLoading("b", "a", null), true);
+  assert.equal(pictureLoading("b", null, null), true);
+  assert.equal(pictureLoading("b", "b", null), false);
+  assert.equal(pictureLoading("b", "a", "the desktop did not answer."), false);
+  assert.equal(pictureLoading(null, "a", null), false, "now is the live picture");
 });
 
 test("R-plugins-068 when a past picture was on screen, in the phone's time, with label and shows", () => {

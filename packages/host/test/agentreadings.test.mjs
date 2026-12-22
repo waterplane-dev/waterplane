@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, existsSync, readdirSync, readFileSync, statSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -273,15 +273,40 @@ test("spend: the ledger's week, absent with a sentence for a week it has no row,
   assert.equal("spend" in foldAgentWeeks([], [W1], NO_ESC)[0], false);
 });
 
+test("R-metrics-096: each compaction is filed by the silence before it, whatever bookkeeping came last", async () => {
+  const M = 60_000;
+  const t0 = Date.parse("2026-11-09T09:00:00Z");
+  const row = (min, o) => JSON.stringify({ timestamp: new Date(t0 + min * M).toISOString(), ...o });
+  const cut = (min, trigger) => row(min, { type: "system", subtype: "compact_boundary", compactMetadata: { trigger, preTokens: 300_000, postTokens: 9_000 } });
+  const dir = mkdtempSync(join(tmpdir(), "cause-"));
+  const f = join(dir, "C1.jsonl");
+  writeFileSync(f, [
+    cut(0, "auto"), // nothing before it: unclear
+    row(1, { type: "user", sessionId: "C1", message: { content: "go" } }),
+    row(40, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x" }] } }), // a long tool run is no pause
+    cut(41, "auto"),
+    row(42, { type: "assistant", message: { id: "m", content: [] } }),
+    // Bookkeeping written during the pause hides nothing: a queue notice, a recap, a typed /model.
+    row(60, { type: "queue-operation", operation: "enqueue" }), row(61, { type: "system", subtype: "away_summary" }),
+    row(90, { type: "user", message: { content: "<command-name>/model</command-name>" } }),
+    cut(96, "auto"), cut(120, "auto"), cut(200, "manual"),
+  ].join("\n") + "\n");
+  const s = await summarizeConv(f, "C1", statSync(f).size, 1);
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(s.cp, 5);
+  assert.deepEqual(s.cc, { unclear: 2, full: 1, idle: 1, manual: 1 });
+});
+
 test("compactions: per committed session in the week the log last moved, with every session's figure beside it", () => {
   const convs = [
-    conv({ t1: mon, cp: 3, cm: 1 }),
+    conv({ t1: mon, cp: 3, cm: 1, cc: { full: 1, idle: 2 } }),
     conv({ t1: mon, cp: 1, cm: 1 }),
-    conv({ t1: mon, cp: 4 }),
+    conv({ t1: mon, cp: 4, cc: { manual: 4 } }),
     conv({ t1: Date.parse(`${W2}T12:00:00Z`), cp: 9, cm: 1 }),
   ].map((c) => ({ conv: c, agents: [] }));
   const [w] = foldAgentWeeks(convs, [W1], NO_ESC);
-  assert.deepEqual(w.compact, { committed: 2, compactions: 4, sessionsAll: 3, compactionsAll: 8 });
+  assert.deepEqual(w.compact, { committed: 2, compactions: 4, sessionsAll: 3, compactionsAll: 8,
+    by: { full: 1, idle: 2, manual: 0, unclear: 1 }, byAll: { full: 1, idle: 2, manual: 4, unclear: 1 } });
 });
 
 test("weeks: Monday keys, the last N ending this week; instants counted into weeks", () => {

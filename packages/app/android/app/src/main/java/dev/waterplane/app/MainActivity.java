@@ -186,6 +186,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        resumed = true;
         // The web tells us whether it has a screen to go back to; until it has
         // (an older bundle, or a page that has not booted yet) we take every
         // press and ask. Depth 0 means "nothing of ours below" — the callback
@@ -221,6 +222,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         super.onPause();
+        resumed = false;
         ShellLinkService.setAppForeground(false);
     }
 
@@ -852,9 +854,33 @@ public class MainActivity extends BridgeActivity {
                 // …and has not proven it can start: a downloaded bundle gets
                 // `BOOT_DEADLINE_MS` on screen to say so (ShellUpdatePlugin).
                 runOnUiThread(() -> ShellUpdatePlugin.armBootWatch(MainActivity.this));
+                // Said to the desktop: a page that starts again while someone is
+                // looking reads as a blank screen, and this is how to tell one apart.
+                ShellLinkService.noteAll("page-load", foregroundWord());
+            }
+
+            /**
+             * Android ended the page's renderer — for memory while the app was in
+             * the background, or a crash. Capacitor answers false, which kills the
+             * whole app (or leaves a WebView that can never paint again: a blank
+             * screen in the page's own colour). Answering true and rebuilding the
+             * activity gives a fresh page instead, which the route resume and the
+             * persisted drafts and queue are made for. Logged to the desktop.
+             */
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                boolean crashed = detail != null && detail.didCrash();
+                ShellLinkService.noteAll("renderer-gone", (crashed ? "crashed" : "killed by the system") + ", " + foregroundWord());
+                Log.w(TAG, "WebView renderer gone (" + (crashed ? "crash" : "system kill") + "), rebuilding the page");
+                runOnUiThread(MainActivity.this::recreate);
+                return true;
             }
         });
     }
+
+    /** Whether the app is on screen, as a word for the link log. */
+    private boolean resumed;
+    private String foregroundWord() { return resumed ? "on screen" : "in the background"; }
 
     /** Capacitor's asset server — the origin the bundle is served from. */
     private static boolean isOurOrigin(Uri url) {

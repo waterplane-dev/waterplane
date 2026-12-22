@@ -77,8 +77,8 @@ export type { EnvelopeUsage, HeadlessRequest, HeadlessRun, ToolTaskRun } from ".
 export { claudeConfigPath, trustRefusal, workspaceTrust } from "./sidecar/sidecartrust.js";
 export { chatCompletion, completionText } from "./sidecar/sidecaropenai.js";
 export type { ChatRequest } from "./sidecar/sidecaropenai.js";
-export { runSummaryTask } from "./sidecar/sidecartasks.js";
-export type { SummaryRequest } from "./sidecar/sidecartasks.js";
+export { runCompletionTask, runSummaryTask } from "./sidecar/sidecartasks.js";
+export type { CompletionRequest, CompletionRun, SummaryRequest } from "./sidecar/sidecartasks.js";
 export { runCommitTask, runExplainTask, runNameTask, runSkillsTask } from "./sidecar/sidecarname.js";
 export type { NameRequest, NameRun } from "./sidecar/sidecarname.js";
 export { PROBE_ASK_TIMEOUT_MS, PROBE_TOOLS, ProbeStreamReader, probeArgv, probePrompt, runProbeAsk } from "./sidecar/sidecarprobe.js";

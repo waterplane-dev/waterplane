@@ -13,7 +13,7 @@ import { PROBE_KIND_SHORT } from "./probeWords.ts";
 import type { ByModelAbsent, ByModelResult, SeriesReading, SetupCost, SetupShareBlock, ShareRepoHalf } from "@waterplane/shared";
 import type {
   AgentStartReading, SeriesLoads, SeriesMedian, SeriesValue, AgentActivityReading, AgentSpendReading, AgentCompactReading, AgentEscapedReading, AgentExploreReading, AgentReadingAbsent, AgentReadingsWeek, AgentReworkReading,
-  TokenTotals,
+  TokenTotals, CompactCauses,
 } from "@waterplane/shared";
 
 export const AGENT_REGION_WORDS =
@@ -176,14 +176,30 @@ export function reworkBeside(r: AgentReworkReading): string {
   return `Conversations: ${s.rework} rework, ${s.feature} feature, ${s.unknown} unknown${runs}.`;
 }
 
-/** Compactions per committed session, to two places — the ratio of two counts, both printed beside it. */
-export function compactLine(r: AgentCompactReading): string {
-  const per = r.compactions / r.committed;
-  return `${per.toFixed(2)} compactions per committed session — ${plural(r.compactions, "compaction")} over ${plural(r.committed, "session")} that committed.`;
+/** The chart's bands, in the order `compactParts` gives them. */
+export const COMPACT_PARTS = ["window full", "manual", "idle", "unclear"] as const;
+const causeCounts = (by: CompactCauses): number[] => [by.full, by.manual, by.idle, by.unclear];
+
+/** One week's bar, compactions per committed session: by cause when the chart is `split` (a week whose causes
+ *  nobody sent is all unclear, never window full), else the one figure an older desktop sends. */
+export function compactParts(r: AgentCompactReading, split: boolean): number[] {
+  return (!split ? [r.compactions] : r.by ? causeCounts(r.by) : [0, 0, 0, r.compactions]).map((n) => n / r.committed);
 }
 
+/** Compactions per committed session, to two places — the ratio of two counts, both printed beside it, then how
+ *  many were context pressure. */
+export function compactLine(r: AgentCompactReading): string {
+  const per = r.compactions / r.committed;
+  const lead = `${per.toFixed(2)} compactions per committed session — ${plural(r.compactions, "compaction")} over ${plural(r.committed, "session")} that committed.`;
+  if (!r.by || !r.compactions) return lead;
+  const rest = causeCounts(r.by).slice(1).map((n, i) => (n ? `${n} ${COMPACT_PARTS[i + 1]}` : "")).filter(Boolean).join(", ");
+  return `${lead} Window full: ${r.by.full} of ${r.compactions} (lower means less context pressure)${rest ? `; the rest: ${rest}` : ""}.`;
+}
+
+export const COMPACT_CAUSE_NOTE = "Only “window full” means the context ran out.";
+
 export function compactBeside(r: AgentCompactReading): string {
-  return `Every session that week: ${plural(r.compactionsAll, "compaction")} over ${plural(r.sessionsAll, "session")}.`;
+  return `Every session that week: ${plural(r.compactionsAll, "compaction")} over ${plural(r.sessionsAll, "session")}${r.byAll && r.compactionsAll ? `, ${r.byAll.full} with the window full` : ""}.`;
 }
 
 const countOr = (x: number | AgentReadingAbsent, one: string): string => (isAgentAbsent(x) ? x.absent : plural(x, one));

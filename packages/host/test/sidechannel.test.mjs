@@ -85,6 +85,25 @@ test("attach: the channel comes up, says so, and owns the turn boundaries", asyn
   assert.equal(h.s.channel.dialogsLive, true, "pending() answered with a list ⇒ the channel owns the dialogs");
 });
 
+test("the channel naming a new conversation replaces the id the session is kept under", async () => {
+  const { adoptBackendId } = await import("../dist/sessions/convid.js");
+  const f = fakeSources();
+  const h = harness({ sources: f.sources });
+  const saved = [];
+  h.core.sourceIdentified = (s, id) => turn.sourceIdentified(h.core, s, id);
+  h.core.adoptBackendId = (s, id, o) => adoptBackendId(h.core, s, id, o);
+  h.core.persistLive = (m) => saved.push(m.backendSessionId);
+  h.slice.attach(h.s);
+  await flush();
+  f.st.turnOn.identified("conv-1");
+  f.st.turnOn.identified("conv-1");
+  f.st.turnOn.identified("conv-2"); // a /clear in the pane
+  assert.equal(h.s.info.backendSessionId, "conv-2", "what a later resume reopens");
+  assert.deepEqual(saved, ["conv-1", "conv-2"]);
+  adoptBackendId(h.core, h.s, "conv-3");
+  assert.equal(h.s.info.backendSessionId, "conv-2", "a store scan never overwrites a known id");
+});
+
 test("a turn ends once, however often the source says so", async () => {
   const f = fakeSources();
   const h = harness({ sources: f.sources });

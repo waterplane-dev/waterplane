@@ -1,5 +1,10 @@
 package dev.waterplane.app;
 
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.os.Build;
 import android.webkit.JavascriptInterface;
 
 import com.getcapacitor.Plugin;
@@ -112,4 +117,59 @@ public class ShellNavPlugin extends Plugin {
             ((MainActivity) getActivity()).setWebImmersive(on);
         }
     }
+
+    /**
+     * The fourth push: **other apps' audio paused while the page records.** A
+     * dictation over a playing podcast only ducked it: the WebView's capture
+     * asks Android for no audio focus, so the player never heard that someone
+     * was speaking. `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE` is the focus Android
+     * names for speech recognition — a well-behaved player pauses on it and
+     * resumes when it is abandoned.
+     *
+     * Idempotent both ways (the web side counts its mics, a roll-over into the
+     * next clip asks again). Optional like the others: a bundle that never
+     * calls it leaves other apps' audio alone, as before.
+     *
+     * @param on true while a microphone is open; false once it is closed.
+     */
+    @JavascriptInterface
+    public void setAudioFocus(boolean on) {
+        synchronized (this) {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (on) {
+                if (focusHeld) return;
+                int r;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                            .setAudioAttributes(new AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build())
+                            .setOnAudioFocusChangeListener(focusListener)
+                            .build();
+                    r = am.requestAudioFocus(focusRequest);
+                } else {
+                    r = am.requestAudioFocus(focusListener, AudioManager.STREAM_VOICE_CALL,
+                            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+                }
+                focusHeld = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            } else {
+                if (!focusHeld) return;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                    am.abandonAudioFocusRequest(focusRequest);
+                } else {
+                    am.abandonAudioFocus(focusListener);
+                }
+                focusHeld = false;
+                focusRequest = null;
+            }
+        }
+    }
+
+    private boolean focusHeld = false;
+    private AudioFocusRequest focusRequest = null;
+    /** Losing the focus (a call, another recorder) needs nothing from us: the
+     *  microphone keeps recording and the next release is still owed. */
+    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> { };
 }

@@ -15,6 +15,11 @@ import type { BindLook, BindVerdict } from "../bindconv.js";
  *  while unlocked; absent for every other caller. A plugin holding credentials refuses it. */
 export interface PluginCaller { kind: PeerKind; deviceId: string | null; deviceName: string | null; scope?: "passive" }
 
+/** `HostPluginApi.askModel`'s question (2.22): the system prompt, the prompt, and the longest answer wanted. */
+export interface PluginAskModelRequest { system: string; prompt: string; maxChars?: number }
+/** `HostPluginApi.askModel`'s answer: the text and how long it took, or a sentence saying why there is none. */
+export type PluginAskModelAnswer = { ok: true; text: string; ms: number } | { ok: false; why: string };
+
 /** A plugin's suggested answer for a session's current question. Rendered by
  *  the existing inline-suggestion UI; a person still taps unless the plugin
  *  answered through the gate. */
@@ -240,6 +245,16 @@ export interface HostPluginApi {
   decision(row: Omit<DecisionLogEntry, "id" | "ts" | "source" | "plugin" | "sessionTitle"> & { sessionTitle?: string }): void;
   /** Record a paid model call, so it shows in the phone's usage numbers. */
   meter(call: { service: string; model: string; inTok: number; outTok: number }): void;
+  /**
+   * (since 2.22) A plugin's cheap one-shot completion: one toolless call on the host's summary model
+   * (the tab-name call's engine and flags, routed by the same knob), run in a neutral folder so no
+   * project's instructions ride along. The answer comes back trimmed and capped at `maxChars`
+   * (default 4000, at most 16000), never reflowed, so a JSON answer still parses. Never rejects:
+   * a halted desktop, a refused route, an account block, a timeout or an empty answer is `ok:false`
+   * with a sentence a person can read. Metered as this plugin (`kind: "plugin:<id>"`). Decides
+   * nothing: what the answer means, and whether anything happens, is the plugin's.
+   */
+  askModel(req: PluginAskModelRequest): Promise<PluginAskModelAnswer>;
   /** `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. */ notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; tag?: string }): void;
   /**
    * (since 2.6) The thing a `notify({tag})` was about is settled (a card approved, denied or expired):

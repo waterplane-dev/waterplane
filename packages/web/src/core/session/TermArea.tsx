@@ -15,7 +15,7 @@ import { AlertTriangle, BookOpen, CloudOff, Hourglass, Loader2, RotateCw, Scroll
 import { promptFingerprint, sessionCostOf } from "@waterplane/shared";
 import type { BackendInfo, SessionInfo } from "@waterplane/shared";
 import { api } from "../../api";
-import { backendIdOf, cliSetupDone, cliSetupHold, runsClaudeTui, sessionCants, shellQuietLine } from "../../backendCaps";
+import { backendIdOf, cliSetupDone, cliSetupHold, runsClaudeTui, serverStops, sessionCants, shellQuietLine } from "../../backendCaps";
 import { ago } from "../../format";
 import { LOGIN_CMD } from "../../loginCmd";
 import { BlockBar } from "./BlockBar";
@@ -296,7 +296,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
                this adds no send path; it moves the buttons to the one surface
                with room for the whole question. */
             onAnswer={onAnswer}
-            onStop={() => sendInput("\x1b")}
+            onStop={() => (serverStops(backends, active) ? conn.liveSend({ t: "session.stop", id: active.id }, "stopping the turn") : sendInput("\x1b"))}
             queuedAnswers={queuedAnswers}
             cmd={readerCmd ?? undefined}
             toolsMode={toolsMode}

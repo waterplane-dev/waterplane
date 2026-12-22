@@ -74,6 +74,8 @@ export const LS_PREFS = {
   localSessions: lsKey("local.maxSessions"),
   /** Tokens at which a RUNNING subagent is called large (`agentWindowWarnSetting`); the host pushes on it too. Synced. */
   agentWindowWarn: lsKey("agentWindowWarn"),
+  /** `"1"` once the star question was answered, whichever way (`features/starAsk`). Synced: one answer for every device. */
+  starAsked: lsKey("starAsked"),
   /** Parallel-agent count's amber/red marks (`agentCount.ts`). Synced. */ agentWarn: lsKey("agentWarn"),
 
   // ── This device's identity and its pairing ─────────────────────────────

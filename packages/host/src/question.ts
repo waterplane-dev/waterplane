@@ -41,6 +41,9 @@ const TUI_CHROME = /^(>|❯|│|┃|╭|╰|─|━|⏵|✳|✻|·|\[|🤖)|mess
  */
 const RECAP_HEAD = /^※\s*recap:/i;
 
+/** The CLI's echo of a prompt the person sent: the cursor glyph, then words. */
+const ECHO = /^❯\s*\S/;
+
 /** A row that starts its own item rather than continuing the one above. */
 const ITEM_START = /^([-*•●⏺⎿]|\d+[.)])\s/;
 /** A row that ends a sentence, so the next row is not its wrapped tail. */
@@ -65,6 +68,18 @@ function contentLines(tail: string): string[] {
   if (frame) rows = rows.slice(0, frame.top);
   const recap = rows.findLastIndex((r) => RECAP_HEAD.test(r));
   if (recap >= 0) rows = rows.slice(0, recap);
+  // Nothing ABOVE the person's last prompt is the turn that just ended: the
+  // CLI echoes a sent prompt as "❯ approved, run it again", and the question
+  // that prompt answered stays on screen above it. Read whole, the window
+  // found that old "…so I can rerun it?" and badged a turn that ended on "The
+  // resubmit is running" as asking. The newest echo with the agent's words
+  // after it is the cut; one with nothing after it is the live composer when
+  // its frame was not found, so the echo before it is taken instead.
+  const said = (r: string) => !!r && !TUI_CHROME.test(r);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (!ECHO.test(rows[i] ?? "")) continue;
+    if (rows.slice(i + 1).some(said)) { rows = rows.slice(i + 1); break; }
+  }
   let end = rows.length;
   while (end > 0 && (!rows[end - 1] || TUI_CHROME.test(rows[end - 1] ?? ""))) end--;
   const out: string[] = [];

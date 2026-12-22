@@ -4,6 +4,8 @@ import { ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { ZoomableImage } from "../../ZoomableImage";
 import { DownloadButton } from "../../DownloadButton";
 import { Button } from "../../kit";
+import { fileTimesText } from "../../dateFmt";
+import { useFileMtime } from "../../fileMtime";
 
 /** One browsable item — enough to render it and to act on it (annotate / ref). */
 export interface SwipeItem {
@@ -14,6 +16,10 @@ export interface SwipeItem {
   /** The original bytes, behind the "full res" tap. Omit when `url` already is it. */
   fullUrl?: string;
   video?: boolean;
+  /** The file's own times, when the list knows them; else the modified time is
+   *  looked up by `repoId` + path. */
+  mtime?: number;
+  ctime?: number;
   /** Which repo it belongs to — only set for ad-hoc lists (a file mention opened
    *  from the reader), where the caller can't look the item up again. */
   repoId?: string;
@@ -41,6 +47,7 @@ interface Props {
  */
 export function ImageSwiper({ items, index, onIndex, onAnnotate, onReference, onClose }: Props) {
   const cur = items[index];
+  const looked = useFileMtime(cur?.mtime ? null : cur?.repoId, cur?.relPath ?? "");
 
   // Per-image opt-in to the original file. Reset on every step, so swiping a
   // batch never silently pulls full-size bytes for images you only glanced at.
@@ -68,6 +75,7 @@ export function ImageSwiper({ items, index, onIndex, onAnnotate, onReference, on
   useEffect(() => { if (!cur) onClose(); }, [cur, onClose]);
   useViewerFlag(!!cur);
   if (!cur) return null;
+  const times = fileTimesText({ mtime: cur.mtime ?? looked, ctime: cur.ctime });
 
   return (
     <div className="viewer" onClick={onClose}>
@@ -77,6 +85,7 @@ export function ImageSwiper({ items, index, onIndex, onAnnotate, onReference, on
           ? <video key={cur.relPath} className="viewer-video" src={cur.url} controls autoPlay playsInline />
           : <ZoomableImage key={`${cur.relPath}:${fullRes ? "full" : "fit"}`} src={fullRes && cur.fullUrl ? cur.fullUrl : cur.url} alt={cur.name} onNav={items.length > 1 ? nav : undefined} />}
         <div className="viewer-path mono">{cur.relPath}</div>
+        {times && <div className="viewer-path">{times}</div>}
         <div className="sheet-actions">
           {items.length > 1 && (
             <>

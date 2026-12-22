@@ -103,9 +103,13 @@ export function NextPrompt({ view, onSendNow, onPastBudget, onRaiseBudget, onHol
     <Stowable slot="next-prompt" stowKey={`${view.holder}:${view.id}`} label="next prompt"
       detail={view.behind > 0 ? `+${view.behind}` : undefined} icon={view.held ? Hourglass : Zap}>
     <div className={`nextp${view.held ? " nextp-held" : ""}`}>
-      <span className="nextp-mark">{view.held ? <Hourglass size={ICON} /> : <Zap size={ICON} />}</span>
       <span className="nextp-body">
-        <span className="nextp-words">next: {view.words}</span>
+        {/* The mark sits IN the words line: as a flex item of its own, long words
+            wrapped below it and left the icon alone on a line. */}
+        <span className="nextp-words">
+          <span className="nextp-mark">{view.held ? <Hourglass size={ICON} /> : <Zap size={ICON} />}</span>
+          next: {view.words}
+        </span>
         {view.tie && <span className="nextp-why nextp-tie">{view.tie}</span>}
         <span className="nextp-why">
           {view.why}

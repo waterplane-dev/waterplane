@@ -29,7 +29,7 @@ function safe(url: string): boolean {
  * Open `url` outside the app.
  *
  * Returns false when it could not be attempted at all — a refused scheme, or a
- * popup the browser blocked — so the caller can say so. Nothing here is allowed
+ * popup the browser blocks for want of a tap — so the caller can say so. Nothing here is allowed
  * to fail silently: a tap that does nothing is the failure this app keeps
  * finding in its own transports.
  */
@@ -44,6 +44,10 @@ export function openExternal(url: string): boolean {
     location.href = url;
     return true;
   }
-  const w = window.open(url, "_blank", "noopener,noreferrer");
-  return !!w;
+  // `noopener` makes `window.open` answer null for a tab that DID open, so its answer says nothing,
+  // and without `noreferrer` the site would be told this desktop's address. What a browser blocks is
+  // an open with no tap behind it, so that is what is read; before the call, which uses the tap up.
+  const tapped = navigator.userActivation?.isActive ?? true;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return tapped;
 }

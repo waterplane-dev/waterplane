@@ -454,7 +454,9 @@ export function sourceTurn(core: SessionCore, s: Session, edge: "started" | "end
 export function sourceIdentified(core: SessionCore, s: Session, id: string): void {
   if (!id) return;
   if (derive(s.backend).keepsClaudeLog) { core.adoptClaudeId(s, id); core.stopClaudeIdWatch(s); return; }
-  if (!s.info.backendSessionId) core.adoptBackendId(s, id);
+  // The CLI's own channel says which conversation this pane is in NOW: after a `/clear` or an in-TUI
+  // resume the old id would reopen the wrong one (`resume.ts`, the recent list).
+  core.adoptBackendId(s, id, { replace: true });
 }
 
 /** Drop a Stop under settlement without applying it — for the PTY exit paths,

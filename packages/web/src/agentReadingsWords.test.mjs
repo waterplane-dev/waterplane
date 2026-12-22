@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  compactBeside, compactLine, escapedLines, exploreBeside, exploreLine, reworkLine, reworkWhole, weekCells, weekChip,
+  compactBeside, compactLine, compactParts, escapedLines, exploreBeside, exploreLine, reworkLine, reworkWhole, weekCells, weekChip,
 } from "./agentReadingsWords.ts";
 
 const tot = (o) => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, turns: 0, ...o });
@@ -27,6 +27,13 @@ test("exploration and compaction lines print both counts the figure is made of",
   const c = { committed: 4, compactions: 2, sessionsAll: 10, compactionsAll: 5 };
   assert.match(compactLine(c), /^0\.50 compactions per committed session — 2 compactions over 4 sessions/);
   assert.equal(compactBeside(c), "Every session that week: 5 compactions over 10 sessions.");
+  assert.deepEqual(compactParts(c, false), [0.5]); // an older desktop sends no causes
+  assert.deepEqual(compactParts(c, true), [0, 0, 0, 0.5], "a week without causes is unclear, never window full");
+  const by = { ...c, by: { full: 1, idle: 1, manual: 0, unclear: 0 }, byAll: { full: 1, idle: 3, manual: 1, unclear: 0 } };
+  assert.match(compactLine(by), /Window full: 1 of 2 \(lower means less context pressure\); the rest: 1 idle\.$/);
+  assert.match(compactBeside(by), /over 10 sessions, 1 with the window full\.$/);
+  assert.deepEqual(compactParts(by, true), [0.25, 0, 0.25, 0]);
+  assert.match(compactLine({ ...by, compactions: 0, by: { full: 0, idle: 0, manual: 0, unclear: 0 } }), /that committed\.$/);
 });
 
 test("an absent count is the host's sentence, a zero is a zero", () => {

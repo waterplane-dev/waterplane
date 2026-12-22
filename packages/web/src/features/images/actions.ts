@@ -16,7 +16,7 @@ import { SEND_DRAFT } from "../../sendIntent";
 import type { SwipeItem } from "./ImageSwiper";
 import { core } from "../../sdk";
 import {
-  ann, boxReturn, collage, flow, newImages, swipe,
+  ann, boxReturn, collage, factsOf, flow, nameFacts, newImages, swipe,
 } from "./store";
 import {
   annReturnOverlay, markedRef, ocrBlock, pasteRepeatsHeld,
@@ -74,8 +74,10 @@ function onPickFiles(input: HTMLInputElement): void {
 }
 /** The any-type picker's routing, by each file's own type — also what a share
  *  from another app runs (`core().files.attachFiles`, features/share), so the
- *  two cannot disagree. Into the ACTIVE session's box and upload lane. */
-export function routeFiles(files: File[], repoId: string, opts?: { annotate?: boolean }): void {
+ *  two cannot disagree. Into the ACTIVE session's box and upload lane. `facts`:
+ *  what each file is, in words, sent beside its path (`nameFacts`). */
+export function routeFiles(files: File[], repoId: string, opts?: { annotate?: boolean; facts?: readonly string[] }): void {
+  nameFacts(files, opts?.facts);
   flow.ret = "session";
   // Not marking up: everything goes straight up, paths into the box — a share
   // of 25 photos is not 25 annotator screens.
@@ -138,14 +140,14 @@ function mountPickers(): () => void {
 // ── The annotator ────────────────────────────────────────────────────
 
 function openAnnotator(a: { source: AnnSource; repoId: string; facts?: string }): void {
-  ann.set(a);
+  ann.set({ ...a, facts: a.facts ?? factsOf(a.source) });
   core().nav.open("image");
 }
 /** Start a multi-image batch: the annotator, one picture at a time. */
 export function annBatch(files: AnnSource[], repoId: string): void {
   const [first] = files;
   if (!first) return;
-  ann.set({ source: first, repoId, rest: files.slice(1), total: files.length, index: 1 });
+  ann.set({ source: first, repoId, rest: files.slice(1), total: files.length, index: 1, facts: factsOf(first) });
   core().nav.open("image");
 }
 /**
@@ -168,7 +170,7 @@ function advanceBatch(): void {
   if (cur?.rest && cur.rest.length) {
     const [next, ...rest] = cur.rest;
     if (!next) return;
-    ann.set({ source: next, repoId: cur.repoId, rest, total: cur.total, index: (cur.index ?? 1) + 1 });
+    ann.set({ source: next, repoId: cur.repoId, rest, total: cur.total, index: (cur.index ?? 1) + 1, facts: factsOf(next) });
     return;
   }
   goTo(null);
@@ -223,7 +225,7 @@ async function uploadMany(files: File[], repoId: string): Promise<void> {
       // WILL have is known immediately. A dead tunnel, a mid-transfer reload
       // and a plain slow uplink all become "it goes out when it can".
       const parked = await c.queue.queueImageUpload(repoId, shrunk.blob, shrunk.name, lane, repoDir);
-      if (parked) saved.push(parked.relPath);
+      if (parked) saved.push(markedRef(parked.relPath, factsOf(f)));
       else why ||= "this browser can't hold files offline — reconnect and re-attach";
     } catch { why ||= "couldn't read that file"; }
   }
@@ -311,7 +313,7 @@ export function sendAllBatch(cur: AnnDispatch, mode: AnnSend): void {
     // route to, no auth to carry, and nothing that can hang.
     // eslint-disable-next-line no-restricted-globals -- an object URL, not the API
     const blob: Blob | Promise<Blob> = s instanceof File ? s : fetch(s.url).then((r) => r.blob());
-    up.queueUpload(buf, blob, s.name);
+    up.queueUpload(buf, blob, s.name, factsOf(s));
   }
   buf.closed = true;
   ann.set(null); goTo(null);
@@ -472,8 +474,9 @@ export async function attachForInbox(repo: RepoTarget, files: File[], lane = `cr
  * sheet re-reads its draft when it comes back. That is also what makes the
  * path survive a reload taken inside the annotator.
  */
-export function annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pad"): void {
+export function annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pad", facts?: readonly string[]): void {
   if (!files.length) return;
+  nameFacts(files, facts);
   flow.ret = returnTo;
   if (returnTo === "send") flow.sendRepo = repo; else flow.padRepo = repo;
   const [onlyFile] = files;

@@ -391,7 +391,7 @@ export class CtxSlice {
     // The setting the row miniature's axis tops out at. Absent rather than
     // wrong when the read throws.
     try {
-      const r = autoCompactFor(s.info.cwd);
+      const r = autoCompactFor(s.info.cwd, { model: next.model ?? s.info.model ?? null });
       if (r.value.kind === "size" && r.value.tokens > 0) spark.autoCompactSetTok = r.value.tokens;
     } catch { /* the axis falls back to the window */ }
     s.sparkFrom = { path, mtime, agentTok, priceGen: priceGeneration() };
@@ -616,7 +616,7 @@ export class CtxSlice {
       // `autoCompactTok`. Absent rather than wrong when the read throws.
       ...(() => {
         try {
-          const r = autoCompactFor(log.cwd);
+          const r = autoCompactFor(log.cwd, { model: cur.model ?? log.live?.info.model ?? null });
           return { autoCompactSet: { tokens: r.value.kind === "size" ? r.value.tokens : null, source: r.source, ...(r.raw != null ? { raw: r.raw } : {}) } };
         } catch { return {}; }
       })(),

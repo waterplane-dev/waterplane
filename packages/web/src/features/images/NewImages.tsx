@@ -17,11 +17,19 @@ import { Stowable, StowButton } from "../../Stowable";
 import { stripHidden } from "@waterplane/shared";
 import { isMarkdownPath, isVideoPath, isViewable } from "./logic";
 import { Button, Tag } from "../../kit";
+import { dateFmt, fileTimesText } from "../../dateFmt";
+import { whenText } from "../../rowFacts";
 
 /** The folder a document sits in, for its tile: the last path segment before the name. */
 function docFolder(relPath: string): string {
   const parts = relPath.split("/");
   return parts.length > 1 ? (parts[parts.length - 2] ?? "") : "";
+}
+
+/** When a tile's file was last written: the time today, date and time before that. */
+function FileTime({ im }: { im: { mtime: number; ctime?: number } }) {
+  if (!im.mtime) return null;
+  return <span className="newimg-time" title={fileTimesText(im)}>{whenText(im.mtime, Date.now(), dateFmt())}</span>;
 }
 
 /** The session screen's strip; nothing with no new files. Pictures open the
@@ -62,6 +70,7 @@ export function NewImagesStrip({ sessionId }: { sessionId: string }) {
               {docFolder(im.relPath) && <span className="newimg-doc-dir">{docFolder(im.relPath)}</span>}
               <span className="newimg-doc-type">{im.changed ? `${ext} · edited` : ext}</span>
             </button>
+            <FileTime im={im} />
             <button className="newimg-ref" onClick={() => referenceNewImage(im)} title={`insert path: ${im.relPath}`}>ref</button>
           </div>
         );
@@ -80,6 +89,7 @@ export function NewImagesStrip({ sessionId }: { sessionId: string }) {
                 : <img src={sized(api.artifactUrl(im.repoId, im.relPath), pickThumbWidth(120), im.mtime)} alt={im.name} loading="lazy" decoding="async" />}
               {ext && <span className="newimg-type">{ext}</span>}
             </button>
+            <FileTime im={im} />
             <button className="newimg-ref" onClick={() => referenceNewImage(im)} title={`insert path: ${im.relPath}`}>ref</button>
           </div>
         );

@@ -34,7 +34,7 @@ export interface ContextLog extends Pick<ContextSeriesDoc, "fastTok" | "fastUsd"
   models: string[];
   /** Turns the log opened — see `SeriesCursor.turns`. A FLOOR. */
   turns: number;
-  /** Newest observed auto-compact's `preTokens`, or null. */
+  /** `preTokens` of the newest compaction a FULL window caused (`compactCause`), or null. */
   autoCompactTok: number | null;
   /** The model on the newest real assistant turn — what the window is derived
    *  from when nobody is holding a live `SessionInfo` (a closed session's
@@ -85,7 +85,6 @@ export function num(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
-
 /**
  * Everything one log has told us so far, plus where to resume reading.
  *
@@ -99,6 +98,7 @@ export function num(v: unknown): number {
  */
 export interface SeriesCursor {
   path: string;
+  tailAt: number | null; // `lastWorkAt` of the last read, for a compaction that opens the next
   /** `priceGeneration()` when `cost` was priced; stale ⇒ re-read from 0. */
   priceGen: number;
   /** Offset just past the last complete line consumed. */
@@ -387,7 +387,7 @@ export function blank(path: string): SeriesCursor {
     cost: zeroCost(), unpriced: 0, fastTok: 0, fastUsd: 0, models: [], modelTok: [], cum: zeroTotals(),
     compaction: blankCompaction(), shedAuto: 0, shedManual: 0, pendingRebuild: null,
     prevTok: 0, prevAt: 0, cold: blankCold(),
-    autoCompactTok: null, model: null, effort: null, skills: [], carried: blankCarried(), truncated: false,
+    tailAt: null, autoCompactTok: null, model: null, effort: null, skills: [], carried: blankCarried(), truncated: false,
     seen: new Set(), seenOrder: [],
   };
 }

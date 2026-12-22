@@ -13,7 +13,7 @@ import { core } from "../../sdk";
 import { api } from "../../api";
 import { tabLabel } from "../../sessionTabs";
 import { LS, lsSetJson } from "../../storage.ts";
-import { autoOn, enlarged, folded, tiles } from "./store";
+import { autoOn, enlarged, enlargedAt, folded, tiles } from "./store";
 import {
   TILE_AUTO_MS, failRead, landAnswer, landChoose, needsFirstRead, shouldPoll, startChoose, startRead, tileFoldKey, withAuto,
   type TileState,
@@ -105,8 +105,10 @@ export function setTileFolded(id: string, worktreePath: string, fold: boolean): 
   folded.set(next);
 }
 
-export function openTile(id: string): void {
+/** `at`: the repo card it was opened from (main worktree path); none = a session's header tab. */
+export function openTile(id: string, at: string | null = null): void {
   enlarged.set(id);
+  enlargedAt.set(at);
   core().nav.open("pluginTile");
 }
 

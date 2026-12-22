@@ -213,9 +213,9 @@ export interface Session {
    *  is dropped instead of flashing a prompt back on after it disappeared. */
   promptGen: number;
   idleTimer: NodeJS.Timeout | null;
-  /** The CLI-proposal re-read under constant output (`boxread.ts`'s `scheduleChecks`):
+  /** The CLI-proposal and footer re-read under constant output (`boxread.ts`'s `scheduleChecks`):
    *  armed once, never restarted, so a screen that never falls quiet still gets one. */
-  suggestTimer?: NodeJS.Timeout | null;
+  recheckTimer?: NodeJS.Timeout | null;
   /** Poll while agents are running under this session (see `checkAgents`).
    *  Null whenever there are none — an idle session arms nothing. */
   agentTimer: NodeJS.Timeout | null;
@@ -667,7 +667,7 @@ export interface SessionCore {
   watchClaudeId(s: Session): void;
   stopClaudeIdWatch(s: Session): void;
   detectBackendId(s: Session): string | null;
-  adoptBackendId(s: Session, id: string | null): void;
+  adoptBackendId(s: Session, id: string | null, opts?: { replace?: boolean }): void;
   watchBackendId(s: Session): void;
   refreshModel(s: Session, transcriptPath?: string): void;
 
@@ -793,6 +793,8 @@ export interface SessionCore {
   /** Re-read the footer's permission mode and ultracode off the live grid
    *  (`permmode.ts`); emits `updated` on a change. Claude's TUI only. */
   checkMode(s: Session): void;
+  /** The same re-read under constant output, applied only when two reads agree. */
+  recheckMode(s: Session): void;
   // ── idlewatch.ts ──
   /** Retire the idle flag (and its clock), announcing only a change — `setTurn(true)`'s end of idle. */
   clearIdle(s: Session): void;

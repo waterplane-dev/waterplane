@@ -19,5 +19,6 @@ export const area: DoorArea = {
     { label: "Usage pace", from: "sheet:waiting", to: "weekburn", title: TITLE.weekburn, task: "See if the week runs out" },
     { label: "Storage", from: "settings", to: "storage", title: TITLE.storage, task: "See what this device holds" },
     { label: "Add a secret", from: "settings", to: "secret", title: TITLE.secret, task: "Add a secret" },
+    { label: "auto-compact", from: "sheet:context", to: "compactSettings", title: TITLE.compactSettings, task: "Change when conversations compact" },
   ],
 };

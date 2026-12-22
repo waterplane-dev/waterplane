@@ -474,10 +474,10 @@ export interface CoreApi {
     /** Attach files to the session ON SCREEN as the compose bar's paperclip
      *  does: pictures through the annotator, the rest uploaded with their paths
      *  in its box. `annotate: false` skips the annotator: every file goes
-     *  straight up, its path in the box. */
-    attachFiles(files: File[], repoId: string, opts?: { annotate?: boolean }): void;
-    /** Open the annotator; the result lands back in the send or pad sheet. */
-    annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pad"): void;
+     *  straight up, its path in the box. `facts`: per file, what it is in words; sent beside its path. */
+    attachFiles(files: File[], repoId: string, opts?: { annotate?: boolean; facts?: readonly string[] }): void;
+    /** Open the annotator; the result lands back in the send or pad sheet. `facts` as for `attachFiles`. */
+    annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pad", facts?: readonly string[]): void;
     /** The outbox/inbox sweep for one repo; its × comes back to `back`. */
     openSweep(repoId: string, scope: SweepScope, back: SheetId): void;
     /** The annotator on an image a backlog row names; the marked copy swaps

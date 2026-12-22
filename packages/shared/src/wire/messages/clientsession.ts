@@ -254,6 +254,8 @@ export type ClientSessionMsg =
    * may do unasked. Re-sending is safe (the target is a state, not a step).
    */
   | { t: "session.mode"; id: string; mode: PermissionMode }
+  /** Stop the running turn (`caps.stop`): the CLI's own server, else Esc. Live only, never queued: late, it would stop a later turn. */
+  | { t: "session.stop"; id: string }
   /** Set (or, with `null`, clear) a session's own budget (`sessionbudget.ts`).
    *  Additive, idempotent, not durable and never queued: re-sending the same
    *  budget is a no-op, and one delivered late would hold or release a session

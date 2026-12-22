@@ -230,6 +230,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "tool-features", group: "appearance", label: "feature usage", keywords: "which features used never analytics track" },
   { id: "tool-host-stat", group: "connection", label: "host stat", keywords: "cpu memory load desktop mac pressure temperature" },
   { id: "whats-new", group: "offline", label: "what's new", keywords: "release version changelog new features overview 0.1.8 automation burn downloads notifications" },
+  { id: "star-github", group: "offline", label: "star on GitHub", keywords: "star github project page source code repository support thanks open source" },
   { id: "tool-updates", group: "connection", label: "updates", keywords: "update self plugin install available new version restart roll back" },
   { id: "tool-decisions", group: "sessions", label: "decision log", keywords: "activity auto-continue usage limit what a plugin answered suggested history archive" },
   { id: "updates-auto", group: "connection", label: "check daily for updates", keywords: "update plugin automatic check github new version" },
@@ -471,6 +472,7 @@ export const FEATURE_ROW_SECTION: Readonly<Record<string, SettingsSectionId>> = 
   "weekburn:0": "limits", // Usage pace
   "plugins:1": "sessions", // decision log
   "whatsnew:0": "offline", // what's new
+  "starAsk:0": "offline", // star on GitHub
 };
 
 /** The section a feature's settings row (by its table key and manifest group) is drawn in. */

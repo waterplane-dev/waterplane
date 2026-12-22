@@ -3,7 +3,7 @@
  * No timers and no DOM here; `tileStore.ts` runs them. Rules (owner 2026-11-30): ONE refresh button, ONE
  * setting "auto-update every 2 s" (off by default, per phone), nothing else asks the desktop.
  */
-import type { PluginTileAnswer, PluginTileChoice, PluginTileLine, PluginTileUsedBy, RepoTarget } from "@waterplane/shared";
+import type { PluginTileAbout, PluginTileAnswer, PluginTileChoice, PluginTileLine, PluginTileUsedBy, RepoTarget } from "@waterplane/shared";
 import { repoLabel } from "@waterplane/shared";
 
 /** The auto-update period, measured from the previous answer landing. */
@@ -33,12 +33,21 @@ export interface TileState {
   chooseError: string | null;
   /** The sessions using what the tile shows (2.15), from the last good answer; empty = nobody named. */
   usedBy: PluginTileUsedBy[];
+  /** The app and the device the picture shows (2.21); null = the desktop named neither. */
+  about: PluginTileAbout | null;
 }
 
 export const EMPTY_TILE: TileState = {
   inflight: false, at: null, src: null, capturedAt: null, lines: [], note: null, error: null,
-  choices: [], chosen: null, choosing: null, chooseError: null, usedBy: [],
+  choices: [], chosen: null, choosing: null, chooseError: null, usedBy: [], about: null,
 };
+
+/** The facts that really are words; null when neither is (an older desktop sends none). */
+export function cleanAbout(a: PluginTileAbout | null | undefined): PluginTileAbout | null {
+  const word = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+  const app = word(a?.app), device = word(a?.device);
+  return app || device ? { ...(app ? { app } : {}), ...(device ? { device } : {}) } : null;
+}
 
 /** A read begins: the previous picture and lines stay. */
 export function startRead(prev: TileState | undefined): TileState {
@@ -64,6 +73,7 @@ export function landAnswer(prev: TileState | undefined, a: PluginTileAnswer): Ti
     chosen: choices.some((c) => c.id === a.chosen) ? a.chosen ?? null : null,
     // An older desktop sends none; an entry without both strings is dropped, never drawn as a blank name.
     usedBy: Array.isArray(a.usedBy) ? a.usedBy.filter((u) => typeof u?.sessionId === "string" && u.sessionId !== "" && typeof u.title === "string") : [],
+    about: cleanAbout(a.about),
   };
 }
 

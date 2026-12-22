@@ -23,6 +23,16 @@ import { cleanFavs, favsOf, isFav } from "./logic";
 export type AnnState = { source: AnnSource; repoId: string; rest?: AnnSource[]; total?: number; index?: number; facts?: string };
 export const ann = createStore<AnnState | null>(null);
 
+/**
+ * What a picked picture IS, in words, when its opener knew (a simulator's picture: which device, when; R-plugins-071).
+ * Keyed on the File itself, so it stays right through the collage sheet's reordering and a batch. Writer: `nameFacts`.
+ */
+const fileFacts = new WeakMap<File, string>();
+export function nameFacts(files: readonly File[], facts: readonly (string | undefined)[] | undefined): void {
+  files.forEach((f, i) => { const w = facts?.[i]; if (w) fileFacts.set(f, w); });
+}
+export function factsOf(s: AnnSource): string | undefined { return s instanceof File ? fileFacts.get(s) : undefined; }
+
 /** When the annotator last closed back onto the session's compose box (ms; 0 =
  *  nothing pending). The box puts the caret home on a desktop (`ComposeBar`):
  *  a Ctrl/⌘+Return on the annotator otherwise left focus nowhere, and the next

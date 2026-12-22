@@ -8,7 +8,7 @@ import { WhatsNewSheet } from "./WhatsNewSheet";
 import { WhatsNewSettings } from "./WhatsNewSettings";
 import { onDesktopVersion } from "./actions";
 
-export { WhatsNewLauncherRow } from "./WhatsNewLauncherRow";
+export { WhatsNewLauncherRow, useAnnounced } from "./WhatsNewLauncherRow";
 export { openWhatsNew } from "./actions";
 
 export const manifest: FeatureManifest = {

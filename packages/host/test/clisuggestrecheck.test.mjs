@@ -3,13 +3,13 @@
  * quiet. Live 2026-11-13: background agents ticked their panel every second, the
  * 4 s quiet tick (`markIdle`) never came, and the phone kept offering the
  * PREVIOUS proposal while the desk showed a new one. `scheduleChecks` arms one
- * re-read per `CLI_SUGGEST_RECHECK_MS` that further output never pushes back.
+ * re-read per `SCREEN_RECHECK_MS` that further output never pushes back.
  */
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 
 const boxread = await import("../dist/sessions/boxread.js");
-const { CLI_SUGGEST_RECHECK_MS } = await import("../dist/sessions/knobs.js");
+const { SCREEN_RECHECK_MS } = await import("../dist/sessions/knobs.js");
 
 function harness() {
   const reads = [];
@@ -18,7 +18,7 @@ function harness() {
   const s = {
     info: { id: "w1", running: true }, backend: { caps: {} },
     hooksActive: false, turnActive: false, copyMode: false,
-    promptTimer: null, promptDueAt: 0, lastPromptCheckAt: 0, idleTimer: null, suggestTimer: null,
+    promptTimer: null, promptDueAt: 0, lastPromptCheckAt: 0, idleTimer: null, recheckTimer: null,
   };
   return { core, s, reads };
 }
@@ -29,7 +29,7 @@ test("constant output still re-reads the proposal once per recheck window", () =
     const { core, s, reads } = harness();
     // Output every second for twelve seconds: the idle timer is pushed back each time.
     for (let i = 0; i < 12; i++) { boxread.scheduleChecks(core, s); mock.timers.tick(1000); }
-    assert.equal(reads.length, Math.floor(12000 / CLI_SUGGEST_RECHECK_MS), "one read per window, never starved");
+    assert.equal(reads.length, Math.floor(12000 / SCREEN_RECHECK_MS), "one read per window, never starved");
   } finally { mock.timers.reset(); }
 });
 
@@ -38,9 +38,9 @@ test("a pane panned into history, or an ended session, is not read", () => {
   try {
     const { core, s, reads } = harness();
     s.copyMode = true;
-    boxread.scheduleChecks(core, s); mock.timers.tick(CLI_SUGGEST_RECHECK_MS);
+    boxread.scheduleChecks(core, s); mock.timers.tick(SCREEN_RECHECK_MS);
     s.copyMode = false; s.info.running = false;
-    boxread.scheduleChecks(core, s); mock.timers.tick(CLI_SUGGEST_RECHECK_MS);
+    boxread.scheduleChecks(core, s); mock.timers.tick(SCREEN_RECHECK_MS);
     assert.equal(reads.length, 0);
   } finally { mock.timers.reset(); }
 });

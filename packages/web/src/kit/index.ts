@@ -35,5 +35,11 @@ export { SetLine } from "../SettingsKit";
  *  than a session — the live desktop's typing — writes them in the same box with the same
  *  dictation, and owns only where they go (the composer never sends: its caller does). */
 export { PromptComposer } from "../PromptComposer";
+/** Dictation, the one voice-input control: `useVoice({read, write, key?})` owns the microphone and where
+ *  the words land (APPENDED onto what the box holds at landing, never over it); `VoiceButton` is the round
+ *  mic that draws it. A sheet with its own text box wires `read`/`write` to that box and puts the button
+ *  beside it; `supported` false means draw nothing. */
+export { useVoice, type Voice, type VoiceBox } from "../useVoice";
+export { VoiceButton } from "../VoiceButton";
 export * from "./chart";
 export { showReceipt, dismissReceipt, type ReceiptSpec } from "./receiptStore";

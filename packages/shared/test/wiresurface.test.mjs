@@ -200,6 +200,7 @@ const CLIENT_T = [
   "session.kill",
   "session.list",
   "session.mode",
+  "session.stop",
   "session.name",
   "session.netRetryCancel",
   "session.netRetryNow",
@@ -341,7 +342,7 @@ test("wire/messages.ts exports exactly its pinned surface, values and types alik
 test("ClientMessage carries exactly the pinned message types", () => {
   const { tags: got, members } = tags("ClientMessage");
   assert.deepEqual(got, [...CLIENT_T].sort());
-  assert.equal(members, 145, "a member was added or merged"); // 147 → 148: signin.continue (blocked sessions D1a); 148 → 149: session.netRetryNow (Retry now, R-connection-024); 149 → 147: install.get/report (android-apps P5); 148 → 149: link.log (the background link's own log)
+  assert.equal(members, 146, "a member was added or merged"); // 145 → 146: session.stop (opencode 2.x); // 147 → 148: signin.continue (blocked sessions D1a); 148 → 149: session.netRetryNow (Retry now, R-connection-024); 149 → 147: install.get/report (android-apps P5); 148 → 149: link.log (the background link's own log)
 });
 
 test("HostMessage carries exactly the pinned message types", () => {

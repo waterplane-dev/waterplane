@@ -280,8 +280,8 @@ export interface ContextSeriesDoc {
    * The `autoCompactWindow` a session spawned in this conversation's directory
    * would see NOW — a SETTING, read when this document was built, not what the
    * conversation ran under (the file may have changed since). `tokens` is null
-   * for `auto`, unset or an unparseable value: auto compacts near the model's
-   * own window and no number for it is guessed. Absent on an older host.
+   * for `auto`, unset or an unparseable value: what auto means differs by model
+   * and version, and no number for it is guessed. Absent on an older host.
    */
   autoCompactSet?: { tokens: number | null; source: AutoCompactSource; raw?: string };
   /** The log was longer than the tail this reads — the series starts mid-way. */

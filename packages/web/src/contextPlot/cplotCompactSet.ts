@@ -22,15 +22,15 @@ export function autoCompactSetLabel(tokens: number): string {
 /**
  * The caption for the auto-compact SETTING as it reads now. A size is a line on
  * the chart and is named with where it is set; auto, unset or unreadable draw no
- * line and say why — auto compacts near the model's own window, and a guessed
+ * line and say why — what auto means differs by model and version, and a guessed
  * number for it would be a wrong one.
  */
 export function autoCompactSetText(s: { tokens: number | null; source: AutoCompactSource; raw?: string }): string {
-  if (s.source === "unset") return "No autoCompactWindow is set for this repo, so the CLI compacts near the model's own window — no setting line is drawn.";
+  if (s.source === "unset") return "No autoCompactWindow is set for this repo, so Claude Code picks the size for the model — no setting line is drawn.";
   const where = wordOf(SET_WHERE, s.source, "a place this app version cannot name");
   if (s.tokens == null) {
     return /^auto$/i.test(s.raw?.trim() ?? "")
-      ? `autoCompactWindow is "auto" in ${where}, so the CLI compacts near the model's own window — no setting line is drawn.`
+      ? `autoCompactWindow is "auto" in ${where}, so Claude Code picks the size for the model — no setting line is drawn.`
       : `autoCompactWindow in ${where} reads ${JSON.stringify(s.raw ?? "")}, which is not a size — no setting line is drawn.`;
   }
   return `The dotted line is autoCompactWindow as ${where} sets it now (${formatTokenWindow(s.tokens)}) — the setting today, not necessarily what this conversation ran under.`;

@@ -74,6 +74,11 @@ const ALLOWED = {
     ["end - 7 * DAY_MS", "same: the window's length in elapsed time"],
   ],
   "packages/host/src/acks.ts": [["RELAY_KEEP_MS = 24 * 60 * 60_000", "how long a relayed ack verdict is kept: an elapsed duration, never a calendar day"]],
+  "packages/host/src/agentcountlog.ts": [
+    ["t = from - DAY_MS; t < to + DAY_MS; t += DAY_MS", "UTC days have 24 h: walks the UTC day files a window touches"],
+    ["now - AGENT_KEEP_DAYS * DAY_MS", "a retention age, elapsed"],
+  ],
+  "packages/host/src/routes/apiagentcount.ts": [["(AGENT_KEEP_DAYS + 10) * 24 * 3_600_000", "a span-length limit on a requested range"]],
   "packages/host/src/agentclass.ts": [["base - i * 7 * 86_400_000", "UTC days have 24 h: Monday-UTC week keys, printed with toISOString"]],
   "packages/host/src/pricefetch.ts": [
     ["const DAY_MS = 24 * 3_600_000;", "elapsed age of a price read and of unpriced tokens, never a calendar step"],
@@ -168,6 +173,13 @@ const ALLOWED = {
     ["SETUP_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000", "a snooze length, elapsed"],
   ],
   "packages/web/src/core/launcher/closeModel.ts": [['"1d": 24 * 3600e3', "close-by-age cut-offs, elapsed"]],
+  "packages/web/src/agentCount.ts": [
+    ['ms: 24 * 3_600_000 }', "the graph's window lengths, elapsed"],
+    ['ms: 7 * 86_400_000 }', "the graph's window lengths, elapsed"],
+    ['ms: 30 * 86_400_000 }', "the graph's window lengths, elapsed"],
+    ['ms: 90 * 86_400_000 }', "the graph's window lengths, elapsed"],
+  ],
+  "packages/web/src/demo/host/machine.ts": [["now - 21 * 86_400_000", "demo fixture: how far back the fake record reaches"]],
   "packages/web/src/demo/host/demohttp.ts": [["to - from <= 35 * 24 * 3_600_000", "a span-length limit on a requested range"]],
   "packages/web/src/demo/host/ledger.ts": [
     ["WEEK_MS = 7 * 24 * HOUR", "demo ledger: the weekly rate-limit window, 168 elapsed hours"],

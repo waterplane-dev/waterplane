@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.19.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.22.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -82,6 +82,8 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`cleanPluginValue`](#cleanpluginvalue) — function
 - [`pluginValues`](#pluginvalues) — function
 - [`PluginCaller`](#plugincaller) — interface
+- [`PluginAskModelRequest`](#pluginaskmodelrequest) — interface
+- [`PluginAskModelAnswer`](#pluginaskmodelanswer) — type
 - [`AnswerSuggestion`](#answersuggestion) — interface
 - [`PluginBadge`](#pluginbadge) — interface
 - [`DecisionLogEntry`](#decisionlogentry) — interface
@@ -149,6 +151,8 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`PLUGIN_TILE_RECORD_MIN_MS`](#plugin_tile_record_min_ms) — const
 - [`PLUGIN_TILE_RECORD_IDLE_MS`](#plugin_tile_record_idle_ms) — const
 - [`PLUGIN_TILE_HISTORY_ENTRY_RE`](#plugin_tile_history_entry_re) — const
+- [`PLUGIN_TILE_ABOUT_MAX`](#plugin_tile_about_max) — const
+- [`PluginTileAbout`](#plugintileabout) — interface
 - [`PluginTileHistoryFrame`](#plugintilehistoryframe) — interface
 - [`PluginTileHistoryEntry`](#plugintilehistoryentry) — interface
 - [`PluginTileHistoryAnswer`](#plugintilehistoryanswer) — type
@@ -258,9 +262,18 @@ plugin may carry it without declaring 2.18. 2.17 plugins load as-is.
 **2.19** (additive): `PluginSessionMatch.lastPromptBy` (`PromptAuthor`) — who wrote the prompt `sessionOf`
 hands over, where the host knows for certain. A 2.18 host never sends it, and absent reads as unknown, so a
 2.18 plugin may read it without declaring 2.19. 2.18 plugins load as-is.
+**2.20** (additive): `TurnSource.stop` and `CommandSource.run` (the CLI's own server stops a turn or runs a
+command, so no key is pressed), `caps.modeWords` (what a mode is called and does in this CLI). A 2.19 host
+ignores all three. 2.19 plugins load as-is.
+**2.21** (additive): `PluginTileAbout` on a tile's reading and on its history frames — the app and the device
+a picture shows, kept with it and sent along when a person annotates it. A 2.20 host ignores it, so a
+2.20 plugin may carry it without declaring 2.21. 2.20 plugins load as-is.
+**2.22** (additive): `HostPluginApi.askModel` — a plugin's cheap one-shot completion: one toolless call
+on the host's summary model, metered as the plugin, refused in a sentence (halt, route, account, timeout).
+A plugin calling it declares 2.22, so an older host refuses it in words. 2.21 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.19.0";
+export const PLUGIN_API_VERSION = "2.22.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -729,6 +742,39 @@ export interface PluginCaller { … }
 | `deviceName` | `deviceName: string \| null` |  |
 | `scope` | `scope?: "passive"` |  |
 
+## PluginAskModelRequest
+
+*interface*
+
+`HostPluginApi.askModel`'s question (2.22): the system prompt, the prompt, and the longest answer wanted.
+
+```ts
+export interface PluginAskModelRequest { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `system` | `system: string` |  |
+| `prompt` | `prompt: string` |  |
+| `maxChars` | `maxChars?: number` |  |
+
+## PluginAskModelAnswer
+
+*type*
+
+`HostPluginApi.askModel`'s answer: the text and how long it took, or a sentence saying why there is none.
+
+```ts
+export type PluginAskModelAnswer = {
+    ok: true;
+    text: string;
+    ms: number;
+} | {
+    ok: false;
+    why: string;
+};
+```
+
 ## AnswerSuggestion
 
 *interface*
@@ -950,6 +996,7 @@ export interface HostPluginApi { … }
 | `setBadge` | `setBadge(sessionId: string, badge: PluginBadge \| null): void` |  |
 | `decision` | `decision(row: Omit<DecisionLogEntry, "id" \| "ts" \| "source" \| "plugin" \| "sessionTitle"> & { sessionTitle?: string; }): void` | Append a decision-log row (`source`/`plugin` are filled in). |
 | `meter` | `meter(call: { service: string; model: string; inTok: number; outTok: number; }): void` | Record a paid model call, so it shows in the phone's usage numbers. |
+| `askModel` | `askModel(req: PluginAskModelRequest): Promise<PluginAskModelAnswer>` | (since 2.22) A plugin's cheap one-shot completion: one toolless call on the host's summary model (the tab-name call's engine and flags, routed by the same knob), run in a neutral folder so no project's instructions ride along. The answer comes back trimmed and capped at `maxChars` (default 4000, at most 16000), never reflowed, so a JSON answer still parses. Never rejects: a halted desktop, a refused route, an account block, a timeout or an empty answer is `ok:false` with a sentence a person can read. Metered as this plugin (`kind: "plugin:<id>"`). Decides nothing: what the answer means, and whether anything happens, is the plugin's. |
 | `notify` | `notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; tag?: string; }): void` | `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. |
 | `notifyDone` | `notifyDone(tag: string): void` | (since 2.6) The thing a `notify({tag})` was about is settled (a card approved, denied or expired): every still-waiting attention item THIS plugin filed under that tag stops counting as waiting (`handled: {by:"resolved"}`, kept in the feed). Only this plugin's own tags: another plugin's item or a core one is never reached. An unknown or already-settled tag is a silent no-op. |
 | `notifyDoneExcept` | `notifyDoneExcept(keep: readonly string[]): void` | (since 2.7) Every still-waiting attention item THIS plugin filed, EXCEPT those under one of the `keep` tags, stops counting as waiting — for a plugin whose start finds notices a previous run left behind (its cards were in memory and died with that run). Name every tag that is still live in `keep`; an item filed without a tag is under the host's default tag (the session id, or `all`). Another plugin's item or a core one is never reached. |
@@ -1756,6 +1803,33 @@ An entry id: `<capturedAt>-<first 12 hex of the picture's sha256>`. Anything els
 export const PLUGIN_TILE_HISTORY_ENTRY_RE = /^\d{10,16}-[0-9a-f]{12}$/;
 ```
 
+## PLUGIN_TILE_ABOUT_MAX
+
+*const*
+
+Each of a picture's `about` facts is trimmed and cut to this many characters.
+
+```ts
+export const PLUGIN_TILE_ABOUT_MAX = 120;
+```
+
+## PluginTileAbout
+
+*interface*
+
+What a tile's picture is a picture OF (since 2.21): said by the plugin, kept with the picture in the tile's
+history, and sent along in words when a person hands the picture to an agent. A field the plugin does not
+know for certain is left out, never guessed.
+
+```ts
+export interface PluginTileAbout { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `app` | `app?: string` | The app on screen ("dev.waterplane.app"). Where only the running one can be known, say that ("HangboardWatch running"). |
+| `device` | `device?: string` | The simulated (or real) device: its model, and system when known ("vívoactive 6", "iPhone 18 Pro · iOS 27.0"). |
+
 ## PluginTileHistoryFrame
 
 *interface*
@@ -1776,6 +1850,7 @@ export interface PluginTileHistoryFrame { … }
 | `bytes` | `bytes: Uint8Array` |  |
 | `capturedAt` | `capturedAt: number` |  |
 | `label` | `label?: string` |  |
+| `about` | `about?: PluginTileAbout` | Since 2.21: the app and the device on it when it was taken. |
 
 ## PluginTileHistoryEntry
 
@@ -1799,6 +1874,7 @@ export interface PluginTileHistoryEntry { … }
 | `lastSeenAt` | `lastSeenAt: number` | The last time a reading still showed exactly this picture (ms since the epoch); ≥ `capturedAt`. |
 | `label` | `label?: string` | A plugin history frame's own label ("step 3: settings"). Absent on frames from tile readings. |
 | `shows` | `shows?: string` | Which of the tile's choices the picture shows (the chosen emulator's label). Absent = the reading named none. |
+| `about` | `about?: PluginTileAbout` | The app and the device on it (since 2.21), as the plugin said with the picture. Absent = it said neither. |
 | `change` | `change?: number` | How much of the screen changed from the entry before it: the share (0..1) of a coarse brightness grid that moved, measured by the core. Absent = not measured (the oldest entry, a picture the core cannot decode, or one not measured yet). |
 | `novel` | `novel?: number` | The share (0..1) of the screen that changed AND shows something that part of the screen has not shown within the last hour, so a ticking clock or a looping animation does not count after its first round. Absent = not measured, as for `change`. |
 
@@ -1878,7 +1954,7 @@ export interface PluginTileFrame { … }
 What a tile's `read()` answers: its status lines, the latest picture or null when there is none,
 and an optional note saying why there is no picture ("No emulator is running"). Since 2.18 the core
 KEEPS each picture it accepted in the tile's history on disk (`PluginTileHistoryAnswer`: the cleaned
-bytes, with the chosen choice's label as `shows`) while the tile is on for at least one repo; the
+bytes, with the chosen choice's label as `shows` and its `about`) while the tile is on for at least one repo; the
 lines, the note and the users are kept nowhere. Never the outbox.
 
 ```ts
@@ -1893,6 +1969,7 @@ export interface PluginTileReading { … }
 | `choices` | `choices?: PluginTileChoice[]` | Since 2.14: the things this tile could show instead (one per running emulator), drawn as a row a person taps to pick one. Offered to the phone only when there are 2 or more and the tile has `choose`. At most `PLUGIN_TILE_CHOICES_MAX`; a choice with no usable id, or a repeated id, is dropped. |
 | `chosen` | `chosen?: string` | Since 2.14: the id of the choice shown now. One that is not among `choices` is dropped. |
 | `users` | `users?: PluginTileUser[]` | Since 2.15: the processes the plugin believes are using what the tile shows NOW (the test runner on the emulator, the `flutter run` holding it), as OS pids. The core walks each one up its parent processes to a live waterplane session and tells the phone that session's name ("Used by fix the tests"); a pid under no session is dropped, and so is a non-integer or a pid of 1 or less. The pids never reach the phone, and the plugin is never told which sessions they were. At most `PLUGIN_TILE_USERS_MAX` are looked at. Absent or empty = nobody named. A 2.14 host ignores it. |
+| `about` | `about?: PluginTileAbout` | Since 2.21: the app and the device the `frame` shows. A 2.20 host ignores it. |
 
 ## PluginTileDef
 
@@ -1987,6 +2064,7 @@ export type PluginTileAnswer = {
     choices?: PluginTileChoice[];
     chosen?: string;
     usedBy?: PluginTileUsedBy[];
+    about?: PluginTileAbout;
 } | {
     ok: false;
     error: string;
@@ -2132,5 +2210,6 @@ export interface BackendCapsV2 { … }
 | `effort` | `effort?: readonly string[]` | The reasoning-effort ladder the binary accepts, in order; absent = no knob. Measured, never guessed. |
 | `permissionModes` | `permissionModes: readonly PermissionMode[]` | The permission modes it accepts, in the order offered; empty = no such concept. |
 | `launchModes` | `launchModes?: readonly PermissionMode[]` | 2.2: the subset of `permissionModes` a session can START in; absent = all of them. Non-empty, each mode once. Narrowing it refuses a stored launch (backlog, schedule, intent, fork, limit relaunch) whose mode falls outside, in words at create. |
+| `modeWords` | `modeWords?: ModeWords` | 2.20: a mode's name and one line about it in this CLI's own words, where claude's would be untrue. |
 | `spendUnit` | `spendUnit?: string` | 2.3: the backend's own spend unit as a person reads it (`"AI credits"`), when its bill is not tokens or dollars — the unit a `native` session budget is capped in. It must be the exact `unit` its `tokens.session` reading states in `native` (a different name reads "not stated", never compared). Trimmed, 1–32 chars; absent = no native unit. |
 | `remoteControl` | `remoteControl: boolean` | It accepts a remote-control flag. |

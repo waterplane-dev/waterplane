@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { keepLastLines } from "../jsonstore.js";
 import { basename, join } from "node:path";
+import { stopsThroughSource, stopTurn } from "../sourceverbs.js";
 import type { DetectedPrompt, FollowUp, HistoryEntry, HostMessage, SessionInfo, TurnEndNet } from "@waterplane/shared";
 import { AGENT_WINDOW_WARN_KEY, followUpPushText, runningWords } from "@waterplane/shared";
 import { createAgentWatch } from "../agentwatch.js";
@@ -42,7 +43,8 @@ import { logTag, envName, sessionBudgetHoldText, sessionBudgetText, workingLine 
 import { openDeliveries } from "../opendeliveries.js";
 import { peerJobOriginAt } from "../peers/serve.js";
 import { createBudgetCalibrator } from "../sessionbudget.js";
-import { backendInfos, onBackendsChanged, primeNewBackendModels } from "../backends/index.js";
+import { backendInfos, onBackendsChanged, primeNewBackendModels, resolveBackend } from "../backends/index.js";
+import { agentCountSlot, createAgentCountLog } from "../agentcountlog.js";
 import { hostStateDir } from "../branddirs.js";
 import { noteOptInSends } from "../optins.js";
 import { fmtClock, signInWords, wallEventWords, SIGNIN_KEY, type SignInEvent, type WallPhase } from "../recover/blockpush.js";
@@ -363,7 +365,8 @@ export function wireSessionEvents(ctx: ServerCtx) {
   // right then (between turns, after a limit resume, across a restart) is
   // retried on every judge while still over (`budgetEscDue`), quietly — the
   // person was told at the crossing — and said once when it lands.
-  const tryBudgetEsc = (id: string, info: SessionInfo): { sent: boolean; why: string } => {
+  const stopping = new Set<string>();
+  const tryBudgetEsc = async (id: string, info: SessionInfo): Promise<{ sent: boolean; why: string }> => {
     const b = info.budget;
     const blocker = budgetEscBlocker({
       interrupt: !!b?.cfg.interrupt,
@@ -374,6 +377,18 @@ export function wireSessionEvents(ctx: ServerCtx) {
       openDelivery: (openDeliveries()?.open() ?? []).some((d) => d.sessionId === id),
     });
     if (blocker) return { sent: false, why: blocker };
+    // A backend whose own server stops its turn needs no key, so no screen to aim it at: only a running turn.
+    if (stopsThroughSource(id)) {
+      if (!info.turnActive) return { sent: false, why: "No turn is running." };
+      // The same screen check guards the Esc stopTurn falls back to when the server could not stop it; a refusal keeps the Esc owed.
+      // Judged again while the server is still being asked: that ask is the one that counts.
+      if (stopping.has(id)) return { sent: false, why: "The turn is already being stopped." };
+      stopping.add(id);
+      const r = await stopTurn(ctx.sessions, id, () => budgetEscScreenBlocker(ctx.sessions.liveGrid(id))).finally(() => stopping.delete(id));
+      if (!r.ok) return { sent: false, why: r.why };
+      ctx.sessions.settleBudgetEsc(id);
+      return { sent: true, why: r.why };
+    }
     // `prompt`/`awaitingInput` are the detector's LAST reading, and a box
     // painted inside its debounce window is on screen and not yet in them — so
     // the live grid is read in the same tick as the write, and must show the
@@ -384,10 +399,10 @@ export function wireSessionEvents(ctx: ServerCtx) {
     ctx.sessions.settleBudgetEsc(id);
     return { sent: true, why: "The running turn was interrupted (one Esc)." };
   };
-  ctx.sessions.on("budgetTripped", (id: string, info: SessionInfo) => {
+  ctx.sessions.on("budgetTripped", async (id: string, info: SessionInfo) => {
     const b = info.budget;
     if (!b) return;
-    const esc = tryBudgetEsc(id, info);
+    const esc = await tryBudgetEsc(id, info);
     const owed = !esc.sent && b.cfg.interrupt && env("SESSION_BUDGET_INTERRUPT") !== "0" && info.running;
     const tail = owed ? " It will be interrupted once a running turn shows on its screen." : "";
     console.log(`${logTag} session budget hit · ${id} · ${esc.why}${owed ? " (owed — retried while over)" : ""}`);
@@ -397,10 +412,10 @@ export function wireSessionEvents(ctx: ServerCtx) {
       sessionId: id, tag: `session-budget:${id}`, level: "attention", key: `budget:${id}`,
     });
   });
-  ctx.sessions.on("budgetEscDue", (id: string, info: SessionInfo) => {
+  ctx.sessions.on("budgetEscDue", async (id: string, info: SessionInfo) => {
     const b = info.budget;
     if (!b) return;
-    const esc = tryBudgetEsc(id, info);
+    const esc = await tryBudgetEsc(id, info);
     if (!esc.sent) return;
     console.log(`${logTag} session budget hit · ${id} · ${esc.why} (owed Esc, sent late)`);
     ctx.notify("limit", {
@@ -430,6 +445,19 @@ export function wireSessionEvents(ctx: ServerCtx) {
       apply: (cal) => ctx.sessions.setBudgetCal(cal),
     });
     setInterval(() => { void calibrate(ctx.usage.get()).catch(() => false); }, BUDGET_CAL_EVERY_MS).unref();
+  }
+  // The desktop's record of how many agents run at once (`agentcountlog.ts`), for
+  // *This desktop*'s graph: a reading on every change that moves the count.
+  // Registered after every other listener so it changes no relative order.
+  if (!ctx.DOCTOR) {
+    const agentCount = createAgentCountLog({
+      root: ctx.ROOT,
+      list: () => ctx.sessions.list(),
+      turnless: (b) => { try { return resolveBackend(b).caps.turns === false; } catch { return false; } },
+    });
+    agentCountSlot.set(agentCount);
+    for (const ev of ["created", "updated", "exit", "superseded"] as const) ctx.sessions.on(ev, () => agentCount.note());
+    agentCount.start();
   }
   // A backend arriving or leaving (a plugin's `api.backend`, or its switch-off):
   // re-send the list, adopt any pane `rediscover()` parked for it

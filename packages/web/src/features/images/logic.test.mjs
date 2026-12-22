@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import {
   NEWIMG_CAP, annReturnOverlay, dropStrip, findInStrips, galleryCtxForFile, isViewable, isVideoPath, markedRef,
-  mergeNewImages, newFilesToast, ocrBlock, outboxCut, parkLane, pasteRepeatsHeld, pasteRoute, swapImageRef, trimNewImages, viewableStrip,
+  mergeNewImages, newFilesToast, ocrBlock, outboxCut, panelFacts, parkLane, pasteRepeatsHeld, pasteRoute, swapImageRef, trimNewImages, viewableStrip,
 } from "./logic.ts";
 import { cleanFavs, favLabel, favsOf, isFav, withFav } from "./logic.ts";
 
@@ -21,6 +21,11 @@ test("a picture is parked in the lane its path will be SENT from", () => {
   assert.equal(parkLane("send", "/r", "s1", null), "create:/r");
   assert.equal(parkLane("pad", "/r", "s1", "/w", "/p"), "create:/p");
   assert.equal(parkLane("backlog-item", "/r", "s1"), "/r");
+});
+
+test("R-plugins-071 a combined picture says what each panel is, by its place, and skips the ones nobody described", () => {
+  assert.equal(panelFacts(["fenix 8", undefined, "Pixel 9"]), "panel 1: fenix 8; panel 3: Pixel 9");
+  assert.equal(panelFacts([undefined, undefined]), "");
 });
 
 test("closing the annotator puts back the sheet it replaced", () => {

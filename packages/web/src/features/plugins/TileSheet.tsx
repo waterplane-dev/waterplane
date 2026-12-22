@@ -5,6 +5,7 @@
  * Settings, answered the same way). An action with `confirm` (2.15) takes two taps, and its armed sentence also
  * names who is using what it would shut down. Under the picture, time travel through its past pictures (R-plugins-068,
  * `TileHistory.tsx`): looking back shows a past picture and pauses the auto loop; the lines and buttons stay live.
+ * Under that, `TilePicks`: select pictures (live or past) and open them in the annotator (R-plugins-071).
  * Reached by tapping the picture on the main view; Back closes it.
  */
 import { Radio } from "lucide-react";
@@ -22,7 +23,9 @@ import { TileAge, TileChooseError, TileChoices, TileLines, TilePicture, TileRefr
 import { AUTO_WARNING, EMPTY_TILE, actionConfirmWords, usedByNames } from "./tileLogic";
 import { closeTile, mountTile, setTileAuto, tabNameOf } from "./tileActions";
 import { TileLookBack, TileScrub, useTileHistory } from "./TileHistory";
-import { canScrub } from "./tileHistoryLogic";
+import { canScrub, secClock } from "./tileHistoryLogic";
+import { TilePicks } from "./TilePicks";
+import type { ShownPicture } from "./tilePicksLogic";
 
 export function TileSheet() {
   const id = useStore(enlarged);
@@ -38,6 +41,9 @@ export function TileSheet() {
   // A tap on refresh or a pick means "show me that": the sheet leaves the past picture so the new reading is seen.
   const leavePast = h.viewing ? h.live : undefined;
   const title = p?.tile?.title ?? p?.manifest.name ?? "Tile";
+  // By entry, not by the pixels: while a past picture is still loading the one before it is on screen.
+  const shown: ShownPicture | null = h.viewing ? { kind: "past", entry: h.viewing }
+    : s.src ? { kind: "live", src: s.src, capturedAt: s.capturedAt ?? s.at ?? Date.now(), shows, about: s.about, lines: s.lines } : null;
   return (
     <div className="sheet">
       <SheetHead title={title} onClose={closeTile}>
@@ -51,8 +57,10 @@ export function TileSheet() {
             <TileChoices p={p} s={s} onTap={leavePast} />
             {/* Looking back: the last fetched past picture (the live one until the first lands); never dimmed by a pick. */}
             <TilePicture s={h.viewing ? { ...s, src: h.src ?? s.src, choosing: null } : s} large
-              alt={h.viewing ? "a past picture of the tile" : undefined} short={canScrub(h.hist)} />
+              alt={h.viewing ? "a past picture of the tile" : undefined} short={canScrub(h.hist)}
+              loading={h.loading && h.viewing ? `loading ${secClock(h.viewing.capturedAt)}` : null} />
             <TileScrub v={h} />
+            <TilePicks id={id} title={title} shown={shown} />
             <TileLookBack v={h} auto={auto} now={now} />
             <TileChooseError s={s} />
             <TileLines s={s} />

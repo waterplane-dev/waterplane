@@ -63,9 +63,11 @@ const CORE_DIRS = ["conn", "route", "term", "queue", "launch", "compose", "send"
  * modules into a folder**, in the same commit — the ratchet. 356 on 2026-11-27
  * (architecture review 2026-11-19): a new module goes in `core/<dir>`, a
  * `features/<name>/` or the layer its subject has, never the flat root.
- * Raising it is a decision, never a fix.
+ * Raising it is a decision, never a fix: 357 on 2026-12-21 for `compactSettingsDoor.ts`, a door the
+ * context sheet opens and a feature may only import from the top level
+ * (docs/decisions/2026-12-21-auto-compact-settings-proven-by-the-cli.md).
  */
-const MAX_FLAT_MODULES = 356;
+const MAX_FLAT_MODULES = 357;
 
 /** A README shorter than this cannot say what the feature is, what it owns
  *  and what it reads from the core. */

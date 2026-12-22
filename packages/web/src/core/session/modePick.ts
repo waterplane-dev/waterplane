@@ -13,7 +13,7 @@
  * not be read — the popover then shows the launch value AND SAYS it is one,
  * never presents it as the current mode.
  */
-import { FAST, normalizeModel, rateFor, type PermissionMode } from "@waterplane/shared";
+import { FAST, normalizeModel, rateFor, type ModeWords, type PermissionMode } from "@waterplane/shared";
 
 export type ModeIcon = "hand" | "code" | "scroll" | "zap" | "shieldOff" | "lock";
 
@@ -42,8 +42,9 @@ export const MODE_DEFS: Record<PermissionMode, ModeDef> = {
   dontAsk: { mode: "dontAsk", title: "Don’t ask", desc: "Never shows an approval prompt — the permission rules decide alone", icon: "lock" },
 };
 
-export function modeTitle(m: PermissionMode): string {
-  return MODE_DEFS[m]?.title ?? m;
+/** `words` = the backend's own (`caps.modeWords`): "Manual, asks before each edit" is untrue of opencode's Build. */
+export function modeTitle(m: PermissionMode, words?: ModeWords): string {
+  return words?.[m]?.title ?? MODE_DEFS[m]?.title ?? m;
 }
 
 /** What the popover may say about the current mode, and where it came from. */
@@ -60,11 +61,11 @@ export function modeNow(s: { liveMode?: PermissionMode; permissionMode?: Permiss
 
 /** The line above the rows. A launch value is NAMED as one. `readFrom` says where the live reading
  *  comes from: claude's footer, or a source backend's own answer (its label). */
-export function modeNowText(now: ModeNow, readFrom = "the CLI’s footer"): string {
+export function modeNowText(now: ModeNow, readFrom = "the CLI’s footer", words?: ModeWords): string {
   const fromFooter = readFrom === "the CLI’s footer";
-  if (now.source === "live") return `Now: ${modeTitle(now.mode)}, read ${fromFooter ? "off" : "from"} ${readFrom}.`;
+  if (now.source === "live") return `Now: ${modeTitle(now.mode, words)}, read ${fromFooter ? "off" : "from"} ${readFrom}.`;
   if (now.source === "launch") {
-    return `Launched in ${modeTitle(now.mode)}. ${fromFooter ? "The footer" : "Its mode"} can’t be read right now, so it may have changed since.`;
+    return `Launched in ${modeTitle(now.mode, words)}. ${fromFooter ? "The footer" : "Its mode"} can’t be read right now, so it may have changed since.`;
   }
   return `${fromFooter ? "The footer" : "Its mode"} can’t be read right now and this session launched with no mode flag, so its mode is not known here.`;
 }
@@ -81,30 +82,31 @@ export function modeRows(
   /** True for claude's TUI (shift+tab reaches only the cycle). A source backend's `set()` reaches
    *  any mode it declares, so with `false` every declared mode is a row (a risky one still asks). */
   cycleOnly = true,
+  words?: ModeWords,
 ): ModeDef[] {
   const rows = CYCLE_MODES.filter((m) => choices.includes(m));
   for (const r of RISKY_MODES) {
     if (choices.includes(r) && (!cycleOnly || s.liveMode === r || s.permissionMode === r)) rows.push(r);
   }
-  return rows.map((m) => MODE_DEFS[m]);
+  return rows.map((m) => ({ ...MODE_DEFS[m], ...words?.[m] }));
 }
 
 /** What a tap on a row does: nothing (it is already the live mode), ask first
  *  (a no-approval mode is never armed by one tap), or send. */
 export type ModeTap = { kind: "none"; say: string } | { kind: "confirm" } | { kind: "send" };
 
-export function modeTap(mode: PermissionMode, now: ModeNow): ModeTap {
+export function modeTap(mode: PermissionMode, now: ModeNow, words?: ModeWords): ModeTap {
   // Only the LIVE reading counts as "already there": a launch value may be
   // stale, and re-sending is safe (the target is a state, not a step).
-  if (now.source === "live" && now.mode === mode) return { kind: "none", say: `already in ${modeTitle(mode)}` };
+  if (now.source === "live" && now.mode === mode) return { kind: "none", say: `already in ${modeTitle(mode, words)}` };
   if (RISKY_MODES.includes(mode)) return { kind: "confirm" };
   return { kind: "send" };
 }
 
 /** The toast for `session.moded`. `reason` is the host's sentence and wins. */
-export function modedText(reply: { mode?: PermissionMode; reason?: string }): string {
+export function modedText(reply: { mode?: PermissionMode; reason?: string }, words?: ModeWords): string {
   if (reply.reason) return reply.reason;
-  if (reply.mode) return `now in ${modeTitle(reply.mode)}`;
+  if (reply.mode) return `now in ${modeTitle(reply.mode, words)}`;
   return "the desktop switched, but could not read the footer afterwards";
 }
 
@@ -114,8 +116,8 @@ export function modedText(reply: { mode?: PermissionMode; reason?: string }): st
  *  past that rather than calling a slow walk a dead host. */
 export const MODE_SWITCH_MS = 12000;
 
-export function modeTimeoutText(mode: PermissionMode): string {
-  return `the desktop did not answer the switch to ${modeTitle(mode)} — check the footer in the terminal`;
+export function modeTimeoutText(mode: PermissionMode, words?: ModeWords): string {
+  return `the desktop did not answer the switch to ${modeTitle(mode, words)} — check the footer in the terminal`;
 }
 
 /**

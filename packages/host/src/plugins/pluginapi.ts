@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, fstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
-import { BRAND, bindConversation, isDeviceId, pluginValues, PLUGIN_API_V2_DOC, PLUGIN_EVENT_RE, PLUGIN_HOOK_HOLD_DEFAULT_MS, PLUGIN_HOOK_HOLD_MAX_MS, PLUGIN_PUSH_MAX, PLUGIN_TILE_TITLE_MAX } from "@waterplane/shared";
+import { BRAND, bindConversation, cleanModeWords, isDeviceId, pluginValues, PLUGIN_API_V2_DOC, PLUGIN_EVENT_RE, PLUGIN_HOOK_HOLD_DEFAULT_MS, PLUGIN_HOOK_HOLD_MAX_MS, PLUGIN_PUSH_MAX, PLUGIN_TILE_TITLE_MAX } from "@waterplane/shared";
 import type { BackendFacts, HandToAgentResult, HostPluginApi, PluginBackendDef, PluginLaunchRequest, PluginRepoScope, PluginSession, PluginSessionMatch, Provider, RepoTarget } from "@waterplane/shared";
 import { forgetRules, gateAnswer, gateRule, rulesFor } from "../answergate.js";
 import { registerBackend, registerScreenReader, registerStoreReader, unregisterBackend, type BackendDescriptor, type BackendModels, type LaunchRequest } from "../backends/index.js";
@@ -31,6 +31,7 @@ import { registerThermalReader } from "../sysstat.js";
 import { registerScreenCapture } from "../host.js";
 import type { PluginEntry, PluginRegistry } from "./pluginregistry.js";
 import { hostStateDir } from "../branddirs.js";
+import { askModelFor } from "./pluginask.js";
 import { makePluginRoute, pluginRouteProblem } from "./pluginroutes.js";
 import { screenOf } from "./plugintoolkit/screen.js";
 import { lastPromptFacts, pinnedPromptFact, liveSessionOfProbes, matchSessionOf } from "./plugintoolkit/sessionof.js";
@@ -298,6 +299,7 @@ function normCaps(v: PluginBackendDef["caps"]): BackendDescriptor["caps"] {
     permissionModes: Object.freeze(strList(c.permissionModes)) as BackendDescriptor["caps"]["permissionModes"],
     // Copied as written (a non-list is kept so registration refuses it in words, `launchModesProblems`).
     ...(c.launchModes !== undefined ? { launchModes: (Array.isArray(c.launchModes) ? Object.freeze([...c.launchModes]) : c.launchModes) as BackendDescriptor["caps"]["launchModes"] } : {}),
+    ...(cleanModeWords(c.modeWords) ? { modeWords: cleanModeWords(c.modeWords) } : {}),
     // 2.3: copied as written (a non-string is kept so registration refuses it in words, `spendUnitProblems`).
     ...(c.spendUnit !== undefined ? { spendUnit: c.spendUnit as BackendDescriptor["caps"]["spendUnit"] } : {}),
     remoteControl: c.remoteControl === true,
@@ -438,6 +440,10 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
         inTok: Math.max(0, Number(c.inTok) || 0), outTok: Math.max(0, Number(c.outTok) || 0), ts: Date.now(),
       });
     },
+    // Since 2.22: one toolless call on the summary model (`pluginask.ts`); a switched-off activation is refused in words.
+    askModel: (req) => (live()
+      ? askModelFor(id, { meter: (m) => reg.deps.meter(m), ...(reg.deps.complete ? { complete: reg.deps.complete } : {}) }, req)
+      : Promise.resolve({ ok: false as const, why: `The ${e.manifest.name} plugin is switched off.` })),
     notify: (n) => {
       if (!live()) return;
       reg.deps.notify(n.urgent ? "approval" : "plugin", { plugin: id, title: String(n.title).slice(0, 200), body: String(n.body).slice(0, 1000), ...(n.sessionId ? { sessionId: n.sessionId } : {}), tag: `plugin-${id}-${typeof n.tag === "string" && n.tag ? n.tag.slice(0, 120) : (n.sessionId ?? "all")}` });

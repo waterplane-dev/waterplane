@@ -40,3 +40,12 @@ test("spendUnitProblems: absent or a plain name passes; anything else is refused
   assert.deepEqual(spendUnitProblems("AI credits"), []);
   for (const bad of ["", "  ", 3, " AI credits", "x".repeat(33)]) assert.equal(spendUnitProblems(bad).length, 1, String(bad));
 });
+
+import { cleanModeWords } from "../dist/index.js";
+
+test("cleanModeWords: only known modes, one short clean line each, else absent", () => {
+  assert.deepEqual(cleanModeWords({ default: { title: " Build\n", desc: "Edits\u0007 files" }, nope: { title: "x", desc: "y" }, plan: { title: "", desc: "y" } }),
+    { default: { title: "Build", desc: "Edits files" } });
+  assert.equal(cleanModeWords({ plan: { title: "x".repeat(99), desc: "y".repeat(999) } }).plan.desc.length, 160);
+  for (const bad of [undefined, null, "Build", {}, { plan: null }, { plan: { title: 3, desc: "y" } }]) assert.equal(cleanModeWords(bad), undefined);
+});

@@ -315,7 +315,8 @@ export function inspectRepo(worktree: string, git: GitProbe = liveProbe(worktree
     const r = autoCompactFor(worktree);
     const v = autoCompactVerdict(r, autoCompactDefault());
     const projectPath = join(worktree, PROJECT_SETTINGS_REL);
-    const writable = (r.source === "project" || r.source === "user" || r.source === "unset") &&
+    // The write sets this file's top-level value: it beats the user file, never a per-model value beside it.
+    const writable = (v.source === "project" ? !v.perModel : v.source === "user" || v.source === "unset") &&
       !r.unreadable.includes(projectPath);
     checks.push({
       id: "auto-compact",

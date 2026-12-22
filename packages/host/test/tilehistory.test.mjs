@@ -54,6 +54,18 @@ test("R-plugins-064: a repeated picture only moves lastSeenAt; one that comes ba
   assert.equal(statSync(join(dir, "index.json")).mode & 0o777, 0o600);
 });
 
+test("R-plugins-073: the app and the device are kept with a picture, survive a restart, and the first ones said of it stay", () => {
+  const { h, root } = store();
+  const pic = (n, t, about) => ({ mime: "image/png", bytes: png(n), capturedAt: T0 + t, seenAt: T0 + t, ...(about ? { about } : {}) });
+  h.record("sim", pic(1, 0));
+  assert.equal(h.record("sim", pic(1, 0, { device: "fenix 8" })), true, "said later of the same picture: filled in");
+  h.record("sim", pic(1, 1000, { app: "my-app", device: "venu 3" }));
+  assert.deepEqual(h.list("sim")[0].about, { app: "my-app", device: "fenix 8" });
+  h.record("sim", pic(2, 2000, { app: "other-app" }));
+  const again = new TileHistory(root, () => T0 + 3000).list("sim");
+  assert.deepEqual(again.map((e) => e.about), [{ app: "other-app" }, { app: "my-app", device: "fenix 8" }]);
+});
+
 test("R-plugins-064: GC by count, by distinct bytes and by age, oldest out first; unreferenced files go", () => {
   const a = store({ maxEntries: 3 });
   for (let i = 0; i < 5; i++) a.h.record("sim", { mime: "image/png", bytes: png(i), capturedAt: T0 + i * 1000, seenAt: T0 + i * 1000 });

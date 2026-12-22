@@ -64,7 +64,7 @@ import { CalendarRange, FlaskConical, Gauge, ListChecks, Plug } from "lucide-rea
 import { core } from "./sdk";
 import { probeLastLine, probeResultsUnreadLine, probeShareOf } from "./probeWords";
 import {
-  AGENT_REGION_WORDS, AGENT_VIEW_HELP, AGENT_VIEW_LABEL, byModelRow, CARRIED_TITLE, HEADLINE_TITLE, PROBE_NONE, headlineHelp, setupCostBeside, setupCostFigure, setupCostLine, setupSplitBasis, setupSplitLine, PICK_HINT, START_PARTS_CAP, TABLE_NOTE, compactBeside, compactLine, escapedLines, exploreBeside, exploreLine,
+  AGENT_REGION_WORDS, AGENT_VIEW_HELP, AGENT_VIEW_LABEL, byModelRow, CARRIED_TITLE, HEADLINE_TITLE, PROBE_NONE, headlineHelp, setupCostBeside, setupCostFigure, setupCostLine, setupSplitBasis, setupSplitLine, PICK_HINT, START_PARTS_CAP, TABLE_NOTE, COMPACT_CAUSE_NOTE, COMPACT_PARTS, compactBeside, compactLine, compactParts, escapedLines, exploreBeside, exploreLine,
   escapedFigure, figures, fmtMedian, looksLine, readout, requestsLine, skillsLine, reworkBeside, reworkLine, reworkWhole, spendBeside, startLine, startPartGroups, startSubLine, fmtMean,
   weekCells, weekHeading,
 } from "./agentReadingsWords";
@@ -219,6 +219,7 @@ export function AgentReadingsRegion({ repo, carried, onSkills, skillsCant }: {
   useEffect(() => { setPick(null); }, [repoId]);
   const week = weeks.find((w) => w.week === pick) ?? weeks[weeks.length - 1] ?? null;
   const newest = weeks[weeks.length - 1]?.week;
+  const compactSplit = weeks.some((w) => !isAgentAbsent(w.compact) && w.compact.by !== undefined);
   const at = week ? weeks.indexOf(week) : -1;
   const pk = { weeks: weeks.map((w) => w.week), i: at, set: (i: number) => setPick(weeks[i]?.week ?? null) };
   // An older host sends neither field: no card, rather than a chart of outlines.
@@ -346,9 +347,12 @@ export function AgentReadingsRegion({ repo, carried, onSkills, skillsCant }: {
         </Reading>
 
         <Reading title="Compactions per committed session" rule={doc.rules.compact} pick={pk}
-          bars={{ ...series(weeks, at, newest, (w) => w.compact, (r) => [r.compactions / r.committed], (r) => compactLine(r)),
-            fmtTick: (v) => v.toFixed(v < 10 ? 1 : 0) }}>
-          {isAgentAbsent(week.compact) ? null : <div className="rh-cap">{compactBeside(week.compact)}</div>}
+          bars={{ ...series(weeks, at, newest, (w) => w.compact, (r) => compactParts(r, compactSplit), (r) => compactLine(r)),
+            fmtTick: (v) => v.toFixed(v < 10 ? 1 : 0), ...(compactSplit ? { parts: COMPACT_PARTS } : {}) }}>
+          {isAgentAbsent(week.compact) ? null : (<>
+            <div className="rh-cap">{compactBeside(week.compact)}</div>
+            {week.compact.by ? <div className="rh-cap">{COMPACT_CAUSE_NOTE}</div> : null}
+          </>)}
         </Reading>
 
         <Reading title="Escaped defects" rule={doc.rules.escaped} pick={pk}

@@ -90,6 +90,8 @@ export function ViewerSheet() {
       : sized(api.artifactUrl(im.repoId, im.relPath), viewerWidth(), im.mtime),
     fullUrl: api.artifactUrl(im.repoId, im.relPath),
     video: isVideoPath(im.relPath),
+    mtime: im.mtime,
+    ctime: im.ctime,
   }));
   return <ImageSwiper items={rows} index={Math.min(s.i, Math.max(0, rows.length - 1))}
     onIndex={(i) => setSwipe((c) => (c ? { ...c, i } : c))}

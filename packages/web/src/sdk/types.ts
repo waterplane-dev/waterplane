@@ -14,7 +14,7 @@ import type { AppsDoor } from "./appsDoor.ts";
 import type { LauncherItemDef, SessionViewDef } from "./contributions.ts";
 import type { CoreApi, SheetId, SettingsGroupId, LeaveReason } from "./coreapi.ts";
 import type {
-  ImageTextReader, LedgerViewDef, MenuItemDef, SecretFillerDef, TabMarkDef,
+  ApprovalLineDef, ImageTextReader, LedgerViewDef, MenuItemDef, SecretFillerDef, TabMarkDef,
 } from "./contribtypes.ts";
 // The facade: every name that lived here still imports from here.
 export type {
@@ -22,7 +22,7 @@ export type {
   SeedOutcome, SessionViewDef, SettingsGroupId, SheetId, UploadApi, UploadBuf, UploadProgress,
 } from "./coreapi.ts";
 export type {
-  Availability, ContributionIcon, ImageTextReader, LedgerSummary, LedgerViewDef, LedgerViewParts, LedgerViewProps,
+  ApprovalLine, ApprovalLineDef, ApprovalLineEntry, Availability, ContributionIcon, ImageTextReader, LedgerSummary, LedgerViewDef, LedgerViewParts, LedgerViewProps,
   MenuItemDef, SecretFillContext, SecretFillerDef, SecretFillerEntry, TabMarkDef,
 } from "./contribtypes.ts";
 /** Wire-message handlers, by `t`. They run AFTER App's own switch has handled
@@ -184,6 +184,8 @@ export interface FeatureManifest {
   menuItems?: readonly MenuItemDef[];
   /** Buttons on the masked password field's row (`SecretFillerDef`). */
   secretFillers?: readonly SecretFillerDef[];
+  /** Lines on another extension's approval cards (`ApprovalLineDef`). */
+  approvalLines?: readonly ApprovalLineDef[];
   /** Marks on a session's tab in the strip and its row in the open-tabs list (`TabMarkDef`). */
   tabMarks?: readonly TabMarkDef[];
   /** Reads the words inside a mark on an image, on the phone (`ImageTextReader`). Consulted only

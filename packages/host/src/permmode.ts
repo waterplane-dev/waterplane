@@ -62,6 +62,9 @@ const MAX_COMPOSER_ROWS = 30;
  *  More rows than this is something else drawn under the box (a slash
  *  menu, a stale frame) — no reading. */
 const MAX_FOOTER_ROWS = 6;
+/** The head of the agent list the CLI draws UNDER the footer while agents run
+ *  (`⏺ main`, then a `◯` row each): the footer ends above it, however long it is. */
+const AGENT_LIST_RE = /^\s*[⏺●◉◯○]\s+main(?=\s|$)/;
 
 /**
  * The mode row: a mode glyph, the words, ` on`, then the hint / separator /
@@ -121,6 +124,15 @@ export function composerFrame(rows: readonly string[]): ComposerFrame | null {
   return null;
 }
 
+/** The footer's non-blank rows under a composer frame, without the agent list;
+ *  null when there are too many of them to be a footer (a slash menu). */
+export function footerRows(rows: readonly string[], frame: ComposerFrame): string[] | null {
+  const under = rows.slice(frame.bottom + 1).filter((r) => r.trim());
+  const list = under.findIndex((r) => AGENT_LIST_RE.test(r));
+  const footer = list < 0 ? under : under.slice(0, list);
+  return footer.length > MAX_FOOTER_ROWS ? null : footer;
+}
+
 /**
  * The permission mode the footer shows, or null when it cannot be told.
  *
@@ -131,8 +143,8 @@ export function readPermMode(screen: string): PermissionMode | null {
   const rows = screen.split("\n");
   const frame = composerFrame(rows);
   if (!frame) return null;
-  const footer = rows.slice(frame.bottom + 1).filter((r) => r.trim());
-  if (footer.length > MAX_FOOTER_ROWS) return null;
+  const footer = footerRows(rows, frame);
+  if (!footer) return null;
   const seen = new Set<PermissionMode>();
   for (const row of footer) {
     const m = MODE_ROW_RE.exec(row);

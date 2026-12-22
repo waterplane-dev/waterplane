@@ -44,7 +44,7 @@ export function readTile(reg: PluginRegistry, pluginId: string, timeoutMs: numbe
           const shows = tileShows(raw);
           reg.tileHistory.record(pluginId, {
             mime: body.frame.mime, bytes: Buffer.from(body.frame.data, "base64"), capturedAt: body.frame.capturedAt, seenAt: now,
-            ...(shows ? { shows } : {}),
+            ...(shows ? { shows } : {}), ...(body.about ? { about: body.about } : {}),
           });
         }
         if (body.ok && e.tile === def) void pullTileHistory(reg, e, def);

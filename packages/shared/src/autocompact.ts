@@ -15,13 +15,26 @@
  * Between the settings files this uses Claude Code's DOCUMENTED merge order,
  * local (`.claude/settings.local.json`) > project (`.claude/settings.json`) >
  * user (`~/.claude/settings.json`); the merge itself is generic in the bundle
- * and was not re-derived for this key. Managed/policy settings and a
+ * and was measured for this key on 2.1.353 (`claude -p "/context"` prints the
+ * window in force, 2026-12-20): a repo's top-level value beats a per-model one
+ * in the user file.
+ *
+ * **Only a number counts in a settings file** (measured 2026-12-21 on 2.1.353 with
+ * `claude -p "/context"`): `300000` moves the window, while `"300k"`, `"300000"`, `"400k"` and `"auto"`
+ * as text are ignored without a word, as is a number under 100k, and the next layer decides. The
+ * env var still takes `300k`. So a file's text value is listed in `ignored` and decides nothing,
+ * and every write here is a number.
+ *
+ * **Per model.** `modelSettings.<model>.autoCompactWindow` (what `/autocompact`
+ * saves) beats the top-level key of the SAME file, for that model only; the
+ * first file that says either decides. Managed/policy settings and a
  * `--settings` flag are not read: the daemon's own `--settings` carries hooks only.
  *
  * Pure: the host reads the files and hands their text in, so every rule here is
  * pinned in `packages/shared/test/autocompact.test.mjs` with no disk.
  */
 import { BRAND } from "./brand.js";
+import { normalizeModel } from "./pricing.js";
 import { wordOf } from "./wordof.js";
 
 /** Where the effective value came from. `unset` = nobody said, which the CLI
@@ -136,6 +149,17 @@ export interface AutoCompactInputs {
   local: SettingsLayer;
   project: SettingsLayer;
   user: SettingsLayer;
+  /** The model the window is asked for, as the log or the launch names it. Without it, per-model
+   *  values are listed in `perModel` instead of deciding. */
+  model?: string | null;
+}
+
+/** One `modelSettings` window that is in force: no higher file overrides it. */
+export interface ModelWindow {
+  model: string;
+  raw: string;
+  value: AutoCompactValue;
+  source: Exclude<AutoCompactSource, "env" | "unset">;
 }
 
 export interface AutoCompactResolution {
@@ -149,35 +173,74 @@ export interface AutoCompactResolution {
    *  read them either, so a key in one decides nothing. Named, never skipped
    *  in silence. */
   unreadable: string[];
+  /** Per-model windows in force beside `value`, which is then every OTHER model's. Absent when
+   *  there are none, or when a model was asked for. */
+  perModel?: ModelWindow[];
+  /** Values in a settings file the CLI skips (text, or a number under `FILE_WINDOW_MIN`). Absent when none. */
+  ignored?: { where: string; raw: string; model?: string }[];
 }
 
-/** The key out of one settings file: `undefined` when absent, `null` when the
- *  file itself cannot be read as an object. */
-function keyOf(text: string | null): unknown | null | undefined {
+/** The smallest number a settings file's window is honoured at (99999 is ignored, 100000 is not). */
+export const FILE_WINDOW_MIN = 100_000;
+/** Whether the CLI takes this settings-file value at all (see the header). */
+export const fileWindowTaken = (raw: unknown): boolean => typeof raw === "number" && Number.isFinite(raw) && raw >= FILE_WINDOW_MIN;
+
+const rawText = (raw: unknown): string => (typeof raw === "string" ? raw : JSON.stringify(raw) ?? String(raw));
+
+/** One settings file's object: `undefined` when absent, `null` when it is not a JSON object. */
+function objectOf(text: string | null): Record<string, unknown> | null | undefined {
   if (text == null) return undefined;
   let obj: unknown;
   try { obj = JSON.parse(text); } catch { return null; }
-  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
-  return (obj as Record<string, unknown>).autoCompactWindow;
+  return obj && typeof obj === "object" && !Array.isArray(obj) ? obj as Record<string, unknown> : null;
 }
 
-/** env > local > project > user > unset (see the header for how much of that
- *  was verified). */
+/** The `modelSettings` windows of one file, in file order. */
+function modelWindowsOf(obj: Record<string, unknown>, source: ModelWindow["source"], where: string, ignored: NonNullable<AutoCompactResolution["ignored"]>): ModelWindow[] {
+  const ms = obj.modelSettings;
+  if (!ms || typeof ms !== "object" || Array.isArray(ms)) return [];
+  return Object.entries(ms as Record<string, unknown>).flatMap(([model, v]) => {
+    const raw = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>).autoCompactWindow : undefined;
+    if (raw === undefined) return [];
+    if (!fileWindowTaken(raw)) { ignored.push({ where, raw: rawText(raw), model }); return []; }
+    return [{ model, raw: rawText(raw), value: parseAutoCompactWindow(raw), source }];
+  });
+}
+
+const modelKey = (m: string): string => normalizeModel(m) ?? m.trim().toLowerCase();
+
+/** env > local > project > user > unset, a file's per-model value ahead of its top-level one
+ *  (see the header for what was measured). */
 export function resolveAutoCompact(inp: AutoCompactInputs): AutoCompactResolution {
   const unreadable: string[] = [];
+  const ignored: NonNullable<AutoCompactResolution["ignored"]> = [];
   const layers: [Exclude<AutoCompactSource, "env" | "unset">, SettingsLayer][] =
     [["local", inp.local], ["project", inp.project], ["user", inp.user]];
-  const found: { source: AutoCompactSource; raw: unknown; where: string }[] = [];
-  if (inp.env != null && inp.env.trim() !== "") found.push({ source: "env", raw: inp.env, where: AUTO_COMPACT_ENV });
+  const want = inp.model ? modelKey(inp.model) : null;
+  const perModel: ModelWindow[] = [];
+  let win: { source: AutoCompactSource; raw: unknown; where: string } | null =
+    inp.env != null && inp.env.trim() !== "" ? { source: "env", raw: inp.env, where: AUTO_COMPACT_ENV } : null;
+  let first: { source: AutoCompactSource; where: string } | null = null;
   for (const [source, l] of layers) {
-    const v = keyOf(l.text);
-    if (v === null) { unreadable.push(l.path); continue; }
-    if (v !== undefined) found.push({ source, raw: v, where: l.path });
+    const obj = objectOf(l.text);
+    if (obj === null) { unreadable.push(l.path); continue; }
+    if (obj === undefined || win) continue;
+    const own = modelWindowsOf(obj, source, l.path, ignored);
+    const hit = want === null ? undefined : own.find((m) => modelKey(m.model) === want);
+    if (hit) { win = { source, raw: hit.raw, where: l.path }; continue; }
+    if (want === null) {
+      // A model a higher file already decided keeps that file's value.
+      const fresh = own.filter((m) => !perModel.some((p) => modelKey(p.model) === modelKey(m.model)));
+      if (fresh.length) { perModel.push(...fresh); first ??= { source, where: l.path }; }
+    }
+    if (obj.autoCompactWindow !== undefined) {
+      if (fileWindowTaken(obj.autoCompactWindow)) win = { source, raw: obj.autoCompactWindow, where: l.path };
+      else ignored.push({ where: l.path, raw: rawText(obj.autoCompactWindow) });
+    }
   }
-  const win = found[0];
-  if (!win) return { source: "unset", value: { kind: "auto" }, unreadable };
-  const raw = typeof win.raw === "string" ? win.raw : JSON.stringify(win.raw) ?? String(win.raw);
-  return { source: win.source, raw, value: parseAutoCompactWindow(win.raw), where: win.where, unreadable };
+  const extra = { ...(perModel.length ? { perModel } : {}), ...(ignored.length ? { ignored } : {}) };
+  if (!win) return { source: first?.source ?? "unset", ...(first ? { where: first.where } : {}), value: { kind: "auto" }, unreadable, ...extra };
+  return { source: win.source, raw: rawText(win.raw), value: parseAutoCompactWindow(win.raw), where: win.where, unreadable, ...extra };
 }
 
 /** `400k`, `1M`, `1.5M` — the way the setting is written. */
@@ -196,7 +259,16 @@ const SOURCE_WORDS: Record<AutoCompactSource, string> = {
 };
 
 export const AUTO_MEANS =
-  "auto compacts near the model's own window — 1M on a 1M model, so one long agent can re-read ~1M on every step.";
+  "auto is Claude Code's own choice per model: measured on 2.1.353 (2026-12-21), Fable 5.2, Sonnet 5.5 and Haiku 5.5 all grow to their full 1M before compacting, so one long agent can re-read ~1M on every step.";
+
+export interface AutoCompactVerdict {
+  status: "pass" | "warn";
+  detail: string;
+  /** Where the value that decided the status is set: the offending one on a warn. */
+  source: AutoCompactSource;
+  /** That value is one model's own, which a top-level write to the SAME file cannot beat. */
+  perModel?: true;
+}
 
 /**
  * The row: its level and its sentence. Pass at a size ≤ 500k — or ≤ the
@@ -206,31 +278,59 @@ export const AUTO_MEANS =
  * expensive. That matches `context-weight`, the other row about what a repo
  * costs to run.
  */
-export function autoCompactVerdict(r: AutoCompactResolution, chosen?: string): { status: "pass" | "warn"; detail: string } {
+export function autoCompactVerdict(r: AutoCompactResolution, chosen?: string): AutoCompactVerdict {
+  const v = verdictOf(r, chosen);
+  // A value somebody wrote that the CLI skips is never a pass: what they chose is not happening.
+  return r.ignored?.length ? { ...v, status: "warn" } : v;
+}
+
+function verdictOf(r: AutoCompactResolution, chosen?: string): AutoCompactVerdict {
   const c = chosen ? parseAutoCompactWindow(chosen) : null;
   const okMax = Math.max(AUTO_COMPACT_OK_MAX, c?.kind === "size" ? c.tokens : 0);
   const from = `Set in ${wordOf(SOURCE_WORDS, r.source, "a place this version cannot name")}.`;
-  const broken = r.unreadable.length
-    ? ` Not valid JSON (the CLI cannot read it either, so it decides nothing): ${r.unreadable.join(", ")}.`
+  const skipped = r.ignored?.length
+    ? ` Claude Code ignores ${r.ignored.map((x) => `${x.model ? `${x.model}'s ` : ""}${JSON.stringify(x.raw)} in ${x.where}`).join(", ")}: a settings file's window counts only as a number of at least ${formatTokenWindow(FILE_WINDOW_MIN)} (400000, not "400k").`
     : "";
+  const broken = (r.unreadable.length
+    ? ` Not valid JSON (the CLI cannot read it either, so it decides nothing): ${r.unreadable.join(", ")}.`
+    : "") + skipped;
   const v = r.value;
+  // Windows chosen per model (`/autocompact` saves them so): each is a size somebody picked, and
+  // `v` is only what the models without one get. An "auto" there is listed, never judged.
+  const per = r.perModel ?? [];
+  if (per.some((m) => m.value.kind !== "auto") || (per.length && v.kind === "size")) {
+    const say = (x: AutoCompactValue) => x.kind === "size" ? formatTokenWindow(x.tokens) : x.kind === "auto" ? "auto" : `${JSON.stringify(x.raw)} (not a size this check can read)`;
+    const bad = (x: AutoCompactValue) => x.kind === "unparseable" || (x.kind === "size" && x.tokens > okMax);
+    const list = per.map((m) => `${m.model} ${say(m.value)} (${wordOf(SOURCE_WORDS, m.source, "a place this version cannot name")})`).join(", ");
+    const rest = v.kind === "auto" ? "Every other model uses auto." : `Every other model: ${say(v)}. ${from}`;
+    const means = v.kind === "auto" || per.some((m) => m.value.kind === "auto") ? ` ${cap(AUTO_MEANS)}` : "";
+    const off = per.find((m) => bad(m.value));
+    return {
+      status: off || bad(v) ? "warn" : "pass",
+      detail: `autoCompactWindow is set per model: ${list}. ${rest}${means}${broken}`,
+      source: off?.source ?? r.source, ...(off ? { perModel: true as const } : {}),
+    };
+  }
+  const source = r.source;
   if (r.source === "unset") {
-    return { status: "warn", detail: `autoCompactWindow is unset, so the CLI uses auto: ${AUTO_MEANS}${broken}` };
+    return { source, status: "warn", detail: `autoCompactWindow is unset, so the CLI uses auto: ${AUTO_MEANS}${broken}` };
   }
   if (v.kind === "auto") {
-    return { status: "warn", detail: `autoCompactWindow is "auto". ${from} ${cap(AUTO_MEANS)}${broken}` };
+    return { source, status: "warn", detail: `autoCompactWindow is "auto". ${from} ${cap(AUTO_MEANS)}${broken}` };
   }
   if (v.kind === "unparseable") {
     return {
+      source,
       status: "warn",
       detail: `autoCompactWindow is ${JSON.stringify(v.raw)}, which is not a size this check can read (expected "auto", "400k", "1M"…). ${from}${broken}`,
     };
   }
   const size = formatTokenWindow(v.tokens);
   if (v.tokens <= okMax) {
-    return { status: "pass", detail: `autoCompactWindow is ${size}: a conversation compacts before its window passes ~${size}. ${from}${broken}` };
+    return { source, status: "pass", detail: `autoCompactWindow is ${size}: a conversation compacts before its window passes ~${size}. ${from}${broken}` };
   }
   return {
+    source,
     status: "warn",
     detail: `autoCompactWindow is ${size}: a conversation can grow to ~${size} before it compacts, and every step re-reads that window. ${from}${broken}`,
   };
@@ -260,6 +360,9 @@ export function withAutoCompactWindow(
     }
     obj = parsed as Record<string, unknown>;
   }
-  obj.autoCompactWindow = value;
+  // A number: the CLI ignores a text window in a settings file (see the header).
+  const v = parseAutoCompactWindow(value);
+  if (v.kind !== "size" || v.tokens < FILE_WINDOW_MIN) return { ok: false, error: `${JSON.stringify(value)} is not a window of at least ${formatTokenWindow(FILE_WINDOW_MIN)}` };
+  obj.autoCompactWindow = v.tokens;
   return { ok: true, text: JSON.stringify(obj, null, 2) + "\n" };
 }

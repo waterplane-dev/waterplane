@@ -26,6 +26,7 @@ import { COLORS, type AnnCtx, type AnnotatorProps, type AnnRect, type Shape, typ
 import { LS, lsBool, lsJson, lsSetBool, lsSetJson } from "../storage";
 import { readLayout, type AnnLayout } from "./annLayout";
 import { useAutoPlace } from "./useAutoPlace";
+import { decodeBitmapPatiently, releaseBitmap } from "../uploadScale";
 import { type Knob } from "./annKnobs";
 
 export function useAnnotator({ source, repoId, index, total, facts, onUploaded, onDispatch, onPark, onSkip, onSendAll, onText, onClose }: AnnotatorProps) {
@@ -152,6 +153,8 @@ export function useAnnotator({ source, repoId, index, total, facts, onUploaded, 
     moveRef.current = null;
     setErr(null);
     setBusy(false); // re-enable send for the next image in a batch (component stays mounted)
+    releaseBitmap(imgRef.current); // the last picture of a batch, now, not at GC
+    imgRef.current = null;
     const sizeAndDraw = (w: number, h: number) => {
       const canvas = canvasRef.current!;
       canvas.width = w;
@@ -165,14 +168,12 @@ export function useAnnotator({ source, repoId, index, total, facts, onUploaded, 
       }
       redraw();
     };
-    const fromBlob = async (blob: Blob) => {
-      try {
-        const bmp = await createImageBitmap(blob);
-        if (cancelled) return;
-        imgRef.current = bmp;
-        sizeAndDraw(bmp.width, bmp.height);
-        return true;
-      } catch { return false; }
+    const fromBlob = async (blob: Blob) => { // a retry first drops this canvas's backing store
+      const bmp = await decodeBitmapPatiently(blob, () => { const c = canvasRef.current; if (c) c.width = c.height = 0; });
+      if (cancelled || !bmp) { bmp?.close(); return cancelled; }
+      imgRef.current = bmp;
+      sizeAndDraw(bmp.width, bmp.height);
+      return true;
     };
     const load = async () => {
       if (source instanceof File) {
@@ -180,7 +181,7 @@ export function useAnnotator({ source, repoId, index, total, facts, onUploaded, 
         const img = new Image();
         revoked = URL.createObjectURL(source);
         img.onload = () => { if (!cancelled) { imgRef.current = img; sizeAndDraw(img.naturalWidth, img.naturalHeight); } };
-        img.onerror = () => !cancelled && setErr("Can't decode this image format on this device.");
+        img.onerror = () => !cancelled && setErr("This phone couldn't open this picture — most likely short of memory for one this large.");
         img.src = revoked;
       } else {
         try {

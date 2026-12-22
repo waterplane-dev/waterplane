@@ -38,7 +38,8 @@ import { ElsewhereChip, HostMenuItem, HostSwitchKey } from "../../features/hosts
 import { openLocalRt, openNetHealth } from "../../features/tools";
 import { TabsLogo, TabsMenuItem } from "../../SessionTabsBar";
 import { FirstRunCard, useFirstRunWhich } from "../../features/onboard";
-import { WhatsNewLauncherRow } from "../../features/whatsnew";
+import { WhatsNewLauncherRow, useAnnounced } from "../../features/whatsnew";
+import { StarAskRow } from "../../features/starAsk";
 import { ProposalsStrip } from "../../features/backlog";
 import { enterDemo, isDemo } from "../../demo/mode";
 import { isNativeShell } from "../../hostUrl";
@@ -90,6 +91,7 @@ export function LauncherScreen(p: LauncherProps) {
   const { sessions, recent, repos, reposAt, reposFailAt, launch } = p;
   // The first-run card already says what to do with no repos; the line under it would say it twice.
   const firstRunShown = useFirstRunWhich(isDemo()).which !== "none";
+  const whatsNewShown = useAnnounced().rel !== null;
   const noReposText = firstRunShown ? null : noReposWords(listRead({ rows: repos, readAt: reposAt }));
   const { status, connVisible } = p.conn;
   const { tailscaleIp } = p.conn.info;
@@ -100,7 +102,7 @@ export function LauncherScreen(p: LauncherProps) {
     tab, setTab, navMenu, setNavMenu, dl, activityBadge, activityKeys, visibleSessions, visibleExternal, clearFocus, repoGroups,
     sessionOrder, resetSessionOrder, waitingTotal, waitingRepliesTotal, blockedTotal, codingTotal, starredTotal, flaggedTotal, shellsTotal,
     statusFilter, setStatusFilter, statusFilterActive, toggleStatusFilter, shownSessions, sortedSessions,
-    textQuery, setTextQuery, textOn, noRepoCollapsed,
+    textQuery, setTextQuery, textOn, noRepoCollapsed, collapsedRepos, sessionRepoName,
     allReposCollapsed, persistCollapsedRepos, scheduleWords, scheduleLead, scheduleTitle, setCloseAllPick,
     repoForCwd,
   } = m;
@@ -387,6 +389,8 @@ export function LauncherScreen(p: LauncherProps) {
           <WhatsNewLauncherRow />
           {/* A host that has never opened a session: three ways in (features/onboard). */}
           <FirstRunCard repos={repos.length} demo={isDemo()} onDemo={() => enterDemo("first-look")} />
+          {/* Once, after a week of real use, and never beside another one-time card (features/starAsk). */}
+          <StarAskRow busy={whatsNewShown || firstRunShown} />
           {repoGroups.length > 0 && (
             <div className="section section-head launcher-head">
               {/* One head for one list. It used to say "Live sessions" and a
@@ -401,7 +405,9 @@ export function LauncherScreen(p: LauncherProps) {
                     host's silence over a healthy link was a false alarm. */}
                 {reposAt && reposFailAt > reposAt && Date.now() - reposAt > REPOS_STALE_MS
                   ? <> — repos as of {ago(reposAt)}, the host hasn’t answered since</>
-                  : <> — hold a row to drag</>}</span></span>
+                  // The drag hint only while two session rows are on screen: with
+                  // every repo folded it pointed at rows nobody could see.
+                  : shownSessions.filter((s) => statusFilter || textOn || !collapsedRepos.has(sessionRepoName(s))).length > 1 ? <> — hold a row to drag</> : null}</span></span>
               {/* Chips + actions in ONE .head-acts. The actions are ICON buttons
                   (.head-act), not text links: four 11.5px links wrapped this head
                   onto two rows on a phone and each was a sub-fingertip target. */}

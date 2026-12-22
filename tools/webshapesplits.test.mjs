@@ -191,6 +191,8 @@ const TV_SPLIT_FILES = {
   "transcript/TvStrips.tsx": 100,
   "transcript/TvTail.tsx": 110,
   "transcript/TvTurn.tsx": 171,
+  "transcript/TvXMsg.tsx": 60,
+  "transcript/crossMsg.ts": 60,
   "transcript/tvLive.ts": 90,
   "transcript/tvParts.tsx": 85,
   "transcript/readThrough.ts": 30,
@@ -577,7 +579,7 @@ const WEBCLIENT_SPLIT_FILES = {
   "webapi/webapiRepos.ts": 94, // +plainFolders/initPlainFolder, rescan names a folder with no git; +setRepoDisplayName, the name a repo is shown under
   "webapi/webapiRoot.ts": 20,
   "webapi/webapiSessions.ts": 119, // +screenTail, the offline terminal of a session this phone never attached
-  "webapi/webapiStats.ts": 85,
+  "webapi/webapiStats.ts": 95, // +the auto-compact settings read and write
   "webapi/webapiTree.ts": 116, // +bookmark set/remove and the archived reader's two reads; +another backend's conversations list/delete
   "webapi/webapiTypes.ts": 145,
   "webapi/webapiWorkspace.ts": 30, // add a workspace, its topics, make a topic a repo

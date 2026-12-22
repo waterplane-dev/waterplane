@@ -596,6 +596,12 @@ on a binary that never draws one, a bare rule says nothing.
 
 - **`liveMode` is the screen now, or absent.** Re-read on the quiet tick
   (`turn.ts`'s `markIdle`, beside `checkContext`), `updated` only on a change. A
+  working CLI repaints its spinner all turn long, so that tick never comes and a
+  `/effort ultracode on` typed mid-turn stayed unknown until the turn ended (live
+  2026-12-22). `recheckMode` therefore reads it under output too: at most once per
+  `SCREEN_RECHECK_MS`, applied only when two reads `MODE_SETTLE_MS` apart agree, and
+  only from the composer's frame and footer — never the rows above, which are output
+  going by. The footer ends at the agent list (`⏺ main`), however many agents it has. A
   null reading DELETES the field rather than keeping the last one: the thing that
   hides the footer is usually a box, and a box can change the mode. Never
   persisted (`live/` records carry no `SessionInfo`), so after a restart the first

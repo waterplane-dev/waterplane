@@ -80,7 +80,7 @@ assert(parseResetTime("resets soon", P10) == null, "no time → null");
 console.log("unit: detection + parse OK");
 
 // ── live host flow ───────────────────────────────────────────────────
-const PORT = 8797;
+const PORT = 8897;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-limit-`));
 const env = {
   ...process.env, [E.PREFLIGHT]: "0", 

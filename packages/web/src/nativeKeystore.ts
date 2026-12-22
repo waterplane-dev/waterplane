@@ -28,6 +28,7 @@ import { PLAIN_ROUTE_NO_FINGERPRINT } from "@waterplane/shared";
 import { plainHostRoute } from "./hostUrl.ts";
 import { nativePlugin } from "./shellBridge.ts";
 import { createStore, useStore } from "./sdk/store.ts";
+import { approvalLines } from "./sdk/approvalLines.ts";
 
 /** The refusal words. All but `unavailable` come from the shell. */
 export const KEYSTORE_CODES = [
@@ -70,6 +71,81 @@ export interface PromptText {
   subtitle?: string;
   /** Several lines under the subtitle; an app shell from before it was read ignores it. */
   description?: string;
+  /**
+   * The machine watcher's latest signed report (`wp-integrity-envelope/1`, verbatim), or null. Filled
+   * in here from `bindMachineEnvelope`'s source when the caller leaves it out; a shell that checks it
+   * (`machineCheckInShell`) verifies it natively and leads the sheet's text with its verdict.
+   */
+  machineEnvelope?: string | null;
+}
+
+/** The shell's own reading of a machine report (`ShellMachineCheck.java`). Drawn natively in every sheet. */
+export interface MachineVerdict {
+  word: "unpinned" | "noneGiven" | "malformed" | "badSignature" | "replay" | "stale" | "changed" | "unchanged" | "partial" | "otherMachine";
+  /** The sentence the fingerprint sheet shows. */
+  line: string;
+  counter: number;
+  ageSeconds: number;
+  changes: number;
+  checksFailed: number;
+}
+
+/** One machine's pinned watcher key (SHA-256 of its SPKI, lowercase hex and in groups of four). */
+export interface MachinePin {
+  /** The watcher's own id from its signed reports (not a waterplane host id). */
+  hostId: string;
+  hostName: string;
+  fingerprint: string;
+  fingerprintGrouped: string;
+  highestCounter: number;
+  /** Unix seconds when the key was last REPLACED, 0 for never. */
+  replacedAt: number;
+}
+
+/** Which watcher keys the shell pinned: one per machine. */
+export interface MachinePinStatus {
+  pinned: boolean;
+  pins?: MachinePin[];
+  highestCounter: number;
+}
+
+/** Said once, quietly, beside the machine line on a shell without the native check. */
+export const MACHINE_CHECK_UPDATE_APP = "Update the app to have the fingerprint prompt confirm the machine check.";
+
+/** The first signed bytes an approval line rests on (`ApprovalLineDef.attestation`: the
+ *  latest relayed envelope), so no approver can forget to hand it in. */
+function firstAttestation(): string | null {
+  for (const e of approvalLines()) {
+    const a = e.attestation();
+    if (typeof a === "string" && a) return a;
+  }
+  return null;
+}
+
+let machineSource: () => string | null = firstAttestation;
+
+/** Replace where the machine report comes from (tests; default: the approval lines' attestation). */
+export function bindMachineEnvelope(source: () => string | null): void {
+  machineSource = source;
+}
+
+/**
+ * `o` as the shell is handed it: on a shell that checks the machine report, ALWAYS with a
+ * `machineEnvelope` key (the caller's string, else the bound source's, else null), so the
+ * shell's line says "none given" rather than nothing; an older shell gets `o` unchanged. A phone whose
+ * machine-report extension is absent or off (no approval line registered, no source bound) is not asked: the key stays
+ * absent, so a phone without a watcher is not nagged (once a key is pinned the shell speaks anyway).
+ */
+export function withMachineEnvelope<T extends PromptText>(o: T, p: { machineStatus?: unknown } | null): T {
+  if (!p || typeof p.machineStatus !== "function") return o;
+  if (machineSource === firstAttestation && approvalLines().length === 0 && typeof o.machineEnvelope !== "string") return o;
+  if (typeof o.machineEnvelope === "string" && o.machineEnvelope) return o;
+  let env: string | null = null;
+  try {
+    const e = machineSource();
+    env = typeof e === "string" && e ? e : null;
+  } catch { /* a throwing source is no report: the shell says so */ }
+  return { ...o, machineEnvelope: env };
 }
 
 /** A fresh reading for the lock, no sheet shown. Only a shell with `authenticate`
@@ -103,6 +179,9 @@ type Plugin = {
   /** Absent on a shell older than them: feature-detected, never assumed. */
   authenticate?(o: PromptText & { allowCredential?: boolean }): Promise<KeystoreAuthResult>;
   lockStatus?(): Promise<KeystoreLockStatus>;
+  machineStatus?(): Promise<MachinePinStatus>;
+  machineVerify?(o: { machineEnvelope: string | null }): Promise<MachineVerdict>;
+  machinePin?(o: { spki: string; machineEnvelope: string }): Promise<{ pinned: boolean; fingerprint: string; unchanged: boolean }>;
 };
 
 let nounsAsked = false;
@@ -196,11 +275,11 @@ export const nativeKeystore = {
   /** One fingerprint: AES-GCM-encrypt `dataB64` (aad optional). The nonce is
    *  chosen by the Keystore; `ctB64` includes the 128-bit tag. */
   wrap(o: { alias: string; dataB64: string; aadB64?: string } & PromptText): Promise<{ ctB64: string; nonceB64: string }> {
-    return sealedCall((p) => p.wrap(o));
+    return sealedCall((p) => p.wrap(withMachineEnvelope(o, p)));
   },
   /** One fingerprint: decrypt what `wrap` produced, with the same aad. */
   unwrap(o: { alias: string; ctB64: string; nonceB64: string; aadB64?: string } & PromptText): Promise<{ dataB64: string }> {
-    return sealedCall((p) => p.unwrap(o));
+    return sealedCall((p) => p.unwrap(withMachineEnvelope(o, p)));
   },
   remove(o: { alias: string }): Promise<void> {
     return call(async (p) => { await p.remove({ alias: o.alias }); });
@@ -215,7 +294,7 @@ export const nativeKeystore = {
   authenticate(o: PromptText & { allowCredential?: boolean }): Promise<KeystoreAuthResult> {
     return call(async (p) => {
       if (!p.authenticate) throw UNAVAILABLE;
-      return p.authenticate(o);
+      return p.authenticate(withMachineEnvelope(o, p));
     });
   },
   /** A fresh reading, nothing asked of the person; safe while a sheet is up.
@@ -226,6 +305,35 @@ export const nativeKeystore = {
       const r = await p.lockStatus();
       learnLockNouns(r);
       return r;
+    });
+  },
+  /** Does this shell verify the machine report natively and draw its line in every sheet? False on
+   *  every APK before it, in a browser, and in the iPhone app (no native check there yet). */
+  machineCheckInShell(): boolean {
+    return typeof plugin()?.machineStatus === "function";
+  },
+  /** Which watcher key is pinned. No sheet. Rejects `unavailable` on an older shell. */
+  machineStatus(): Promise<MachinePinStatus> {
+    return call(async (p) => {
+      if (!p.machineStatus) throw UNAVAILABLE;
+      return p.machineStatus();
+    });
+  },
+  /** The shell's verdict on `envelope` (null: none given). No sheet; a newer counter is remembered. */
+  machineVerify(envelope: string | null): Promise<MachineVerdict> {
+    return call(async (p) => {
+      if (!p.machineVerify) throw UNAVAILABLE;
+      return p.machineVerify({ machineEnvelope: typeof envelope === "string" && envelope ? envelope : null });
+    });
+  },
+  /** ASK the shell to pin the watcher's key (`spki`: the report's `key.spki`; `machineEnvelope`: a
+   *  report signed by it, which names the machine the key is pinned FOR). The shell shows its own
+   *  sheet with the machine and the key's fingerprint to compare with the copy kept off the machine, and
+   *  stores the key only after a fingerprint (the phone's PIN when it replaces one); the page cannot word or skip it. Sealed like wrap. */
+  machinePin(o: { spki: string; machineEnvelope: string }): Promise<{ pinned: boolean; fingerprint: string; unchanged: boolean }> {
+    return sealedCall(async (p) => {
+      if (!p.machinePin) throw UNAVAILABLE;
+      return p.machinePin({ spki: o.spki, machineEnvelope: o.machineEnvelope });
     });
   },
 };

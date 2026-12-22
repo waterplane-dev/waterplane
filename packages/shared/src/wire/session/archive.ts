@@ -9,6 +9,8 @@ export interface NewImage {
   /** Worktree-relative path (forward slashes). */
   relPath: string;
   mtime: number;
+  /** When the file was first made; absent from an older host. */
+  ctime?: number;
   /** Markdown only: the file existed before and this turn rewrote it. */
   changed?: true;
 }

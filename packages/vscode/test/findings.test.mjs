@@ -21,7 +21,7 @@ const run = async (o) => {
 };
 
 test("a lean folder lists what was checked, so the view is never empty", async () => {
-  const { doc } = await run({ settings: { autoCompactWindow: "300000" } });
+  const { doc } = await run({ settings: { autoCompactWindow: 300000 } });
   assert.equal(doc.findings.filter((f) => f.weight === "finding").length, 0);
   assert.ok(doc.passed.some((p) => p.rule === "context-weight"), "context weight passed");
   assert.ok(doc.passed.some((p) => p.rule === "auto-compact"), "auto-compact passed");
@@ -59,7 +59,7 @@ test("auto-compact unset in user settings is a finding on the machine scope", as
 test("an auto-compact override in the folder's own settings is never the machine's pass", async () => {
   const { folder, cfg } = setup({});
   mkdirSync(join(folder, ".claude"), { recursive: true });
-  writeFileSync(join(folder, ".claude", "settings.json"), JSON.stringify({ autoCompactWindow: "1000000" }));
+  writeFileSync(join(folder, ".claude", "settings.json"), JSON.stringify({ autoCompactWindow: 1000000 }));
   const weight = await data.weighFolder(folder, {}, cfg);
   const doc = await data.findingsFor({ folder, weight, corpus: null, now: Date.parse("2026-11-16T12:00:00Z"), configDir: cfg });
   assert.ok(!doc.passed.some((p) => p.id === "machine.auto-compact"), "the folder's setting says nothing about the user level");

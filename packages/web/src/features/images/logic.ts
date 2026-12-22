@@ -199,6 +199,11 @@ export function markedRef(relPath: string, note?: string): string {
   return note ? `${relPath} (marked: ${note})` : relPath;
 }
 
+/** What each panel of a combined picture is, in panel order, for the pictures that came with words of their own ("panel 2: …"). */
+export function panelFacts(facts: readonly (string | undefined)[]): string {
+  return facts.flatMap((f, i) => (f ? [`panel ${i + 1}: ${f}`] : [])).join("; ");
+}
+
 /**
  * Which sheet the annotator came from — it REPLACED that sheet, so closing it
  * has to put it back rather than dropping the user on the launcher.

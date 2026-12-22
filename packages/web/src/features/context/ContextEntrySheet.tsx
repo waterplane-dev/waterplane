@@ -8,6 +8,7 @@ import { backendIdOf, backendMark, skillSwitchGate } from "../../backendCaps";
 import { openSkillsFor } from "../../skillsDoor";
 import { ContextSheet } from "./ContextSheet";
 import { openSessionBudget } from "../../sessionBudgetDoor";
+import { openCompactSettings } from "../../compactSettingsDoor";
 import { REPLAN_NOTE, budgetLine } from "./logic";
 import { closeContext, compactSubject, explainCostOf, freshFromContext, openSetupFromContext, openTokensFromContext, replanSubject } from "./actions";
 
@@ -40,6 +41,8 @@ export function ContextEntrySheet({ subject }: { subject: SessionInfo }) {
     onCompact={core.world.sessionCan(subject, "slash") ? () => compactSubject(subject) : undefined}
     // Why it is not drawn, for a backend that reads `/compact` as English.
     compactCant={core.world.sessionCant(subject, "slash") ?? undefined}
+    // Claude's own settings files: offered for a claude session (no `backend`) whose repo the desktop lists.
+    onCompactSettings={repo && backendIdOf(subject) === "claude" ? () => openCompactSettings({ cwd: subject.cwd, model: subject.model ?? null, title }) : undefined}
     // The prompt points the new session at this conversation's transcript by
     // its id; with no id there is nothing to point at, so no button.
     onExplainCost={subject.claudeSessionId ? () => { explainCostOf(subject, title); } : undefined}

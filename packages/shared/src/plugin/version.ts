@@ -83,8 +83,17 @@
  * **2.19** (additive): `PluginSessionMatch.lastPromptBy` (`PromptAuthor`) — who wrote the prompt `sessionOf`
  * hands over, where the host knows for certain. A 2.18 host never sends it, and absent reads as unknown, so a
  * 2.18 plugin may read it without declaring 2.19. 2.18 plugins load as-is.
+ * **2.20** (additive): `TurnSource.stop` and `CommandSource.run` (the CLI's own server stops a turn or runs a
+ * command, so no key is pressed), `caps.modeWords` (what a mode is called and does in this CLI). A 2.19 host
+ * ignores all three. 2.19 plugins load as-is.
+ * **2.21** (additive): `PluginTileAbout` on a tile's reading and on its history frames — the app and the device
+ * a picture shows, kept with it and sent along when a person annotates it. A 2.20 host ignores it, so a
+ * 2.20 plugin may carry it without declaring 2.21. 2.20 plugins load as-is.
+ * **2.22** (additive): `HostPluginApi.askModel` — a plugin's cheap one-shot completion: one toolless call
+ * on the host's summary model, metered as the plugin, refused in a sentence (halt, route, account, timeout).
+ * A plugin calling it declares 2.22, so an older host refuses it in words. 2.21 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.19.0";
+export const PLUGIN_API_VERSION = "2.22.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

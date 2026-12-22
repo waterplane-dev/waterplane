@@ -17,7 +17,7 @@ One live PTY session, end to end: which binary it drives, how words get typed in
   `claude-endpoint.ts`: the KEY never travels in argv, env, a log or the wire (`apiKeyHelper` inside the `--settings` blob; no key ⇒ `ANTHROPIC_AUTH_TOKEN=none`, so the claude.ai credential never reaches a third party; `claudeendpoint.test.mjs`).
   `claude-local.ts`: ABSENT beats borrowed (a 0/failed probe ⇒ absent window and cost, never claude's table); LEAN tools by default (`WATERPLANE_CLAUDE_LOCAL_LEAN`). `overhead.ts`: no entry rather than a neighbour's.
   **A launch plan must say `instructionsVia` and `askRulesVia`** (`SessionInfo.told`/`askRulesVia`: the phone says "not told"; `gate` ⇒ `answergate.ts`'s `holdAskRules`, refusing a plugin's answer to a box matching a launch-time rule). The repo text is `reposkill.ts`'s `repoInstructions`, handed in as `req.instructions`, never a plugin's own. **`launchfiles.ts` writes the plan's `files`** (`session:<n>` ⇒ `<state dir>/launch/<hostSessionId>/<n>`; absolute only inside the plugin's `dataDir`; all checked before byte one; never the repo or `~/.<cli>`; boot sweep at 7 days). Slots beyond turns/dialogs: `questions`, `usage` (+`wall` as the `limits` fact), `agents`, `conversations`; `plan` is consumed (`sidechannel.ts` publishes claude's plan box from it, `plan.path` EMPTY — no file; answered by `sourceanswer.ts`'s `answerSourcePlan`: a person's tap only, one verb at most once per plan) and so is `mode` (2.2, `livemode.ts`); `conversations.fork` is consumed by `session.create` (`convfork.ts`), `commands` by `/api/slash?backend=` and `slash.ts`'s `deliveryCommandFacts` (the SESSION's descriptor rule, never claude's list; a listed `local` beats it). `deliver.ts`/`echo.ts` literals are DECLARED here and still owned there — pinned equal by
-  `packages/host/test/backendargs.test.mjs`. opencode (IN-REPO EXTENSION on `api.backend()`; readers `api.screenReader`/`api.storeReader` in `backends/readers.ts`; toolkit `plugins/plugintoolkit/`; rules in its private README) fills 2.2 slots `context.sample().window`, `context.compactions`, `tokens.session`, `commands`, `conversations.remove`; `mode` is absent by measurement.
+  `packages/host/test/backendargs.test.mjs`. opencode (IN-REPO EXTENSION on `api.backend()`; readers `api.screenReader`/`api.storeReader` in `backends/readers.ts`; toolkit `plugins/plugintoolkit/`; rules in its private README) fills the 2.2 slots its README lists; 1.x and 2.x differ only in its `host/line/`.
 - `ptyenv.ts` — the env floor every PTY starts from: a UTF-8 `LANG` when there is none (else tmux flattens `❯` to `_`: the `protocol` skill's locale trap) and `USER`/`LOGNAME` are filled (without `USER` a `/usage` scrape never paints the account rows); a value already set is never overwritten, PATH only gains `~/.local/bin` at its END (`userBinEnv` rides the pane prefix); never spawn a PTY from raw `process.env`.
 - `sessions.ts` — `SessionManager`, the facade: the constructor and hub, `create`/`fork`/`register`
   (the ONE PTY wiring), `rediscover`, the lookups and one-line delegations; the rules below live in
@@ -59,10 +59,10 @@ One live PTY session, end to end: which binary it drives, how words get typed in
   shell's create needs `origin.kind: "hand"` (`shellOpenRefusal`), its pane drops the daemon's
   `*_API_KEY`/`*_KEY_FILE`/`*_KEYCHAIN` (`LaunchPlan.dropEnv`), and it writes no prompt history.
   `livemode.ts`: `SessionInfo.liveMode`/`.ultracode` off `permmode.ts`
-  (a null reading DELETES `liveMode`, `ultracode` is sticky;
+  (mid-turn too: `recheckMode`, two reads must agree; null DELETES `liveMode`, `ultracode` is sticky;
   memory only) and `setMode` (`session.mode`): one shift+tab via `write`, re-read the LIVE grid until
-  the footer changes, stop on the target / a repeat (not in the cycle) / 6 presses; refused in words
-  with a box open or the footer unreadable; serialised per session (`modeChain`). Never counts positions.
+  the footer changes, stop on the target / a repeat / 6 presses; refused in words
+  with a box open or no footer; serialised (`modeChain`). Never counts positions.
   A backend whose `mode` fact is a source never reaches the footer: `liveMode` = `current()` checked by
   `sourceModeProblem`, `setMode` asks `set()` per step on the same ladder ([plugins.md](../../../docs/notes/plugins.md)).
 - `deliver.ts` + `deliver/deliverrun.ts` + `deliver/deliverreturn.ts` + `deliver/deliverknobs.ts` + `deliver/delivertypes.ts` + `deliver/deliverscreen.ts` + `deliver/deliverproof.ts` + `echo.ts` + `composer.ts` + `composerrules.ts` + `waitclock.ts` — **the one implementation** of "type into a live session like a human, and confirm".
@@ -134,6 +134,7 @@ One live PTY session, end to end: which binary it drives, how words get typed in
   `packages/host/test/sessionbudget.test.mjs`.
 - `limitretry.ts` — the pure retry cadence for a limit-blocked session (`wall.ts`/`resume.ts` ask it): **a weekly wall's cadence must REACH the reset**. A DATED reset is trusted; a weekly wall's bare scraped clock is a LOWER BOUND, re-armed daily (`daily`), and a dated instant outranks it. Reasoning: [host](../../../docs/notes/host/work.md#a-weekly-wall-gave-up-the-same-afternoon-it-started).
 - `halt.ts` + `sessions/haltall.ts` — the emergency halt: latch first, then kill. New spawn path ⇒ ask `haltRefusal()`.
+- `sourceverbs.ts` — stop / run a command on the backend's server; else Esc / typing.
 - `sessionSearch.ts` — a decision core lifted OUT of `SessionManager` so it can be asserted without a
   PTY. Hits are capped but keep being COUNTED.
 - `answergate.ts` — **the one way anything but a person's tap answers a choice box**

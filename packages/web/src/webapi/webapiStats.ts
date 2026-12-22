@@ -1,9 +1,15 @@
 import { SLOW_OP_TIMEOUT_MS } from "@waterplane/shared";
-import type { BackendTokensDoc, CostWindowDoc, LocalUsageDoc, TokenStatsDoc, TokenWindowsDoc, UsageHistoryDoc, UsageSourceHistoryDoc, PeerJobLedgerRow, PeerWeekSpendRow, WeekBurnStatus } from "@waterplane/shared";
-import { jget, jpostOk } from "./webapiFetch";
+import type { CompactSettingsDoc, CompactSettingsReply, CompactSettingsWrite } from "@waterplane/shared";
+import type { AgentCountHistory, BackendTokensDoc, CostWindowDoc, LocalUsageDoc, TokenStatsDoc, TokenWindowsDoc, UsageHistoryDoc, UsageSourceHistoryDoc, PeerJobLedgerRow, PeerWeekSpendRow, WeekBurnStatus } from "@waterplane/shared";
+import { jget, jgetBody, jpost, jpostOk } from "./webapiFetch";
+
+/** A read or write that waits for the desktop to run `claude -p "/context"` (cold CLI: up to ~20 s). */
+const COMPACT_PROBE_MS = 45_000;
 
 /** Token, usage and cost readings. One slice of `api` (see api.ts). */
 export const statsApi = {
+  /** How many agents ran at once over `from`..`to`, as the desktop recorded it (`shared/agentcount.ts`). */
+  hostAgentCount: (from: number, to: number, signal?: AbortSignal) => jget<AgentCountHistory>(`/api/host/agentcount?from=${Math.round(from)}&to=${Math.round(to)}`, undefined, signal),
   /**
    * Token usage across every conversation log on this desktop.
    *
@@ -82,4 +88,8 @@ export const statsApi = {
    */
   costWindow: (from: number, to: number, fresh = false) =>
     jget<CostWindowDoc>(`/api/costwindow?from=${Math.round(from)}&to=${Math.round(to)}${fresh ? "&fresh=1" : ""}`, SLOW_OP_TIMEOUT_MS),
+  /** The auto-compact settings sheet: one repo's and every repo's window and idle switch, proven by the CLI's free `/context`. */
+  compactSettings: (cwd: string, model: string | null, force = false, signal?: AbortSignal) =>
+    jgetBody<{ ok: boolean; doc?: CompactSettingsDoc; error?: string }>(`/api/compact-settings?cwd=${encodeURIComponent(cwd)}${model ? `&model=${encodeURIComponent(model)}` : ""}${force ? "&force=1" : ""}`, COMPACT_PROBE_MS, signal),
+  setCompactSettings: (w: CompactSettingsWrite) => jpost<CompactSettingsReply>("/api/compact-settings", w, COMPACT_PROBE_MS),
 };

@@ -641,6 +641,32 @@ The app lock also needs a real phone (Settings › Connection › lock this app)
 5. While locked: Back shows nothing of the app, and the keyboard goes away.
 6. On a shell without `authenticate` (the fingerprint-key path): enrol a new fingerprint, and the unlock
    reports `keyInvalidated`.
+
+### The machine report in every sheet (`ShellMachineCheck`)
+
+The desktop serves this app's JavaScript, so a compromised desktop could make the page say "machine
+clean". A signed report about the desktop, which an extension can relay, is therefore checked here, in Java,
+and its verdict is drawn inside the system sheet, the one surface the page cannot draw. No extension in this
+repository sends one yet, and without a pinned key the sheets look as they always did.
+
+- `machinePin({spki})` asks to pin the watcher's public key. The shell shows its own sheet (title and text
+  written in Java, the page's words not read) with the key's SHA-256 fingerprint in groups of four,
+  and stores the key (SharedPreferences `shell.machine`; a public key, not
+  secret) only after a fingerprint or the PIN. Replacing a key shows the old one's first groups and resets
+  the counter.
+- Every sheet (`wrap`, `unwrap`, `authenticate`) takes `machineEnvelope`. Once a key is pinned, every sheet
+  leads its description with one native line: "Machine checked 3 min ago: unchanged", "Machine: 2 changes
+  since you approved (…)", "No fresh machine report (40 min)" (older than 15 min, or a lower counter
+  than one already seen: a replay), "Machine report not signed by the pinned key", "Machine report
+  unreadable", or "No machine report given" when the page sent none. Before a key is pinned only a page
+  that sent the key gets "Machine check not set up". A page line that could pass for the machine line is
+  dropped. The line never refuses anything.
+- `machineVerify({machineEnvelope})` returns the same verdict without a sheet; `machineStatus()` says
+  which key is pinned. Both remember a higher counter.
+
+JVM tests: `ShellMachineCheckTest` (a flipped byte, a wrong key, replay, stale, unpinned; recorded
+vectors too, where a checkout has them).
+The iPhone app has no native check yet: `machineCheckInShell()` is false there.
 ---
 
 ## Permissions, and what each one is for

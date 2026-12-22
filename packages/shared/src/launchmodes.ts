@@ -48,3 +48,19 @@ export function launchModeRefusal(label: string, mode: string | undefined, caps:
   const live = (caps.permissionModes as readonly string[]).includes(mode);
   return `${label} cannot start in "${mode}" mode${live ? " (it can switch to it once running)" : ""}; it starts in: ${set.join(", ") || "no mode"}.`;
 }
+
+/** A mode's name and one line about it, in a CLI's own words (plugin API 2.20). */
+export type ModeWords = Partial<Record<PermissionMode, { title: string; desc: string }>>;
+
+/** A plugin's `modeWords`, with anything that is not a short title and line dropped; undefined when nothing is left. */
+export function cleanModeWords(v: unknown): ModeWords | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const out: ModeWords = {};
+  for (const [mode, w] of Object.entries(v as Record<string, { title?: unknown; desc?: unknown } | null>)) {
+    if (typeof w?.title !== "string" || typeof w.desc !== "string" || !w.title.trim()) continue;
+    if (!(PERMISSION_MODE_NAMES as readonly string[]).includes(mode)) continue;
+    const line = (s: string, max: number) => s.replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, max);
+    out[mode as PermissionMode] = { title: line(w.title, 32), desc: line(w.desc, 160) };
+  }
+  return Object.keys(out).length ? out : undefined;
+}

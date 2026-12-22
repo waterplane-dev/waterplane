@@ -15,3 +15,13 @@ export function jget<T>(url: string, ms?: number): Promise<T> {
 export function jpostOk<T>(url: string, _body: unknown, _ms?: number): Promise<T> {
   return Promise.reject(new Error(`${url} is not available in VS Code`));
 }
+
+/** A GET whose refusal is an answer (the auto-compact settings read): a plain GET here. */
+export function jgetBody<T>(url: string, ms?: number): Promise<T> {
+  return get(url, ms) as Promise<T>;
+}
+
+/** The auto-compact settings write: no POST route here either, refused in words. */
+export function jpost<T>(url: string, _body: unknown, _ms?: number): Promise<T> {
+  return Promise.reject(new Error(`${url} is not available in VS Code`));
+}

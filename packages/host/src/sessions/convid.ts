@@ -211,9 +211,10 @@ export function detectBackendId(core: SessionCore, s: Session): string | null {
 
 /** Record a discovered backend conversation id: SessionInfo, LiveMeta, the
  *  recent list. The twin of `adoptClaudeId`, and as deliberately narrow: an
- *  id already known is never overwritten. */
-export function adoptBackendId(core: SessionCore, s: Session, id: string | null): void {
-  if (!id || s.info.backendSessionId) return;
+ *  id already known is overwritten only with `replace`, which the CLI's own channel
+ *  naming a new conversation earns (`sourceIdentified`) and a store scan never does. */
+export function adoptBackendId(core: SessionCore, s: Session, id: string | null, opts?: { replace?: boolean }): void {
+  if (!id || id === s.info.backendSessionId || (s.info.backendSessionId && !opts?.replace)) return;
   s.info.backendSessionId = id;
   s.storePromptProbe = undefined;
   s.storeIdCarry = null;

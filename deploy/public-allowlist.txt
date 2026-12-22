@@ -121,6 +121,8 @@ deploy/release-pubkey.pem
 # folder (packages/host/src/plugins/builtin.ts) and builds, type-checks and tests
 # without it (tools/publictree.test.mjs, scripts/verify-public-tree.mjs).
 !packages/extensions/opencode/**
+# Private (owner decision, 2026-12-18): not finished.
+!packages/extensions/vibe/**
 # The vault's coverage reading measures only the vault below, so it is private while the vault is
 # (the test runners import it only when present). Flip it with the vault.
 !tools/vaultcoverage.mjs
@@ -150,6 +152,10 @@ deploy/release-pubkey.pem
 # stays PRIVATE (owner decision, 2026-10-17): not shipped until it has been used.
 # Public code names none of it (permissions/publictree.json).
 !packages/extensions/permissions/**
+# Private (owner decision, 2026-12-20): not until the owner has tried it.
+!packages/extensions/simple/**
+# Private (2026-12-21): being built.
+!packages/extensions/integrity/**
 # The media tooling stays PRIVATE (owner decision, 2026-10-06): the Playwright journeys
 # that film the demo, the gif/svg/apk recorders, their tests and the skill that drives
 # them. The pictures they make are public (docs/media above); how they are made is not.

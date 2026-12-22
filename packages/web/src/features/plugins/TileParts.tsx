@@ -16,17 +16,18 @@ function noteWords(s: TileState): string {
 }
 
 /** The latest picture, or the note (or the honest "nothing yet") in its place. `onTap` enlarges. */
-export function TilePicture({ s, onTap, large, alt, short }: { s: TileState; onTap?: () => void; large?: boolean; alt?: string; short?: boolean }) {
+export function TilePicture({ s, onTap, large, alt, short, loading }: { s: TileState; onTap?: () => void; large?: boolean; alt?: string; short?: boolean; loading?: string | null }) {
   const inner = s.src
     ? <img src={s.src} alt={alt ?? "the plugin's latest picture"} draggable={false} />
     : <span className="tile-note">{noteWords(s)}</span>;
   // While a switch to another one is under way, the old picture is dimmed: it is no longer what was asked for.
   // `short`: the enlarged picture leaves room under it for the scrub row and "back to live" (R-plugins-068).
-  const cls = `tile-pic${large ? " large" : ""}${short ? " short" : ""}${s.choosing ? " choosing" : ""}`;
+  const cls = `tile-pic${large ? " large" : ""}${short ? " short" : ""}${s.choosing ? " choosing" : ""}${loading ? " loading" : ""}`;
   // A raw button, not the kit's `.key`: this is a picture-sized tap target, not a key (its title says what it does).
   return onTap
     ? <button className={cls} title="enlarge the picture" onClick={onTap}>{inner}</button>
-    : <div className={cls}>{inner}</div>;
+    // `loading`: the one asked for is on its way and this is an earlier one. Over the picture, so nothing below it moves.
+    : <div className={cls}>{inner}{loading && <span className="tile-loading" role="status"><RotateCw size={14} className="spin" /> {loading}</span>}</div>;
 }
 
 /** What stands in for the picture on a repo card when there is none: one dim line, not an empty box.

@@ -96,3 +96,12 @@ export const autoOn = createStore<Record<string, true>>(parseAuto(lsJson<unknown
 export const folded = createStore<Record<string, true>>(parseAuto(lsJson<unknown>(LS.pluginTileFolded, {})));
 /** The plugin whose picture the enlarged sheet shows. */
 export const enlarged = createStore<string | null>(null);
+/** The repo card (main worktree path) the enlarged tile was opened from; null = a session's header tab. Writer: `openTile`. */
+export const enlargedAt = createStore<string | null>(null);
+
+/** One picture selected to annotate (R-plugins-071): its own copy of the bytes, the words that go with it, and the URL its thumbnail is drawn from. */
+export interface TilePick { key: string; file: File; facts: string; caption: string | null; app: string | null; at: number; url: string }
+/** The selection, over every tile, in tap order; in memory only. ONE writer: `tilePickActions.ts`. */
+export const picks = createStore<TilePick[]>([]);
+/** The keys of pictures whose bytes are still being read for `picks`: the button says so. Same writer. */
+export const picking = createStore<string[]>([]);

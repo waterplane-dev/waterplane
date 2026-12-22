@@ -28,7 +28,7 @@
  * still the session's first.
  */
 import { carriedPartsOf } from "./ctxlog/ctxcursor.js";
-import { LOOK_RULE_TEXT, SKILLS_RULE_TEXT, SERIES_MIN_N, START_PARTS, isAgentAbsent, isoWeekOf, hourKey, seriesTooFewText, type AgentStartReading, type SeriesBucket, type SeriesValue, type AgentActivityReading, type AgentSpendReading, type RepoSpendWeek, type AgentCompactReading, type AgentEscapedReading, type AgentExploreReading,
+import { zeroCompactCauses, type CompactCauses, LOOK_RULE_TEXT, SKILLS_RULE_TEXT, SERIES_MIN_N, START_PARTS, isAgentAbsent, isoWeekOf, hourKey, seriesTooFewText, type AgentStartReading, type SeriesBucket, type SeriesValue, type AgentActivityReading, type AgentSpendReading, type RepoSpendWeek, type AgentCompactReading, type AgentEscapedReading, type AgentExploreReading,
   type AgentReadingAbsent, type AgentReadingRules, type AgentReadingsWeek, type StartPart, type AgentReworkReading, type ReworkClass,
   type TokenTotals } from "@waterplane/shared";
 
@@ -57,6 +57,8 @@ export interface ConvSummary {
   wk: Record<string, WeekTally>;
   /** Compaction boundaries in the log. */
   cp: number;
+  /** `cp` by cause (shared `compactCause`); absent when there were none. */
+  cc?: Partial<CompactCauses>;
   /** A `git commit` Bash call whose result was not an error. */
   cm?: 1;
   /** Workflow run ids (`wf_…`) launched from a `review-repair` script. */
@@ -206,7 +208,7 @@ export const RULES: AgentReadingRules = {
   rework:
     "Rework = a conversation whose first prompt or title says fix, repair, broken, again, bug, regression, revert or not working, plus every agent of a review-repair workflow run. Feature = a prompt that opens with add, build, implement, create, introduce, make, new, support, design or write and has none of those words. Everything else is unknown, never feature. Tokens are filed under the week they were spent; subagents under their conversation's class.",
   compact:
-    "Compactions per session that ran a git commit that did not error, counted in the week the session's log last moved. The same count over every session that week stands beside it.",
+    "Compactions per session that ran a git commit that did not error, counted in the week the session's log last moved. The same count over every session that week stands beside it. Why each happened: window full = automatic, less than 15 minutes after the last message or tool result; idle = automatic, 50 to 60 minutes after it (Claude Code compacts a large conversation just before its 1-hour cache expires); manual = /compact; unclear = anything else. Only window full is context pressure.",
   spend:
     "Requests and list-price dollars the token ledger filed under this repo (its worktrees folded in) on the days of this week, subagents included — the same rows as the token-stats screen's By repo. Dollars are a counterfactual off the ledger's one dated price table, not a bill; a request on a model with no price adds no dollars, so the price per request divides by priced requests only. Context per request is the input side (fresh input + cache read + cache write) over every request.",
   activity:
@@ -401,13 +403,25 @@ function reworkOf(convs: readonly ResolvedConv[], week: string): AgentReworkRead
   };
 }
 
+/** Compactions by cause; one whose summary names no cause is `unclear`, so the four always add up to the total. */
+function causesOf(convs: readonly ResolvedConv[]): CompactCauses {
+  const by = zeroCompactCauses();
+  for (const { conv } of convs) {
+    const c = conv.cc ?? {};
+    const named = (c.full ?? 0) + (c.idle ?? 0) + (c.manual ?? 0);
+    by.full += c.full ?? 0; by.idle += c.idle ?? 0; by.manual += c.manual ?? 0;
+    by.unclear += Math.max(0, conv.cp - named);
+  }
+  return by;
+}
+
 function compactOf(convs: readonly ResolvedConv[], week: string): AgentCompactReading | AgentReadingAbsent {
   const ended = convs.filter(({ conv }) => conv.t1 !== undefined && weekOfMs(conv.t1) === week);
   if (!ended.length) return absent("No session in this repo ran this week.");
   const committed = ended.filter(({ conv }) => conv.cm);
   const sum = (xs: readonly ResolvedConv[]) => xs.reduce((n, { conv }) => n + conv.cp, 0);
   if (!committed.length) return absent(`None of the ${ended.length} session${ended.length === 1 ? "" : "s"} this week ran a git commit (${sum(ended)} compaction${sum(ended) === 1 ? "" : "s"} across them).`);
-  return { committed: committed.length, compactions: sum(committed), sessionsAll: ended.length, compactionsAll: sum(ended) };
+  return { committed: committed.length, compactions: sum(committed), sessionsAll: ended.length, compactionsAll: sum(ended), by: causesOf(committed), byAll: causesOf(ended) };
 }
 
 function escapedOf(e: EscapedInputs, week: string): AgentEscapedReading {

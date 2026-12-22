@@ -1,4 +1,4 @@
-/** The Settings entry: a door in Tools & diagnostics' rack, beside *updates* — the durable way to the sheet. */
+/** The Settings entry: a door in Phone and offline's rack — the durable way to the sheet. */
 import { Sparkles } from "lucide-react";
 import { SetAction } from "../../SettingsKit";
 import { openWhatsNew } from "./actions";

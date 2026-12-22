@@ -605,3 +605,8 @@ button.notif-dl:active { background: var(--raise); border-radius: var(--r-8); }
 [data-counts="off"] .notif-badge, [data-counts="off"] .count-badge { display: none; }
 /* The ☰ button's sum wears the bell's grey, not the accent: one look for "this many waiting". */
 .mic-badge.count-badge { background: var(--muted); color: var(--bg); }
+
+/* *This desktop*'s agent graph: the window chips, then Older on the left and Newer / Now on the right. */
+.fchips.lrt-agents-spans { padding: 0; margin: 0 0 var(--sp-2) -3px; }
+.lrt-agents-nav { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-6); margin: 0 0 var(--sp-6); }
+.lrt-agents-nav-new { display: inline-flex; gap: var(--sp-4); margin-left: auto; }

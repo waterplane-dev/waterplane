@@ -127,6 +127,8 @@ function build(caps: DeriveIn["caps"], facts: BackendFacts, sources: BackendSour
       contextSeries: store("transcript") !== null || screen("context") === "context-meter" || askSource("transcript") || askSource("context"),
       permissionModes: [...caps.permissionModes],
       // 2.2: only where the descriptor declares a narrower launch set — claude's frame does not move.
+      ...(caps.modeWords ? { modeWords: caps.modeWords } : {}),
+      ...(sources?.turns?.stop ? { stop: true } : {}),
       ...(caps.launchModes ? { launchModes: [...caps.launchModes] } : {}),
       ...(caps.spendUnit ? { spendUnit: caps.spendUnit } : {}),
       // v2 additions: ABSENT where no provider answers (absent = not offered on the phone; an

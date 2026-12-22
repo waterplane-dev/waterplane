@@ -257,6 +257,11 @@ test("routeLanding: every branch of the routing effect and what it files", async
   assert.deepEqual(routeLanding([L, sc, sheetSend], 2, p, false, -1), { kind: "replace", how: "push" });
   // ...but a SHEET over Send (the annotator, the gallery) still stacks: it returns to the seeded sheet
   assert.deepEqual(routeLanding([L, sc, sheetSend], 2, S(null, "gallery"), false, -1), { kind: "push", how: "push" });
+  // the combine question, answered, gives its entry to the annotator: one close then lands on Send (R-plugins-071)
+  const combine = S(null, "collage"), image = S(null, "image");
+  assert.deepEqual(routeLanding([L, sheetSend, combine], 2, image, false, -1), { kind: "replace", how: "push" });
+  assert.deepEqual(routeLanding([L, sheetSend, combine], 2, S(null, "gallery"), false, -1), { kind: "push", how: "push" });
+  assert.deepEqual(routeLanding([L, sheetSend], 1, image, false, -1), { kind: "push", how: "push" });
   // the pending screen becoming its session renames its entry — only for THAT adoption
   assert.deepEqual(routeLanding([L, sc, p], 2, live, false, -1, { from: "pending:a1", to: "demo-7" }), { kind: "rename", how: "stay" });
   assert.deepEqual(routeLanding([L, sc, p], 2, live, false, -1), { kind: "push", how: "push" }, "a tap onto another session is a push");

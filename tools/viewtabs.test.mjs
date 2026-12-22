@@ -30,8 +30,23 @@ const ALLOWED = {
   "packages/web/src/features/whatsnew/WhatsNewSheet.tsx": [1, "MODE: which release's notes the same reader shows"],
   "packages/web/src/features/skills/SkillsSheet.tsx": [1, "MODE: sort order of the same skill rows"],
   "packages/vscode/webview/HealthView.tsx": [1, "MODE: which scope's series the same chart draws"],
+  "packages/web/src/AgentsSection.tsx": [1, "MODE: how much time the same agent-count graph shows"],
   "packages/web/src/kit/ViewTabs.tsx": [1, "the doc comment naming the pill it replaces"],
 };
+
+/** An extension lists its own rows in `<ext>/web/viewtabs.json` ({"File.tsx": [count, why]}), so a
+ *  private extension's sites never have to be named in this public file. */
+function extensionRows() {
+  const out = {};
+  const ext = join(ROOT, "packages/extensions");
+  for (const id of readdirSync(ext)) {
+    const f = join(ext, id, "web", "viewtabs.json");
+    if (!existsSync(f)) continue;
+    for (const [file, row] of Object.entries(JSON.parse(readFileSync(f, "utf8")))) out[`packages/extensions/${id}/web/${file}`] = row;
+  }
+  return out;
+}
+Object.assign(ALLOWED, extensionRows());
 
 function* walk(dir) {
   if (!existsSync(dir)) return;

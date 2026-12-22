@@ -52,7 +52,7 @@ function parts(backends: BackendInfo[] | null, cur: SessionInfo, canSlash: boole
   // otherwise the mode is a launch-time choice and `modesReason` says so.
   const modes = liveModesHere(backends, cur.backend) ? permModeChoices(backends, cur.backend) : [];
   return {
-    rows: modeRows(modes, cur, runsClaudeTui(backends, cur.backend)),
+    rows: modeRows(modes, cur, runsClaudeTui(backends, cur.backend), backendInfo(backends, cur.backend)?.caps.modeWords),
     // Ultracode is `/effort ultracode` in claude's TUI, whatever else can switch modes.
     ultraOk: modes.length > 0 && runsClaudeTui(backends, cur.backend) && canSlash && effortChoices(backends, cur.backend).length > 0,
     // Fast mode is `/fast on|off` in claude's TUI.
@@ -80,6 +80,7 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
   const switching = useModeSwitch(cur.id);
   const { rows, ultraOk, fastOk } = parts(backends, cur, canSlash);
   const now = modeNow(cur);
+  const words = backendInfo(backends, cur.backend)?.caps.modeWords;
   if (rows.length === 0 && !ultraOk && !fastOk) {
     // Not a vanished section: where the picker would be, the sentence says why it is not
     // (a shell has no agent to switch, so it says nothing).
@@ -90,18 +91,18 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
   const send = (mode: PermissionMode) => {
     track(`action:mode.${mode}`);
     if (liveAsk({ t: "session.mode", id: cur.id, mode }, "no connection — a mode switch is never queued; try again when the link is back")) {
-      beginModeSwitch(cur.id, mode);
+      beginModeSwitch(cur.id, mode, words);
     }
   };
   const pick = async (mode: PermissionMode) => {
-    const t = modeTap(mode, now);
+    const t = modeTap(mode, now, words);
     if (t.kind === "none") { showToast(t.say); return; }
     if (t.kind === "confirm") {
       onClose();
       const ok = await askConfirm({
-        title: `Switch this session to ${modeTitle(mode)}?`,
+        title: `Switch this session to ${modeTitle(mode, words)}?`,
         lines: [...RISKY_PERM_WARNING.slice(0, 2), "This session only — new sessions keep their own launch mode."],
-        confirmLabel: `Switch to ${modeTitle(mode)}`,
+        confirmLabel: `Switch to ${modeTitle(mode, words)}`,
       });
       if (!ok) return;
     }
@@ -135,7 +136,7 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
     <div className="mode-sec">
       {rows.length > 0 && <>
         <div className="mode-head muted">{runsClaudeTui(backends, cur.backend) ? "Mode · shift+tab on the desktop" : "Mode"}</div>
-        <Hint className="mode-now">{modeNowText(now, runsClaudeTui(backends, cur.backend) ? undefined : (backendInfo(backends, cur.backend)?.label ?? "this backend"))}</Hint>
+        <Hint className="mode-now">{modeNowText(now, runsClaudeTui(backends, cur.backend) ? undefined : (backendInfo(backends, cur.backend)?.label ?? "this backend"), words)}</Hint>
         <div className="mode-rows" role="group" aria-label="permission mode">
           {rows.map((r) => {
             const isNow = now.mode === r.mode;

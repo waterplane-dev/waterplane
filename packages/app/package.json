@@ -24,6 +24,7 @@
     "@capacitor/cli": "^8.5.3"
   },
   "overrides": {
+    "plist": "^5.0.1",
     "uuid": "^11.1.1",
     "rimraf": {
       "glob": "^14.0.1"

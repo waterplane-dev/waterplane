@@ -84,7 +84,7 @@ test("an unanswered claude probe becomes a not-checked line, a signed-in one a p
 });
 
 test("autoCompactFor reads an injected disk and honours the env layer first", () => {
-  const read = (p) => (p.endsWith(join(".claude", "settings.json")) ? '{"autoCompactWindow":"300k"}' : null);
+  const read = (p) => (p.endsWith(join(".claude", "settings.json")) ? '{"autoCompactWindow":300000}' : null);
   const r = autoCompactFor("/wt", { env: undefined, userDir: "/u", read });
   assert.equal(r.source, "project");
   const e = autoCompactFor("/wt", { env: "200000", userDir: "/u", read });
@@ -272,8 +272,18 @@ test("R-metrics-088: getAll answers pending with done and total while the sweep 
   assert.equal(later.done, 2);
 });
 
+test("R-token-stats-012: an oversized per-model window in the repo's own file is that repo's finding, and a model asked for decides", () => {
+  const big = '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":900000}}}';
+  const read = (p) => (p === join("/wt", ".claude", "settings.json") ? big : p === join("/u", "settings.json") ? '{"autoCompactWindow":300000}' : null);
+  const env = { env: undefined, userDir: "/u", read };
+  const fact = autoCompactFact(autoCompactFor("/wt", env), { id: "auto-compact", label: "x", status: "warn", detail: "", fix: null }, autoCompactMachineFor(env));
+  assert.deepEqual(fact, { source: "project", status: "warn", machine: { source: "user", status: "pass" } });
+  assert.equal(autoCompactFor("/wt", { ...env, model: "claude-opus-5-5" }).value.tokens, 900_000);
+  assert.equal(autoCompactFor("/wt", { ...env, model: "claude-sonnet-5-5" }).value.tokens, 300_000);
+});
+
 test("the machine auto-compact reading is judged by the person's chosen window, as the repo check is", () => {
-  const read = (p) => (p.endsWith("settings.json") ? '{"autoCompactWindow":"800k"}' : null);
+  const read = (p) => (p.endsWith("settings.json") ? '{"autoCompactWindow":800000}' : null);
   const machine = autoCompactMachineFor({ env: undefined, userDir: "/u", read });
   const row = { id: "auto-compact", label: "x", status: "pass", detail: "", fix: null };
   assert.equal(autoCompactFact(machine, row, machine).machine.status, "warn", "800k is over the hard limit with no chosen default");

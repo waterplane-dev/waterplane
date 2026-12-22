@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BookOpen, GripVertical, List, Maximize2, Minimize2, Rabbit, Radar, Sparkles, Terminal as TerminalIcon } from "lucide-react";
 import type { BackendInfo, SessionInfo } from "@waterplane/shared";
-import { isShellBackend } from "../../backendCaps";
+import { backendInfo, isShellBackend } from "../../backendCaps";
 import { ZoomPair } from "../../ZoomPair";
 import { showToast } from "../../toast";
 import { ModelWheel } from "./ModelWheel";
@@ -182,7 +182,7 @@ export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerSho
         const badge = badgeMode(active);
         const ultra = ultraState(active.ultracode) === "on";
         const fast = active.fastMode === true;
-        const label = `model, effort and mode${badge ? ` — now ${modeTitle(badge)}` : ""}${ultra ? " — ultracode on" : ""}${fast ? " — fast mode on" : ""}`;
+        const label = `model, effort and mode${badge ? ` — now ${modeTitle(badge, backendInfo(wheel.backends, active.backend)?.caps.modeWords)}` : ""}${ultra ? " — ultracode on" : ""}${fast ? " — fast mode on" : ""}`;
         return (
           <Button ref={wheelBtn} className={[wheelOpen && "active", (badge || ultra || fast) && "mw-badged"].filter(Boolean).join(" ")} data-hint="term.modelwheel"
             onPointerDown={keepFocus}

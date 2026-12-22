@@ -170,7 +170,34 @@ export class WallSlice {
    * banner usually stays visible in the conversation above it, and counting
    * that would keep a resumed session "blocked" forever.
    */
-  checkLimit(s: Session): void {
+  /**
+   * The periodic sweep's ask (`LIMIT_SWEEP_MS`), and its one gate: the SCREEN is not scanned
+   * within `IDLE_PING_MS` of the last byte, so a scan never reads a half-drawn repaint.
+   *
+   * Two things are not held behind that gate.
+   *  - A session already marked BLOCKED. The other paths into `checkLimit` hang off silence, so one
+   *    that came back at the reset and worked for an hour straight, spinner repainting every frame,
+   *    wore "at limit" for the whole hour while visibly running.
+   *  - A backend's own `usage.wall` (`sourceOnly`). It is an answer, not a scan of ours, so a
+   *    repaint cannot tear it: a CLI that keeps retrying its provider repaints its spinner for as
+   *    long as the wall stands, and was never quiet enough to be asked about it.
+   *
+   * A session whose RESUME is in flight is carved back out of both, and that is load-bearing: a
+   * resume has just typed "continue", and between that echo and the CLI's answer the trimmed scan
+   * sees no banner while `attempts > 0` already holds, which is a clearing reason. Sweeping there
+   * clears the block a few hundred ms before the wall reprints, so the resume never returns a
+   * still-blocked verdict, the host-wide hold-off is never armed, and the rest of the queue walks
+   * into the same wall spending an attempt each (`e2e-limitqueue.mjs`); a source may as well still
+   * be stating the OLD wall. The verdict paths (`releaseResume`, the settle watchdog) ask instead.
+   */
+  sweepLimit(s: Session): void {
+    if (Date.now() - s.lastDataAt >= IDLE_PING_MS) { this.checkLimit(s); return; }
+    if (this.core.isResuming(s.info.id)) return;
+    this.checkLimit(s, !s.info.limit?.blocked);
+  }
+
+  /** `sourceOnly`: the screen is mid-repaint, so a walk that reaches a screen provider ends unanswered. */
+  checkLimit(s: Session, sourceOnly = false): void {
     if (!s.info.running) return;
     // No account, no account limit. A local model cannot be told to come back in
     // five hours, and a banner-shaped line printed by one must never be read as
@@ -186,7 +213,7 @@ export class WallSlice {
     // changes nothing — the screen is never read for a backend that did not list it.
     const providers = Array.isArray(s.backend.facts?.limits) ? s.backend.facts.limits : [];
     for (const p of providers) {
-      if (screenName(p) === "limit-ts") { this.checkLimitScreen(s); return; }
+      if (screenName(p) === "limit-ts") { if (!sourceOnly) this.checkLimitScreen(s); return; }
       if (isSourceProvider(p)) {
         const v = this.sourceWall(s);
         if (v) { this.applySourceWall(s, v); return; }

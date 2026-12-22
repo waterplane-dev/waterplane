@@ -62,6 +62,7 @@ import { TileRecorder, tileRecordEvery } from "./tilerecorder.js";
 import { haltRefusal } from "../halt.js";
 import { env } from "../env.js";
 import type { SessionOfProbes } from "./plugintoolkit/sessionof.js";
+import type { CompletionRequest, CompletionRun } from "../sidecar.js";
 import { hostStateDir } from "../branddirs.js";
 import { AUTO_PROBE_EVERY_MS, autoWhy, cachedProbe, writeProbeCache, type AutoProbes } from "./pluginauto.js";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
@@ -157,6 +158,8 @@ export interface RegistryDeps {
   sessions: SessionManager;
   decision(row: DecisionLogEntry): void;
   meter(e: { service: string; model: string; kind: string; inTok: number; outTok: number; ts: number }): void;
+  /** Test seam over `api.askModel`'s paid call. Absent ⇒ `sidecar.ts`'s `runCompletionTask`. */
+  complete?(req: CompletionRequest): Promise<CompletionRun>;
   notify: Notify;
   /** `api.notifyDone` — settle every waiting attention item `plugin` filed under the (already
    *  namespaced) `tag`. Never reaches another plugin's item or a core one. Absent ⇒ a no-op. */

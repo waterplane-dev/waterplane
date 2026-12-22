@@ -1,4 +1,5 @@
 import { dateTimeText, dayText } from "../dateFmt.ts";
+export { fileTimesText } from "../dateFmt.ts";
 import { BRAND, type RepoTarget } from "@waterplane/shared";
 import type { ArtifactKind, FileEntry } from "../api";
 
@@ -139,6 +140,4 @@ export function fmtCreated(ms: number): string {
   if (hr < 24) return `${hr}h ago`;
   return dayText(ms);
 }
-export function fmtCreatedFull(ms: number): string {
-  return ms ? dateTimeText(ms) : "";
-}
+export const fmtCreatedFull = (ms: number): string => (ms ? dateTimeText(ms) : "");

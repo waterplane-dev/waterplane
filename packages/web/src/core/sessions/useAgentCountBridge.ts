@@ -1,10 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { SessionInfo } from "@waterplane/shared";
-import { isMcpTask } from "@waterplane/shared";
+import { agentRowOf } from "@waterplane/shared";
 import { agentLevel, agentWarnText, countAgents, levelRose, noteAgentCount, type AgentLevel } from "../../agentCount";
-import { sessionStatus } from "../../sessionFacts";
 import { shownRepo, tabLabel } from "../../sessionTabs";
-import type { BackendList } from "../../backendCaps";
+import { isShellBackend, type BackendList } from "../../backendCaps";
 import { showToast } from "../../toast";
 import { usePref } from "../prefs";
 
@@ -24,16 +23,16 @@ export function useAgentCountBridge(ctx: UseAgentCountBridgeCtx) {
   const cfg = usePref("agentWarn");
   const level = useRef<AgentLevel>("ok");
   useEffect(() => {
-    // "Working" is the row badge's own call (`sessionStatus`), narrowed to a
-    // main loop mid-turn: a session `coding` only because of agents under it
-    // is counted through those agents, never twice.
+    // The rule is shared with the desktop's own record (`agentRowOf`): a main
+    // loop mid-turn by the row badge's call, and the subagents under it minus
+    // backgrounded MCP calls — so the strip and the recorded line agree.
     const rows = sessions.map((s) => {
       const repo = sessionRepoName(s);
+      const r = agentRowOf(s, isShellBackend(backends, s.backend));
       return {
         id: s.id, label: tabLabel(s, repo, shownRepo(repo)), repo,
-        working: !s.idle && sessionStatus(s, backends) === "coding",
-        // A backgrounded MCP call is one tool call, not a model running: not in the parallel-agent count.
-        agents: s.running ? (s.agents ?? []).filter((a) => !isMcpTask(a)).map((a) => ({ what: a.what, model: a.model, startedAt: a.startedAt })) : [],
+        working: r.working,
+        agents: r.agents.map((a) => ({ what: a.what, model: a.model, startedAt: a.startedAt })),
       };
     });
     const c = countAgents(rows.map((r) => ({ working: r.working, agents: r.agents.length })));

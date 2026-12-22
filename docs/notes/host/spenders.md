@@ -431,6 +431,24 @@ spelled exactly once) and by `scripts/e2e-sidecar.mjs` and `scripts/e2e-naming.m
 a real daemon against a ten-line Node stub speaking `/chat/completions` — so CI needs no
 ollama, no model download and no GPU.
 
+### `api.askModel` — a plugin's cheap one-shot completion (`plugins/pluginask.ts`, plugin API 2.22)
+
+A plugin that needs a short answer from a model (turn a sentence into a JSON object, say) asks the host
+rather than shipping its own client, so the call keeps the rules every unattended spend here keeps.
+It is `runCompletionTask` in `sidecar/sidecartasks.ts`: `runSummaryTask`'s routing knob (`summary`) and
+argv, none dropped, plus `--thinking disabled` (the `sidecarname.ts` measurement). It differs in two
+ways, both because the answer is DATA: the text is trimmed and capped (`maxChars`, default 4000, at most
+16000), never squashed by `tidy()`, which would break a JSON answer; and every failure is a sentence
+(halt, refused route, account block, an errored envelope, a timeout, an empty answer) instead of the
+`""` the tab-name callers read as "leave it alone", because a person is usually waiting on the result.
+The CLI's own error text is not handed on.
+
+`pluginask.ts` refuses empty or oversized input and a halt BEFORE spending, runs in a private folder
+under the OS temp dir so no repo's CLAUDE.md rides along, meters each answered call as
+`kind: "plugin:<id>"` (input = input + cache tokens), never logs the words, and never rejects. A plugin
+switched off gets a sentence. It decides nothing: what the answer means is the plugin's. Pinned by
+`packages/host/test/pluginaskmodel.test.mjs`.
+
 ### Smart pick — removed 2026-10-16
 
 An opt-in, per-repo, unattended `claude -p` pass used to run right before a backlog item fired and

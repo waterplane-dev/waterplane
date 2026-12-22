@@ -40,7 +40,7 @@ export interface TurnSource {
     started(at: number, facts?: TurnFacts): void; // a user message was accepted
     ended(at: number, facts?: TurnFacts): void;   // ONE per turn (with `verifyEnds`: the CLI ASKING to end it)
     ready(facts?: TurnFacts): void;               // session reachable and idle
-    /** The CLI named its own conversation id after attach (claude: `SessionStart.session_id`). */
+    /** The CLI named its own conversation id after attach (claude: `SessionStart.session_id`), and again when the pane moves to another one: the newest id is the one a resume reopens. */
     identified?(backendSessionId: string): void;
   }): () => void;
   /**
@@ -51,6 +51,8 @@ export interface TurnSource {
    * working-line reader was written for. Absent ⇒ `ended` is believed outright.
    */
   readonly verifyEnds?: boolean;
+  /** 2.20: stop the running turn through the CLI's own server. Absent, or `ok: false`, ⇒ the host presses Esc. */
+  stop?(s: SourceSession): Promise<{ ok: boolean; reason?: string }>;
 }
 
 /** A dialog as the CLI itself posed it. `DetectedPrompt` is the WIRE shape; this is the source's. */
@@ -314,6 +316,8 @@ export interface SourceCommand {
 export interface CommandSource {
   /** The commands for a session in `cwd`. Null = cannot say. */
   list(cwd: string): Promise<SourceCommand[] | null>;
+  /** 2.20: run a typed `/command` through the CLI's own server. Null = not this one: the host types it. */
+  run?(s: SourceSession, text: string): Promise<{ ok: boolean; reason?: string } | null>;
 }
 
 export interface BackendSources {

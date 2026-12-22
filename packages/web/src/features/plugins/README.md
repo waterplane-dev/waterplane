@@ -70,10 +70,16 @@ picture the desktop keeps to "now", with older/newer steps (at either end the st
 the person starts scrubbing; a picture is `GET …/history/:entryId` through `nfetch` (not an opaque-read route, so never an
 `<img src>`), turned into an object URL kept in a 40-picture in-memory LRU that revokes what it drops, the shown one's neighbours
 fetched ahead; while dragging only the picture where the finger rests 120 ms is fetched (`tileHistoryActions.ts`). Looking back
-shows when that picture was on screen, its label and `shows`, and "back to live"; the lines and buttons below stay live, the
+shows when that picture was on screen, its label, its app and device (`about`, 2.21) or `shows`, and "back to live"; the lines and buttons below stay live, the
 picture is capped lower so that row stays on screen, a list landing mid-drag waits for the finger's release, and the 2 s loop
 waits meanwhile (`setTileLookingBack` → `shouldPoll`; "Auto-update paused." when it was on). No past = no slider; no past and not recorded = one line why.
 Mapping, words and the LRU are `tileHistoryLogic.ts`, node-tested.
+**To the annotator** (R-plugins-071, `TilePicks.tsx`): *select* copies the bytes of the picture shown (live or past) into
+`picks`, one in-memory selection over every tile with `tilePickActions.ts` as its one writer; *annotate* hands the files and
+their words (`pickFacts` in `tilePicksLogic.ts`, node-tested: simulator, app, device, time; R-plugins-073) to `files.attachFiles` (session on screen) or, after
+`nav.openSend`, `files.annotate` (a card on Home, `enlargedAt`). The selection is emptied at the hand-over. A past picture goes
+by its ENTRY, never by the pixels on screen (while it loads, the one before it is still drawn), and carries no status lines: those
+describe now.
 **Two-tap actions** (2.15, R-plugins-055): a manifest action with `confirm` is drawn as `SetAction confirm=…`, the
 settings row's `ConfirmButton` (first tap arms it red with the sentence, second runs it, it disarms by itself) in
 Settings and beside the enlarged picture, where the armed sentence also says "In use by <names>." (`actionConfirmWords`).

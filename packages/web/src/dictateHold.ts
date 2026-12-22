@@ -63,6 +63,10 @@ export interface HeldClip {
   told?: boolean;
   /** The person answered *Send unread* for these words (`ArmedSend`). */
   armed?: ArmedSend;
+  /** A box that is the same box after a remount or a reload (`VoiceBox.home`,
+   *  e.g. an extension screen's one box): words whose own mic has gone land in any box
+   *  of that home on screen, instead of being rescued. */
+  home?: string;
 }
 
 /**

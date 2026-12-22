@@ -27,7 +27,7 @@ const { detectLimitText } = await import("../dist/limit.js");
 const { stripAnsi } = await import("../dist/prompt.js");
 const { resolveBackend } = await import("../dist/backends/index.js");
 const { setLiveSourceLookup } = await import("../dist/livesources.js");
-const { LIMIT_RESET_BUFFER_MS } = await import("../dist/sessions/knobs.js");
+const { LIMIT_RESET_BUFFER_MS, IDLE_PING_MS } = await import("../dist/sessions/knobs.js");
 
 const root = mkdtempSync(join(tmpdir(), "wp-limitsslot-"));
 after(() => { setLiveSourceLookup(null); rmSync(root, { recursive: true, force: true }); });
@@ -46,10 +46,11 @@ function harness(backend) {
   const events = [];
   const sessions = new Map();
   const timers = [];
+  let resuming = false;
   const base = {
     root, sessions,
     emit: (ev, _id, info, phase) => { events.push(ev === "limit" ? `limit:${phase}` : ev); return true; },
-    isResuming: () => false,
+    isResuming: () => resuming,
     resumeQueue: () => [],
     resumeHoldUntil: () => 0,
   };
@@ -57,12 +58,12 @@ function harness(backend) {
   const wall = new WallSlice(core);
   const s = {
     info: { id: "s1", cwd: root, running: true, title: "demo", ...(hasAccountLimit(backend) ? { limit: wall.newLimitState() } : {}) },
-    backend, scrollback: "", spawnedAt: Date.now(),
+    backend, scrollback: "", spawnedAt: Date.now(), lastDataAt: 0,
   };
   sessions.set("s1", s);
   const done = () => { wall.clearLimitTimer(s); for (const t of timers) clearTimeout(t); };
   after(done);
-  return { wall, s, events, done };
+  return { wall, s, events, done, resuming: (on) => { resuming = on; } };
 }
 
 const outcome = (s, events) => {
@@ -267,5 +268,77 @@ test("hasAccountLimit: a {source} limits provider counts only with a wall to ask
   const h = harness(acme());
   assert.equal(h.s.info.limit, undefined, "absent, never an unblocked limit");
   h.wall.checkLimit(h.s); // must not throw
+  h.done();
+});
+
+// ── the sweep's quiet-screen gate (`sweepLimit`) ──────────────────────────────
+// `Infinity` is a screen that never goes quiet: a spinner repainting every 80 ms.
+const REPAINTING = Infinity;
+
+test("sweep: a source's wall is marked and lifted while the screen never goes quiet (R-integrations-015)", () => {
+  let v = null;
+  const h = harness(acme({ wall: () => v }));
+  live(h);
+  h.s.lastDataAt = REPAINTING;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, false, "null is no answer");
+  v = { blocked: true, why: "retrying" };
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, true);
+  assert.equal(h.s.info.limit.needsYou, "retrying");
+  v = null;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, true, "a source that cannot say lifts nothing");
+  v = { blocked: false, why: "served" };
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, false);
+  assert.equal(h.s.info.limit.needsYou, undefined);
+  assert.ok(h.events.includes("limit:resumed"));
+  h.done();
+});
+
+test("sweep: claude's screen is not scanned until it has been quiet for IDLE_PING_MS", () => {
+  const h = harness(claude);
+  h.s.scrollback = `${WALL}\r\n❯ `;
+  h.s.lastDataAt = REPAINTING;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, false);
+  assert.deepEqual(h.events, []);
+  h.s.lastDataAt = Date.now() - IDLE_PING_MS;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, true);
+  // Blocked and repainting: still asked, so a session back at work loses the badge.
+  h.s.lastDataAt = REPAINTING;
+  h.s.scrollback = "x".repeat(7000);
+  h.s.info.turnStartedAt = h.s.info.limit.blockedSince + 1;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, false);
+  h.done();
+});
+
+test("sweep: mid-repaint, a source with no answer does not fall through to a listed screen", () => {
+  const h = harness(acme({ wall: () => null, facts: { turns: [{ source: true }], limits: [{ source: true }, { screen: "limit-ts" }] } }));
+  live(h);
+  h.s.scrollback = `${WALL}\r\n❯ `;
+  h.s.lastDataAt = REPAINTING;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, false);
+  h.s.lastDataAt = 0;
+  h.wall.sweepLimit(h.s);
+  assert.equal(h.s.info.limit.blocked, true, "quiet: the screen provider answers as before");
+  h.done();
+});
+
+test("sweep: a resume in flight on a repainting screen is left to its own verdict paths", () => {
+  let asked = 0;
+  const h = harness(acme({ wall: () => { asked++; return { blocked: true, why: "the old wall" }; } }));
+  live(h);
+  h.resuming(true);
+  h.s.lastDataAt = REPAINTING;
+  h.wall.sweepLimit(h.s);
+  assert.equal(asked, 0);
+  h.resuming(false);
+  h.wall.sweepLimit(h.s);
+  assert.equal(asked, 1);
   h.done();
 });

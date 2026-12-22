@@ -403,6 +403,14 @@ public class ShellLinkService extends Service {
 
     /** Called from {@link MainActivity}'s lifecycle. See {@link #APP_FOREGROUND}. In front,
      *  the relay starts no new send from this moment ({@link #pumpRelay} asks first). */
+    /** One line in EVERY desktop's link log, for an event of the app rather than of one link
+     *  (the page reloading, its renderer gone). Nothing when the service is not running. */
+    static void noteAll(String ev, @Nullable String detail) {
+        ShellLinkService s = instance;
+        if (s == null) return;
+        for (Link l : s.links) l.log(ev, detail);
+    }
+
     static void setAppForeground(boolean foreground) {
         boolean was = APP_FOREGROUND.getAndSet(foreground);
         if (foreground) {

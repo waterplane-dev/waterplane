@@ -5,6 +5,29 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.48
+
+### New
+
+- **You can set when Claude Code auto-compacts.** A button beside /compact sets the window for this repo or every repo, checks it against Claude Code's own /context, and warns when a setting is not working.
+- **The agents graph now goes back weeks.** The desktop records how many agents are running and keeps 90 days, so you can pick a range from an hour to 90 days and step through it.
+- **Simulator pictures can go straight to the annotator.** Select live or past pictures in an enlarged tile. Each takes its details along, including the app and device where the simulator reports them.
+- **Dictation pauses your music or podcast.** Playback resumes when the mic closes. This needs the new Android app.
+- **Messages from another Claude session have their own card.** It names the sender instead of showing raw tags as your own words.
+- **New files say when they were made or changed.** The times appear in the new-files strip and the full-screen viewer.
+- **The launcher asks once about a GitHub star.** It waits for a week and 20 prompts of real use, and either answer ends it.
+
+### Fixed
+
+- **Ultracode and the mode now update during a turn.** A long list of agents no longer hides the mode.
+- **Checklists in an answer no longer turn into buttons** while shells or agents are running.
+- **An answered question no longer shows as "asked you"** while the work carries on.
+- **The context chart no longer mistakes an idle compaction for the limit.** Agent readings also count full-window, idle and manual compactions separately.
+- **A blank screen after returning to the Android app now recovers.** This needs the new app.
+- **Marking several photos one by one no longer fails to decode them as easily,** and Back no longer passes through empty screens afterwards.
+- **Links that opened in a browser are no longer reported as failed.**
+- **A repo keeps its main checkout's name** when a linked worktree sits beside it.
+
 ## 0.1.47
 
 ### New

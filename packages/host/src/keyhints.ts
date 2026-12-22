@@ -38,10 +38,8 @@
  * Degrades to an empty list, never to a key the screen did not name.
  */
 import { KEY_HINT_MAX, keyHintBytes, type KeyHint } from "@waterplane/shared";
-import { composerFrame } from "./permmode.js";
+import { composerFrame, footerRows } from "./permmode.js";
 
-/** Rows under the composer that can still be its footer (`permmode.ts`'s). */
-const MAX_FOOTER_ROWS = 6;
 /** Rows from the bottom a picker's key line can sit in. */
 const PICKER_ROWS = 3;
 
@@ -93,8 +91,7 @@ export function readKeyHints(screen: string): KeyHint[] {
   const frame = composerFrame(rows);
   let scan: string[];
   if (frame) {
-    scan = rows.slice(frame.bottom + 1).filter((r) => r.trim());
-    if (scan.length > MAX_FOOTER_ROWS) return [];
+    scan = footerRows(rows, frame) ?? [];
   } else {
     scan = rows.filter((r) => r.trim()).slice(-PICKER_ROWS);
   }

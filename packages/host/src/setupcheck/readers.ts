@@ -18,7 +18,7 @@ export const readFromDisk: ReadText = (p) => { try { return readFileSync(p, "utf
 /** The repo file the `auto-compact` fix writes. */
 export const PROJECT_SETTINGS_REL = ".claude/settings.json";
 
-export interface AutoCompactEnv { env?: string | undefined; userDir?: string; read?: ReadText }
+export interface AutoCompactEnv { env?: string | undefined; userDir?: string; read?: ReadText; /** Ask for one model: its `modelSettings` window then decides. */ model?: string | null }
 
 /**
  * The `autoCompactWindow` a claude session the daemon spawns in this worktree would see, and where it
@@ -35,6 +35,7 @@ export function autoCompactFor(worktree: string, o: AutoCompactEnv = {}): AutoCo
     local: layer(join(worktree, ".claude", "settings.local.json")),
     project: layer(join(worktree, PROJECT_SETTINGS_REL)),
     user: layer(join(userDir, "settings.json")),
+    model: o.model ?? null,
   });
 }
 
@@ -47,12 +48,17 @@ export function autoCompactMachineFor(o: AutoCompactEnv = {}): AutoCompactResolu
   return resolveAutoCompact({ env: "env" in o ? o.env : process.env[AUTO_COMPACT_ENV], local: none, project: none, user: { path, text: read(path) } });
 }
 
+const verdictFact = (r: AutoCompactResolution, chosen?: string) => {
+  const { source, status } = autoCompactVerdict(r, chosen);
+  return { source, status };
+};
+
 /** The auto-compact fact: where it is decided and how the check judged it. Absent without a row. `chosen` is the person's own default window: the machine reading is judged by the same line as the repo check. */
 export function autoCompactFact(res: AutoCompactResolution, row: ComplianceCheck | undefined, machine?: AutoCompactResolution, chosen?: string): FindingFacts["autoCompact"] {
   if (!row) return undefined;
   return {
-    source: res.source, status: row.status === "pass" ? "pass" : "warn",
-    ...(machine ? { machine: { source: machine.source, status: autoCompactVerdict(machine, chosen).status } } : {}),
+    source: autoCompactVerdict(res, chosen).source, status: row.status === "pass" ? "pass" : "warn",
+    ...(machine ? { machine: verdictFact(machine, chosen) } : {}),
   };
 }
 

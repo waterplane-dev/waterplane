@@ -205,3 +205,46 @@ export interface LedgerViewParts {
   /** The span a section is showing, repeated in its head. */
   ScopeTag: ComponentType<{ children: ReactNode; muted?: boolean }>;
 }
+
+/**
+ * One line another extension adds to an APPROVAL card (a card that asks the person to approve
+ * something, drawn by the extension that owns the ask): a fact the person should see before they
+ * approve, never a gate. The card's owner draws every contributed line under its own facts, naming
+ * none; the contributor never sees the card. A line refuses nothing and delays nothing ("nothing
+ * applies itself"): it is words beside the verbs.
+ */
+export interface ApprovalLineDef {
+  id: string;
+  /** Lower first, then registry order. Default 0. */
+  order?: number;
+  /**
+   * A React hook (called once per drawn card, every render, in a stable order): the line now, or null
+   * for no line. May use its own stores and a ticking clock. A throw drops the line, said once.
+   */
+  useLine(): ApprovalLine | null;
+  /**
+   * The signed bytes this line rests on, verbatim as the contributor received them, or null: for an
+   * approver that verifies them itself (a native check beside the fingerprint prompt). Never parsed
+   * or re-serialised on the way. A throw reads as null.
+   */
+  attestation?(): string | null;
+}
+
+/** A contributed approval line as drawn. `tone`: `quiet` (a fact, no alarm), `ok`, `warn` (worth a look). */
+export interface ApprovalLine {
+  text: string;
+  tone: "quiet" | "ok" | "warn";
+  /** A tap on the line opens the contributor's own screen; absent = not tappable. */
+  open?: () => void;
+  /** Long-press words: what the line is and what a tap does. */
+  title?: string;
+}
+
+/** A contributed approval line's def, keyed, as the card's owner reads it (`approvalLines` in the SDK). */
+export interface ApprovalLineEntry {
+  /** `<manifest id>:<def id>`, for React. */
+  key: string;
+  feature: string;
+  useLine(): ApprovalLine | null;
+  attestation(): string | null;
+}

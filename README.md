@@ -380,6 +380,7 @@ Taps count from Home; a dash means no journey has measured it yet.
 | Answer a pasted list | the session ☰ menu › **Answer the list** | Answer the list | - |
 | Build an APK and install it | a repo row › **Build** | Build - repo | 1 |
 | Change the model | the session ☰ menu › **Switch model** | Switch model | - |
+| Change when conversations compact | the context screen › **auto-compact** | Auto-compact | - |
 | Check this repo's setup | a repo row's More › **Setup & health** | Setup & health › This repo | 2 |
 | Commit and push | a repo row › **Changes** | Changes - repo | 1 |
 | Connect a second desktop | Settings › **Desktops**; or the Desktops screen › **Add a desktop** | Desktops; Add a desktop | 3 |

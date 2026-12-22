@@ -12,6 +12,8 @@ import { hostStoreDir } from "../hoststore.js";
 import { dismissStoreLoss } from "../jsonstore.js";
 import { BACKENDS, DEFAULT_BACKEND, backendInfos, derive, storeReaderFor } from "../backends/index.js";
 import { localUsageDoc } from "../localusage.js";
+import { cleanModel, readCompactSettings, writeCompactSettings } from "../compactsettings.js";
+import { invalidateSetupCheck } from "../setupcheck/store.js";
 import { localSliceLedger, modelOwner, readUserPrices, rememberCatalogues } from "../localledger.js";
 import { json, readJson } from "./apiio.js";
 import { route, type ApiEntry } from "./apitable.js";
@@ -228,6 +230,30 @@ export const STATS_ROUTES: readonly ApiEntry[] = [
       return true;
     }
     json(res, dismissStoreLoss(id));
+    return true;
+  }),
+  // The auto-compact settings sheet (`compactsettings.ts`): one repo's and every repo's window and
+  // idle switch, proven by the CLI's own free `/context`. The directory goes through the one gate.
+  route("GET", "/api/compact-settings", async ({ res, url }, ctx) => {
+    const cwd = await ctx.containRepoDir(url.searchParams.get("cwd"));
+    if (!cwd) { json(res, { ok: false, error: "not a repo this desktop lists" }, 400); return true; }
+    const doc = await readCompactSettings(cwd, cleanModel(url.searchParams.get("model")), { force: url.searchParams.get("force") === "1" });
+    json(res, { ok: true, doc });
+    return true;
+  }),
+  route("POST", "/api/compact-settings", async ({ req, res }, ctx) => {
+    const b = await readJson(req);
+    const cwd = await ctx.containRepoDir(typeof b?.cwd === "string" ? b.cwd : null);
+    if (!cwd) { json(res, { ok: false, error: "not a repo this desktop lists" }, 400); return true; }
+    const scope = b?.scope === "user" ? "user" : b?.scope === "repo" ? "repo" : null;
+    if (!scope) { json(res, { ok: false, error: "scope must be repo or user" }, 400); return true; }
+    const r = await writeCompactSettings({
+      cwd, scope, model: cleanModel(b?.model),
+      ...("window" in (b ?? {}) ? { window: typeof b.window === "string" ? b.window : null } : {}),
+      ...("idle" in (b ?? {}) ? { idle: typeof b.idle === "boolean" ? b.idle : null } : {}),
+    });
+    if (r.ok) invalidateSetupCheck();
+    json(res, r, r.ok ? 200 : 400);
     return true;
   }),
 ];

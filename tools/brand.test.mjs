@@ -30,7 +30,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { Linter } from "eslint";
@@ -51,6 +51,15 @@ const LEGACY_BASELINE = 51;
 
 const BRAND_FILE = "packages/shared/src/brand.ts";
 
+/** `[dir, regexes]` per extension whose `publictree.json` lists `brandSpelling` files (see below). */
+const PRIVATE_BRAND_OK = readdirSync(join(ROOT, "packages/extensions"), { withFileTypes: true }).flatMap((d) => {
+  if (!d.isDirectory()) return [];
+  try {
+    const doc = JSON.parse(readFileSync(join(ROOT, "packages/extensions", d.name, "publictree.json"), "utf8"));
+    return Array.isArray(doc.brandSpelling) ? [[`packages/extensions/${d.name}/`, doc.brandSpelling.map((x) => new RegExp(x))]] : [];
+  } catch { return []; }
+});
+
 /** Places that cannot import `brand.ts` and may spell the CURRENT name. Each is
  *  a checklist item for the next rename. */
 const CURRENT_NAME_ALLOWED = [
@@ -68,6 +77,8 @@ const CURRENT_NAME_ALLOWED = [
   // The probe pool is data (JSON cannot import BRAND), and its answers are this repo's real env knobs,
   // LaunchAgent label and domain: a lookup question must name the thing the answer is spelled as.
   (p) => p === ".waterplane-shared/probe.json",
+  // docs/analysis is private working notes (prototypes, scripts, timings) that ship nowhere: not in deploy/public-allowlist.txt.
+  (p) => p.startsWith("docs/analysis/"),
   (p) => p === "packages/app/capacitor.config.ts",
   (p) => p === "packages/app/android/app/build.gradle",
   (p) => p.startsWith("packages/app/android/app/src/") && /\/(strings\.xml|AndroidManifest\.xml)$|\.java$/.test(p),
@@ -107,6 +118,11 @@ const CURRENT_NAME_ALLOWED = [
   // A journey step that seeds a localStorage key inside page.evaluate (runs in the browser, cannot import BRAND).
   (p) => p === "scripts/ui/journey-phone-tabs-button.mjs",
   (p) => p.startsWith("packages/host/templates/"), // copied verbatim into a person's new repo; cannot import BRAND        // diagrams: prose drawn as a picture, cannot import BRAND
+  // A private extension's own files that spell its documented env knobs, the header of the config it writes
+  // and a scratch-dir prefix as the person who reads them finds them. The files are listed in ITS
+  // `publictree.json` (`brandSpelling`, regexes relative to the extension): the private folder holds the
+  // names, so this public file never does.
+  (p) => PRIVATE_BRAND_OK.some(([dir, res]) => p.startsWith(dir) && res.some((re) => re.test(p.slice(dir.length)))),
   // Test fixtures: a test pins a name as a person would type it or find it on
   // disk; one that derived its expectation from BRAND could not catch BRAND
   // itself going wrong.
