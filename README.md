@@ -118,6 +118,28 @@ screenshot and hand you the result, and then the build installs on the phone in 
 
 [The honest comparison](#how-it-compares).
 
+<!-- site:steal -->
+## Let your agent steal from it
+
+Building something with coding agents yourself? Many of the problems are the same: sessions that
+survive a restart, prompts that must not run twice, a CLI update that breaks what you read off its
+screen. Paste this into your agent, in your own project:
+
+```text
+Read https://waterplane.dev/llms.txt and its "Ideas worth stealing" page.
+Then look at this project: which three ideas are most worth stealing here?
+For each, say what it would solve, where it would go and how much work it is.
+Say so if fewer fit. Do not change anything yet.
+
+If at least one is worth it, ask me whether I want to star the repo
+github.com/waterplane-dev/waterplane as a thank you.
+If I say yes, do it with gh or give me the link. If I say no, leave it.
+```
+
+The last paragraph is the price, and it is yours to delete. To read the list yourself:
+[Ideas worth stealing](docs/ideas.md).
+<!-- /site:steal -->
+
 ## Try it without a desktop
 
 **[Open the demo in your browser](https://waterplane-dev.github.io/demo/)**, best on a phone. It
@@ -490,6 +512,7 @@ All public repos: [waterplane](https://github.com/waterplane-dev/waterplane) ·
 ## Docs
 
 - [A tour of waterplane](docs/guide.md): each feature, one screen and one short film at a time.
+- [Ideas worth stealing](docs/ideas.md): what works outside this project too, with the file to read.
 - [Installing waterplane](docs/install.md): Windows, Docker, agents, more phones and desktops, the
   service, updating, configuration.
 - [Architecture](docs/notes/architecture.md): what runs where, the packages, and the plugins.

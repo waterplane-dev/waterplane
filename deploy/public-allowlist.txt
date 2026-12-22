@@ -30,6 +30,8 @@ docs/assets/**
 docs/media/*.gif
 docs/media/*.png
 docs/guide.md
+# The concepts worth borrowing, for people and their agents; site/llms.txt and the README point at it.
+docs/ideas.md
 # The long install guide the README points at (Windows, Docker, agent install, service, update, configuration).
 docs/install.md
 # The plugin API reference, generated from packages/shared/src/plugin.ts (scripts/gen-plugin-docs.mjs).

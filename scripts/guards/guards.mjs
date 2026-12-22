@@ -94,7 +94,7 @@ export const GUARDS = [
   { test: "screenfixtures", tier: "edit", paths: ["tools/screenfixtures.mjs", "packages/host/test/fixtures/**"] },
   { test: "capsqueeze", tier: "edit", paths: ["tools/capsqueeze.mjs", "tools/healthreadings.mjs", "tools/codelines.mjs"] }, // the decision; the staged-diff check itself runs in precommit.mjs
   { test: "healthreadings", tier: "edit", paths: ["tools/healthreadings.mjs", "tools/codelines.mjs", "eslint.config.js", ".claude/skills/**", ".*-shared/health.json"] }, // the shared config dir by glob: this file cannot import BRAND
-  { test: "site", tier: "edit", paths: ["README.md", "site/**", "scripts/site/**", "docs/media/**", "docs/assets/**"] },
+  { test: "site", tier: "edit", paths: ["README.md", "docs/ideas.md", "site/**", "scripts/site/**", "docs/media/**", "docs/assets/**"] },
   { test: "e2ewatchdog", tier: "edit", paths: ["scripts/e2e-*.mjs", "scripts/lib-watchdog.mjs", "packages/extensions/*/e2e/**"] },
   { test: "securityscans", tier: "edit", paths: ["scripts/security-scans.mjs", "tools/securityscans.test.mjs"] },
   { test: "guards", tier: "edit", paths: ["scripts/guards/**", "tools/*.test.mjs", "deploy/public-allowlist.txt"] },

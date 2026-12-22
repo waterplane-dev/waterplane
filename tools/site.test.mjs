@@ -8,8 +8,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { build } from "../scripts/site/build-site.mjs";
 import { extractBlocks, inline, parseImage, renderSection, siteHref, slug, tokenize } from "../scripts/site/site-lib.mjs";
 
@@ -24,6 +24,25 @@ test("site/index.html is what the README says (else: npm run site)", () => {
 
 test("every picture the site shows exists in the repo", () => {
   for (const src of build().media) assert.doesNotThrow(() => readFileSync(join(ROOT, src)), src);
+});
+
+// An agent is sent to these files by the README's prompt; a moved file would be a 404 it reports as "nothing there".
+test("R-content-023: every file llms.txt and docs/ideas.md send an agent to is in the repo", () => {
+  const llms = readFileSync(join(ROOT, "site/llms.txt"), "utf8");
+  const raw = [...llms.matchAll(/raw\.githubusercontent\.com\/waterplane-dev\/waterplane\/main\/([^\s)]+)/g)].map((m) => m[1]);
+  assert.ok(raw.includes("docs/ideas.md"), "llms.txt does not link docs/ideas.md");
+  const ideas = readFileSync(join(ROOT, "docs/ideas.md"), "utf8");
+  const local = [...ideas.matchAll(/\]\(([^)#\s]+)(#[^)]*)?\)/g)].map((m) => normalize(join(dirname("docs/ideas.md"), m[1])));
+  assert.ok(local.length > 10, "no links read out of docs/ideas.md");
+  for (const f of [...raw, ...local]) assert.ok(existsSync(join(ROOT, f)), `${f} is linked for agents but is not in the repo`);
+});
+
+// The star is the person's: every text an agent reads says to ask first (R-content-023).
+test("R-content-023: no text for agents tells them to star without asking", () => {
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  assert.match(extractBlocks(readme).get("steal"), /ask me whether I want to star/);
+  assert.match(readFileSync(join(ROOT, "site/llms.txt"), "utf8"), /do not star it without asking/);
+  assert.match(readFileSync(join(ROOT, "deploy/agent/waterplane/SKILL.md"), "utf8"), /never set it yourself unless they ask/);
 });
 
 test("links: on-page anchors stay, other anchors and paths go to GitHub", () => {

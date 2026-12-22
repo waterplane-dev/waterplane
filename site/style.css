@@ -46,6 +46,8 @@ pre {
   line-height: 1.5;
 }
 pre code { background: none; padding: 0; font-size: 1em; }
+/* The prompt is there to be copied: one tap selects all of it, and it wraps instead of running off a phone. */
+#let-your-agent-steal-from-it pre { white-space: pre-wrap; -webkit-user-select: all; user-select: all; }
 img { max-width: 100%; height: auto; display: block; }
 
 .wrap { max-width: 1060px; margin: 0 auto; padding: 0 16px; }
