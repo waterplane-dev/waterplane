@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.19 - 2026-12-28
+
+### New
+
+- **Compactions are split by reason.** The agent readings show how many came from a full context window, from an idle session, from you, or from a cause that is unclear.
+
+### Fixed
+
+- **Opus 5.6 and Sonnet 5.6 turns show a cost** even when the price page has never been read.
+- **The local Copilot count covers every VS Code you use,** stable and Insiders, instead of only the first one found.
+- **Refresh buttons say that they are asking and what came back.**
+- **A very large permissions file opens in seconds instead of minutes.**
+
 ## 0.9.18 - 2026-11-28
 
 - Maintenance release.

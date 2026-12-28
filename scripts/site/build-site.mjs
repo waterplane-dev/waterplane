@@ -5,7 +5,7 @@
 //   node scripts/site/build-site.mjs --check      # exit 1 if site/index.html is behind the README
 //   node scripts/site/build-site.mjs --out DIR    # also assemble the deployable site in DIR
 //
-// --out writes site/ plus every picture the page shows (copied from docs/ into assets/). DIR is
+// --out writes site/ plus every picture and film the page shows (copied from docs/ into assets/). DIR is
 // the clone of the Pages repo (waterplane-dev.github.io) or a scratch dir for a preview: its
 // contents are replaced, its dot-entries (.git, .claude/) are kept, and nothing is committed or pushed. A DIR that is
 // neither empty nor holds a CNAME is refused, so a typo cannot empty some other folder.
@@ -62,6 +62,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (i >= 0) {
     if (!args[i + 1]) { console.error("build-site: --out needs a directory"); process.exit(2); }
     assemble(args[i + 1], media);
-    console.log(`site assembled in ${args[i + 1]} (${media.size} pictures from docs/)`);
+    console.log(`site assembled in ${args[i + 1]} (${media.size} files from docs/)`);
   }
 }

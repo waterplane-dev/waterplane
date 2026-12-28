@@ -4,7 +4,7 @@ Keeps a list of what a repo is expected to do, written the way you asked for it.
 
 ## Where to find it
 - **Repo menu** — the repo's ⋯ menu has a "requirements" line with the count of requested items, or "not set up" for a repo that has no list yet. It opens the list, which you can cut by status and by area. The update button there adds a waiting row to the repo's backlog; nothing runs until you tap it.
-- **Repo menu › Decisions** — for a repo that has decision records (`docs/decisions/`): what was decided, by you or by the agent, and one tap further the reason and what was rejected. You can search it and cut it by who decided and by kind. The agent writes the records while it works; nothing here costs a model call. A repo without records has no such line.
+- **Repo menu › Decisions** — for a repo that has decision records (`docs/decisions/`): what was decided, by you or by the agent, and one tap further the reason and what was rejected. You can search it and cut it by who decided and by kind. The agent writes the records while it works; nothing here costs a model call. A repo without records has no such line; the *decisions* tab of its requirements list says whether records are set up there, with a "set up" button when they are not.
 - **Setup & health › Watch** — the "Requirements list" row says whether the list is set up, never built, current, or behind by many prompts. Its button hands the update to the agent, again as a waiting backlog row.
 
 ## For developers

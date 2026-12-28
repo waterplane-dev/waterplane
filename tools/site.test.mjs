@@ -8,7 +8,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { build } from "../scripts/site/build-site.mjs";
 import { extractBlocks, inline, parseImage, renderSection, siteHref, slug, tokenize } from "../scripts/site/site-lib.mjs";
@@ -22,8 +22,10 @@ test("site/index.html is what the README says (else: npm run site)", () => {
   assert.ok(build().html === current, "site/index.html is behind README.md: run `npm run site` and commit the result");
 });
 
-test("every picture the site shows exists in the repo", () => {
-  for (const src of build().media) assert.doesNotThrow(() => readFileSync(join(ROOT, src)), src);
+// The public tree carries no film at all (they are hosted, deploy/public-media.json), and the site is not published from there.
+test("every picture and film the site shows exists in the repo", () => {
+  const films = readdirSync(join(ROOT, "docs/media")).some((f) => f.endsWith(".mp4"));
+  for (const src of build().media) if (films || !src.endsWith(".mp4")) assert.ok(existsSync(join(ROOT, src)), src);
 });
 
 // An agent is sent to these files by the README's prompt; a moved file would be a 404 it reports as "nothing there".
@@ -75,6 +77,15 @@ test("a section: phone picture to the figure, its video caption dropped", () => 
   assert.deepEqual(r.media, ["docs/media/x.gif"]);
   assert.match(r.html, /<figure class="phone"><img src="assets\/x.gif" width="10" height="20" loading="lazy" alt="A"><\/figure>/);
   assert.doesNotMatch(r.html, /video/);
+});
+
+test("a film with sound: folded away, silent until played, and the same page from the public repo's hosted link", () => {
+  const md = (at) => `### Hear\n\n<a href="docs/media/x.mp4"><img src="docs/media/x.gif" width="270" alt="A"></a>\n\n*A short loop. [Video](docs/media/x.mp4), or [hear it](${at}).*\n`;
+  const here = renderSection("hear", md("docs/media/x-sound.mp4"), ctx, dims), there = renderSection("hear", md("https://o.github.io/media/x-sound-0123456789.mp4"), ctx, dims);
+  assert.match(here.html, /<details class="hear"><summary>Hear it, with sound<\/summary><video controls playsinline preload="none"[^>]* src="assets\/x-sound\.mp4">/);
+  assert.doesNotMatch(here.html, /autoplay/);
+  assert.equal(there.html, here.html);
+  assert.deepEqual([here.media, there.media], [["docs/media/x-sound.mp4", "docs/media/x.gif"], ["docs/media/x.gif"]]);
 });
 
 test("a block without a heading is the hero, opening with a bold sentence", () => {

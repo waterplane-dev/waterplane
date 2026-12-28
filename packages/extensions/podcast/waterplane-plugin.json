@@ -1,0 +1,14 @@
+{
+  "id": "podcast",
+  "name": "Podcast",
+  "version": "0.1.0",
+  "apiVersion": "2.28",
+  "description": "An episode about what your agents built: what, why, and what was hard. You pick the projects, the aspects and the length. One call to Claude writes it, read aloud's voices on this desktop speak it, and nothing is made without a tap or the daily time you set.",
+  "summary": "Explains what your agents built since yesterday, as a short podcast.",
+  "places": ["Home screen ☰ menu: Podcast"],
+  "maturity": "preview",
+  "host": "host/index.mts",
+  "web": "web/index.ts",
+  "optional": true,
+  "experimental": true
+}

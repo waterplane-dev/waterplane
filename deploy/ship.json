@@ -6,6 +6,7 @@
     "links": { "ship": true, "on": false, "experimental": true },
     "desktop": { "ship": true, "on": false, "experimental": true },
     "ocr": { "ship": true, "on": false },
+    "podcast": { "ship": true, "on": false, "experimental": true },
     "read-aloud": { "ship": true, "on": true },
     "scorecard": { "ship": true, "on": false }
   }

@@ -29,8 +29,8 @@ function menuLabel(repo: RepoTarget): string {
 }
 
 /**
- * "Decisions · 7", only for a repo that has records: they are written by the agent as it works, so there
- * is nothing to set up from here.
+ * "Decisions · 7", only for a repo that has records. A repo without any reaches the sheet, and its set-up,
+ * from the requirements sheet's *decisions* tab.
  */
 function decisionsLabel(repo: RepoTarget): string | null {
   void ensureSummary(repo);

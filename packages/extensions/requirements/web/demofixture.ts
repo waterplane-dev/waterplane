@@ -36,5 +36,18 @@ const LIST: ReqList = {
 };
 const DECISIONS: DecisionList = { items: ITEMS, parts: 1, version: "demo" };
 const ok = <T>(result: T) => () => ({ ok: true, result });
+/** One repo (trail-log) shows the sheet before its set-up, until "set up" is tapped; every other has the records. */
+const BARE = "r3";
+const setUpIn = new Set<string>();
+const repoOf = (a: unknown) => String((a as { repo?: unknown } | null)?.repo ?? "");
+const forRepo = <T extends { decisions: number }>(v: T) => (a: unknown) => ({ ok: true, result: repoOf(a) === BARE ? { ...v, decisions: 0 } : v });
+const decisions = (a: unknown) => {
+  const repo = repoOf(a);
+  return repo === BARE ? ok<DecisionList>({ items: [], parts: 1, version: "none", setUp: setUpIn.has(repo) })() : ok({ ...DECISIONS, setUp: true })();
+};
+const setupDecisions = (a: unknown) => {
+  setUpIn.add(repoOf(a));
+  return ok({ applied: true, note: "wrote .claude/skills/decisions/SKILL.md, docs/decisions/README.md" })();
+};
 
-export const DEMO: DemoPlugin = { calls: { summary: ok(SUMMARY), list: ok(LIST), decisions: ok(DECISIONS) }, pushes: () => [] };
+export const DEMO: DemoPlugin = { calls: { summary: forRepo(SUMMARY), list: forRepo(LIST), decisions, setupDecisions }, pushes: () => [] };

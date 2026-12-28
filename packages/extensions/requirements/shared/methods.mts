@@ -17,7 +17,9 @@ export interface ReqSummary { setUp: boolean; built: boolean; requested: number;
   decisions: number }
 
 /** The decisions sheet's answer, cut into parts like `ReqList` (same `parts`/`version` rule). */
-export interface DecisionList { items: Decision[]; parts: number; version: string }
+export interface DecisionList { items: Decision[]; parts: number; version: string;
+  /** Does the repo hold the decisions skill, so its agent knows to write records? Absent from a host older than this field. */
+  setUp?: boolean }
 
 export interface ReqList {
   repoName: string;
@@ -52,6 +54,7 @@ export type ReqMethods = {
   decisions: { args: { repo: string; part: number }; result: DecisionList };
   update: { args: { repo: string }; result: { intentId: string; existing: boolean } };
   setup: { args: { repo: string }; result: { applied: boolean; note: string } };
+  setupDecisions: { args: { repo: string }; result: { applied: boolean; note: string } };
 };
 
 /** What the agent is told about the update — also the setup row's guidance (`web/setupRow.ts`). */

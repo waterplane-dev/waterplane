@@ -341,6 +341,9 @@ export function scaffoldDecisions(worktree: string): string[] {
   return jobs.map((j) => j.rel);
 }
 
+/** Is the agent told to write records here? The skill file is what tells it; an empty folder does not. */
+export const decisionsSetUp = (worktree: string): boolean => existsSync(join(worktree, DECISIONS_SKILL_REL));
+
 const lstatOrNull = (p: string) => { try { return lstatSync(p); } catch { return null; } };
 
 /** `real` is the repo root or a path under it (both realpath-resolved). */

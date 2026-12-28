@@ -13,7 +13,7 @@ import type { ReqMethods } from "../shared/methods.mjs";
 import { updateBrief, updateKeyNth } from "../shared/methods.mjs";
 import { decisionsOf } from "./decisions.mjs";
 import { listOf, partOf, summaryOf } from "./list.mjs";
-import { UPDATE_CMD, UPDATE_SCRIPT, isSetUp, readState, requirementsCheck, scaffoldDecisions, scaffoldRequirements } from "./requirements.mjs";
+import { UPDATE_CMD, UPDATE_SCRIPT, decisionsSetUp, isSetUp, readState, requirementsCheck, scaffoldDecisions, scaffoldRequirements } from "./requirements.mjs";
 
 /** Intent states that are settled for good. */
 const OVER = new Set(["done", "failed", "canceled", "cancelled", "dropped", "dismissed"]);
@@ -23,6 +23,13 @@ const setUpRepo = (worktree: string) => {
   return wrote.length
     ? { applied: true, note: `wrote ${wrote.join(", ")}` }
     : { applied: false, note: "requirements preset and index already present — left as they are" };
+};
+
+const setUpDecisions = (worktree: string) => {
+  const wrote = scaffoldDecisions(worktree);
+  return wrote.length
+    ? { applied: true, note: `wrote ${wrote.join(", ")}` }
+    : { applied: false, note: "the decisions skill and docs/decisions/README.md are already there — left as they are" };
 };
 
 export function activate(api: HostPluginApi): void {
@@ -35,12 +42,7 @@ export function activate(api: HostPluginApi): void {
     }),
   });
 
-  api.setupFix("decisions", ({ worktree }) => {
-    const wrote = scaffoldDecisions(worktree);
-    return wrote.length
-      ? { applied: true, note: `wrote ${wrote.join(", ")}` }
-      : { applied: false, note: "the decisions skill and docs/decisions/README.md are already there — left as they are" };
-  }, {
+  api.setupFix("decisions", ({ worktree }) => setUpDecisions(worktree), {
     newProject: () => ({
       label: "decision records",
       hint: "Writes a small skill and docs/decisions/, so the agent records why it chose one way over another. No model call.",
@@ -65,9 +67,11 @@ export function activate(api: HostPluginApi): void {
     },
     decisions: async (a) => {
       const part = (a as { part?: unknown }).part;
-      return decisionsOf(await scope(a), Number.isInteger(part) && (part as number) >= 0 ? part as number : 0);
+      const s = await scope(a);
+      return { ...decisionsOf(s, Number.isInteger(part) && (part as number) >= 0 ? part as number : 0), setUp: decisionsSetUp(s.worktree) };
     },
     setup: async (a) => setUpRepo((await scope(a)).worktree),
+    setupDecisions: async (a) => setUpDecisions((await scope(a)).worktree),
     update: async (a) => {
       const s = await scope(a);
       const wt = s.worktree;

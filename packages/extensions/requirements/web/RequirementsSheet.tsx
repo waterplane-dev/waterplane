@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import { REQUIREMENT_STATUSES } from "@waterplane/shared";
 import { ListChecks } from "lucide-react";
 import { useStore } from "@waterplane/sdk";
-import { CountChips, FilterBar, SearchBox, StaleHead, ago, useNow, Button, Hint } from "@waterplane/kit";
+import { CountChips, FilterBar, SearchBox, StaleHead, ago, useBusy, useNow, Button, Hint } from "@waterplane/kit";
 import { NO_CUT, areaBucket, builtWords, cutItems, cutWords, statusBucket } from "./cut.ts";
 import { closeRequirements, focusItem, handUpdate, lists, readList, setUp, view } from "./data.ts";
 import { ItemRow } from "./ItemRow.tsx";
@@ -20,6 +20,7 @@ export function RequirementsSheet() {
   const v = useStore(view);
   const all = useStore(lists);
   useNow(30_000);
+  const [busy, run] = useBusy();
   const repo = v.repo;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read only when the repo CHANGES (by id); `repo` is a fresh object on every store update
   useEffect(() => { if (repo) void readList(repo); }, [repo?.id]);
@@ -56,7 +57,7 @@ export function RequirementsSheet() {
           tells the agent the format, and an index — and spends nothing. After that this sheet lists what you asked
           for, and the update goes to this repo’s agent through the backlog.
         </div>
-        <div className="annot-tools wrap"><Button onClick={() => void setUp(repo)}>set up</Button></div>
+        <div className="annot-tools wrap"><Button onClick={() => void run(() => setUp(repo))}>{busy === null ? "set up" : "setting up…"}</Button></div>
       </div>
     );
   }

@@ -18,7 +18,9 @@
 // site's own. Inside a block, the heading becomes the section's <h2> (a block with no heading
 // is the hero: its leading bold sentence becomes the <h1>), a phone picture moves to the
 // section's right-hand figure, a diagram (.svg) or a landscape picture stays in the text, and the italic line under a
-// picture (its video link, which the site does not host) is dropped.
+// picture (its video link, which the site does not host) is dropped. One kind of video it does carry: a link in that line
+// to a `…-sound.mp4` becomes a player folded away under the phone picture, so that nothing on the page loads or makes a
+// sound before somebody opens it and taps play.
 //
 // The markdown understood is the README's own subset: headings, paragraphs, `-` lists, `>`
 // quotes, fenced code, inline code, bold, italic, links and pictures (markdown or one-line
@@ -135,12 +137,21 @@ export function tokenize(md, where) {
 
 const isCaption = (tok) => tok?.t === "para" && /^\*[^*].*\*$/.test(tok.text);
 
+/**
+ * The film with sound a caption line links, or null: `{ src, asset }`. The public snapshot's README links the hosted copy, whose
+ * name carries a hash (`x-sound-0123456789.mp4`); the asset's name is the same from both, and so is the page.
+ */
+export function soundFilm(text) {
+  const m = /\]\(((?:[^)\s]*\/)?([\w-]+?-sound)(?:-[0-9a-f]{10})?\.mp4)\)/.exec(text);
+  return m ? { src: m[1], asset: `${m[2]}.mp4` } : null;
+}
+
 /** A picture's file name on the site: every picture is served flat from assets/. */
 export const assetName = (src) => src.split("/").pop();
 
 /**
  * One README block as the site's <section>. dims(src) → { width, height } of the file.
- * Returns { html, media: [src, ...] }, media being the repo paths the page now shows.
+ * Returns { html, media: [src, ...] }, media being the repo paths the page now shows or plays.
  */
 export function renderSection(name, md, ctx, dims) {
   const toks = tokenize(md, name);
@@ -172,14 +183,18 @@ export function renderSection(name, md, ctx, dims) {
         renderInto(tok.children, inner);
         sink.push(`<div class="note">\n${inner.join("\n")}\n</div>`);
       } else if (tok.t === "image") {
-        if (isCaption(list[k + 1])) k++;
+        const film = isCaption(list[k + 1]) ? soundFilm(list[++k].text) : null;
         if (tok.src.endsWith(".svg")) {
           sink.push(`<figure class="diagram">${img(tok, 'loading="lazy"')}</figure>`);
         } else if (dims(tok.src).width > dims(tok.src).height) {
           // A desktop window's picture: landscape, so it stays in the text at its full width.
           sink.push(`<figure class="wide">${img(tok, 'loading="lazy"')}</figure>`);
         } else if (!figure) {
-          figure = `<figure class="phone">${img(tok, hero ? 'fetchpriority="high"' : 'loading="lazy"')}</figure>`;
+          const { width, height } = dims(tok.src);
+          // Its address in the public repo is the hosted copy's: nothing to copy from there.
+          if (film && !/^[a-z]+:/i.test(film.src)) media.push(film.src);
+          const hear = film ? `<figcaption><details class="hear"><summary>Hear it, with sound</summary><video controls playsinline preload="none" width="${width}" height="${height}" src="assets/${attr(film.asset)}"></video></details></figcaption>` : "";
+          figure = `<figure class="phone">${img(tok, hero ? 'fetchpriority="high"' : 'loading="lazy"')}${hear}</figure>`;
         } else {
           throw new Error(`README block "${name}": a second phone picture; the site shows one per section`);
         }

@@ -101,7 +101,7 @@ the build, the download and the install are the real ones.
 
 <a href="https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4"><img src="media/read-aloud.gif" width="270" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), with pause and seek and without sound; the demo speaks.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), with pause and seek and without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/read-aloud-sound-69364abce9.mp4). The demo speaks too.*
 
 Tap the headphones on an answer. The first time,
 one tap sets the voice up on your desktop. An answer of more than 90 words starts as a
@@ -123,6 +123,31 @@ can leave a detail out or get one wrong, so use **As written** when it matters. 
 explains all of this in the app.
 
 Try it: `?demo=read-aloud`, in the session about the slow sync.
+
+## A podcast about what your agents built
+
+<a href="https://waterplane-dev.github.io/media/podcast-22bd04bfb0.mp4"><img src="media/podcast.gif" width="270" alt="An episode about what the agents built plays with its chapters below; a question is typed in the middle of it, and the two voices answer"></a>
+
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/podcast-22bd04bfb0.mp4), with pause and seek and without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/podcast-sound-6a2e7a6379.mp4). The demo speaks too.*
+
+Switch on **Podcast** under Settings › Plugins, then open it from the ☰ menu of the home screen. It speaks
+with the voices of Read aloud, so set that up first; without a voice an episode is there to read.
+
+**New episode** asks which projects, which topics (what was built, decisions, technology, security, what was
+hard), since when and how long. Under **More** are one voice or two, who writes, and a few words of your own
+about what you want to know. Making one takes a minute or two; the phone can be put away meanwhile.
+
+While it plays, the line that is said stands at the foot of the screen, and a strip stays on every other
+screen. Ask something there, typed or by voice: the episode waits and the voices answer. The answer stays as a
+chapter. Unfold a chapter to **go deeper**, to ask about that one, and for the sessions it was told from.
+
+**Every morning** makes one by itself at the time you set, on days when something happened.
+
+An episode is one call to Claude: about $0.50 at list price with Opus for a full day of work, about $0.25 with
+Sonnet, more for a whole week. A question or a deeper chapter is one more call, about $0.25 to $0.30 with Opus.
+The writer can get something wrong or leave it out, so check what matters in the session itself.
+
+Try it: `?demo=first-look&demoPodcast`, then ☰ › Podcast.
 
 ## When the usage limit hits, it carries on
 

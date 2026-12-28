@@ -26,6 +26,8 @@ find it, and it tells me to keep going.
   server is your own desktop. No account, no telemetry.
 - **The loop comes back to the phone.** Screenshots and builds land in a gallery; mark one up and it
   goes back into the prompt. Build an APK from the phone without spending a token.
+- **Listen instead of reading.** Your desktop [reads an answer to you](#have-the-answer-read-to-you),
+  the main point first, and can make [a podcast about what your agents built](#a-podcast-about-what-your-agents-built).
 - **Save tokens, time and money where you choose to.** See what every turn cost, what the next one
   will and when a fresh session is cheaper; run a build without a session; queue prompts for after
   the reset and give a session a budget.
@@ -243,25 +245,12 @@ Got it running? A [star](https://github.com/waterplane-dev/waterplane) tells me 
 
 ## What you get
 
-<!-- site:outbox -->
-### What Claude made, on your phone
-
-<a href="https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4"><img src="docs/media/gallery-and-files.png" width="270" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></a>
-
-*[The walkthrough as a video](https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4).*
-
-What Claude leaves in `.claude/outbox/` appears on the phone as a picture or a file, with a badge on
-the repo and a notification. Open it full size, draw a circle or a box on it, type what to change,
-and the marked-up image goes back into the prompt (it lands in `.claude/inbox/`). Highlight a line
-of text to point Claude at it.
-<!-- /site:outbox -->
-
 <!-- site:listen -->
 ### Have the answer read to you
 
 <a href="https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4"><img src="docs/media/read-aloud.gif" width="270" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), without sound.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/read-aloud-sound-69364abce9.mp4).*
 
 Tap the headphones on an answer and your desktop reads it to you. A long answer starts as a short
 spoken summary: the main point first, then the question Claude asks you, word for word. Or hear it as
@@ -277,6 +266,39 @@ always to a model on your desktop if you choose one. Before the first one, the p
 it, where the text goes and what it costs, and sends nothing until you agree. Beta, English only. You
 can switch it off under Settings › Plugins.
 <!-- /site:listen -->
+
+<!-- site:podcast -->
+### A podcast about what your agents built
+
+<a href="https://waterplane-dev.github.io/media/podcast-22bd04bfb0.mp4"><img src="docs/media/podcast.gif" width="270" alt="An episode about what the agents built plays with its chapters below; a question is typed in the middle of it, and the two voices answer"></a>
+
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/podcast-22bd04bfb0.mp4), without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/podcast-sound-6a2e7a6379.mp4).*
+
+When agents work on several projects at once, reading all of it is a job of its own. The podcast tells
+you what was built, why it was built that way and what was hard, in two voices, for somebody who has
+not read the code. Pick the projects, the topics and the length, or let it make one every morning.
+
+Ask in the middle of it, typed or by voice: the episode waits, the same voices answer, and it goes on.
+Any chapter can go deeper, and each one leads to the sessions it was told from.
+
+Claude writes an episode in one call from your prompts, the agents' answers, commits and decision
+records: about $0.50 at list price with Opus, about half with Sonnet, more for a whole week. The price
+stands on the button, and nothing is made without a tap or the daily time you set. The voices are read
+aloud's, on your desktop. Experimental, English only, and off until you switch it on under Settings › Plugins.
+<!-- /site:podcast -->
+
+<!-- site:outbox -->
+### What Claude made, on your phone
+
+<a href="https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4"><img src="docs/media/gallery-and-files.png" width="270" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></a>
+
+*[The walkthrough as a video](https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4).*
+
+What Claude leaves in `.claude/outbox/` appears on the phone as a picture or a file, with a badge on
+the repo and a notification. Open it full size, draw a circle or a box on it, type what to change,
+and the marked-up image goes back into the prompt (it lands in `.claude/inbox/`). Highlight a line
+of text to point Claude at it.
+<!-- /site:outbox -->
 
 <!-- site:limit -->
 ### When the usage limit hits, it carries on
@@ -374,6 +396,7 @@ each new APK of your app by itself.
 | Drive | Every slash command (built in and your own `.claude/commands`), plan and trust prompts, `/btw`: it is the CLI. |
 | Drive | Push-to-talk dictation. The desktop transcribes it with whisper.cpp when installed (no audio leaves your machine); otherwise the phone's speech recogniser. |
 | Drive | Answers read out loud by a voice on your desktop (Pocket TTS or Kokoro): a short summary, as written, or reworded. Beta. |
+| Drive | A podcast about what the agents built, with questions in the middle of it. Experimental, off by default. |
 | Drive | Fork a session from any turn; fan out one prompt to several repos, a fresh session in each, plus one lead session that follows and steers them for you. |
 | Drive | Model, effort and permission mode per session. Approval-free modes ask for an explicit confirmation. |
 | Drive | Sessions on any repo, worktree or branch; sessions started in your own terminal are listed too. Every session runs inside tmux, so it survives a host restart or an update live. |

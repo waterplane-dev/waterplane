@@ -56,8 +56,9 @@ The voice of the read-aloud extension is fetched from its publisher when the per
 then. No release of waterplane contains or passes on the program, the model or a voice. Every file, with its address, checksum and
 licence, is listed in `packages/extensions/read-aloud/shared/voices.mts`.
 
-The demo's spoken sentences (`packages/web/public/demo/voice/`) are in the bundle. They were made with that
-program and model and the voice Alba (from a recording by Alba MacKenna, CC BY 4.0).
+The demo's spoken sentences (`packages/web/public/demo/voice/` and `voice-podcast/`) are in the bundle. They were made with
+that program and model and the voices Alba (from a recording by Alba MacKenna, CC BY 4.0) and, for the podcast, George (VCTK
+corpus, CC BY 4.0).
 
 | What | Version | License | Project |
 | --- | --- | --- | --- |

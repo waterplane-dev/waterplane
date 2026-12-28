@@ -5,14 +5,15 @@
 import { useEffect } from "react";
 import { ChevronDown, ChevronRight, Scale } from "lucide-react";
 import { useStore } from "@waterplane/sdk";
-import { Button, CountChips, FilterBar, Hint, SearchBox, StaleHead } from "@waterplane/kit";
+import { Button, CountChips, FilterBar, Hint, SearchBox, StaleHead, useBusy } from "@waterplane/kit";
 import { DECIDERS, DECISION_KINDS, type Decision } from "../shared/decisions.mts";
 import { bucket, cutWords, deciderWord, headWords, matches } from "./decisionCut.ts";
-import { clearCut, closeDecisions, decisionLists, decisionView, focusDecision, jumped, readDecisions, setCut, setSearch, toggleOpen } from "./decisions.ts";
+import { clearCut, closeDecisions, decisionLists, decisionView, focusDecision, jumped, readDecisions, setCut, setSearch, setUpDecisions, toggleOpen } from "./decisions.ts";
 import { ReqTabs } from "./ReqTabs.tsx";
 
 export function DecisionsSheet() {
   const { repo, cut, q, open, jump } = useStore(decisionView);
+  const [busy, run] = useBusy();
   const read = useStore(decisionLists).get(repo?.id ?? "");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read only when the repo CHANGES (by id); `repo` is a fresh object on every store update
   useEffect(() => { if (repo) void readDecisions(repo); }, [repo?.id]);
@@ -33,7 +34,19 @@ export function DecisionsSheet() {
   if (!read) return only("Reading the decisions…");
   if (!read.res.ok) return only(`The decisions could not be read: ${read.res.error}`);
   const { items } = read.res.result;
-  if (!items.length) return only(`No decisions are recorded in ${repo.repoName}. The agent writes them to docs/decisions/ as it works.`);
+  if (!items.length && read.res.result.setUp === false) {
+    return (
+      <div className="sheet">{top}
+        <div className="empty">
+          Decision records are not set up in {repo.repoName}, so its agent is not told to write any. Setting them up writes two
+          files — a skill that tells the agent when and how to record a decision, and docs/decisions/README.md — and
+          spends nothing. Decisions taken from then on are listed here.
+        </div>
+        <div className="annot-tools wrap"><Button onClick={() => void run(() => setUpDecisions(repo))}>{busy === null ? "set up" : "setting up…"}</Button></div>
+      </div>
+    );
+  }
+  if (!items.length) return only(`No decisions are recorded in ${repo.repoName} yet. The agent writes them to docs/decisions/ as it works.`);
 
   const shown = items.filter((d) => matches(d, cut, q));
   const words = cutWords(cut, q, shown.length, items.length);

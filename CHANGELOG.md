@@ -5,6 +5,19 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.50
+
+### New
+
+- **A podcast about what your agents built (experimental).** It tells you what was built, why, and what was hard, in two voices made on your own desktop. Ask in the middle of it, typed or by voice, and the same voices answer. An episode is one paid call to Claude, about $0.50 at list price with Opus, and sends the picked projects' prompts, answers, commits and decision records to it. The price is on the button. Off by default: switch it on under Settings › Plugins.
+- **The Decisions list offers to set a repo up.** In a repo whose agent was never told to write decision records, it now says so and has a "set up" button.
+- **The podcast demo speaks with real voices,** so you can hear it without a desktop.
+- **The VS Code extension is updated to 0.9.19,** with compactions split by reason and prices for the newest models.
+
+### Fixed
+
+- **The "set up" buttons for decisions and requirements say "setting up…"** while the desktop works, so a second tap no longer answers "already there".
+
 ## 0.1.49
 
 ### New

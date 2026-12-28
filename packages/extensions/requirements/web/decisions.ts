@@ -1,6 +1,6 @@
 /**
- * The decisions sheet's state and its ONE writer, beside `data.ts` (the requirements'). Read-only: a
- * record is written by whoever decided, in the repo, never from the phone.
+ * The decisions sheet's state and its ONE writer, beside `data.ts` (the requirements'). A record
+ * is written by whoever decided, in the repo, never from the phone; the one write here is the set-up.
  */
 import type { RepoTarget } from "@waterplane/shared";
 import { core, createStore, featureSheetId } from "@waterplane/sdk";
@@ -30,6 +30,13 @@ export async function readDecisions(repo: RepoTarget): Promise<void> {
   const res = await readParts((part) => client.read("decisions", { repo: repo.id, part }),
     (ls) => ({ ...ls[0]!, items: ls.flatMap((l) => l.items) }));
   decisionLists.set((m) => new Map(m).set(repo.id, { at: Date.now(), res }));
+}
+
+/** The one-time set-up: writes two files, spends nothing. The list is read again before the words, so the screen has changed. */
+export async function setUpDecisions(repo: RepoTarget): Promise<void> {
+  const res = await client.call("setupDecisions", { repo: repo.id });
+  if (res.ok) await readDecisions(repo);
+  core().say.toast(res.ok ? res.result.note : `could not set up: ${res.error}`);
 }
 
 export const setCut = (cut: Partial<DecisionCut>): void => decisionView.set((v) => ({ ...v, cut: { ...v.cut, ...cut } }));

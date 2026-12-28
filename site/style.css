@@ -95,6 +95,8 @@ p { margin: 0 0 1em; }
   background: #0b0d10;
 }
 figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
+.hear summary { cursor: pointer; padding: 10px 0; color: var(--fg); }
+.hear video { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; background: #0b0d10; }
 
 .links { margin: 1.4em 0 .6em; font-size: 17px; }
 .links a { font-weight: 600; }

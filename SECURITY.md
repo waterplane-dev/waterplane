@@ -725,6 +725,20 @@ desktop does not answer, nothing is sent. A server that is not Ollama cannot say
 chose on one is taken to run on the desktop. A local choice that fails, or a saved choice of the writer that cannot be
 read, is an error, never a call to another model. The answer is handed to the model marked as data, with no tools. Neither the words nor the sound are written to a log or kept on the desktop.
 
+### Podcast
+
+(`packages/extensions/podcast`; experimental, off by default.) **An episode sends your work to Claude.** For the projects
+and the span a person picked, the prompts, the agents' final answers, commit messages and decision records go through the
+desktop's Claude login in one call, at most 350,000 characters (a second call only repairs an answer that does not parse). They go as they stand: a secret that was typed into a prompt or
+printed in an answer is not taken out. A question and "go deeper" send the part they are about the same way. The
+screen says who writes, where the words go and the price before the tap. Nothing is sent without that tap, except by the daily
+episode, which is off until a person sets its time.
+
+The call has no tools, and the material is marked as data; its answer is read as strict JSON or refused. The sound is made on
+the desktop by Read aloud's voice, or by the speech server on the desktop that was chosen there. The newest 30 episodes, words and
+sound, are kept in waterplane's state folder on the desktop; removing one on the phone deletes it. A phone gets a
+chapter's sound by a path that works once. A passive (a child's) device is refused all of it.
+
 ### Consent is the phone's, checked on the host
 
 (`confirmgate.ts`.) Checklist fixes that act on the person's behalf (`CONFIRM_GATED_FIXES`: accepting

@@ -199,8 +199,8 @@ function buildStamp(): Plugin {
  * The demo's bundled media as URL paths (`/demo/media/r1/…`), for the service
  * worker to precache at install: the demo runs with the network gone and its
  * gallery images are raw `<img src>`s nothing else would have fetched yet.
- * Sorted, so identical sources stamp an identical worker. Not the voice clips (`demo/voice/`): they are
- * half a megabyte that only one scenario plays, and without them it plays a tone.
+ * Sorted, so identical sources stamp an identical worker. Not the voice clips (`demo/voice/`, `demo/voice-podcast/`): they are
+ * 1.4 MB that two demos play, and without them it plays a tone.
  */
 function demoPrecache(dist: string): string[] {
   const root = join(dist, "demo");
