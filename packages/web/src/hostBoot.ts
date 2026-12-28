@@ -19,6 +19,7 @@
  */
 import { runBrandMigration } from "./boot/brandMigrate";
 import { bootHosts, browserKV } from "./hosts";
+import { markPhoneSince, storageEmpty } from "./keep/keptDoc.ts";
 import { isNativeShell } from "./hostUrl";
 import { installDemoWorld } from "./demo/world";
 import { settleAtBoot, type Settled } from "./tokenVault";
@@ -27,7 +28,9 @@ import { settleAtBoot, type Settled } from "./tokenVault";
 // (`demo/world.ts`), swapped in before anything else touches a key — even the
 // brand migration below must not run over the real ones from inside it.
 const demoWorld = installDemoWorld(isNativeShell());
+const empty = storageEmpty(); // before anything writes: it tells a cleared app from one in use
 if (!demoWorld) runBrandMigration();
+markPhoneSince(empty, Date.now());
 if (isNativeShell()) bootHosts(browserKV());
 
 // A sealing or unsealing that was cut off, put back on one side of the line before any token is

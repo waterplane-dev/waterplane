@@ -45,6 +45,7 @@ import { nativeSaveSupported } from "./nativeSave";
 import { LS, lsGet, lsSet } from "./storage";
 import { showToast } from "./toast";
 import { showReceipt } from "./kit/receiptStore";
+import { createStore, useStoreSelect } from "./sdk/store.ts";
 import { isDemo } from "./demo/mode";
 
 /**
@@ -100,7 +101,9 @@ export function setRepoNamer(fn: (repoId: string) => { repoName?: string; repoDi
 /** Ids whose hand-off to the phone is in flight. A repaint, a second tap and
  *  the automatic save all pass through here, so the bytes cross the bridge
  *  once. */
-const saving = new Set<string>();
+const saving = createStore<ReadonlySet<string>>(new Set());
+/** Is this download being handed to the phone right now, so its button can say so. */
+export const useSaving = (id: string | undefined): boolean => useStoreSelect(saving, (s) => !!id && s.has(id));
 
 export function openDownloads(): void {
   // No `track` here: App counts every overlay open in one effect, and counting
@@ -150,7 +153,7 @@ export function startDownload(t: LocalPull, opts: { silent?: boolean } = {}): st
 export async function saveNow(id: string, opts: { silent?: boolean } = {}): Promise<void> {
   const rec = pulls.get(id);
   const name = rec?.item.name ?? "the file";
-  if (saving.has(id)) {
+  if (saving.get().has(id)) {
     // A tap on a save already crossing the bridge is worth a word; the automatic
     // watcher below re-enters here on EVERY queue repaint — once every flush of
     // whatever else is downloading — and wording that would be one toast every
@@ -158,7 +161,7 @@ export async function saveNow(id: string, opts: { silent?: boolean } = {}): Prom
     if (!opts.silent) showToast(`saving ${name}…`);
     return;
   }
-  saving.add(id);
+  saving.set((s) => new Set(s).add(id));
   try {
     const r = await pulls.save(id);
     // The device path is read back from MediaStore, so it can name where the
@@ -177,7 +180,7 @@ export async function saveNow(id: string, opts: { silent?: boolean } = {}): Prom
       showToast(`could not save ${name} — ${r.error}. It is still on this device; open Downloads to try again`);
     }
   } finally {
-    saving.delete(id);
+    saving.set((s) => new Set([...s].filter((x) => x !== id)));
   }
 }
 

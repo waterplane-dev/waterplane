@@ -253,7 +253,7 @@ export class IntentManager extends EventEmitter {
   dismiss(id: string): boolean { return putback.dismiss(this.core, id); }
   remove(id: string): boolean { return putback.remove(this.core, id); }
   runNow(id: string): Promise<{ ok: boolean; reason?: string }> { return putback.runNow(this.core, id); }
-  noteSession(id: string, sessionId: string): void { putback.noteSession(this.core, id, sessionId); }
+  noteSession(id: string, sessionId: string): void { putback.noteSession(this.core, id, sessionId); } followSuperseded(from: string, to: string): void { putback.followSuperseded(this.core, from, to); }
   fileLanded(cwd: string): void { putback.fileLanded(this.core, cwd); }
 
   // ── The loop ──────────────────────────────────────────────────────────────

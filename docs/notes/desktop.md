@@ -1,10 +1,11 @@
 # Live desktop
 
-The desktop extension (`packages/extensions/desktop/`) lets the phone watch the Mac's screen as
+The desktop extension (`packages/extensions/desktop/`) lets the phone watch the desktop's screen as
 video, on the one WebSocket everything else uses, and, if the person turns it on, click and type
-into it. macOS, and Windows when the host runs in WSL (see "Windows" below). Plan and the reasons behind each choice:
+into it. macOS; Linux with GNOME (see "Linux" below); Windows when the host runs in WSL (see "Windows").
+Plan and the reasons behind each choice:
 [desktop-stream-plan.md](../analysis/desktop-stream-plan.md). What was asked:
-the R-desktop-* requirements. Experimental, `optional`, off a Mac it is a sentence.
+the R-desktop-* requirements. Experimental, `optional`; anywhere else it is a sentence.
 
 **Why it exists.** NoMachine's server had quietly exited and launchd's `SuccessfulExit=false` did not
 restart it, so "the desktop view" was gone and nobody knew until the phone got "connection refused".
@@ -24,8 +25,6 @@ The extension's host half never touches a socket; the web half never touches the
 SDK owns it, `local/extension-boundary`).
 
 ## The helper, and why a rebuild forgets a grant
-
-(The vault extension's boot helper `wp-vault-boot` follows the same rules: rebuild only when `build.sh --hash` changes, identity handed in from `BRAND`, never read with a mismatched hash — `packages/extensions/vault/helper/PROTOCOL.md`.)
 
 - **Built on first use** by `swiftc` into `<state dir>/bin/wp-desktop`, signed by `build.sh`; no Xcode
   command line tools means the sentence `xcode-select --install`, not a stack trace. Nothing builds at
@@ -54,10 +53,10 @@ SDK owns it, `local/extension-boundary`).
   the same across builds (that is how macOS recognises the grant) and is part of the hash, so a rename
   rebuilds. A hand build gets `local.wp-desktop`. This is what `tools/brand.test.mjs` forced: Swift,
   plist and shell cannot import `brand.ts`.
-- **The selftest driver is `selftest-driver`, not `selftest.py`.** One `.py` file in the tree
-  activates the repo-health Python pack and re-cuts the version of every row of the series
-  (`tools/repohealth/census.mjs`): the fixture stops reproducing and the owner's live series would be
-  "mixed". It is test glue for a Swift helper, so it is named without an extension.
+- **The selftest driver is `selftest-driver`, not `selftest.py`.** When it was written it would have
+  been the only `.py` file here, and one activates the repo-health Python pack and re-cuts the version of
+  every row of the series. The tree has had Python since 2026-10-12, so the Linux helper's `src/*.py`
+  carry their extension and are measured like any other source.
 - **Who macOS judges.** Every child of the launchd host reports node as its responsible process, so a
   plain spawn would put the grant on `/opt/homebrew/bin/node` (every node script would get it and a
   Homebrew upgrade would drop it). `wp-desktop` re-execs itself with responsibility disclaimed
@@ -186,6 +185,10 @@ compressed. Measured 2026-10-15 from the launchd host: 3840x2160, real windows, 
   its full path (`<repo>/.claude/outbox/screenshot-….png`), has an open (the viewer, whose close comes
   back to the view, `openFileFrom(…, DESKTOP_SHEET)`), a ×, and gives its room back after 15 s.
 
+- **On Linux the core's tools are gnome-screenshot, scrot and ImageMagick's import** (`linuxScreenshot`),
+  written for X11. On GNOME 50 the first says it cannot and then never exits, or exits 0 with no file
+  while an earlier one hangs; the other two fail. So each has 5 s and counts only when it left a
+  picture, and then wp-desktop takes it, as on a Mac.
 - **The second button, *copy on desktop*** (`ClipShotButton`), leaves the same capture in the desktop's
   OWN clipboard (`POST /api/host/screenshot/clipboard`, core `hostclip.ts`: `captureDesktop` into a
   private temp folder, then AppKit's pasteboard through `osascript`, or `Clipboard.SetImage` on
@@ -221,7 +224,8 @@ never silent degradation.
 PROTOCOL.md; `wire.test.mjs`) and the web half's `*.test.mjs` run in `test:unit` / `test:host`.
 `scripts/e2e-desktop.mjs` boots a real host with `WATERPLANE_DESKTOP_SYNTHETIC=1` (every helper runs
 `--source synthetic --no-capture --dry-input`: the test pattern, never the screen, input logged and
-not posted) and builds the real helper; it SKIPs off a Mac or without `swiftc`.
+not posted) and builds the real helper, on a Mac or on Linux; it SKIPs elsewhere, without `swiftc`, and on
+a Linux without GStreamer's bindings or an H.264 encoder.
 `scripts/e2e-stream.mjs` covers the core seam with a fixture plugin. Nothing automated ever runs a
 real capture, posts a real event, or calls a request API.
 
@@ -261,6 +265,78 @@ start there. Nothing falls back to JPEG on its own; the Stills preset is the JPE
 it also compiles as C# 5
 (`mcs -langversion:5`), and the synthetic source, JPEG, regions, stats, dry input and EOF behave per
 PROTOCOL.md.
+
+## Linux
+
+Asked 2026-12-26, for a mini PC that is to run mail and shopping away from the Mac. `helper-linux/`'s
+`wp-desktop` is Python on GStreamer and PipeWire, picked on any Linux that is not WSL. The contract and
+what differs is PROTOCOL.md's "Linux" section; why each road was taken is in `docs/decisions/`
+(`2026-12-26-linux-desktop-*`). What was measured on Ubuntu 26.04.1 with GNOME 50.1 (a virtual machine
+on an M-series Mac, so no graphics chip):
+
+- **First picture** 0.2 to 0.3 s after a view opens; a still screen sends nothing; 2560×1600 H.264
+  (x264, 4 threads) takes 7.6 ms a frame.
+- **Mutter's pointer takes the stream's pixels**, not logical points, and divides by the scale itself:
+  at scale 2 a click placed in points lands at half the distance.
+- **After a new scale or resolution Mutter leaves the stream open and silent**, also when the old one is
+  back 0.05 s later. Only a new session brings the picture back (about 0.5 s), hence `_moved` in `gnome.py`.
+- **A locked screen closes the session** and refuses another ("Session creation inhibited"). A screen
+  that is only dark does the same without `LockedHint`, and `ScreenSaver.SetActive(false)` wakes it.
+  An unlock from the phone brings the picture back in 0.2 to 0.4 s.
+- **`NotifyKeyboardKeysym` presses only keysyms of the active layout.** Mutter finds Shift or AltGr by
+  itself but not both together, so the helper holds them for the fourth level. **Never call
+  `SetKeymap`: it crashes GNOME Shell 50.1**, and the session with it.
+- **Of two keys with the same symbol it presses the first by key code**, at whatever level the symbol is
+  there: on most European layouts `<` is AltGr+Shift+Z before it is a key of its own. A helper that takes
+  the simpler key types `z`. `selftest.sh` holds this; fourteen layouts were typed through on the machine.
+- **A letter made with a dead key overtakes the keys before it**: programs take it from the input method at
+  once, but keys from a queue. Without a pause 16 of 30 texts came out scrambled in Firefox (76 characters, a
+  quarter of them composed), 29 of 30 with every processor busy; on a German layout `^` and `` ` `` are
+  composed too. 40 ms before each was enough for a busy Firefox, not for one that just started and is stuck
+  for longer. So the helper waits 80 ms and until the picture has moved since the last key, at most 600 ms
+  (`_settled` in `hand.py`): right after 24 starts 0 of 96 texts were wrong, 2 of 96 with 80 ms alone.
+- **Mutter names the active layout** (`CurrentKeymap`, GNOME 50). The settings alone do not:
+  `mru-sources` is written when a person switches, not when the list is replaced or one is added in front.
+- **logind knows of a lock at once** (`LockedHint`); `ScreenSaver.GetActive` says so only when GNOME's
+  animation is over (850 ms in its source). So a session that closed is looked at twice before it counts
+  as ended by a person.
+- **GNOME's stop button in the top bar ends every open view**, and the phone says so 1.6 s later.
+- **Without a monitor** automatic login still works, about 10 s later than with one, and GNOME makes a
+  monitor for the view. When somebody plugs a real one in, the view moves there; a pulled one is gone
+  for GNOME only after 3 s.
+- **Another session's virtual monitor (`Meta-N`) is recorded by its place (`RecordArea`), never by its
+  name.** Recorded by name, GNOME 50.1 crashes when it goes while another monitor stays
+  (`is_cursor_in_stream` asks a monitor that is no longer laid out), and every open program with it.
+  A real monitor pulled and plugged in again, alone or beside another, did no harm.
+- **Keys pressed while the screen goes dark reach nothing**: 26 of 3000 characters were missing in the
+  middle of a text. So a text ends where GNOME closes the session, and the phone says so.
+- **An ssh login can be logind's `User.Display`**: only a `wayland` or `x11` session is a desktop.
+- **Signing out ends the user's D-Bus and PipeWire too** (GNOME's `gnome-session-restart-dbus.service`),
+  and GLib ends a program whose shared bus connection closes. So the helper has a connection of its own,
+  and reads the keyboard layout every two seconds instead of being told. For some seconds after a sign-in
+  and during a sign-out logind has a session in which Mutter does not answer: that is "nobody signed in"
+  for 20 s, and only then "a desktop this cannot show". Neither is final, the view keeps looking.
+- **The phone asks what the desktop can show once per connection**, and a host that starts at boot is
+  there before the sign-in. So "nobody signed in" opens the view (`waits`), which then waits itself:
+  3 s on a cold start here.
+- **A fresh Ubuntu has no software H.264 encoder.** The graphics chip's (`vah264enc`) comes with it;
+  `x264enc` is `gstreamer1.0-plugins-ugly`. Without either the helper sends stills and says which
+  package brings video.
+
+**What the helper decides is tested without a desktop**: `test/linux-helper.test.mjs` runs its real
+sources against a pretended GNOME (`test/pretend/`) whose clock jumps, 600 random sequences included. It
+runs wherever python3 does. `selftest.sh` tries a real machine's encoders and layouts, and presses no key.
+What the pretended GNOME does was copied from a real one: `docs/analysis/linux-desktop-lab/` makes that
+machine again and holds the checks that click, type, lock, sign out and pull the monitor. Run it for a new
+GNOME version.
+
+**Unlocking from the phone** needs control on and a second tap that says the machine's own screen opens
+too. It adds no power: a program of the same user can always call `loginctl unlock-session`, and with
+control on the phone can type into a terminal. It is an own button so that nobody has to.
+
+**Not verified:** a real graphics chip and its encoder, a real monitor (a second virtual one works:
+picture, clicks and keys), Fedora or another GNOME version. Not built: KDE, sway and others, and X11
+sessions; they get a sentence.
 
 ## Not verified until someone is at the Mac (and the phone)
 

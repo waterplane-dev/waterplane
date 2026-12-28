@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import type { SessionInfo } from "@waterplane/shared";
-import { openExternal, useCore } from "../../sdk";
+import { markCmd, openExternal, useCore } from "../../sdk";
 import { SNAP_AT_KEY, loadSnap } from "../../localState";
 import { attentionCut, cutWords } from "../../attention";
 import { LOGIN_CMD } from "../../loginCmd";
@@ -34,6 +34,7 @@ export function OpenBlockedSheet() {
   const sendLogin = (s: SessionInfo) => {
     c.say.track("action:hdrcmd.send");
     if (!c.queue.submitInput(s.id, s.cwd, LOGIN_CMD.text, "command")) return;
+    markCmd(s.id, LOGIN_CMD.text);
     c.say.toast(online ? `sent ${LOGIN_CMD.title}` : `queued ${LOGIN_CMD.title} — sends when the link is back`);
   };
   /** The session `BlockBar`'s *open*: the phone's browser, said either way. */

@@ -426,3 +426,17 @@ The one screen a passive device gets: its apps and how each update is going, whe
 ### `useReaderPick.tsx` + `useTermPick.tsx` — pick lines
 
 `core/session/useTermPick.tsx` picks lines ON the live terminal (ticks drawn over the CLI's own rows, the gutter inside the terminal's element so a pan still scrolls the TUI); `useReaderPick.tsx` is the same pick for the reader, whose lines are blocks (paragraph, list item, heading, quote, code block). Picks are held by their TEXT, not their row: after each repaint a pick is found again, and one that scrolled away is still picked and still quoted, the bar counting it as out of sight.
+
+An extension may add a line to the reader's menu and a key to its bar (`ReaderActionDef`); each tick then also carries its place in the answer, taken when it was ticked, so a block the reader re-rendered away since is still handed over.
+
+### `readerAnchors.ts` + `readerMark.ts` — which words of an answer
+
+A block in the reader maps back to the answer it was drawn from: a turn, a text block, the source lines in that block. Two attributes on the box one text block is drawn in (`TvBlocks.tsx`), `data-turn` and `data-block`, and two on every block inside it, `data-l0` and `data-l1` (`Markdown`'s `lineTag`, 1-based, inclusive). The turn object itself is held beside the box in a `WeakMap`, so a pick names the document that was on screen and not a newer one with the same id.
+
+- **Only an answer's text has them.** Thinking, prompts, tool results and a compaction's summary go through the same `Markdown` without `lineTag`, so nothing in them resolves.
+- **A list item covers its sublist, and a sub-item has lines of its own** (`subLines`). The file viewer's review mode does not ask for `subLines`: a remark there names the whole item.
+- **A markdown fence gets one plain box around it** (`tr-mdsnip-wrap`), the only element the tags add.
+
+`setReaderMark` (SDK) marks one such place: `data-rmark` on the matching block, set from outside React like the pick's tick, because it moves every few seconds and a render of forty turns each time would be the cost of it. It is set again after every render of the reader, for the elements React made new. Lines that match no block exactly mean the blocks inside them, else the innermost one around them (`linesMatch`).
+
+**The reader follows the mark only for a person who is with it** (`followMark`, pure): the block marked before is on screen, or it is the first mark and its turn is. Somebody who scrolled away stays where they are, and is followed again once the marked block is back on their screen. Nothing scrolls under a finger or within a second of a scroll by hand; it is asked again when the hand has been still. Which scrolls are by hand is told the other way round: every one that is not our own, so the wheel, a key, the scrollbar and a jump from the outline count without a listener each. A follow lets go of the tail (`stickRef`), or the next poll would drag the reader back down.

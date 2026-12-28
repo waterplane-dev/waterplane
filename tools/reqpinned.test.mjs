@@ -22,7 +22,7 @@ test("share counts live IDs that some test names; an ID in no test is unpinned",
   assert.deepEqual(measure(liveIds(md), ["R-a-001", "R-a-002 R-zzz-999"]), { live: 2, pinned: 1 });
 });
 test("which files are tests", () => {
-  for (const f of ["tools/x.test.mjs", "packages/web/src/a.test.tsx", "scripts/e2e-halt.mjs", "scripts/ui/journey.mjs", "packages/host/test/a.mjs", "packages/extensions/vault/e2e/a.mjs"]) assert.ok(isTestFile(f), f);
+  for (const f of ["tools/x.test.mjs", "packages/web/src/a.test.tsx", "scripts/e2e-halt.mjs", "scripts/ui/journey.mjs", "packages/host/test/a.mjs", "packages/extensions/links/e2e/a.mjs"]) assert.ok(isTestFile(f), f);
   for (const f of ["packages/web/src/a.tsx", "docs/requirements/a.md", "scripts/run-e2e.mjs"]) assert.ok(!isTestFile(f), f);
 });
 test("run in this repo it prints one percentage", () => {

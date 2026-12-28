@@ -9,8 +9,8 @@
  * plugin crosses no boundary the daemon has not. The API keeps the core's rules
  * (the answer gate, containment, metering) from being skipped by accident; it is
  * not a sandbox. A host module shares the daemon's heap and `process.env` and can
- * import any Node module, so it can read what the daemon holds, including the
- * vault key during an approval (SECURITY.md, "Plugins").
+ * import any Node module, so it can read what the daemon holds, including a
+ * key another plugin has in use (SECURITY.md, "Plugins").
  *
  * Not to be confused with what makes a REPO aware of the product (the core's own
  * skill, handed to every spawned `claude`): that is the daemon telling a
@@ -34,5 +34,6 @@ export * from "./plugin/manifest.js";
 export * from "./plugin/api.js";
 export * from "./plugin/backend.js";
 export * from "./plugin/module.js";
+export * from "./plugin/work.js";
 export * from "./pluginreadings.js";
 export * from "./pluginlaunch.js";

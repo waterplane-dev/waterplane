@@ -23,6 +23,7 @@ import { claudeBin } from "../backends/index.js";
 import { handleAgentIntents, proposalNotice } from "../agentintents.js";
 import { handleAgentFollowUp } from "../agentfollowup.js";
 import { handleAgentBuilds } from "../agentbuild.js";
+import { handleAgentFanout, leadRouteDeps } from "../agentfanout.js";
 import { handlePeerRoutes } from "../peers/routes.js";
 import { PeerClient } from "../peers/client.js";
 import { handlePeerAgent } from "../peers/agentpeer.js";
@@ -366,6 +367,10 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
   // `POST /api/agent/followup` — an agent flags its OWN session for follow up; sets, never clears (`agentfollowup.ts`).
   mount("agentfollowup", ({ req, res, path }, ctx) => handleAgentFollowUp(req, res, path, { sessions: ctx.sessions, json, readJson: (r) => readJson(r) })),
 
+  // `/api/agent/fanout/<runId>[/read|send|answer|stop]` — a fan-out's lead reads and steers its run (`agentfanout.ts`).
+  mount("agentfanout", async ({ req, res, path, url }, ctx) =>
+    !!ctx.fanout && handleAgentFanout(req, res, path, url, { ...leadRouteDeps(ctx.sessions, ctx.fanout, ctx), json, readJson: (r) => readJson(r) })),
+
   // `GET /api/agent/builds?dir=` lists the repo's build buttons; `POST /api/agent/builds/run` runs one exactly as a
   // tap would, so its outputs reach the outbox and the phone (`agentbuild.ts`). Buttons only, never a free command.
   mount("agentbuild", async ({ req, res, path, url }, ctx) => !!ctx.builds && handleAgentBuilds(req, res, path, url, {
@@ -464,7 +469,7 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
   }),
   route("POST", "/api/push/subscribe", async ({ req, res }, ctx) => {
     const sub = await readJson(req);
-    ctx.push.subscribe(sub);
+    ctx.push.subscribe(sub, ctx.deviceOf?.());
     json(res, { ok: true });
     return true;
   }),

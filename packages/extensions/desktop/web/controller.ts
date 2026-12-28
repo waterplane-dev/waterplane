@@ -18,7 +18,7 @@ import {
 } from "../shared/wire.mts";
 import { createCoalescer, createGestures, type GestureOut, type InputMode } from "./gestures.ts";
 import { favEvent, lastChord, type Fav } from "./favs.ts";
-import { MOD_ORDER, chordFromTyped, keyboardEvent, pressKey, rowKeyEvent, textEvents, toggleMod, type KeyPress, type RowKey } from "./keys.ts";
+import { MOD_ORDER, chordFromTyped, keyboardEvent, pressKey, rowKeyEvent, textEvents, toggleMod, untypeable, type KeyPress, type RowKey } from "./keys.ts";
 import { Player, videoSupported } from "./player.ts";
 import { connectionType, overviewParams, paramsFor, startPreset } from "./quality.ts";
 import { choice } from "./state.ts";
@@ -28,7 +28,7 @@ import {
   regionOnFrame, regionOnStatus, regionRect, regionStart, sameCrop, scaleOf, screenToSource, sourceToScreen,
   visibleRect, zoomAt, type Box, type Pt, type RegionTrack, type View,
 } from "./view.ts";
-import { controlBlock, noVideoSentence, partialSendLine, reopensBySelf } from "./words.ts";
+import { ENDED_THERE, NO_INPUT, cannotType, controlBlock, noVideoSentence, partialSendLine, reopensBySelf } from "./words.ts";
 
 export type Phase = "checking" | StreamState | "paused" | "stopped";
 
@@ -36,7 +36,7 @@ export interface Ui {
   phase: Phase;
   reason?: string;
   /** Why it ended, once `ended`/`refused`: `replaced` (another screen took it) waits for a tap. */
-  cause?: StreamStopCause;
+  cause?: StreamStopCause | typeof ENDED_THERE;
   status: DesktopStatus | null;
   kbps: number;
   fps: number;
@@ -153,8 +153,8 @@ export class DesktopController {
   private statTimer: ReturnType<typeof setInterval> | null = null;
   private unsub: (() => void) | null = null;
   private firstStart = true;
-  /** It ended as `replaced`: only `retry()` (the person's tap) opens it again, never a page that
-   *  comes back into view — or two phones take the view from each other for ever. */
+  /** Somebody ended it (`reopensBySelf`): only `retry()` (the person's tap) opens it again, never a page
+   *  that comes back into view — or two phones take the view from each other for ever. */
   private heldOff = false;
 
   // ── wiring ──────────────────────────────────────────────────────────────
@@ -244,7 +244,7 @@ export class DesktopController {
     if (this.ui.get().phase !== "paused" && !this.heldOff) this.patch({ phase: "stopped" });
   }
 
-  /** The person's tap (retry, take it back): the one way past a `replaced` end. */
+  /** The person's tap (retry, take it back): the one way past an end somebody decided. */
   retry(): void { this.heldOff = false; this.stop(); void this.start(); }
 
   /** The data cap was reached: closed, and said. Resume grants another cap's worth. */
@@ -272,9 +272,20 @@ export class DesktopController {
     const s = asStatus(data);
     if (!s) return;
     this.track = regionOnStatus(this.track, s.crop);
-    const before = this.aspect();
+    const before = this.aspect(), waited = this.ui.get().status?.waits;
     this.patch({ status: s });
+    if (s.ended) { this.endedThere(s); return; }
+    if (s.waits && !waited) this.wipe();
     if (Math.abs(this.aspect() - before) > 1e-4) this.reaspect();
+  }
+
+  /** Ended by whoever is at the desktop: closed here too, until a tap, and the last picture goes with it.
+   *  No status follows this one, so what it says of a cut-off text goes along. */
+  private endedThere(s: DesktopStatus): void {
+    this.heldOff = true;
+    this.stop();
+    this.wipe();
+    this.patch({ phase: "ended", reason: [s.reason, s.notice].filter(Boolean).join(" "), cause: ENDED_THERE });
   }
 
   private drawn(lat: number, w: number, h: number, tag: NormRect): void {
@@ -485,6 +496,17 @@ export class DesktopController {
     if (!was || !this.tint || this.tint.style.display !== "none") this.layoutBackdrop();
   }
 
+  /** Locked, nobody signed in, or ended there: the last picture would pass for a live one. */
+  private wipe(): void {
+    this.player?.reset();
+    const c = this.canvas;
+    c?.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+    this.clearBackdrop();
+    this.snap = null;
+    this.paintMap();
+    this.patch({ drawn: false });
+  }
+
   /** Another source: what the backdrop holds is of something else, so it goes. */
   private clearBackdrop(): void {
     const b = this.backdrop;
@@ -687,6 +709,7 @@ export class DesktopController {
     const ui = this.ui.get();
     const c = controlBlock(ui.mode, ui.status);
     if (c) return c;
+    if (ui.status?.noInput) return NO_INPUT; // the card over the picture says why
     if (!this.handle || ui.phase !== "open") return "The live view is not open — nothing can be sent until it is.";
     return null;
   }
@@ -749,9 +772,14 @@ export class DesktopController {
     return ok;
   }
 
-  /** Typed words for the desktop: true when all of it went (the caller then clears the box). */
-  typeText(s: string, thenReturn: boolean): boolean {
-    const evs = textEvents(s, this.ui.get().held);
+  /** Typed words for the desktop: true when all of it went (the caller then clears the box). A text its
+   *  keyboard layout cannot type is refused here, whole and in words, while the box still has it. One
+   *  character with a held modifier is a shortcut, which the desktop also finds by the key's place. */
+  typeText(s: string, thenReturn: boolean, isSecret = false): boolean {
+    const { held, status } = this.ui.get(), keyboard = status?.keyboard;
+    const missing = held.length && [...s].length === 1 ? [] : untypeable(s, keyboard);
+    if (keyboard && missing.length) { core().say.toast(cannotType(missing, keyboard.name, isSecret)); return false; }
+    const evs = textEvents(s, held);
     if (thenReturn) evs.push({ k: "key", key: "Return", mods: [] });
     if (!evs.length) return false;
     const ok = this.sendNow(evs);

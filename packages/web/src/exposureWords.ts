@@ -273,7 +273,7 @@ export function notMeasuredLine(m: { measure: string; why: string }): string {
   const what = m.measure === "D3" ? "The crash list (Connect IQ ERA) could not be read" : `${m.measure} could not be read`;
   return `${what}: ${tidyWhy(m.why)}`;
 }
-export const NOT_MEASURED_NEXT = "Tap re-check to read it again; approve the vault card on the phone if one appears.";
+export const NOT_MEASURED_NEXT = "Tap re-check to read it again; approve the card on the phone if one appears.";
 
 /** "Marked fixed (n)": crash groups somebody marked fixed — from today's reading (old installs still report
  *  them) and from earlier readings (not in today's). One head, one explanation of the one verb. */

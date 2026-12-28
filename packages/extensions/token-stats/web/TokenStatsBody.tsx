@@ -416,7 +416,7 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
           <div className="ts-now" data-ev="limits">
           {lead}
           {scraped && <LimitWindows usage={usage ?? null} onRefresh={onRefreshUsage}
-            history={history} compact
+            history={history} compact online={online}
             cuts={cuts} scope={scopeOn}
             onScope={(x) => setSpan(x === "all" ? { id: "all", back: 0 } : { id: x, back: 0 })} />}
           {doc && grand > 0 && scraped && <WeekCard doc={weekDoc} res={weekRead} openedAt={wk?.openedAt ?? null} samples={history?.samples ?? []}

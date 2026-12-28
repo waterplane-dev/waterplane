@@ -2929,6 +2929,18 @@ const netPost = (store, id) => store.post({
   target: { kind: "repo", fresh: true }, trigger: { kind: "now" }, auto: true, title: "net",
 });
 
+test("a relaunched session keeps its place in a fan-out: the run's settled rows follow it, other rows do not (R-automation-080)", () => {
+  const { store, root } = makeStore({});
+  try {
+    const post = (id, over) => { store.post({ id, cwd: REPO, payload: { kind: "prompt", steps: ["x"] }, target: { kind: "repo", fresh: true }, trigger: { kind: "at", rule: { kind: "once", at: Date.now() + 1e9 } }, title: id, ...over }); Object.assign(store.get(id), { state: "done", sessionId: "OLD" }); };
+    post("fo-lead", { groupId: "g", origin: "fanout:lead" });
+    post("fo-0", { groupId: "g", origin: "fanout" });
+    post("plain", {});
+    store.followSuperseded("OLD", "NEW");
+    assert.deepEqual(["fo-lead", "fo-0", "plain"].map((id) => store.get(id).sessionId), ["NEW", "NEW", "OLD"]);
+  } finally { store.stop(); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("a turn end the host is RETRYING (or still checking) completes nothing; the served retry's Stop does — once", async () => {
   const { store, root } = netRow("nr1", "N1");
   try {

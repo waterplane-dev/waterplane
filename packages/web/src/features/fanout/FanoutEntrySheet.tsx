@@ -11,7 +11,7 @@ import { followUpFanout, openFanoutSession, runFanout, scheduleFanout } from "./
 
 export function FanoutEntrySheet() {
   const core = useCore();
-  const { intents, visibleRepos, backends, launch } = core.world;
+  const { intents, sessions, visibleRepos, backends, launch } = core.world;
   // A sweep is rows sharing a `groupId` in `intents`, and `fanoutRuns`
   // rebuilds each run from them — there is no separate run list to keep.
   const runs = useMemo(() => fanoutRuns(intents), [intents]);
@@ -25,6 +25,7 @@ export function FanoutEntrySheet() {
     onFollowUp={followUpFanout}
     onSchedule={scheduleFanout}
     onOpen={openFanoutSession}
+    isOpen={(id) => sessions.some((s) => s.id === id)}
     CostHint={FanoutCostHint}
     onClose={() => core.nav.close("fanout")}
   />;

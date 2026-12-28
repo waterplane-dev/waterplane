@@ -12,7 +12,7 @@ import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8799;
+const PORT = 8906;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-outbox-`));
 const env = { ...process.env, [E.PREFLIGHT]: "0", [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT),
   [E.CLAUDE_BIN]: process.cwd() + "/scripts/claude-stub.sh", [E.IDLE_PING_MS]: "600" };

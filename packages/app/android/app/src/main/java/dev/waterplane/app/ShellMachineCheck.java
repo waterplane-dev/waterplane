@@ -7,8 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.security.Signature;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -62,20 +64,34 @@ final class ShellMachineCheck {
     static final String REPORT_FORMAT = "wp-integrity-report/1";
     static final String ALG = "ECDSA-P256-SHA256";
 
+    /** The age wording of the native lines ({@link #ago}), as a pattern. */
+    private static final String WHEN = "(?:just\\s+now|\\d+\\s*(?:min|h|days?)\\b(?:\\s+ago)?)";
+
     /**
-     * A JS-written prompt line that could pass for one of the native lines (see {@link #check} and the
-     * notes): their exact opening forms, not any line that starts with "machine". A vault subtitle is a
-     * list of secret names and a description is the asker's command line, so "machine-token" or "no
-     * machine learning keys" are honest words and must stay on the sheet.
+     * Words in page text that could pass for one of the native lines (see {@link #check} and the notes),
+     * wherever they stand in a line. Each form needs the shape only a verdict has (an age, a count), so that
+     * a secret called "machine-token" or a command line about "machine reports" stays as written. The
+     * position and the label in {@link #sheet} are what separates page words from the native line; this
+     * list only takes out the plain copies.
      */
     private static final Pattern LOOKS_LIKE_MACHINE_LINE = Pattern.compile(
-            "^\\s*(?:machine\\s+check\\s+not\\s+set\\s+up"
-                    + "|no\\s+(?:fresh\\s+)?machine\\s+report"
-                    + "|machine\\s+report\\b"
-                    + "|machine(?:\\s[^\\n:]{0,80})?\\s+checked\\s[^\\n:]*:"
-                    + "|machine(?:\\s[^\\n:]{0,80})?:[^\\n]*since\\s+you\\s+approved"
-                    + "|watcher\\s+key\\s+(?:replaced|added|for)\\b)",
+            "\\bmachine\\s+check\\s+not\\s+set\\s+up\\b"
+                    + "|\\bno\\s+(?:fresh\\s+)?machine\\s+report(?:\\s+given\\b|\\s+from\\b|\\s*\\()"
+                    + "|\\bmachine\\s+report\\s+(?:unreadable|not\\s+signed|is\\s+from|from\\s+a\\s+machine)\\b"
+                    + "|\\bmachine\\b[^\\n:]{0,80}?\\bchecked\\s+" + WHEN + "(?:[^\\n:\\u00b7]{0,30}:)?"
+                    + "|\\bmachine\\b[^\\n]{0,80}?:\\s*(?:\\d+\\s+changes?|unchanged)\\s+since\\b"
+                    + "|\\bwatcher\\s+key\\s+(?:for\\s[^\\n]{1,40}?\\s)?(?:replaced|added|pinned|removed)\\s+"
+                    + "(?:for\\s+another\\s+machine\\s+)?" + WHEN,
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** What stands where page text imitated a native line. */
+    static final String REMOVED = "[removed]";
+
+    /** The sheet's title whenever a native line is drawn, and when the page gave none. */
+    static final String PLAIN_TITLE = "Confirm it's you";
+
+    /** Heads the page's words when a native line stands above them. */
+    static final String PAGE_LABEL = "From the desktop's page:";
 
     /** What one envelope says, as words and as numbers. */
     static final class Verdict {
@@ -168,43 +184,135 @@ final class ShellMachineCheck {
             if (name != null) who = " " + name;
         }
         int changes = changesIn(report.get("diff"));
-        Object failed = report.get("checksFailed");
-        int checksFailed = failed instanceof List ? ((List<?>) failed).size() : 0;
+        int checksFailed = notRunCount(report);
         if (changes < 0) return malformed();
         long age = nowUnix - time;
+        // A count stays in the warning when the report itself is too old to speak for now.
+        String n = changes + (changes == 1 ? " change" : " changes");
+        String had = changes == 0 ? "" : "; the last one had " + n;
+        String from = who.isEmpty() ? "" : " from" + who;
 
         if (counter < highest) {
-            return new Verdict(REPLAY, "No fresh machine report" + (who.isEmpty() ? "" : " from" + who) + " (an older one was handed in)",
-                    counter, age, changes, checksFailed, false);
+            return new Verdict(REPLAY, "No fresh machine report" + from + " (an older one was handed in)"
+                    + (changes == 0 ? "" : "; that older one had " + n), counter, age, changes, checksFailed, false);
         }
         boolean advances = counter > highest;
         if (age < -FUTURE_SLACK_SECONDS) {
-            return new Verdict(STALE, "No fresh machine report" + (who.isEmpty() ? "" : " from" + who) + " (dated ahead of this phone's clock)",
+            return new Verdict(STALE, "No fresh machine report" + from + " (dated ahead of this phone's clock)" + had,
                     counter, age, changes, checksFailed, advances);
         }
         if (age > FRESH_SECONDS) {
-            return new Verdict(STALE, "No fresh machine report" + (who.isEmpty() ? "" : " from" + who) + " (" + span(age) + ")",
+            return new Verdict(STALE, "No fresh machine report" + from + " (" + span(age) + ")" + had,
                     counter, age, changes, checksFailed, advances);
         }
         String when = ago(age);
         String notRun = checksFailed == 0 ? "" : ", " + checksFailed + (checksFailed == 1 ? " check" : " checks") + " could not run";
+        // Until something is accepted or recorded later, the baseline is what was there at install.
+        boolean unreviewed = unreviewed(report.get("baseline"));
+        int newly = sizeOf(report.get("diff"), "newlyBaselined");
+        // Named in every report until the person accepts them on the machine.
+        String recorded = newly == 0 ? "" : ", " + newly + (newly == 1 ? " check" : " checks") + " not reviewed yet";
+        String cut = shortened(report.get("truncated")) ? ", report shortened" : "";
         if (changes > 0) {
-            String n = changes + (changes == 1 ? " change" : " changes");
-            return new Verdict(CHANGED, "Machine" + (who.isEmpty() ? "" : who) + ": " + n + " since you approved (checked " + when + notRun + ")",
-                    counter, age, changes, checksFailed, advances);
+            return new Verdict(CHANGED, "Machine" + who + ": " + n + (unreviewed ? " since it was installed" : " since you approved")
+                    + " (checked " + when + notRun + recorded + cut + ")", counter, age, changes, checksFailed, advances);
         }
-        if (checksFailed > 0) {
-            return new Verdict(PARTIAL, "Machine" + who + " checked " + when + ": nothing changed in the checks that ran" + notRun,
-                    counter, age, changes, checksFailed, advances);
+        String word = PARTIAL;
+        String line;
+        Object collector = report.get("collector");
+        if (collector instanceof Map && "wsl".equals(((Map<?, ?>) collector).get("platform"))) {
+            line = "Machine" + who + " checked " + when + ", but on WSL any Windows process can become root, so this report cannot vouch for the machine" + notRun + cut;
+        } else if (unreviewed) {
+            line = "Machine" + who + " checked " + when + ": unchanged since it was installed, nothing reviewed yet" + notRun + cut;
+        } else if (checksFailed > 0) {
+            line = "Machine" + who + " checked " + when + ": nothing changed in the checks that ran" + notRun + recorded + cut;
+        } else if (newly > 0 || !cut.isEmpty()) {
+            line = "Machine" + who + " checked " + when + ": no change found" + recorded + cut;
+        } else {
+            word = UNCHANGED;
+            line = "Machine" + who + " checked " + when + ": unchanged";
         }
-        return new Verdict(UNCHANGED, "Machine" + who + " checked " + when + ": unchanged" + notRun,
-                counter, age, changes, checksFailed, advances);
+        return new Verdict(word, line, counter, age, changes, checksFailed, advances);
+    }
+
+    /** A first run, or a baseline nothing was ever added to or accepted into. */
+    private static boolean unreviewed(Object baseline) {
+        if (!(baseline instanceof Map)) return false;
+        Map<?, ?> b = (Map<?, ?>) baseline;
+        if (Boolean.TRUE.equals(b.get("firstRun"))) return true;
+        Object created = b.get("createdAt");
+        return created instanceof String && !((String) created).isEmpty() && created.equals(b.get("updatedAt"));
+    }
+
+    /** The report's top-level {@code truncated}: the watcher left something out. Its words are not drawn here. */
+    private static boolean shortened(Object truncated) {
+        return truncated != null && !Boolean.FALSE.equals(truncated);
+    }
+
+    private static int sizeOf(Object map, String key) {
+        Object v = map instanceof Map ? ((Map<?, ?>) map).get(key) : null;
+        return v instanceof List ? ((List<?>) v).size() : 0;
+    }
+
+    /** Checks that said nothing this time: {@code checksFailed}, plus baselined ones only {@code diff.notCompared} names. */
+    private static int notRunCount(Map<?, ?> report) {
+        Object f = report.get("checksFailed");
+        List<?> failed = f instanceof List ? (List<?>) f : java.util.Collections.emptyList();
+        java.util.HashSet<Object> named = new java.util.HashSet<>();
+        for (Object o : failed) if (o instanceof Map) named.add(((Map<?, ?>) o).get("check"));
+        int n = failed.size();
+        Object diff = report.get("diff");
+        Object nc = diff instanceof Map ? ((Map<?, ?>) diff).get("notCompared") : null;
+        if (nc instanceof List) for (Object o : (List<?>) nc) if (named.add(o)) n++;
+        return n;
+    }
+
+    /** The counter of a report SIGNED by {@code spki}; -1 when the signature or shape fails. What a pin starts from. */
+    static long signedCounter(String envelope, String spki) {
+        Verdict v = check(envelope, spki, 0, 0);
+        return v.counter;
+    }
+
+    /**
+     * A sheet that approves nothing on a desktop: the app lock, the sealed sign-ins, and the keyless
+     * {@code authenticate}. It carries the machine line only for a {@link #realProblem}.
+     */
+    static boolean unrelatedSheet(String method, String alias) {
+        return "authenticate".equals(method) || alias == null || alias.endsWith(".applock") || alias.endsWith(".tokens");
+    }
+
+    /** Something a handed-in report says is wrong: not "none given", not "not set up", not a partial reading. */
+    static boolean realProblem(Verdict v) {
+        return v.changes > 0 || CHANGED.equals(v.word) || BAD_SIGNATURE.equals(v.word)
+                || REPLAY.equals(v.word) || MALFORMED.equals(v.word);
+    }
+
+    /** True for the words that only follow a good signature from the key pinned for the named machine. */
+    static boolean verified(Verdict v) {
+        return CHANGED.equals(v.word) || UNCHANGED.equals(v.word) || PARTIAL.equals(v.word)
+                || STALE.equals(v.word) || REPLAY.equals(v.word);
+    }
+
+    /**
+     * "No machine report given", and more when this key's sheets carried a verified report before: that
+     * desktop has a watcher, so a missing report is held back or lost. A key that never had one gets no softer
+     * words, for its desktop may be hiding the report.
+     */
+    static String noneGivenLine(String hadBefore) {
+        String line = "No machine report given";
+        return hadBefore == null ? line : line + ", though this key's approvals had one before";
+    }
+
+    /** Said when a key's sheet carries another machine's report than its first one did. */
+    static String otherThanBefore(String nameBefore) {
+        String n = nameBefore == null || nameBefore.isEmpty() ? "another machine" : nameBefore;
+        return "Not the machine this key's approvals showed before (" + n + ")";
     }
 
     /** A host name fit for a sheet: printable, one line, short; null when nothing is left. */
     static String cleanName(Object v) {
         if (!(v instanceof String)) return null;
-        String t = ((String) v).replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim().replaceAll("\\s+", " ");
+        String t = ((String) v).replaceAll("[\\p{C}\\p{Z}]", " ").trim().replaceAll(" +", " ");
         if (t.length() > 32) t = t.substring(0, 32);
         return t.isEmpty() ? null : t;
     }
@@ -290,7 +398,33 @@ final class ShellMachineCheck {
         Object added = pins.get("added");
         String a = added instanceof Long ? addedNote((Long) added, nowUnix) : null;
         if (a != null) out.append(out.length() > 0 ? "\n" : "").append(a);
+        Object first = pins.get("first");
+        if (first instanceof Long && recent((Long) first, nowUnix)) {
+            out.append(out.length() > 0 ? "\n" : "").append("Watcher key pinned ").append(ago(nowUnix - (Long) first));
+        }
+        for (String k : new java.util.TreeSet<>(pins.keySet())) {
+            if (!k.startsWith("removed.")) continue;
+            Object at = pins.get(k);
+            if (!(at instanceof Long) || !recent((Long) at, nowUnix)) continue;
+            Object name = pins.get("removedName." + k.substring("removed.".length()));
+            String of = name instanceof String && !((String) name).isEmpty() ? " for " + name : "";
+            out.append(out.length() > 0 ? "\n" : "").append("Watcher key").append(of).append(" removed ").append(ago(nowUnix - (Long) at));
+        }
         return out.length() == 0 ? null : out.toString();
+    }
+
+    /** Within the week a pin change is spoken of. */
+    private static boolean recent(long atUnix, long nowUnix) {
+        long age = nowUnix - atUnix;
+        return atUnix > 0 && age >= 0 && age <= REPLACED_NOTE_SECONDS;
+    }
+
+    /** A pinned key was removed within the last week: the next pin is not an everyday first one. */
+    static boolean removedRecently(Map<String, ?> pins, long nowUnix) {
+        for (Map.Entry<String, ?> e : pins.entrySet()) {
+            if (e.getKey().startsWith("removed.") && e.getValue() instanceof Long && recent((Long) e.getValue(), nowUnix)) return true;
+        }
+        return false;
     }
 
     /** The line that follows every sheet for some days after a key was pinned for ANOTHER machine; null when none applies. */
@@ -299,6 +433,20 @@ final class ShellMachineCheck {
         long age = nowUnix - addedAtUnix;
         if (age < 0 || age > REPLACED_NOTE_SECONDS) return null;
         return "Watcher key added for another machine " + ago(age);
+    }
+
+    static final String UNPIN_TITLE = "Remove the machine watcher's key?";
+
+    static String unpinDescription(String fingerprintHex, String machineName) {
+        return (machineName == null || machineName.isEmpty() ? "" : "Machine: " + machineName + "\n\n")
+                + "Fingerprint:\n" + ShellBundleVerify.grouped(fingerprintHex)
+                + "\n\nThis phone will no longer check this machine's reports. Use your PIN only if you asked for this.";
+    }
+
+    /** The line when reading the report threw: with a pin, a sheet never goes out without one. */
+    static String lineAfterFailure(Map<String, ?> pins) {
+        for (String k : pins.keySet()) if (k.startsWith("spki.")) return malformed().line;
+        return null;
     }
 
     private static Verdict malformed() {
@@ -361,28 +509,59 @@ final class ShellMachineCheck {
         return (h / 24) + " days";
     }
 
-    /** True for a JS-written line that a person could take for the native machine line. */
-    static boolean looksLikeMachineLine(String line) {
-        return line != null && LOOKS_LIKE_MACHINE_LINE.matcher(line).find();
+    /** Line breaks and invisible format characters out, so what is matched is what is seen. */
+    private static String visible(String text) {
+        return text.replaceAll("\\p{Cf}", "");
     }
 
-    /** {@code text} without the lines that could pass for the machine line; null stays null. */
-    static String withoutMachineLines(String text) {
+    private static String compatible(String line) {
+        return Normalizer.normalize(line, Normalizer.Form.NFKC);
+    }
+
+    /** True for page text that a person could take for a native line. */
+    static boolean looksLikeMachineLine(String line) {
+        return line != null && LOOKS_LIKE_MACHINE_LINE.matcher(compatible(visible(line))).find();
+    }
+
+    /**
+     * Page text fit for a sheet: format characters dropped, and in each line that imitates a native one
+     * the imitating words replaced by {@link #REMOVED}. The rest of such a line stays, so naming a secret
+     * after a verdict cannot take the other names off the sheet. Other text is left as it was. Null stays null.
+     */
+    static String cleanPageText(String text) {
         if (text == null) return null;
         StringBuilder out = new StringBuilder();
-        for (String l : text.split("\n", -1)) {
-            if (looksLikeMachineLine(l)) continue;
-            if (out.length() > 0) out.append('\n');
+        String[] lines = visible(text).split("\\R", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String l = lines[i];
+            Matcher m = LOOKS_LIKE_MACHINE_LINE.matcher(compatible(l));
+            if (m.find()) l = m.replaceAll(Matcher.quoteReplacement(REMOVED));
+            if (i > 0) out.append('\n');
             out.append(l);
         }
         return out.toString().trim();
     }
 
-    /** The description the sheet shows: the native line first, then what the page wrote. */
-    static String description(String machineLine, String pageDescription) {
-        if (machineLine == null) return pageDescription;
-        String page = withoutMachineLines(pageDescription);
-        return page == null || page.isEmpty() ? machineLine : machineLine + "\n\n" + page;
+    /**
+     * What the sheet shows, as {title, subtitle, description}. The title is the page's, cleaned: it names
+     * what the person is approving, and a sheet without that would be approved unread. With a native line,
+     * that line opens the description and every other page word follows under {@link #PAGE_LABEL}. The line
+     * is not the subtitle, which Android cuts to one line. Without one, the page's three fields, cleaned.
+     */
+    static String[] sheet(String machineLine, String title, String subtitle, String description) {
+        String t = cleanPageText(title);
+        if (t != null) t = t.replaceAll("\\s*\\n\\s*", " ");
+        if (t != null && t.isEmpty()) t = null;
+        String s = cleanPageText(subtitle);
+        String d = cleanPageText(description);
+        if (t == null) t = PLAIN_TITLE;
+        if (machineLine == null) return new String[] {t, s, d};
+        StringBuilder page = new StringBuilder();
+        for (String part : new String[] {s, d}) {
+            if (part != null && !part.isEmpty()) page.append('\n').append(part);
+        }
+        String body = page.length() == 0 ? machineLine : machineLine + "\n\n" + PAGE_LABEL + page;
+        return new String[] {t, null, body};
     }
 
     /** The pin sheet's text: built here, never from the page. */
@@ -404,8 +583,8 @@ final class ShellMachineCheck {
         StringBuilder d = new StringBuilder();
         if (machineName != null && !machineName.isEmpty()) d.append("Machine: ").append(machineName).append("\n\n");
         d.append("Fingerprint:\n").append(ShellBundleVerify.grouped(fingerprintHex)).append("\n\n");
-        d.append("Compare every group with the copy you kept off the machine (the installer printed it). ");
-        d.append("Use your fingerprint only if they all match.");
+        d.append("Compare every group with what the machine shows over your phone's own SSH app, signed in as its admin account, not with a waterplane screen. ");
+        d.append("Continue only if they all match.");
         if (replacingHex != null) {
             d.append("\n\nThis replaces the key pinned for this machine, which starts ")
                     .append(ShellBundleVerify.grouped(replacingHex.substring(0, Math.min(16, replacingHex.length()))))
@@ -413,7 +592,7 @@ final class ShellMachineCheck {
         } else if (pinnedNames != null && !pinnedNames.isEmpty()) {
             d.append("\n\nKeys are already pinned for: ").append(String.join(", ", pinnedNames)).append(". This one is for another machine.");
             if (machineName != null && pinnedNames.contains(machineName)) {
-                d.append(" A key is already pinned for a machine of this name: pin this only if you set up a second machine with the same name.");
+                d.append(" A key is already pinned for a machine of this name: pin this only if you set up a second machine with the same name, or reinstalled the watcher (then remove the old key).");
             }
         }
         return d.toString();

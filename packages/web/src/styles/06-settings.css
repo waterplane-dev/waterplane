@@ -133,6 +133,9 @@ svg.lucide { flex: 0 0 auto; }
 .approve-btn.suggested { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-edge-hi) inset; }
 
 .key.danger { color: var(--dead); border-color: var(--dead); }
+/* The second tap of a filled button (`ConfirmButton className="key primary"`): the red is the fill, never
+   red letters on the accent. */
+.key.primary.danger { background: var(--dead); color: var(--on-dead); border-color: var(--dead); }
 /* The session toolbar's hourglass while this session is blocked. It wore
    `.key.danger` — the same red as "kill this session" two buttons along — for
    a state that is neither an error nor destructive. Same `--limit` as every

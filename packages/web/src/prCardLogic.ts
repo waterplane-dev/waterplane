@@ -3,7 +3,7 @@
  * today's push label, no card, no lease. Only a remote that demands a PR switches any of this on.
  * The one worded reason a PR cannot merge (`blockedBy`) is the host's; nothing here re-words it.
  */
-import type { BranchRules, MergeMethod, PrCheck, PrReviewDecision } from "@waterplane/shared";
+import type { BranchRules, MergeMethod, PrCheck, PrReviewDecision, PullRequestView } from "@waterplane/shared";
 import { TimeoutError } from "@waterplane/shared";
 
 /** The push button's text. Direct/absent: byte-identical to what GitView always drew. */
@@ -75,4 +75,20 @@ export function pickedMethod(rules: BranchRules | undefined, chosen?: MergeMetho
 export function prActionFailWords(e: unknown): string {
   if (e instanceof TimeoutError) return "The desktop did not answer in time but it may still have worked; refreshing the list.";
   return `Did not reach the desktop: ${(e as Error)?.message ?? String(e)}`;
+}
+
+/** A tap the desktop answered ok, shown until a newer reading arrives: the host answers a lease from its cache. */
+export type PrActed = { n: number; since?: number } & ({ closed: true } | { autoMerge: boolean });
+
+export function applyActed(prs: readonly PullRequestView[] | undefined, at: number | undefined, acted: readonly PrActed[]): PullRequestView[] | undefined {
+  const live = acted.filter((a) => a.since === at);
+  return prs?.flatMap((pr) => {
+    let out = pr;
+    for (const a of live) {
+      if (a.n !== pr.number) continue;
+      if ("closed" in a) return [];
+      out = { ...out, autoMerge: a.autoMerge };
+    }
+    return [out];
+  });
 }

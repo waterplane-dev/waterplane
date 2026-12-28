@@ -59,6 +59,37 @@ export function kickoffSent(offline: boolean, repos: number): string {
     : `Sent — waiting for the desktop to start ${repos} session${repos === 1 ? "" : "s"}`;
 }
 
+/** The run's lead, in one line under its name. Null = this run has none (one repo, switched off, an older host). */
+export function leadLine(lead: Omit<KickoffTarget, "status"> & { status: KickoffTarget["status"]; error?: string } | undefined): string | null {
+  if (!lead) return null;
+  if (lead.sessionId) return lead.status === "failed" ? "its brief may not have arrived: open it, and press Return if the words are still waiting"
+    : lead.error ?? "knows every repo of this run: ask it, or tell it what to do next";
+  return targetSubline(lead);
+}
+
+/** The leads a person can open right now, newest run first: their rows stand at the head of the sheet, since a
+ *  finished run has no strip and its own rows are below the whole repo list. `strip` = the run whose strip
+ *  already carries the link. */
+export function openLeads<R extends { id: string; lead?: { sessionId?: string } }>(runs: readonly R[], isOpen: (sessionId: string) => boolean, strip?: string): R[] {
+  return runs.filter((r) => r.id !== strip && !!r.lead?.sessionId && isOpen(r.lead.sessionId));
+}
+
+const LEAD_ROW = /^(.+)#lead$/;
+
+/** In a lead's own conversation: each repo of its run, by the name the lead was given, and its open session. A name
+ *  two of the run's sessions share (two worktrees of one repo) is left out: a link must not guess. */
+export function leadNames<R extends { id: string; targets: readonly { title: string; sessionId?: string }[] }>(
+  itemId: string | undefined, runs: readonly R[], isOpen: (sessionId: string) => boolean,
+): Map<string, string> {
+  const run = runs.find((r) => r.id === LEAD_ROW.exec(itemId ?? "")?.[1]);
+  const seen = new Map<string, string | null>();
+  for (const t of run?.targets ?? []) {
+    const name = t.title.split(" · ")[0] ?? "";
+    if (name) seen.set(name, seen.has(name) ? null : t.sessionId && isOpen(t.sessionId) ? t.sessionId : null);
+  }
+  return new Map([...seen].filter((e): e is [string, string] => !!e[1]));
+}
+
 /** A target row's second line, worded off its STATUS as well as its session:
  *  the host drops a settled target's session id once that session is gone
  *  (`intents/watch.ts`), so "no id" alone does not mean "still starting". */

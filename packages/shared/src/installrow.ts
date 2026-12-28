@@ -88,6 +88,10 @@ export interface InstallRow {
   mime?: string;
   state: string;
   evicted?: boolean;
+  /** Handed over by an extension (`api.offerFile`) and built by no repo's rule: it goes on only by a tap, so
+   *  there is no switch for it, and a package on the list does not count. The shell holds the same rule (`Installs.tapOnly`).
+   *  Also an app that says so itself (`tapOnlyRow`). */
+  tapOnly?: boolean;
   /** What the APK says it is. Absent = unread or unreadable, never a guess. */
   pkg?: string;
   pkgLabel?: string;
@@ -111,6 +115,10 @@ export function isApkRow(row: { name?: string; mime?: string }): boolean {
   return n.endsWith(".apk") || m === "application/vnd.android.package-archive";
 }
 
+/** Does this download go on only by a tap: handed over by an extension, or an app whose manifest asks for Android's
+ *  dialog every time (`pkgAsks`, read by the shell, `Installs.ASK_EVERY_TIME`; absent on an older one)? */
+export const tapOnlyRow = (r: { item: { src?: string }; pkgAsks?: boolean }): boolean => !!r.item.src || !!r.pkgAsks;
+
 /** What to call the app on screen: its own label, then its package, then the
  *  file name — which is the one that says nothing, so it is last. */
 export function appLabel(row: InstallRow): string {
@@ -119,7 +127,7 @@ export function appLabel(row: InstallRow): string {
 
 /** Is this package one the person said may install itself? */
 export function isAllowed(row: InstallRow, allow: readonly string[]): boolean {
-  return !!row.pkg && allow.includes(row.pkg);
+  return !!row.pkg && !row.tapOnly && allow.includes(row.pkg);
 }
 
 /** Add or remove a package, keeping the order stable so the sheet does not
@@ -291,6 +299,7 @@ export function autoInstallText(row: InstallRow, caps: InstallCaps, allow: reado
   const name = appLabel(row);
   if (isPlaySelf(row.pkg, caps)) return PLAY_SELF_TEXT;
   if (isPlayBuild(caps)) return playAutoText(name);
+  if (row.tapOnly) return `${name} is installed only when you tap install, each new version too`;
   if (!isAllowed(row, allow)) return `new builds of ${name} wait for a tap`;
   if (!caps.canInstall) return `${name} would install itself once this phone allows it`;
   if (!caps.silent) return `new builds of ${name} install by themselves, and this Android asks every time`;
@@ -307,7 +316,7 @@ export function allowToggle(row: InstallRow, caps: InstallCaps, allow: readonly 
   label: string;
 } | null {
   if (!caps.supported || !isApkRow(row) || !row.pkg) return null;
-  if (isPlayBuild(caps)) return null;
+  if (isPlayBuild(caps) || row.tapOnly) return null;
   const on = isAllowed(row, allow);
   return {
     pkg: row.pkg,

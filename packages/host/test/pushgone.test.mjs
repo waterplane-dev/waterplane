@@ -242,3 +242,30 @@ test("a Date header within the bound, or none, or an unparseable one, counts the
     assert.equal(calls, 3, String(date(clock.t)));
   }
 });
+
+test("R-notifications-029: a browser's registration goes with the device that made it, and a locked passive device gets nothing", async () => {
+  const { DeviceLedger } = await import("../dist/deviceledger.js");
+  const d = mkdtempSync(join(tmpdir(), "pushgone-")), l = mkdtempSync(join(tmpdir(), "pushgone-")); dirs.push(d, l);
+  const ledger = new DeviceLedger(l), phone = ledger.mint("phone", "tailscale").row, kid = ledger.mint("kid", "tailscale", Date.now(), "passive").row, old = ledger.mint("old", "tailscale").row;
+  let locked = false;
+  const at = (n) => `https://push.example.test/${n}`, sub = (n, over = {}) => ({ endpoint: at(n), keys: { p256dh: "x", auth: "y" }, ...over });
+  const bind = () => { const m = new PushManager(d); m.bindDevices(ledger, (id) => id === kid.id && locked); return m; };
+  let m = bind(), got = [];
+  pushTransport.sendNotification = async (s) => { got.push(s.endpoint.split("/").pop()); };
+  const sends = async (x = m) => { got = []; await x.notify(item, { alert: false }); return got.sort(); };
+  m.subscribe(sub("early")); // kept from before the owner was
+  m.subscribe(sub("said", { deviceId: phone.id })); // what a body says of itself is not taken
+  m.subscribe(sub("phone"), phone.id);
+  m.subscribe(sub("kid"), kid.id);
+  m.subscribe(sub("old"), old.id);
+  assert.deepEqual(await sends(), ["early", "kid", "old", "phone", "said"]);
+  locked = true;
+  assert.deepEqual(await sends(), ["early", "old", "phone", "said"], "the kid's unlock is over");
+  m.subscribe(sub("early"), phone.id); // that page starts again
+  ledger.revoke(phone.id);
+  assert.deepEqual(await sends(), ["old", "said"]);
+  ledger.revoke(old.id);
+  assert.deepEqual(await sends(bind()), ["said"], "after a restart too");
+  locked = false;
+  assert.deepEqual(await sends(bind()), ["kid", "said"]);
+});

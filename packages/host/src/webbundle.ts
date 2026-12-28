@@ -28,9 +28,9 @@
  *    desktop's own P-256 key over those bytes (`updatekey.ts`). A phone that
  *    pinned the key over a protected route reads only what is inside `signed`,
  *    so a relay on the Wi-Fi can neither change a bundle nor replay an older
- *    one. It does nothing for a phone with no pin, and nothing against a hostile
- *    desktop, which holds the key and can already run arbitrary code on your
- *    machine (see SECURITY.md).
+ *    one. A phone with no pin takes nothing, except in an app from before it
+ *    needed one. It is no defence against a desktop a person allowed, which holds
+ *    the key and can already run arbitrary code on your machine (see SECURITY.md).
  *  - **Degrade, never break.** No `dist`, no `build-id.txt`, or a bundle past the
  *    caps ⇒ `ok: false` with a reason, and the shell simply says updating is
  *    unavailable and keeps running what it has. No usable signing key ⇒ the same
@@ -81,6 +81,10 @@ export interface BundleManifest {
   signed?: string;
   /** base64 P1363 `r‖s`, ECDSA P-256 SHA-256 over the decoded `signed` bytes. */
   sig?: string;
+  /** Whose signature it is. Not signed, so no proof: a passive (kids') phone opens no socket, so
+   *  this is where it hears the key it then asks its person about (`web/updatePins.ts`). */
+  hostId?: string;
+  updateKey?: string;
 }
 
 /** Cheap fingerprint of the tree (paths + sizes + mtimes), to skip re-hashing. */

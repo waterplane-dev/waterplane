@@ -28,7 +28,8 @@ test("each way in has its own phrase", () => {
   assert.equal(text({ kind: "schedule", byHand: true }), "scheduled · run by you");
   assert.equal(text({ kind: "agent" }), "posted by an agent · started by the queue");
   assert.equal(text({ kind: "agent", byHand: true }), "posted by an agent · run by you");
-  assert.equal(text({ kind: "fanout" }), "one repo of a fan-out");
+  assert.equal(text({ kind: "fanout" }), "fan-out");
+  assert.equal(text({ kind: "fanout", lead: true }), "fan-out lead");
   assert.equal(text({ kind: "resurrect" }), "reopened after the usage limit");
 });
 

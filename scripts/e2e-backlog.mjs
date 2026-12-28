@@ -16,7 +16,7 @@ import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, STATE, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8795;
+const PORT = 8917;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-bl-`));
 const env = { ...process.env, [E.PREFLIGHT]: "0", [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: process.cwd() + "/scripts/claude-stub.sh", [E.IDLE_MS]: "1500" };
 const host = spawn("node", ["packages/host/dist/main.js"], { env, stdio: ["ignore", "pipe", "pipe"] });

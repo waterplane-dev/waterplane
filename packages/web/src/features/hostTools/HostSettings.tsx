@@ -9,10 +9,9 @@
  * core sheet's rack — it sits mid-rack, and a feature's band can only open it.
  */
 import { useState } from "react";
-import { BatteryCharging, Bell, BellOff, Copy, ExternalLink, Smartphone, Wifi, WifiOff } from "lucide-react";
+import { BatteryCharging, Bell, BellOff, ExternalLink, Smartphone, Wifi, WifiOff } from "lucide-react";
 import { core } from "../../sdk";
 import { SetAction, SetCustom, SetNote, SetSwitch, SetWarn } from "../../SettingsKit";
-import { copyText } from "../../api";
 import { requestShellBatteryExemption, shellLinkSupported } from "../../shellLink";
 import { shellPushPresent } from "../../push";
 import { linkErrorWord, linkStateWord, linksStateText } from "../../shellLinkSet";
@@ -25,7 +24,7 @@ import { showToast } from "../../toast";
 import { refreshShellLink, togglePush, toggleShellLink, useShellLinkPoll } from "./actions";
 import { NO_BACKGROUND_ALERTS, endpoints, serveCmd } from "./logic";
 import { useHostPush, useHostPushSilent, useShellLink } from "./store";
-import { Button } from "../../kit";
+import { Button, CopyButton } from "../../kit";
 
 const ICON = 16;
 
@@ -81,7 +80,7 @@ export function HostNotifySettings() {
             <div>Enable OS push — run on the desktop host, then reopen via the HTTPS name (if 443 is already taken here, use any free port instead: <code>--https=8771</code>):</div>
             <div className="cmd-copy">
               <code>{cmd}</code>
-              <Button onClick={async () => showToast(await copyText(cmd) ? "command copied" : "copy failed")}><Copy size={ICON} /></Button>
+              <CopyButton title="copy command" text={cmd} icon={ICON} />
             </div>
           </SetNote>
         </SetCustom>

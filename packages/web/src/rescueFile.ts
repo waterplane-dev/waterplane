@@ -40,6 +40,10 @@ export interface RescueFiling {
 /** `queueBacklog`'s answer: `false` online, `true` offline (durable either way), `null` refused. */
 export type RescueFiler = (f: RescueFiling) => boolean | null;
 
+/** Moves one waiting prompt to a repo's backlog as a rescued row, or answers false: it may be on its way (`verbs.ts` `retargetQueued`). */
+export type Reaim = (ackId: string, to: { sessionId: string; cwd: string; mode: "backlog"; rescued: Rescued }) => boolean;
+export const rescueQueue: { reaim: Reaim | null } = { reaim: null };
+
 export type RescueRoute =
   | { to: "backlog"; cwd: string }
   | { to: "pad"; because: "no-repo" | "no-filer" };

@@ -47,9 +47,8 @@ test("the seed opens a fresh session in the repo and sends nothing on its own", 
   assert.equal(s.when, undefined);
 });
 
-test("the copy receipts say what landed, and the refusal says what to do instead", async () => {
-  const { GIT_COPIED, GIT_COPY_FAILED, GIT_COPY_LABEL } = await import("./gitFailPrompt.ts");
+test("a refused copy says what to do instead", async () => {
+  const { GIT_COPY_FAILED, GIT_COPY_LABEL } = await import("./gitFailPrompt.ts");
   assert.equal(GIT_COPY_LABEL, "copy");
-  assert.match(GIT_COPIED, /branch, upstream/);
   assert.match(GIT_COPY_FAILED, /Select the log/);
 });

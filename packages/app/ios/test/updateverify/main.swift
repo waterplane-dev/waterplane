@@ -17,6 +17,15 @@ func pinsOf(_ c: [String: Any]) -> [ShellUpdatePins.Pin] {
     }
 }
 
+func askOf(_ name: String?) -> ShellUpdatePins.Ask {
+    switch name {
+    case "firstDesktop": return .firstDesktop
+    case "anotherDesktop": return .anotherDesktop
+    case "keyChanged": return .keyChanged
+    default: return .alreadyPinned
+    }
+}
+
 func run(_ c: [String: Any]) -> [String: Any] {
     let s = { (k: String) in c[k] as? String }
     switch s("op") ?? "" {
@@ -28,9 +37,15 @@ func run(_ c: [String: Any]) -> [String: Any] {
         } catch { return refused(error) }
     case "admit":
         do {
-            let m = try ShellUpdatePins.admit(pinsOf(c), s("id")!, s("signed"), s("sig"), URL(fileURLWithPath: s("dir")!))
-            return ["ok": true, "unsigned": m == nil]
+            _ = try ShellUpdatePins.admit(pinsOf(c), s("id")!, s("signed"), s("sig"), URL(fileURLWithPath: s("dir")!))
+            return ["ok": true]
         } catch { return refused(error) }
+    case "ask":
+        let a = ShellUpdatePins.ask(s("store"), s("hostId")!, s("key")!)
+        return ["ok": true, "ask": "\(a)", "owner": a.owner]
+    case "accept":
+        let next = ShellUpdatePins.accept(s("store"), s("hostId")!, s("key")!, answered: askOf(s("answered")), owner: c["owner"] as! Bool)
+        return ["ok": true, "json": next ?? NSNull()]
     case "recheck":
         do {
             let st = s("stored").map { URL(fileURLWithPath: $0) }.flatMap(ShellUpdatePins.readStored)
@@ -66,15 +81,22 @@ func run(_ c: [String: Any]) -> [String: Any] {
         let p = ShellUpdatePins.parse(s("json"))
         return ["ok": true, "rows": p.map { ["hostId": $0.hostId, "key": $0.key, "gen": $0.gen] }]
     case "pinOps":
-        var p = pinsOf(c)
-        p = ShellUpdatePins.accept(p, s("hostId")!, s("key")!)
-        p = ShellUpdatePins.raise(p, s("hostId")!, (c["gen"] as! NSNumber).int64Value)
+        let store = s("pinsJson") ?? ShellUpdatePins.serialize(pinsOf(c))
+        let now = ShellUpdatePins.ask(store, s("hostId")!, s("key")!)
+        var p = ShellUpdatePins.parse(ShellUpdatePins.accept(store, s("hostId")!, s("key")!, answered: now, owner: true))
+        let judged = s("judgedKey").map { [ShellUpdatePins.Pin(hostId: s("hostId")!, key: $0, gen: 0)] } ?? p
+        p = ShellUpdatePins.raise(p, judged: judged, s("hostId")!, (c["gen"] as! NSNumber).int64Value)
         return ["ok": true, "json": ShellUpdatePins.serialize(p), "high": ShellUpdatePins.highWater(p, s("hostId")!)]
     case "safeName":
         return ["ok": true, "value": ShellUpdatePins.safeName(s("name"), s("hostId")!)]
+    case "safeAddress":
+        return ["ok": true, "value": ShellUpdatePins.safeAddress(s("address"))]
     case "pinWords":
-        let a: ShellUpdatePins.Ask = s("ask") == "changed" ? .keyChanged : .firstKey
-        return ["ok": true, "value": ShellUpdatePins.pinWords(a, s("name")!, s("key")!)]
+        return ["ok": true, "value": ShellUpdatePins.pinWords(askOf(s("ask")), s("name")!, s("address")!, s("key")!)]
+    case "ownerReason":
+        return ["ok": true, "value": ShellUpdatePins.ownerReason(askOf(s("ask")), s("name")!, s("address")!)]
+    case "forgetWords":
+        return ["ok": true, "value": ShellUpdatePins.forgetWords(s("name")!, last: c["last"] as! Bool)]
     default:
         return ["code": "UNKNOWN_OP"]
     }

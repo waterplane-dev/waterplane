@@ -17,7 +17,7 @@ import { Unavailable } from "../../Unavailable";
 import { FilterBar, FilterChip, RowSub, Tag, chipText } from "../../kit";
 import { SetNote, SetSwitch, SetWarn } from "../../SettingsKit";
 import { openPluginSettings } from "../../settingsFocus";
-import { api, copyText } from "../../api";
+import { api } from "../../api";
 import { Markdown } from "../../Markdown";
 import { enablePlugin } from "./actions";
 import { FILTER_LABEL, MANAGER_FILTERS, cardPlaces, cutRows, filterCounts, filterNote, managerRows, placeLine, tagLook } from "./managerLogic";
@@ -128,7 +128,7 @@ function ReadmeFold({ id, name }: { id: string; name: string }) {
         ? <SetNote>Loading {name}'s README…</SetNote>
         : "error" in got
           ? <SetWarn icon={AlertTriangle}>{got.error}</SetWarn>
-          : <div className="plugin-readme-body"><Markdown src={got.text} q="" onCopy={(t) => void copyText(t)} /></div>)}
+          : <div className="plugin-readme-body"><Markdown src={got.text} q="" /></div>)}
     </div>
   );
 }

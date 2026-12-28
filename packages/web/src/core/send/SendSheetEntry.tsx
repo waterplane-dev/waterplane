@@ -20,6 +20,8 @@ import { seedDiscard, SEED_ROW_GONE_DISCARD } from "../../relayedRow";
 import { isLaterId } from "../queue/logic.ts";
 import { noteAsk } from "../../lastAsk";
 import { seedAfterCut } from "./sendCut.ts";
+import { sameSheet, sheetKeyOf } from "./sheetKey.ts";
+import { settling } from "./settle.ts";
 
 export interface SendSheetEntryProps {
   send: SendApi;
@@ -48,7 +50,7 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
   const { sendSeed, setSendSeed, sendResumeRef, dispatchIntent, noteSendAim, retireSendSource, openSent } = send;
   if (!sendSeed) return null;
   return <>
-    <SendSheet
+    <SendSheet key={sheetKeyOf(sendSeed)}
       // The session being opened is a legitimate target (its lane already
       // takes prompts), and without it the sheet can only call it "that
       // session". Never the `+ later` screen: no session stands behind it.
@@ -74,6 +76,7 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
       onReattach={send.reattachKept}
       onReplace={send.pickReplacement}
       onSend={(intent) => {
+        if (settling(sendSeed)) return false; // another app opened this sheet a moment ago: that tap was not for it, and the words stay
         const went = dispatchIntent(intent, sendSeed);
         if (went === false) return false;
         // Refused PART-way (`sendCut.ts`): what was queued is queued and the sheet keeps only the
@@ -81,7 +84,7 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
         if (went !== true) {
           retireSendSource(sendSeed);
           sendSeed.onPosted?.();
-          setSendSeed(seedAfterCut(sendSeed, went));
+          setSendSeed(sameSheet(sendSeed, seedAfterCut(sendSeed, went)));
           return went;
         }
         // How this repo is being driven right now, for the next send from

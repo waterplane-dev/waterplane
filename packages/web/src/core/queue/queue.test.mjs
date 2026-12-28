@@ -92,6 +92,7 @@ const QUEUE_SITES = 10;
  * review 2026-10-30 W2): both queue with `track: true` (`fireFate.ts`).
  */
 const ELSEWHERE = {
+  "alone/typeOnce.ts": 1, // a receipt's name, never a retry's: that frame is written once
   "App.tsx": 1,
   "core/launch/useLaunch.ts": 3,
   "core/pluginCalls.ts": 1,

@@ -25,6 +25,11 @@ Opened from the launcher header's split button and from Activity.
   It leaves out "≈ N% of week" because `features/tokens` owns the rate and a feature may not import one.
 - Sheet: `fanout`, not persisted. Its kickoff strip (pinned above Run) is `fanoutKickoff.ts`, beside `FanoutSheet.tsx`.
 
+- The run's **lead** (R-automation-080): `run.lead` is drawn first in a run's list and linked from the kickoff strip. The chip
+  is on each time the sheet opens; off sends `lead: false` for that run only. A scheduled sweep always opens one.
+  Every open lead is linked at the head of the sheet (`openLeads`), and in a lead's reader the run's repo names open their
+  sessions (`LeadLinks.tsx` around the reader, `leadNames`, drawn by `Markdown.tsx`'s `NameLinks`).
+
 **Reads from core**: `world.intents/visibleRepos/sessions/launch`, `launch.wire` (a sweep spawns N
 sessions, so a stale synced `backend` would be N bad spawns — the same gate as every
 `session.create`), `term.geom` (the spawn is sized to this terminal), `queue.queueOp`,

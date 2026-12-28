@@ -14,7 +14,7 @@ import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8799;
+const PORT = 8907;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-res-`));
 const env = {
   ...process.env, [E.PREFLIGHT]: "0", 

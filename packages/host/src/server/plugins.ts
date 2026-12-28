@@ -54,7 +54,7 @@ export function settlePluginNotices(deps: Pick<ServerCtx, "attention" | "broadca
 /**
  * `api.push` reaches every phone EXCEPT a passive (kids') device that a PIN has unlocked: a plugin push carries no caller, so
  * the plugin cannot filter it, and what a plugin pushes (the vault's asks, its export file path and token) is not for the
- * kid's screen (R-connection-013; `gatedHandle` refuses the same device's calls). The core holds the filter, once.
+ * kid's screen (R-connection-013). The core holds the filter, once.
  */
 export function pushToFullDevices(ctx: Pick<ServerCtx, "clients" | "wsDevice" | "auth" | "send">, msg: HostMessage): void {
   for (const ws of ctx.clients) {

@@ -8,6 +8,9 @@
  *
  * ONE job at a time. The disk check runs before any byte is fetched: a low disk
  * on this desktop ends Tailscale, so the model never takes the last 2 GB.
+ *
+ * Choosing among the models that are there (`dictateModels`, `chooseDictateModel`) is a tap of
+ * its own: a download never changes what a person chose. The choice is kept by `dictatechoice.ts`.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,9 +21,13 @@ import type { Writable } from "node:stream";
 import { dirname, join } from "node:path";
 import {
   DICTATE_DISK_MARGIN_BYTES, DICTATE_MODELS, dictateModelById, dictateModelUrl,
-  envName, type DictateModel, type DictateModelChoice, type DictateStatus, type DictateSetupState, type DictateSetupStep,
+  envName, logTag, type DictateModel, type DictateModelChoice, type DictateModelOption, type DictateModels, type DictateStatus, type DictateSetupState, type DictateSetupStep,
 } from "@waterplane/shared";
-import { binary, dictateStatusLive, modelDir, modelPath, onPath, resetEngineCache, resolveBin, whisperInstallHint } from "./dictate.js";
+import {
+  binary, cliPinned, dictateStatus, dictateStatusLive, modelDir, modelPath, onPath, resetEngineCache, resolveBin, whisperdPinned, whisperdUp, whisperdUrl,
+  whisperInstallHint,
+} from "./dictate.js";
+import { cliOptions, dictateChoice, dictateChoiceStore, whisperdOptions, type DictateEngine } from "./dictatechoice.js";
 import { env } from "./env.js";
 
 const BREW_TIMEOUT_MS = 15 * 60_000;
@@ -46,7 +53,7 @@ export function findBrew(): string | null {
 /** Why a tap on "set up" could not help here, as a sentence naming the setting; null when it can. */
 export function setupRefusal(): string | null {
   if (env("DICTATE") === "0") return `Dictation is switched off on this host (${envName("DICTATE")}=0), so setting it up would change nothing. Remove that setting first.`;
-  const named = (env("WHISPER_MODEL") || "").trim();
+  const named = cliPinned();
   if (named && !modelPath()) return `${envName("WHISPER_MODEL")} points at ${named}, which does not exist, so a downloaded model would not be used. Fix or remove that setting first.`;
   const bin = binary();
   if (bin !== "whisper-cli" && !onPath(bin)) return `${envName("WHISPER_BIN")} names ${bin}, which is not installed, and setup only installs whisper-cli. Fix or remove that setting first.`;
@@ -71,6 +78,53 @@ export async function dictateStatusWithSetup(): Promise<DictateStatus> {
   const st = await dictateStatusLive();
   if (!st.available && canSetupDictation()) { st.canSetup = true; st.models = dictateModelChoices(); }
   return st;
+}
+
+const pinnedWords = (knob: "WHISPERD_MODEL" | "WHISPER_MODEL", named: string): string =>
+  `${envName(knob)} is set on this desktop, so dictation uses ${named.split(/[\\/]/).pop()}. Remove that setting to choose a model here.`;
+
+/** The models the engine that would answer now can use, or the sentence why there is no choice to make. */
+export async function dictateModels(): Promise<DictateModels | { error: string }> {
+  const asModels = (engine: DictateEngine, options: DictateModelOption[], pinned: string | null): DictateModels => {
+    const id = pinned ? null : dictateChoice(engine);
+    const chosen = options.some((o) => o.installed && o.id === id) ? id : null;
+    return { engine, chosen, automatic: !pinned && chosen === null, pinned, options };
+  };
+  const st = dictateStatus();
+  const base = env("DICTATE") === "0" ? null : whisperdUrl();
+  const listed = base ? await whisperdOptions(base) : null;
+  if (listed?.length) {
+    const named = whisperdPinned();
+    return asModels("whisperd", listed, named && pinnedWords("WHISPERD_MODEL", named));
+  }
+  if (base && !listed && await whisperdUp(base)) {
+    return { error: `whisperd answers dictation on this desktop but does not list its models. Set ${envName("WHISPERD_MODEL")} on the desktop to change the model.` };
+  }
+  if (!st.available) return { error: st.reason || "Dictation is not available on this desktop." };
+  const named = cliPinned();
+  return asModels("whisper-cli", cliOptions(modelDir()), named && pinnedWords("WHISPER_MODEL", named));
+}
+
+/** A person's tap on a model, or on "automatic" (null). A refusal is a sentence and changes nothing. */
+export async function chooseDictateModel(model: unknown): Promise<{ ok: true; models: DictateModels } | { ok: false; error: string }> {
+  const now = await dictateModels();
+  if ("error" in now) return { ok: false, error: now.error };
+  if (now.pinned) return { ok: false, error: now.pinned };
+  if (model !== null) {
+    const option = now.options.find((o) => o.id === model);
+    if (!option) return { ok: false, error: "That model is not one this desktop can use for dictation. Choose one from the list." };
+    if (!option.installed) return { ok: false, error: `${option.label} is not on this desktop. Download it first.` };
+  }
+  const store = dictateChoiceStore();
+  if (!store) return { ok: false, error: "This desktop cannot keep a choice of model." };
+  try {
+    store.set(now.engine, model as string | null);
+  } catch (e) {
+    console.log(`${logTag} dictate: the chosen model could not be saved: ${String((e as Error).message).slice(0, 160)}`);
+    return { ok: false, error: "The choice could not be saved on this desktop, so nothing changed." };
+  }
+  const chosen = model as string | null;
+  return { ok: true, models: { ...now, chosen, automatic: chosen === null } };
 }
 
 function hasModelFile(dir: string, m: DictateModel): boolean {
@@ -219,6 +273,8 @@ export function startDictateSetup(modelId: unknown): { ok: true } | { ok: false;
   if (!m) return { ok: false, error: `Unknown model. Choose one of: ${DICTATE_MODELS.map((x) => x.id).join(", ")}.` };
   const refusal = setupRefusal();
   if (refusal) return { ok: false, error: refusal };
+  const named = cliPinned();
+  if (named && onPath(binary())) return { ok: false, error: `${pinnedWords("WHISPER_MODEL", named)} A downloaded model would not be used.` };
   if (state.state === "running") return { ok: false, error: "A dictation setup is already running." };
   state = { state: "running", model: m.id, step: "engine", bytesDone: 0, bytesTotal: m.bytes };
   void runSetup(m).then(
@@ -240,7 +296,7 @@ async function runSetup(m: DictateModel): Promise<void> {
   await sweepStaleParts(dir);
   // A model named by WHISPER_MODEL is the one dictation uses (setupRefusal already checked it exists),
   // so only the engine is missing: never download a model modelPath() would ignore.
-  const named = (env("WHISPER_MODEL") || "").trim() !== "";
+  const named = cliPinned() !== null;
   const haveModel = named || hasModelFile(dir, m); // size matches: the hash of an existing file is not re-checked
   if (!haveModel) {
     // Before brew: the engine install eats disk too, and the margin must survive the model.

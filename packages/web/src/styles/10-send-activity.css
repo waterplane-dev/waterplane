@@ -1,4 +1,80 @@
-/* 10-send-activity.css: SendSheet, Activity (.act-*), triage, CLI health, Confirm, launcher nav, context graph start. */
+/* 10-send-activity.css: file browser, SendSheet, Activity (.act-*), triage, CLI health, Confirm, launcher nav, context graph start. */
+/* ── File browser (FilesSheet) ──────────────────────────────────────── */
+/* Breadcrumb: horizontally scrollable on purpose — a deep path must never
+   wrap and push the list down a row on every tap. */
+.crumbs {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-6) var(--sp-10); border-bottom: 1px solid var(--line);
+  overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+}
+.crumbs::-webkit-scrollbar { display: none; }
+.crumb {
+  flex: 0 0 auto; background: none; border: 0; color: var(--muted);
+  font: inherit; font-size: calc(var(--fs-12) * var(--ui-font, 1)); padding: var(--sp-4) var(--sp-6); border-radius: var(--r-6);
+}
+.crumb + .crumb::before { content: "/"; color: var(--line); margin-right: var(--sp-6); }
+.crumb.here { color: var(--fg); }
+
+.row-ico { flex: 0 0 auto; display: inline-flex; align-items: center; color: var(--muted); }
+.row.dim .row-title, .row.dim .row-sub { opacity: .5; }
+
+/* Viewer and editor share the box so toggling between them doesn't reflow the
+   sheet — a jump on every Edit tap reads as the file having changed. */
+.code-view, .code-edit {
+  flex: 1; margin: 0; min-height: 0; width: 100%;
+  padding: var(--sp-8); background: var(--well); color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14);
+  border: 0; overflow: auto;
+}
+.code-view { white-space: pre; }
+/* No wrap here either: wrapped source lines make a phone edit land on the
+   wrong line more often than they save a horizontal scroll. */
+.code-edit { white-space: pre; overflow-wrap: normal; resize: none; }
+/* FilesSheet's rendered/source toggle, riding the size line. */
+.form-hint .key.md-toggle { min-width: 0; padding: var(--sp-2) var(--sp-8); margin-left: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
+
+/* The combined-image preview (CollageSheet). It takes the height the sheet is
+   not using — this is the only control in there that answers "is that the
+   arrangement I want", and a fixed-height box wastes the half of a phone screen
+   that makes the answer obvious. `contain` so a 1:8 ribbon and a 4:3 grid are
+   both shown whole rather than one of them being cropped into looking fine. */
+.collage-prev {
+  flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center;
+  margin: var(--sp-4) var(--sp-10); padding: var(--sp-6); overflow: hidden;
+  background: var(--well); border: 1px solid var(--line); border-radius: var(--r-10);
+}
+.collage-prev img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-6); }
+/* A re-render in flight keeps the OLD image visible, dimmed: blanking it made
+   every tap of the arrangement picker flash an empty box. */
+.collage-prev img.dim { opacity: .45; }
+
+/* Every byte is out and the host has not answered yet — a full bar that is
+   still working. Pulsing, because a solid 100% reads as finished. */
+.upload-bar-fill.waiting { animation: upWait 1.1s ease-in-out infinite; }
+@keyframes upWait { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* The order strip (CollageSheet). Horizontal scroll rather than wrap: the
+   panels are a SEQUENCE, and a strip that wraps to a second line stops looking
+   like one. Each chip carries its own two arrows — a drag inside a sheet that
+   also scrolls is the gesture phones get wrong. */
+.collage-strip {
+  display: flex; gap: var(--sp-8); padding: var(--sp-6) var(--sp-10); overflow-x: auto;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.collage-strip::-webkit-scrollbar { display: none; }
+.collage-chip { position: relative; flex: 0 0 auto; width: 74px; }
+.collage-chip img {
+  display: block; width: 74px; height: 74px; object-fit: cover;
+  background: var(--well); border: 1px solid var(--line); border-radius: var(--r-8);
+}
+.collage-chip-n {
+  position: absolute; top: 3px; left: 3px; min-width: 18px; padding: 1px var(--sp-6);
+  font-size: calc(var(--fs-11) * var(--ui-font, 1)); font-weight: var(--fw-bold); text-align: center; color: var(--on-media);
+  background: var(--scrim-label); border-radius: var(--r-6);
+}
+.collage-chip-acts { display: flex; gap: var(--sp-4); margin-top: var(--sp-4); }
+.collage-chip-acts .key { flex: 1; min-width: 0; min-height: 32px; padding: var(--sp-4); }
+
 /* ── The one send surface (`SendSheet`) ───────────────────────────────
    Two collapsed rows, *To* and *When*, between the prompt box and the pinned
    action bar. They are BUTTONS, full width, with the answer on the row itself:
@@ -549,3 +625,7 @@ button.sched-clock:active { background: var(--raise); }
 /* The per-row toggle carries a checkbox AND its word: `.row-act`'s fixed 48px
    let both spill past the screen edge, so it sizes to its content instead. */
 .close-tick { flex: 0 0 auto; width: auto; display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--gutter) 0 var(--sp-10); cursor: pointer; }
+
+/* The open-tabs list (`09-strips.css`, full). What kind of session it is, where the name alone does not say: a fan-out's repo, or its lead (filled). */
+.stab-kind { display: inline-flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-6); background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: var(--r-4); font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-regular); white-space: nowrap; vertical-align: 1px; }
+.stab-kind.lead { background: color-mix(in srgb, var(--fg) 20%, transparent); font-weight: var(--fw-semibold); }

@@ -76,6 +76,12 @@ Where it already holds, as patterns to copy:
 
 - A screen opening, a row changing, or a toast. Never nothing (`liveSend` /
   `liveAsk`, eslint `no-silent-send`; web.md *No tap may be silent*).
+- **A toast is never the only sign when the tapped thing stays on screen** (owner, 2026-12-25: a success
+  toast over a row that looks the same reads as broken). The row loses what was answered, or carries a
+  receipt line, or the button itself says "copied". Read the list again BEFORE the words, and keep the row
+  busy until then (R-ui-149, R-vault-339). `kit/tapState.ts` has the three moments (`useBusy` "removing…",
+  `useFlash` "checked", `useSent` "sent"); a copy is kit `CopyButton`; a slash command a button sends is
+  `markCmd`/`useCmdState` (sdk). Offline, `conn.send` queues in memory and changes nothing: use `liveSend`.
 - A toast's clock is the length of its words (`toastMs`) and it is logged in
   *On this phone*. One sentence. It is a receipt, not a manual.
 - Empty, loading, offline and error are four different sentences (`Empty.tsx`,

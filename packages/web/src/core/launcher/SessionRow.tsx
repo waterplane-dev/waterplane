@@ -4,7 +4,7 @@
  * close).
  */
 import type { ReactNode } from "react";
-import { CalendarClock, Clock, FileDiff, Images, List, Pencil, Radio, Star, X } from "lucide-react";
+import { CalendarClock, Clock, FileDiff, Images, List, Loader, Pencil, Radio, Star, X } from "lucide-react";
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
 import { sessionName } from "@waterplane/shared";
 import { ContextSparkline, SpendSparkline } from "../../ContextGraph";
@@ -61,7 +61,7 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
   const { lastVisitedId } = p.route;
   const { attach, openReader } = p.term;
   const { sessionCan } = p.launchCore;
-  const { pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, closeSession } = p.verbs;
+  const { pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, closeSession, closing } = p.verbs;
   const { dragSid, dragRef, armRowDrag, sessionRowBranch, sessionRepoName, sessionRepoLabel, sessionRowTitle, sessionRepo, repliesBySession, sessionNumbers } = m;
   const limitAuto = useLimitAuto();
   const homeFacts = usePref("homeFacts");
@@ -337,7 +337,9 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
             aria-pressed={!!s.followUp} title={followUpButtonTitle(s, s.id in pendingFollowUps, status === "open")}
             onClick={() => toggleFollowUp(s.id, !s.followUp)}><FlagIcon on={!!s.followUp} size={ICON} /></button>
           <button className="row-act" title="name this session" onClick={() => { void renameSession(s, liveSend); }}><Pencil size={ICON} /></button>
-          <button className="row-act danger" title={s.running ? "close" : "remove"} onClick={() => closeSession(s)}><X size={ICON} /></button>
+          {closing[s.id]
+            ? <button className="row-act" title="closing…" aria-label="closing…"><Loader size={ICON} className="spin" /></button>
+            : <button className="row-act danger" title={s.running ? "close" : "remove"} onClick={() => closeSession(s)}><X size={ICON} /></button>}
         </span>
       </div>
     </div>

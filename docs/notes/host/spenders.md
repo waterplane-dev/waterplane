@@ -449,6 +449,23 @@ under the OS temp dir so no repo's CLAUDE.md rides along, meters each answered c
 switched off gets a sentence. It decides nothing: what the answer means is the plugin's. Pinned by
 `packages/host/test/pluginaskmodel.test.mjs`.
 
+**A model on this desktop (2.24, `sidecar/sidecarlocal.ts`).** `askModel({ local: { baseURL, model } })` asks a
+model server on a loopback address instead. A person picks that so their words stay on the desktop, so nothing
+here ever falls back to Claude: a malformed `local` is refused, not ignored. It is not `chatCompletion` with a
+flag, because that one is unattended and answers "" for everything. Ollama is asked over its own `/api/chat`:
+its OpenAI route has no field for the context window, and its default window grows with the machine's memory, so
+a one-page summary could load a model with many GB of empty context. The window is sized to the question and
+stops at 32k; a model already loaded keeps a window that is large enough, since another size reloads it under
+whoever uses it. **The session's own assistant (2.25).** `askModel({ sessionId })` asks what that session runs on, by
+its backend's `oneShot` route: `claude` goes the summary route, `claude-local` its Ollama, `claude-endpoint` a
+`claude -p` with that endpoint's environment and key helper. A backend without one (a shell, a plugin's) is refused in
+words, never sent to Claude instead. A call to another server drops every `ANTHROPIC_*` and `CLAUDE_CODE_USE_*` of
+the daemon's own (`elsewhereEnv`): a provider switch beats the base URL, and a gateway header is a secret. `goes` and
+`passesOn` in the answer say when "Claude" is not the login and when a loopback address may only be a gateway. `modelInfo()` says who answers when no `local` is named (with a session id: who
+answers for it), so a plugin can tell a person where
+their words go also on a desktop whose `WATERPLANE_SIDECAR_SUMMARY` names a server. Pinned by
+`packages/host/test/sidecarlocal.test.mjs`.
+
 ### Smart pick — removed 2026-10-16
 
 An opt-in, per-repo, unattended `claude -p` pass used to run right before a backlog item fired and

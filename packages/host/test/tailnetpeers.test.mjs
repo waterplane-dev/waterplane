@@ -124,3 +124,18 @@ test("pair CLI: a host that is not running is a sentence and exit 1", async () =
     assert.match(out.join("\n"), /Is the host running/);
   } finally { console.error = err; }
 });
+
+test("the probe reads any device's answer up to a cap and follows no redirect", async (t) => {
+  const { createServer } = await import("node:http");
+  const at = async (handler) => {
+    const s = createServer(handler);
+    await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+    t.after(() => { s.closeAllConnections(); s.close(); });
+    return s.address().port;
+  };
+  const probe = (port) => D.realDiscoverDeps.probe("127.0.0.1", port);
+  const daemon = await at((q, res) => res.end('{"ok":true,"protocol":2}'));
+  assert.equal(await probe(daemon), "open");
+  assert.equal(await probe(await at((q, res) => res.writeHead(302, { location: `http://127.0.0.1:${daemon}/api/health` }).end())), null);
+  assert.equal(await probe(await at((q, res) => res.end(`{"ok":true,"protocol":2,"x":"${"A".repeat(1 << 20)}"}`))), null);
+});

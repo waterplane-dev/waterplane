@@ -114,8 +114,9 @@ const HOOKS = {
   ],
   LimitWindows: [
     // 2026-10-09: the usagelog read moved up into TokenStatsBody.
+    // 2026-12-26: the clock and the asked re-read (R-ui-149), then the mount-once re-scrape.
     // 2026-10-30: `weekBack`, which week the weekly chart shows.
-    "useEffect", "useState",
+    "useNow", "useState", "useEffect", "useState",
   ],
   // 2026-12-03 (B5): the body's reads and series moved into four hooks, called in the SAME places; each
   // hook keeps its own inner order below, so the flattened sequence is the one measured on HEAD 88b155a.

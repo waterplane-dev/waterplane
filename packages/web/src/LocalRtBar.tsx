@@ -1,10 +1,10 @@
-import { Bot, Boxes, Cpu, Gpu, Hourglass, MemoryStick, X } from "lucide-react";
+import { Bot, Boxes, Cpu, Gpu, HardDrive, Hourglass, MemoryStick, X } from "lucide-react";
 import { useEffect } from "react";
 import {
-  acquireLocalRtWatch, barVisible, cpuBusyPct, cpuSeries, gbText, heldBytes, heldSeries, heldUntil,
-  localRtState, machineText, memAvailBytes, memTight, seriesCeiling, useLocalRt, type LocalRtSnapshot, type LocalRtReading,
+  acquireLocalRtWatch, barVisible, cpuBusyPct, cpuSeries, diskToShow, freshSample, gbText, heldBytes, heldSeries, heldUntil,
+  localRtState, machineText, memAvailBytes, memTight, seriesCeiling, useDiskMark, useLocalRt, type LocalRtSnapshot, type LocalRtReading,
 } from "./localRt";
-import type { LoadedModel } from "@waterplane/shared";
+import type { LoadedModel, LocalRuntimeSample } from "@waterplane/shared";
 import { useLink } from "./link";
 import { dur } from "./format";
 import { agentCountText, agentLevel, dismissAgentStrip, useAgentCount, useAgentForced } from "./agentCount";
@@ -54,7 +54,7 @@ import { TabsListButton, useTabsButtonInBar } from "./SessionTabsBar";
  */
 
 /** Which reading sent the user to the sheet. */
-export type LocalRtFocus = "models" | "history" | "cpu" | "memory" | "agents";
+export type LocalRtFocus = "models" | "history" | "cpu" | "memory" | "disk" | "agents";
 
 /** Samples drawn. Fewer than the ring the store keeps: 84 px cannot show a
  *  hundred and twenty marks without becoming a smear. */
@@ -169,7 +169,10 @@ export function LocalRtBar() {
   // for `auto`'s linger and for the stale marks; with the mode off it is a
   // timer waking a backgrounded phone to recompute a number nobody is looking
   // at, which is the cost this readout measures and must not itself pay.
+  const diskMark = useDiskMark();
   const vis = useLocalRt((s) => {
+    // `auto` stays away while there is nothing to say; a disk under the person's limit is something.
+    if (s.mode === "auto" && diskToShow(freshSample(s.last, s.now), diskMark)) return true;
     const held = s.last && s.last.reachable && s.last.models.length > 0;
     return barVisible(s.mode, {
       holding: !!held,
@@ -190,7 +193,7 @@ export function LocalRtBar() {
   // number keeps every view — including sheets written later — clear of the bar
   // instead of being covered by it.
   useEffect(() => {
-    document.documentElement.style.setProperty("--ui-localrt-h", enabled ? "18px" : "0px");
+    document.documentElement.style.setProperty("--ui-localrt-h", enabled ? "22px" : "0px");
     return () => { document.documentElement.style.removeProperty("--ui-localrt-h"); };
   }, [enabled]);
 
@@ -299,6 +302,7 @@ function Strip({ closable }: { closable: boolean }) {
         </span>
       )}
       <AgentCountReading />
+      <DiskReading sample={m} stale={r.stale} />
       <span className="lrt-right"><TabsListButton /></span>
       {closable && <CloseAgentStrip />}
     </div>
@@ -306,9 +310,27 @@ function Strip({ closable }: { closable: boolean }) {
 }
 
 /**
+ * Free disk space, drawn ONLY while it is under the person's limit (`diskToShow`; Settings ›
+ * Look and feel, 20 GB by default). It takes the free stretch before the tab-list button (owner,
+ * 2026-12-26), so nothing left of it moves when it comes and goes; the graph is what gives way.
+ */
+function DiskReading({ sample, stale }: { sample: LocalRuntimeSample | null; stale: boolean }) {
+  const mark = useDiskMark();
+  const v = diskToShow(sample, mark);
+  if (!v) return null;
+  return (
+    <span className={`lrt-disk${stale ? " stale" : ""}`} role="button" data-hint="localrt.disk"
+      title={`${gbText(v.availBytes)} free on the desktop's disk (${v.holds.join(", ")}) — under your limit of ${mark} GB${stale ? "; last reading" : ""}. Tap for every disk`}
+      onClick={(e) => openLocalRt("disk", e)}>
+      <HardDrive size={10} aria-hidden="true" /> {gbText(v.availBytes)}<span className="lrt-disk-word"> free</span>
+    </span>
+  );
+}
+
+/**
  * How many agents run on the desktop at once (`agentCount.ts`): sessions mid-
  * turn plus the subagents under every session. Amber past the person's
- * warning mark, red past their limit (Settings → Appearance). Absent until a
+ * warning mark, red past their limit (Settings › Look and feel). Absent until a
  * session list has arrived, and absent at zero — a strip of zeros says nothing.
  * Tapped, it opens *This desktop* at the agents: the count over time and
  * which sessions hold them.
@@ -324,7 +346,7 @@ function AgentCountReading() {
       title={`${agentCountText(c)}${mark}. Tap for which sessions and the count over time`}
       onClick={(e) => openLocalRt("agents", e)}>
       <Bot size={10} aria-hidden="true" /> {c.total}
-      {c.waiting > 0 && <span className="lrt-agents-wait"> · <Hourglass size={10} aria-hidden="true" /> {c.waiting} waiting</span>}
+      {c.waiting > 0 && <span className="lrt-agents-wait"> · <Hourglass size={10} aria-hidden="true" /> {c.waiting}<span className="lrt-agents-word"> waiting</span></span>}
     </span>
   );
 }
@@ -368,7 +390,7 @@ function CloseAgentStrip() {
       onClick={(e) => {
         e.stopPropagation();
         dismissAgentStrip();
-        showToast("Agent warning hidden. It comes back if the count passes your next mark; Settings → Appearance → desktop strip keeps the strip on.");
+        showToast("Agent warning hidden. It comes back if the count passes your next mark; Settings › Look and feel › desktop strip keeps the strip on.");
       }}>
       <X size={12} aria-hidden="true" />
     </button>

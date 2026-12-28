@@ -12,8 +12,9 @@ import { SheetHead } from "../../Sheet";
 import { Empty } from "../../Empty";
 import { Button, FilterBar, Hint, RowSub, Tag } from "../../kit";
 import { SetNote } from "../../SettingsKit";
-import { AddByUrl, ApplyNote, AvailableRowView, CheckedLine, MaturityTag, SelfRow } from "./UpdatesParts";
+import { AddByUrl, ApplyNote, AvailableRowView, CheckedLine, MaturityTag, SelfRow, WaitSwitch, WaitingLine } from "./UpdatesParts";
 import { askStatus, updatePlugin } from "./updatesActions";
+import type { Early } from "./updatesActions";
 import { ORG, availableRows, cutRows, cutWords, dueCount, dueKeys, sourceWords, untaggedWords } from "./logic";
 import type { UpdateRow } from "./logic";
 import { updatesStatus } from "./store";
@@ -32,7 +33,10 @@ export function UpdatesSheet() {
     <div className="sheet">
       <SheetHead title={<><Download size={16} style={{ verticalAlign: "-3px", marginRight: 4 }} />Updates</>} onClose={() => c.nav.close("updates")} />
       <Hint>{BRAND.displayName} on the desktop, and plugins from {ORG}. A check only looks; nothing installs until you confirm.</Hint>
-      <CheckedLine status={status} />
+      <div className="plugin-mgr-pad">
+        <CheckedLine status={status} />
+        <WaitSwitch status={status} />
+      </div>
       {filtered && <FilterBar onClear={() => setAll(true)} clearLabel="show all">{cutWords(shown.length, total)}</FilterBar>}
       <div className="list hist plugin-mgr">
         <Empty empty={!status}>The desktop has not reported its updates yet.</Empty>
@@ -54,6 +58,7 @@ function RowView({ r }: { r: UpdateRow }) {
   }
   const inst = e.installed;
   const due = dueKeys(status).has(e.repo);
+  const update = (early?: Early) => updatePlugin(inst.id, e.name, inst.ref, e.latest!.ref, { fromOrg: e.fromOrg === true, url: e.url }, early);
   return (
     <div className="plugin-sec">
       <div className="plugin-head">
@@ -61,9 +66,10 @@ function RowView({ r }: { r: UpdateRow }) {
         {untaggedWords(e.latest) && <RowSub>{untaggedWords(e.latest)}</RowSub>}
         <MaturityTag m={pluginMaturity({ maturity: e.maturity })} />
         <Tag>{sourceWords(inst, e)}</Tag>
-        {due && e.latest && <Button variant="primary" onClick={() => updatePlugin(inst.id, e.name, inst.ref, e.latest!.ref, { fromOrg: e.fromOrg === true, url: e.url })}><Download size={14} /> update</Button>}
+        {due && e.latest && <Button variant="primary" onClick={() => update()}><Download size={14} /> update</Button>}
       </div>
-      {!due && <SetNote>{inst.source === "local" ? "Put there by hand — the manager never updates it." : "Up to date."}</SetNote>}
+      {e.waiting && status.wait && <WaitingLine w={e.waiting} days={status.wait.days} named={e.latest?.kind === "tag"} take={update} />}
+      {!due && !e.waiting && <SetNote>{inst.source === "local" ? "Put there by hand — the manager never updates it." : "Up to date."}</SetNote>}
       {e.problems.map((w) => <SetNote key={w}>{w}</SetNote>)}
       <ApplyNote target={{ kind: "plugin-update", id: inst.id }} />
     </div>

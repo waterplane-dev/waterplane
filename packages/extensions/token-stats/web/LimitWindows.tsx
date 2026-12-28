@@ -1,12 +1,13 @@
 /** The two rate-limit windows, right now: their bars, the figure under each and the readings chart. */
 import { useEffect, useState } from "react";
-import { Clock, Gauge, ScanLine } from "lucide-react";
+import { Clock, Gauge, Loader, ScanLine } from "lucide-react";
 import { fmtCount, fmtShare, fmtUsd, sessionWindowGoneText, tokenTotal, type UsageHistoryDoc, type UsageInfo } from "@waterplane/shared";
 import {
   type CutRefusal, cutRefusalText, isCut, LIVE_WINDOWS, type LiveWindowId, type WindowCut,
 } from "./usageCut.ts";
-import { ago, until, Button } from "@waterplane/kit";
+import { ago, until, Button, Hint, useNow } from "@waterplane/kit";
 import { USAGE_STALE_MS } from "./constants.ts";
+import { keptWords, noneWords, rereadView, type Reread } from "./reread.ts";
 import { resetWhen, short } from "./when.ts";
 import { UsageSpark } from "./UsageSpark.tsx";
 
@@ -29,7 +30,7 @@ import { UsageSpark } from "./UsageSpark.tsx";
  * weekly reset is null whenever the screen named no DATE, because a bare
  * wall-clock time for a window that resets days out lands on the wrong day.
  */
-export function LimitWindows({ usage, onRefresh, history, cuts, scope, onScope, compact = false }: {
+export function LimitWindows({ usage, onRefresh, history, cuts, scope, onScope, compact = false, online = true }: {
   usage: UsageInfo | null;
   onRefresh?: (quiet?: boolean) => void;
   /**
@@ -57,7 +58,22 @@ export function LimitWindows({ usage, onRefresh, history, cuts, scope, onScope, 
    *  without the per-window note — both windows stay above the span filter. The charts stay in the
    *  open: folded, the owner read them as gone. */
   compact?: boolean;
+  /** Whether the desktop can be asked: offline a "re-read" waits for nothing. */
+  online?: boolean;
 }) {
+  // The desktop sends nothing back when it keeps its reading, so the phone says which of the two a tap got.
+  const now = useNow(5_000);
+  const [wait, setWait] = useState<Reread | null>(null);
+  const checkedAt = usage?.checkedAt ?? 0;
+  const view = rereadView(wait, checkedAt, now);
+  const reread = () => {
+    if (view === "reading") return;
+    const at = Date.now();
+    // Offline, `onRefresh` refuses in words itself.
+    setWait(online ? { from: checkedAt, at, fresh: checkedAt > 0 && at - checkedAt < USAGE_STALE_MS } : null);
+    onRefresh?.();
+  };
+
   // Opening this screen is the act of asking "where am I right now", so a
   // reading older than the host's own cache TTL is re-scraped on the way in —
   // quietly, since a toast for something nobody tapped is noise. Stale-only:
@@ -125,12 +141,16 @@ export function LimitWindows({ usage, onRefresh, history, cuts, scope, onScope, 
             screen, while `RefreshCw` stays the head's "read the document
             again" as on every other sheet. One icon per meaning. */}
         {onRefresh && (
-          <Button onClick={() => onRefresh()}
+          <Button onClick={reread}
             title="re-read the CLI’s /usage screen (spawns a short claude probe)">
-            <ScanLine size={14} /> re-read
+            {view === "reading"
+              ? <><Loader size={14} className="spin" /> reading…</>
+              : <><ScanLine size={14} /> re-read</>}
           </Button>
         )}
       </div>
+      {view === "kept" && <Hint style={{ padding: "0 14px" }}>{keptWords(ago(checkedAt, now))}</Hint>}
+      {view === "none" && <Hint tone="warn" style={{ padding: "0 14px" }}>{noneWords(checkedAt ? ago(checkedAt, now) : null)}</Hint>}
 
       {noSess && (
         <div className="ts-lim">

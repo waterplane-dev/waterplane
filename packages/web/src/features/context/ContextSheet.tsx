@@ -30,7 +30,7 @@
  *    above its chart, and the drag readout is a text line under it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, Bot, ChevronRight, Coins, ListChecks, Loader, RefreshCw, RotateCcw, Scissors, SearchCheck, SlidersHorizontal, Wallet } from "lucide-react";
+import { BarChart3, Bot, Check, ChevronRight, Coins, ListChecks, Loader, RefreshCw, RotateCcw, Scissors, SearchCheck, SlidersHorizontal, TriangleAlert, Wallet } from "lucide-react";
 import type { AgentRun, ContextSample, ContextSeriesDoc } from "@waterplane/shared";
 import {
   coldStartText, sessionCostOfSeries, tokenTotal as tokenTot,
@@ -44,13 +44,15 @@ import { api } from "../../api";
 import { useRemoteResource } from "../../useRemoteResource";
 import { getContextSeriesAt, putContextSeries } from "../../offlineCache";
 import { AgentLanesChart, ContextChart, ContextLegend, ModelLegend, SpendChart, SpendLegend, StackLegend } from "../../ContextGraph";
-import { CacheVerdict, KindBar, ScrubHint, Button, Hint } from "../../kit";
+import { CacheVerdict, KindBar, ScrubHint, Button, Hint, Tag } from "../../kit";
 import {
   agentReadout, agentSummary, agentUndatedText, autoCompactSetText, axisNote, fmtAxisTime, fmtGap, fmtReading, kindSeries,
   makePlot, modelSlots, seriesSummary, spendFacts,
   spendNote, spendSplit, spendSummary, splitNote, splitSummary,
 } from "../../contextPlot";
 import { GAP_BREAK_MS } from "../../contextPlot";
+import { compactOverdue, compactOverdueWords, compactSaid } from "./logic";
+import type { CmdState } from "../../sdk";
 import { AgentTopList, AgentWarnLine } from "../../AgentTopList";
 import { DollarsWhy } from "../../TurnCostCard";
 import { SkillSection } from "../../SkillLanes";
@@ -64,7 +66,7 @@ const CHART_H = 220;
  *  are equally hard to read rather than that one is the answer to the other. */
 const SPEND_H = 110;
 
-export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan, replanCant, replanNote, agentWarn, budget, onFresh, onCompact, compactCant, onCompactSettings, onExplainCost, unmeasured, backendLabel, onOpenSetup, setupCant, onOpenSkills, skillsCant, onOpenAllSessions, onClose }: {
+export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan, replanCant, replanNote, agentWarn, budget, onFresh, onCompact, compactState, replanSent, compactCant, onCompactSettings, onExplainCost, unmeasured, backendLabel, onOpenSetup, setupCant, onOpenSkills, skillsCant, onOpenAllSessions, onClose }: {
   sessionId: string;
   /** The session's own name, so the sheet says WHICH conversation this is. */
   title: string;
@@ -137,7 +139,12 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
    * opens the graph without attaching), and a command typed into the wrong
    * conversation is the one failure this would have.
    */
-  onCompact?: () => void;
+  /** `newest`: the last compaction on the chart at the tap (0 = none yet), by the desktop's clock. */
+  onCompact?: (newest?: number) => void;
+  /** What became of the last tap on `/compact`: said on the button until the chart shows the compaction. */
+  compactState?: CmdState;
+  /** "interrupt and re-plan" went a moment ago. */
+  replanSent?: boolean;
   /**
    * Why `/compact` is not offered — passed when this session's backend takes no
    * slash commands (`backendCaps.ts`'s `slash`).
@@ -264,6 +271,9 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
   const span = firstSample && lastSample ? lastSample.t - firstSample.t : 0;
   const windowTok = doc?.windowTok ?? null;
   const summary = seriesSummary(samples, events, windowTok, doc?.agents);
+  const compacting = compactSaid(compactState ?? null, events);
+  const overdue = doc ? compactOverdue(doc) : null;
+  const overdueWords = overdue && compactOverdueWords(overdue, !!onCompact);
   // The same rule the chip on the row reads, off the FULL series rather than
   // the sixteen-point spark — same function, better input.
   // The last argument is the HOST's measurement of what was spent: the output
@@ -482,14 +492,25 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
                   <SlidersHorizontal size={14} /> auto-compact
                 </Button>
               )}
-              {onCompact && (
-                <Button onClick={onCompact}>
+              {onCompact && (compacting ? <Tag style={{ whiteSpace: "nowrap" }}><Check size={12} /> /compact {compacting}</Tag> : (
+                <Button onClick={() => onCompact(doc ? Math.max(0, ...events.filter((e) => e.kind === "compact").map((e) => e.t)) : undefined)}>
                   <Scissors size={14} /> /compact
                 </Button>
-              )}
+              ))}
             </div>
             {!onCompact && compactCant && (
               <Unavailable cants={[{ label: "/compact from here", reason: compactCant }]} />
+            )}
+            {/* The one panel allowed between the charts: it is about the button in the row above it,
+                which stays the sheet's ONE `/compact`. */}
+            {overdueWords && (
+              <div className="ctx-cost ctx-cost-heavy">
+                <div className="ctx-cost-head">
+                  <TriangleAlert size={14} />
+                  <span>{overdueWords.head}</span>
+                </div>
+                <div className="ctx-cost-note">{overdueWords.note}</div>
+              </div>
             )}
             {summary && <div className="ctx-summary">{summary}</div>}
             <div className="ctx-box" ref={boxRef}>
@@ -584,7 +605,7 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
                 <span>a subagent is running on a large window</span>
               </div>
               <div className="ctx-cost-note">{liveAgentNote}</div>
-              {onReplan ? <>
+              {replanSent ? <Hint><Check size={12} /> Esc and the re-plan prompt sent. This card goes when the desktop reads that the agent stopped.</Hint> : onReplan ? <>
                 <div className="sheet-actions">
                   <Button onClick={onReplan}>
                     <RotateCcw size={14} /> interrupt and re-plan

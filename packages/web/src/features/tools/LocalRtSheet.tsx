@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
-import { Activity, Bot, ChevronRight, Copy, Cpu, Monitor, Fan, Gauge, HardDrive, MemoryStick, PowerOff, Thermometer } from "lucide-react";
+import { Fragment, useEffect, useRef } from "react";
+import { Activity, Bot, ChevronRight, Cpu, Monitor, Fan, Gauge, HardDrive, Loader, MemoryStick, PowerOff, Thermometer } from "lucide-react";
 import {
-  RING_CAP, acquireLocalRtWatch, cpuSeries, cpuTempSeries, evictLocalModel, fanSeries, gbText, gpuSeries,
-  gpuTempSeries, heldBytes, heldSeries, localRtState, machineText, memUsedSeries, seriesCeiling, useLocalRt,
+  RING_CAP, acquireLocalRtWatch, cpuSeries, cpuTempSeries, diskToShow, ejecting, evictLocalModel, fanSeries, gbText, gpuSeries,
+  gpuTempSeries, heldSeries, localRtState, machineText, memUsedSeries, seriesCeiling, useDiskMark, useLocalRt,
   type LocalRtSnapshot,
 } from "../../localRt";
 import type { LocalRtFocus } from "../../LocalRtBar";
@@ -14,17 +14,21 @@ import { useLink } from "../../link";
 import { dur, hhmm, until } from "../../format";
 import { SheetHead } from "../../Sheet";
 import { StripsGear } from "../../StripsGear";
-import { BRAND, type ProcRow, type SessionCpuRow } from "@waterplane/shared";
+import { BRAND, localCallersElsewhere, localCallersOf, localSessionsOn, type ProcRow, type SessionCpuRow } from "@waterplane/shared";
 import { ConfirmButton } from "../../Confirm";
+import { Empty } from "../../Empty";
 import { SetWarn, SetNote } from "../../SettingsKit";
-import { copyText } from "../../api";
-import { showToast } from "../../toast";
 import {
   cpuCulpritsText, cpuSplitText, holdTop, topSessions, TOP_LISTS_LEAD, TOP_LISTS_MORE, type HeldRow, diskLow, diskSize, diskText, diskUsedPct, loadText, memNote, memSlices, procFoldText,
   rssSumText, slowAgeSec, swapText, tempText, uptimeText,
 } from "./sysStat";
-import { Button } from "../../kit";
 import { ReachOutages } from "./ReachOutages";
+import { LocalCallerRows, LocalCallersNote, type CallerWorld } from "./LocalCallers";
+import { callersAsRead, callersLine } from "./logic";
+import { api } from "../../api";
+import { useRemoteResource } from "../../useRemoteResource";
+import { CopyButton } from "../../kit";
+import { useStore } from "../../sdk";
 
 /**
  * **This desktop, in full** — the tap destination for every reading on the
@@ -102,24 +106,46 @@ interface Props {
   focus?: LocalRtFocus;
   /** A row in the agents section, tapped: that session. */
   onOpenSession?: (id: string) => void;
+  /** What the rows of who used a local model need: the repos' names, and the way into a session. */
+  callers: CallerWorld;
 }
 
-export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
+export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) {
   const s = useLocalRt<LocalRtSnapshot>((x) => x, true);
+  const leaving = useStore(ejecting);
   const online = useLink((x) => x.online);
   // The sheet holds interest of its own: it may well be open with the strip
   // switched off, and a screen entirely about a live reading that quietly shows
   // a frozen one is worse than a screen that says it has nothing.
   useEffect(() => acquireLocalRtWatch(), []);
 
+  // Who used the local models. A desktop that predates the record answers 404: `known` is null and the
+  // card falls back to the count its reading carries.
+  const who = useRemoteResource("localcallers", (signal) => api.localCallers(signal), { cache: { shape: 1 }, offline: !online });
+  const rereadWho = useRef(who.reload);
+  rereadWho.current = who.reload;
+  useEffect(() => {
+    const t = setInterval(() => rereadWho.current({ quiet: true }), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  const known = who.data?.available ? { ...who.data, rows: callersAsRead(who.data.rows, who.state === "fresh") } : null;
+
   const focusRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = focusRef.current;
     if (!focus || !el) return;
-    el.scrollIntoView({ block: "start" });
+    const land = () => el.scrollIntoView({ block: "start" });
+    land();
     el.classList.add("nh-flash");
-    const t = window.setTimeout(() => el.classList.remove("nh-flash"), 1400);
-    return () => window.clearTimeout(t);
+    // The agents graph above arrives after the sheet does and pushes a lower section (memory, disk) off the
+    // screen again: land once more whenever something above grows, until the flash ends or a finger takes over.
+    const grow = new ResizeObserver(land);
+    for (const sib of el.parentElement?.children ?? []) if (sib !== el) grow.observe(sib);
+    const stop = () => grow.disconnect();
+    window.addEventListener("pointerdown", stop, { once: true });
+    window.addEventListener("wheel", stop, { once: true, passive: true });
+    const t = window.setTimeout(() => { el.classList.remove("nh-flash"); stop(); }, 1400);
+    return () => { window.clearTimeout(t); stop(); window.removeEventListener("pointerdown", stop); window.removeEventListener("wheel", stop); };
   }, [focus]);
 
   const r = localRtState({
@@ -159,6 +185,9 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
   // The volume holding the home folder (the host lists ours first) — the one
   // the top section names, because it is where repos, builds and swap land.
   const homeDisk = sys?.disks?.volumes[0];
+  const diskMark = useDiskMark();
+  // Which row says it is on the strip: the strip's own rule, and only while the strip measures at all.
+  const diskShown = s.mode === "off" ? null : diskToShow(r.sample, diskMark);
   // The busiest programs and sessions, always listed. Each list is HELD across
   // readings (`holdTop`): one that leaves the top stays TOP_HOLD_MS, saying so.
   // Keyed on the process table's own clock, so a repeated reading is a no-op.
@@ -175,15 +204,21 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
   const culprits = sys?.procs ? cpuCulpritsText(heldProcs.current, procsAt, procAge) : null;
   const hot = sys?.procs ? topSessions(heldSessions.current, procsAt, (id) => agentRows.find((a) => a.id === id)?.label) : [];
 
+  const elsewhere = known ? localCallersElsewhere(known.rows, models.map((m) => m.name)) : [];
   const modelsPart = (
     <>
         <section className={`set-group${models.length > 0 ? " lrt-hero" : ""}`} ref={focus === "models" ? focusRef : undefined}>
           <h3 className="set-title">{models.length > 0 ? "Local model, resident" : "Local models"}</h3>
           {models.length > 0 ? (
             <>
+              {known && <Empty res={who} empty={false} noun="list of who used it" />}
               <div className="lrt-rows">
-                {models.map((m) => (
-                  <div className="lrt-row" key={m.name}>
+                {models.map((m) => {
+                  const rows = known ? localCallersOf(known.rows, m.name) : null;
+                  const using = known ? localSessionsOn(known.rows, m.name) : m.sessionsUsing;
+                  return (
+                  <Fragment key={m.name}>
+                  <div className="lrt-row">
                     <span className="lrt-name mono">{m.name}</span>
                     <span className="lrt-size">{gbText(m.size)}</span>
                     {/* Only when the host answered the join at all (`localrt.ts`'s
@@ -192,21 +227,21 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
                         also the sentence a tap should read BEFORE arming the
                         eject button below, which is why it sits beside the size
                         rather than folded into the confirm label alone. */}
-                    {m.sessionsUsing != null && (
+                    {rows ? (rows.length > 0 || !known?.why) && <span className="lrt-size">{callersLine(rows)}</span> : m.sessionsUsing != null && (
                       <span className="lrt-size">
                         {m.sessionsUsing === 0
-                          ? "no active session"
+                          ? "no session runs on it"
                           : `${m.sessionsUsing} active session${m.sessionsUsing === 1 ? "" : "s"}`}
                       </span>
                     )}
-                    <ConfirmButton className="link-btn lrt-eject" title={`unload ${m.name} now`}
-                      confirm={m.sessionsUsing ? <>{m.sessionsUsing} active — eject anyway?</> : <>eject?</>}
-                      confirmTitle={m.sessionsUsing
-                        ? `${m.sessionsUsing} session${m.sessionsUsing === 1 ? "" : "s"} on ${m.name} will reload it from disk on the next reply`
+                    {leaving.includes(m.name) ? <span className="lrt-size"><Loader size={12} className="spin" /> ejecting…</span> : <ConfirmButton className="link-btn lrt-eject" title={`unload ${m.name} now`}
+                      confirm={using ? <>{using} active — eject anyway?</> : <>eject?</>}
+                      confirmTitle={using
+                        ? `${using} session${using === 1 ? "" : "s"} on ${m.name} will reload it from disk on the next reply`
                         : undefined}
                       onConfirm={() => evictLocalModel(m.name)}>
                       <PowerOff size={12} aria-hidden="true" /> eject
-                    </ConfirmButton>
+                    </ConfirmButton>}
                     {/* Kept apart from the total on purpose: on a unified-memory
                         Mac these are the same number, and on a discrete-GPU box
                         the difference between them is the whole story. */}
@@ -229,13 +264,13 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
                       </span>
                     )}
                   </div>
-                ))}
+                  {/* The card's count, opened: exactly these. */}
+                  {rows && rows.length > 0 && <LocalCallerRows rows={rows} model={m.name} world={callers} />}
+                  </Fragment>
+                  );
+                })}
               </div>
-              <SetNote as="span">
-                {gbText(heldBytes(models))} held in total by {models.length === 1 ? "one model" : `${models.length} models`}.
-                The runner still evicts on its own schedule; *eject* on a row is the one thing on this
-                screen that acts instead of just reading — nothing else here does.
-              </SetNote>
+              {known && <LocalCallersNote since={known.since} why={known.why} />}
             </>
           ) : (
             // Four different reasons there is no list, and they are four
@@ -243,6 +278,14 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
             <SetNote as="span">{r.text}</SetNote>
           )}
         </section>
+        {elsewhere.length > 0 && known && (
+          <section className="set-group">
+            <h3 className="set-title">{models.length > 0 ? "Also used a local model" : "Used a local model"}</h3>
+            {models.length === 0 && <Empty res={who} empty={false} noun="list of who used it" />}
+            <LocalCallerRows rows={elsewhere} world={callers} />
+            {models.length === 0 && <LocalCallersNote since={known.since} why={known.why} />}
+          </section>
+        )}
 
     </>
   );
@@ -338,8 +381,8 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
                   <button key={`hot-${h.id}`} className="lrt-row lrt-agent-row" onClick={() => onOpenSession?.(h.id)}
                     title={`open ${h.label}`}>
                     <span className="lrt-name"><Bot size={12} aria-hidden="true" /> {h.label}</span>
-                    <span className="lrt-size">{h.detail}</span>
                     <ChevronRight size={14} aria-hidden="true" className="lrt-agent-go" />
+                    <span className="lrt-vram lrt-agent-doing">{h.detail}</span>
                   </button>
                 ))}
                 {sys?.cpu && (culprits || hot.length > 0) && <SetNote more={TOP_LISTS_MORE}>{TOP_LISTS_LEAD}</SetNote>}
@@ -562,7 +605,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
             One row per VOLUME, not per folder: home, the code root and the
             state dir are usually the same disk, and `holds` says so. Each bar
             is the whole volume, used against free, never fitted. */}
-        <section className="set-group">
+        <section className="set-group" ref={focus === "disk" ? focusRef : undefined}>
           <h3 className="set-title">Disk space</h3>
           {sys?.disks ? (
             <>
@@ -585,6 +628,11 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
                       {v.name} is nearly full — builds, model downloads and the swap file are what
                       fill the last of a disk, and a full one fails them part-way.
                     </SetWarn>
+                  )}
+                  {v === diskShown && (
+                    <SetNote as="span">
+                      Under your limit of {diskMark} GB, so the desktop strip shows it. Change the limit in Settings › Look and feel.
+                    </SetNote>
                   )}
                 </div>
               ))}
@@ -666,7 +714,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession }: Props) {
               {sys?.thermalFix?.map((cmd) => (
                 <div className="cmd-copy" key={cmd}>
                   <code>{cmd}</code>
-                  <Button aria-label="copy command" onClick={async () => showToast(await copyText(cmd) ? "command copied" : "copy failed")}><Copy size={16} /></Button>
+                  <CopyButton title="copy command" text={cmd} />
                 </div>
               ))}
             </>

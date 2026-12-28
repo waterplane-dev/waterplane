@@ -9,7 +9,7 @@
  * banner that cannot be dismissed.
  */
 import { type ReactNode, useEffect, useState } from "react";
-import { Download, KeyRound, Loader, OctagonX, RefreshCcw, RotateCw, ShieldAlert, Smartphone, X } from "lucide-react";
+import { Download, KeyRound, Loader, OctagonX, RefreshCcw, ShieldAlert, Smartphone, X } from "lucide-react";
 import type { ClientMessage, LaunchOpts, SessionInfo, UpdateInfo } from "@waterplane/shared";
 import { cliRestartDue, cliRestartView } from "@waterplane/shared";
 import { askConfirm } from "../Confirm";
@@ -27,6 +27,7 @@ import { haltBannerWords, liftHalt, useHalt } from "../features/halt";
 import { bannerView, openUpdates, useUpdatesStatus } from "../features/plugins";
 import { armRestart, disarmRestart, useArmedRestart } from "../features/cliRestart";
 import { Button } from "../kit/Button";
+import { UpdateCheckButton } from "./UpdateCheckButton";
 
 /** `main.tsx` mounts the lock beside `App`, and only core may hand it a feature. */
 export { AppLockGate, SealGate, armAppLock, rewrapAfterPair, unlockSignIns, useSealWaiting } from "../features/appLock";
@@ -246,9 +247,7 @@ export function CliUpdateBanner({ update, liveAsk, liveSend }: CliUpdateBannerPr
         {update.running ? (
           <span className="act-cant act-cant-inline"><Loader size={ICON} className="spin" /> running — the buttons come back when it finishes</span>
         ) : <>
-          <Button onClick={() => liveAsk({ t: "update.check" }, "no connection — the update lives on the desktop and can't be checked from here")}>
-            <RotateCw size={ICON} />
-          </Button>
+          <UpdateCheckButton update={update} ask={() => liveAsk({ t: "update.check" }, "no connection — the update lives on the desktop and can't be checked from here")} />
           {canApply && <Button onClick={() => liveSend({ t: "update.apply" }, "updating — the host restarts itself when it is done")}>
             {update.applyLabel ?? "update"}
           </Button>}

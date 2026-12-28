@@ -122,7 +122,8 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "week-all-desktops", group: "limits", label: "count every paired desktop", keywords: "week share percent calibration peer desktop spend weekly limit other machine sum" },
   { id: "spend-warn", group: "limits", label: "spend marks", keywords: "cost warning orange red triangle threshold dollars percent week alert expensive api" },
   { id: "confirm-close", group: "sessions", label: "ask before closing a session", keywords: "close confirm uncommitted unmerged warning don't ask again dialog" },
-  { id: "close-when-done", group: "sessions", label: "close automatic sessions when done", keywords: "backlog scheduled linger keep open reap slot auto-close" },
+  { id: "close-finished", group: "sessions", label: "close finished sessions", keywords: "automatic auto-close done idle nothing left recently closed memory keep open fan-out" },
+  { id: "close-when-done", group: "sessions", label: "close automatic sessions sooner", keywords: "backlog scheduled linger keep open reap slot auto-close" },
   { id: "local-sessions", group: "sessions", label: "local model sessions at once", keywords: "ollama qwen gpu runner local model limit cap one at a time concurrent" },
   { id: "hosted-notice", group: "sessions", label: "hosted-model notice", keywords: "privacy disclaimer acknowledge server third party leaves machine" },
   { id: "limit-auto", group: "limits", label: "auto-continue after a usage limit", keywords: "rate limit resume reset blocked wall resurrect" },
@@ -168,6 +169,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "unfold-to-end", group: "appearance", label: "unfolding a repo shows its last row", keywords: "launcher expand collapse fold scroll bottom end list sessions chevron" },
   { id: "net-pulse", group: "appearance", label: "connection strip", keywords: "ping latency graph round trip bar link live network" },
   { id: "local-rt", group: "appearance", label: "desktop strip", keywords: "local runner ollama lm studio model loaded memory pressure cpu gpu utilization machine mac bar" },
+  { id: "disk-mark", group: "appearance", label: "show free disk space under", keywords: "disk storage drive full low space left gb limit threshold warn desktop strip hard drive ssd" },
   { id: "new-strip", group: "appearance", label: "new files strip: show again", keywords: "new files images pictures screenshots strip hide hidden dismiss reset show again thumbnails" },
   { id: "agent-warn", group: "appearance", label: "warn above this many agents", keywords: "parallel subagents running at once count concurrent amber notice threshold" },
   { id: "agent-alarm", group: "appearance", label: "alarm above this many agents", keywords: "parallel subagents running at once count concurrent red limit threshold too many" },
@@ -177,7 +179,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "enter-sends", group: "appearance", label: "what Return does", keywords: "enter key send newline keyboard compose submit" },
   { id: "dictate-lang", group: "appearance", label: "dictation is read as", keywords: "voice speech microphone mic whisper language german english translate transcribe auto detect" },
   { id: "dictate-langs", group: "appearance", label: "languages on the microphone", keywords: "voice speech dictation picker list offer languages mic which" },
-  { id: "dictate-local", group: "appearance", label: "local dictation", keywords: "voice speech whisper microphone model install setup local desktop download brew" },
+  { id: "dictate-local", group: "appearance", label: "local dictation", keywords: "voice speech whisper microphone mic model choose change automatic turbo small large size transcribe install setup local desktop download brew" },
   { id: "dictate-terms", group: "appearance", label: "words dictation should know", keywords: "voice speech vocabulary glossary dictionary custom terms names jargon misheard recognise spelling whisper prompt" },
   { id: "close-kb-on-send", group: "appearance", label: "keyboard after Send", keywords: "keyboard close hide dismiss blur send focus" },
   { id: "shortcut-card", group: "appearance", label: "hold Ctrl to see shortcuts", keywords: "keyboard shortcut shortcuts chord hotkey cheat sheet ctrl cmd command alt option modifier hold card" },
@@ -231,7 +233,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "tool-host-stat", group: "connection", label: "host stat", keywords: "cpu memory load desktop mac pressure temperature" },
   { id: "whats-new", group: "offline", label: "what's new", keywords: "release version changelog new features overview 0.1.8 automation burn downloads notifications" },
   { id: "star-github", group: "offline", label: "star on GitHub", keywords: "star github project page source code repository support thanks open source" },
-  { id: "tool-updates", group: "connection", label: "updates", keywords: "update self plugin install available new version restart roll back" },
+  { id: "tool-updates", group: "connection", label: "updates", keywords: "update self plugin install available new version restart roll back wait days week delay hold" },
   { id: "tool-decisions", group: "sessions", label: "decision log", keywords: "activity auto-continue usage limit what a plugin answered suggested history archive" },
   { id: "updates-auto", group: "connection", label: "check daily for updates", keywords: "update plugin automatic check github new version" },
   { id: "plugins", group: "connection", label: "plugins", keywords: "plugin extension add-on installed oracle gemini enable disable" },
@@ -304,7 +306,7 @@ export const ROW_SETS: Readonly<Record<string, { name: string; rows: readonly st
   // asked of any of them, and the other two lines' switches are the next.
   strips: {
     name: "the lines at the top",
-    rows: ["net-pulse", "local-rt", "agent-warn", "agent-alarm", "tabs", "logo-count", "button-counts", "tabs-count", "tabs-limit", "tabs-order", "tabs-sync", "tab-facts"],
+    rows: ["net-pulse", "local-rt", "disk-mark", "agent-warn", "agent-alarm", "tabs", "logo-count", "button-counts", "tabs-count", "tabs-limit", "tabs-order", "tabs-sync", "tab-facts"],
   },
 };
 

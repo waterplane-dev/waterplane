@@ -64,6 +64,7 @@ import {
   type PairLinkFacts, type PairMintResponse, type PairRedeemError, type PairRedeemHost, type PairRedeemResponse, type PeerKind,
 } from "@waterplane/shared";
 import { tokenFromRequest, type AuthManager } from "./auth.js";
+import { hashToken } from "./deviceledger.js";
 import { lanIdentity } from "./lanid.js";
 import { lanTlsCaLeaf, type LanTlsFacts } from "./lantls.js";
 import { hostName, lanIps, requestPeerKind, serveHttpsUrl, tailscaleIp, tlsServerName } from "./net.js";
@@ -97,7 +98,7 @@ function hashCode(code: string): Buffer {
 
 /** `compare` is `timingSafeEqual` — a seam only so a test can COUNT the
  *  comparisons a lookup makes (every entry, whatever matched first). */
-export interface PairStoreOpts { now?: () => number; ttlMs?: number; maxOutstanding?: number; compare?: (a: Buffer, b: Buffer) => boolean }
+export interface PairStoreOpts { now?: () => number; ttlMs?: number; maxOutstanding?: number; compare?: (a: Buffer, b: Buffer) => boolean; /** `AuthManager.epoch`, read at every use: a code never outlives the password or gate it was made under. */ epoch?: () => number }
 
 export class PairStore {
   private entries: Entry[] = [];
@@ -105,6 +106,8 @@ export class PairStore {
   private readonly ttlMs: number;
   private readonly maxOutstanding: number;
   private readonly compare: (a: Buffer, b: Buffer) => boolean;
+  private readonly epoch: () => number;
+  private seenEpoch: number | null = null;
   /** The PAKE attempts under way: memory only, and derived from the codes, so they live beside them. */
   readonly pake: PakeSessions;
 
@@ -113,6 +116,7 @@ export class PairStore {
     this.ttlMs = opts.ttlMs ?? pairTtlFromEnv();
     this.maxOutstanding = opts.maxOutstanding ?? PAIR_MAX_OUTSTANDING;
     this.compare = opts.compare ?? timingSafeEqual;
+    this.epoch = opts.epoch ?? (() => 0);
     this.pake = new PakeSessions({ now: this.now });
   }
 
@@ -208,6 +212,7 @@ export class PairStore {
   /** Live codes right now. */
   outstanding(): number {
     const now = this.now();
+    this.prune(now);
     return this.entries.filter((e) => e.usedAt === null && e.expiresAt > now).length;
   }
 
@@ -217,7 +222,14 @@ export class PairStore {
   /** The stored hashes, hex (tests: nothing at rest is the code). */
   storedHashes(): string[] { return this.entries.map((e) => e.hash.toString("hex")); }
 
+  /** Runs first in every lookup, so a request that began before the password changed and ends after
+   *  it meets the new state. A live code reads "expired" from then on: its phone asks for a new one. */
   private prune(now: number): void {
+    const epoch = this.epoch();
+    if (this.seenEpoch !== null && epoch !== this.seenEpoch) {
+      for (const e of this.entries) if (e.usedAt === null && e.expiresAt > now) e.expiresAt = now;
+    }
+    this.seenEpoch = epoch;
     this.entries = this.entries.filter((e) => now < e.expiresAt + PAIR_FORGET_AFTER_MS);
   }
 }
@@ -384,7 +396,7 @@ export type PairRedeemReply =
   | (Extract<PairRedeemResponse, { ok: true }> & { note?: string })
   | { ok: false; error: PairRedeemRefusal; message: string };
 
-const NO_PASSWORD_LAN = "This desktop has no password set, so it refuses every device on the Wi-Fi. Pair over Tailscale, or set a password on the paired phone first.";
+const NO_PASSWORD_LAN = "This desktop has no password set, so it refuses every device on the Wi-Fi. Pair over Tailscale, or set a password on the paired phone first, then show a new code.";
 const NO_PASSWORD_PASSIVE = "This desktop has no password set, and a passive device needs a token of its own. Set a password on the desktop first, then show a new code.";
 const NO_PASSWORD_NOTE = "This desktop has no password set, so this phone needs no token over Tailscale. It cannot use the Wi-Fi route until a password is set.";
 
@@ -415,21 +427,21 @@ const refuse = (error: PairRedeemRefusal, message = error === "no-password" ? NO
  *
  *  `presented`: a token the caller sent with the redeem (the phone re-pairing a
  *  desktop it already holds a token for). A valid one names the caller's OWN
- *  old ledger row, which the new token replaces — otherwise every re-pair left
- *  a ghost row in Paired devices. Only the holder of a token can retire it,
- *  and only after the code checked out and a new row was minted. */
+ *  old ledger row, which the new token replaces when it is first used — otherwise every
+ *  re-pair left a ghost row in Paired devices. Only who knows a token, or its hash
+ *  (`PakeBoxBody.retire`), can end it, and only after the code checked out and a new row was minted. */
 export async function redeemPair(
   body: Record<string, unknown>, kind: PeerKind, deps: Pick<PairDeps, "root" | "auth" | "store" | "net" | "onGateChange">, presented: string | null = null,
 ): Promise<{ status: number; body: PairRedeemReply }> {
   const code = normalizePairCode(body.code);
   if (!code) return { status: 400, body: refuse("bad-request") };
-  return redeemHash(hashCode(code), body.deviceName, kind, deps, presented);
+  return redeemHash(hashCode(code), body.deviceName, kind, deps, presented ? hashToken(presented) : null);
 }
 
 /** `redeemPair` past the code's own format: the one way a code is spent for a device, which PAKE
  *  reaches with the hash it matched. */
 async function redeemHash(
-  hash: Buffer, deviceName: unknown, kind: PeerKind, deps: Pick<PairDeps, "root" | "auth" | "store" | "net" | "onGateChange">, presented: string | null,
+  hash: Buffer, deviceName: unknown, kind: PeerKind, deps: Pick<PairDeps, "root" | "auth" | "store" | "net" | "onGateChange">, retire: string | null,
 ): Promise<{ status: number; body: PairRedeemReply }> {
   const trustedPath = kind === "loopback" || kind === "tailscale";
   const state = deps.store.peekHash(hash);
@@ -437,9 +449,11 @@ async function redeemHash(
   if (!deps.auth.isEnabled() && !trustedPath) return { status: 403, body: refuse("no-password") };
   // A passive device without a token would be a full one on Tailscale: refused, code unspent.
   if (!deps.auth.isEnabled() && deps.store.isPassiveHash(hash)) return { status: 403, body: refuse("no-password", NO_PASSWORD_PASSIVE) };
-  const spent = deps.store.redeemHash(hash);
-  if (spent.state !== "ok") return { status: 410, body: refuse("used") };
+  // Awaited BEFORE the code is spent: between the spend and the token below nothing may wait, or a
+  // password set in between would hand its token to a code made without one.
   const net = await deps.net();
+  const spent = deps.store.redeemHash(hash);
+  if (spent.state !== "ok") return { status: spent.state === "unknown" ? 404 : 410, body: refuse(spent.state) };
   const host: PairRedeemHost = { name: net.name, base: net.base, httpsUrl: net.httpsUrl, ...(net.lanBase ? { lanBase: net.lanBase } : {}) };
   const out: PairRedeemReply = { ok: true, host };
   if (deps.auth.isEnabled()) {
@@ -448,7 +462,7 @@ async function redeemHash(
     out.token = token;
     out.deviceId = deviceId;
     if (spent.passive) out.scope = "passive";
-    if (presented && deps.auth.deviceFor(presented)) deps.auth.revoke(presented);
+    if (retire) deps.auth.replaces(deviceId, retire);
     // A passive row switches the gate on for good: every tokenless Tailscale socket open right
     // now is no longer authorized, and must be told and closed rather than left to have its
     // frames dropped in silence.
@@ -465,10 +479,10 @@ async function redeemHash(
   return { status: 200, body: out };
 }
 
-/** `start` or `finish`, past the socket: no header is read, the `box` carries `presented`. */
+/** `start` or `finish`, past the socket: no header is read, the `box` names the old sign-in (`retire`). */
 export function pakeRoute(path: "start" | "finish", body: Record<string, unknown>, kind: PeerKind, deps: PairDeps): ReturnType<typeof pakeStart> | ReturnType<typeof pakeFinish> {
   if (path === "start") return pakeStart(body, deps);
-  return pakeFinish(body, deps, (hash, deviceName, presented) => redeemHash(hash, deviceName, kind, deps, presented));
+  return pakeFinish(body, deps, (hash, deviceName, retire) => redeemHash(hash, deviceName, kind, deps, retire));
 }
 
 /** `POST /api/pair/pake/*`. Sized for five boxes; a redeem's `readJson` default is not. */
@@ -521,7 +535,10 @@ export async function handlePairAuthed(req: IncomingMessage, res: ServerResponse
   if (req.method !== "POST") { reply(req, res, 405, { error: "POST only" }); return true; }
   // Pairing hands out a full token: only the trusted path (loopback / Tailscale) mints, never a LAN token.
   if (!deps.auth.canManage(kind)) { reply(req, res, 403, { error: "Pairing codes are made from the desktop or from a phone over Tailscale — not over the Wi-Fi route." }); return true; }
+  const epoch = deps.auth.epoch;
   const passive = (await readJson(req)).passive === true;
+  // The caller was let in before its body arrived: a password or gate set meanwhile was not asked of it.
+  if (deps.auth.epoch !== epoch) { reply(req, res, 401, { error: "auth required", authRequired: true, enabled: deps.auth.isEnabled() }); return true; }
   if (passive && !deps.auth.isEnabled()) { reply(req, res, 409, { error: NO_PASSWORD_PASSIVE }); return true; }
   const { code, expiresAt } = deps.store.mint(deps.auth.deviceFor(tok)?.id ?? null, passive);
   const net = await deps.net();

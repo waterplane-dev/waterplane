@@ -17,7 +17,7 @@ export function SentCommandsSheet() {
     sessionTitle={sessionId ? c.world.sessions.find((s) => s.id === sessionId)?.title : undefined}
     onClose={() => c.nav.close("sentlog")}
     onRefresh={() => c.conn.liveAsk({ t: "sent.get", sessionId: sessionId ?? undefined })}
-    onClear={() => { c.conn.send({ t: "sent.clear" }); c.say.toast("sent-command log cleared"); }}
+    onClear={() => { c.conn.liveSend({ t: "sent.clear" }, "clearing the sent-command log…"); }}
     onOpenSession={(id) => {
       // A logged send outlives its session (that is half the point of a log),
       // so say the session is gone rather than silently doing nothing.

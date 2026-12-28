@@ -753,6 +753,29 @@ same request, and its format was identical across all five rotated logs.
   `--doctor`. `packages/host/test/localusage.test.mjs` (real 0.35.0 lines in
   `test/fixtures/ollama-server-log.txt`).
 
+### `localcallers.ts` — which sessions and programs used it
+
+The desktop sheet said "no active session" over an 18.5 GB model that a launchd service of another repo had
+just loaded (2026-12-27, R-local-models-007). The count was `SessionInfo.model`, so it knew only sessions whose
+own assistant is local: not a claude session that runs a script against Ollama, and not a program of no session.
+
+- **Who is connected, off the sockets.** `lsof` on the runner's port names the client processes; `netstat` prints
+  nothing without rights here and the runner's log has no client but `127.0.0.1`. A process is a session's by the
+  walk up its parents to one of our panes, else by the `WATERPLANE_SESSION_ID` it inherited: that one survives
+  `nohup` and a reparented server. An id this host does not know (a test host's own sessions) is nobody's.
+- **Connected is not "used".** The host's own polls keep a connection open, and so does any idle client. A reading
+  counts only when it lies wholly inside a request the log closed. The access line gives its end to the second,
+  so the certain part is `[end + 1 s - wall, end]`. And only while there are no more callers than such requests:
+  with two connected and one request, neither is listed. What that costs is a short request (under about 4 s) that
+  is asked once; a model's first request includes its load and is long.
+- **The host's own calls** are told apart by `ownRunnerCall`, wrapped around each call that runs a model. Without
+  it a summary written while an idle client is connected would be booked on that client.
+- **A process's environment is read for one id.** `ps eww` prints all of it; the id is matched in memory and the
+  rest is dropped. The command line becomes a program name plus a script or module name, never another argument.
+- **Cost.** ~0.1 s of `lsof` every 3 s while a model is loaded (2-3 % of one core); with none, a `stat` of the log,
+  and `lsof` only when it grew. `localcallers.json`: 200 callers, 60 days. Off with the ledger; on Windows and
+  without a readable log the document says why and still lists the sessions that run on a local model.
+
 ## `billing.ts` + `periodspend.ts` + `server/billingwire.ts` — an account that has no weekly window
 
 Plan: `docs/plans/billing-periods.md`. A subscription has two scraped windows; an API-key or

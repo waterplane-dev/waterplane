@@ -120,7 +120,7 @@ export const AgentsSection = forwardRef<HTMLElement, { onOpenSession?: (id: stri
                     : "One reading every 10 seconds while this app is open; a reload starts it again. A break is a stretch this device was not watching, never bridged."}
                 </p>
                 <p>A waiting session has ended its own turn and runs no model; it is not in the total, its subagents are.</p>
-                {marks.length > 0 && <p>Your marks: amber above {cfg.warn || "—"}, red above {cfg.alarm || "—"} (Settings → Appearance).</p>}
+                {marks.length > 0 && <p>Your marks: amber above {cfg.warn || "—"}, red above {cfg.alarm || "—"} (Settings › Look and feel).</p>}
               </Explain>
             </SetNote>
           </>
@@ -135,12 +135,13 @@ export const AgentsSection = forwardRef<HTMLElement, { onOpenSession?: (id: stri
               <button key={r.id} className="lrt-row lrt-agent-row" onClick={() => onOpenSession?.(r.id)}
                 title={`open ${r.label}`}>
                 <span className="lrt-name"><Bot size={12} aria-hidden="true" /> {r.label}</span>
-                <span className="lrt-size">
+                <ChevronRight size={14} aria-hidden="true" className="lrt-agent-go" />
+                {/* A sentence, so a line of its own: beside the title it left the title one letter wide. */}
+                <span className="lrt-vram lrt-agent-doing">
                   {r.agents.length > 0 ? `${r.agents.length} subagent${r.agents.length === 1 ? "" : "s"}` : ""}
                   {r.agents.length > 0 && r.working ? " + " : ""}
                   {r.working ? "its own turn" : r.agents.length > 0 ? " — its own turn ended, waiting on them" : ""}
                 </span>
-                <ChevronRight size={14} aria-hidden="true" className="lrt-agent-go" />
                 <span className="lrt-vram">{shownRepo(r.repo)}</span>
                 {r.agents.map((a, i) => (
                   <span className="lrt-vram" key={i}>

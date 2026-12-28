@@ -35,6 +35,7 @@ import { QueueBars, type QueueBarsProps } from "../queue/QueueBars";
 import { CertExpiryBanner, CliRestartBanner, CliUpdateBanner, InsecureBanner } from "../Banners";
 import { useHeaderCmds, useHeaderSplit, useToolbarCfg } from "../../features/toolbarCfg";
 import { usePullRecords } from "../../features/pull";
+import { LeadLinks } from "../../features/fanout";
 import { pickFileFor, pickImageFor } from "../../features/images";
 import { SessionHeader } from "./SessionHeader";
 import { ReturnChip } from "./ReturnChip";
@@ -137,12 +138,14 @@ export function SessionScreen(p: SessionScreenProps): ReactNode {
       <CliUpdateBanner update={update} liveAsk={liveAsk} liveSend={liveSend} />
       {!pending && <CliRestartBanner active={active} update={update} relaunch={launch.relaunch} />}
 
+      <LeadLinks itemId={active.origin?.itemId}>
       <TermArea active={active} pending={pending} conn={conn} term={term} q={q}
         compose={compose} launch={launch} chrome={chrome} backends={backends} readerShown={readerShown}
         hiddenSlash={hdrSplit.hiddenSlash} activeRepoId={activeRepoId} transportKnown={transportKnown}
         setActiveId={setActiveId} closeSession={closeSession}
         repoName={repoForCwd(active.cwd) ? repoShown(repoForCwd(active.cwd)!) : undefined}
         openOutline={(toolbarCfg.pinned ?? []).includes("outline") ? () => runToolbar("outline") : undefined} />
+      </LeadLinks>
 
       <NextPromptStrip active={active} outbox={outbox} outboxRef={outboxRef} online={status === "open"} holdWall={holdWall}
         isPendingId={isPendingId} sendQueuedNow={sendQueuedNow} editQueued={editQueued} removeQueued={removeQueued} toggleHoldQueued={toggleHoldQueued} handToDesktop={handToDesktop}

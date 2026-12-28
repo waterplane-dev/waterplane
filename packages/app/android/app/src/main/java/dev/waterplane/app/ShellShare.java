@@ -34,6 +34,11 @@ import org.json.JSONObject;
  *
  * Any app can share to us, so what arrives is content a person chose to send,
  * never a command: the page always asks before it lands anywhere.
+ *
+ * An app that knows us may say beside a text which repo it is meant for ({@link #EXTRA_HANDOVER},
+ * JSON). It is passed on as it came: the page reads it (`shellShare.ts`), looks the repo up in its
+ * own list, and fills in the send sheet instead of asking where. An older shell drops it, and the
+ * text arrives like any other.
  */
 final class ShellShare {
 
@@ -41,6 +46,8 @@ final class ShellShare {
     private static final String DIR = "share";
     /** A share older than this was either taken or abandoned; its copies go. */
     private static final long KEEP_MS = 24L * 60 * 60 * 1000;
+    static final String EXTRA_HANDOVER = "handover";
+    private static final int HANDOVER_MAX = 2000;
 
     private ShellShare() {}
 
@@ -50,9 +57,15 @@ final class ShellShare {
         return Intent.ACTION_SEND.equals(a) || Intent.ACTION_SEND_MULTIPLE.equals(a);
     }
 
+    /** The wish that came beside the text, or null: a longer one is no repo's name. */
+    @Nullable
+    static String wish(@Nullable String raw) {
+        return raw == null || raw.isEmpty() || raw.length() > HANDOVER_MAX ? null : raw;
+    }
+
     /**
      * Copy what {@code intent} shares and describe it as JSON
-     * ({@code {files:[{url,name,type,size}], text}}). Blocking — call off the
+     * ({@code {files:[{url,name,type,size}], text, handover?}}). Blocking — call off the
      * UI thread. Null when the share held nothing readable at all.
      */
     @Nullable
@@ -72,6 +85,8 @@ final class ShellShare {
             JSONObject o = new JSONObject();
             o.put("files", files);
             o.put("text", text);
+            String wish = wish(intent.getStringExtra(EXTRA_HANDOVER));
+            if (wish != null) o.put("handover", wish);
             return o.toString();
         } catch (Exception e) {
             Log.w(TAG, "share: " + e);

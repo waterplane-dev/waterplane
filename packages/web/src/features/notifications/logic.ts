@@ -134,7 +134,7 @@ export function backlogRepoFor(title: string, repos: readonly { worktreePath: st
  */
 export const NOTIF_LABEL: Record<string, { name: string; note: string }> = {
   prompt: { name: "Needs you", note: "A session is parked on a question and cannot continue without an answer." },
-  approval: { name: "Approvals", note: "A plugin asked for something you must approve now, such as a vault fingerprint. Loud on purpose." },
+  approval: { name: "Approvals", note: "A plugin asked for something you must approve now, such as a fingerprint request. Loud on purpose." },
   limit: { name: "Usage limit", note: "A session hit the account limit, and whether auto-continue got it running again." },
   signin: { name: "Signed out", note: "The CLI was signed out and sessions stopped behind it, and again when you are signed back in and can continue them. One push per change; nothing is typed until you tap continue." },
   burn: { name: "Week burning fast", note: "The weekly limit climbed faster than the threshold over the last stretch of readings — one push naming what spent it. Nothing is paused." },

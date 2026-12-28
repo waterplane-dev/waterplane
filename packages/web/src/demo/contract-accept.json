@@ -1,7 +1,7 @@
 {
   "//": "What the demo deliberately does not do, one line of reason each. Read by contract.test.mjs: a host->client message type the demo never builds, or an /api route the phone calls that the demo answers with its fall-through 404, must be listed here. An entry the demo now handles, or that no longer exists, fails as stale.",
   "messages": {
-    "updates.status": "not reachable in demo: the demo host has no install to check, and updates.get/check/apply are refused in words by the handler table",
+    "updates.status": "not reachable in demo: the demo host has no install to check, and updates.get/check/wait/apply are refused in words by the handler table",
     "updates.result": "not reachable in demo: updates.apply is refused in words, so no apply ever completes",
     "host.restarting": "not reachable in demo: the demo host lives in the page and never restarts, so there is no SIGTERM to announce",
     "billing.status": "not reachable in demo: a demo host has no billing profile to probe, so the phone reads its absence as unknown (billing.get is answered with nothing)",
@@ -32,8 +32,6 @@
     "POST /api/setupcheck/waive": "gap: the demo Setup check is read-only: it writes no waive and no instruction file",
     "GET /api/repos/:param/efficiencyrules": "gap: the demo Setup check is read-only: it writes no waive and no instruction file",
     "POST /api/repos/:param/efficiencyrules": "gap: the demo Setup check is read-only: it writes no waive and no instruction file",
-    "GET /api/host/dictate/setup": "not reachable in demo: the demo desktop reports no local dictation to set up, so the row never offers the setup",
-    "POST /api/host/dictate/setup": "not reachable in demo: nothing to install on a desktop that lives in the page",
     "DELETE /api/conversations": "not reachable in demo: no demo backend's facts include conversations, so the archive draws claude's list only",
     "GET /api/peers/weekspend": "no paired desktops in the demo: the weekly calibration stays this desktop's own, as on a host with no peers",
     "DELETE /api/netstats": "phone's own link telemetry about a real host; nothing to reset in the demo",
@@ -65,6 +63,7 @@
     "GET /api/plugin-tile/:param/history": "not reachable in demo: no plugins installed, so no tile has a past to scrub",
     "GET /api/plugin-tile/:param/history/:param": "not reachable in demo: no plugins installed, so no tile has a past picture to fetch",
     "GET /api/plugin-readme/:param": "not reachable in demo: no plugins installed, so the Plugins screen has no card to open an About fold on",
+    "GET /api/plugin-file/:param/:param": "not reachable in demo: an extension's demo fixture makes the bytes itself, since no desktop half is there to offer a file",
     "GET /api/plugin/:param/asset/:param": "not reachable in demo: no plugins installed, so no extension is switched on to download its engine files",
     "GET /api/push/key": "not reachable in demo: web push needs a real host's VAPID key",
     "GET /api/repos/:param/agentmarkers": "gap: instruction commits and model/CLI steps come off a real desktop's git history and conversation logs; the demo has none, and the card says the changes could not be read",

@@ -90,6 +90,9 @@ export interface LiveMeta {
    *  the auth wall — and the hold automatic work keeps behind it — survives a
    *  restart; the next turn that reaches the API clears it as before. */
   signedOut?: boolean;
+  /** `SessionInfo.newActivity`: its last answer has not been opened. Kept because a finished session
+   *  closes itself only once it was (R-sessions-076), and a restart must not count as reading it. */
+  unread?: boolean;
   /** When a sign-out stopped this session's turn, while it waits in its
    *  account's sign-in episode (`SessionInfo.signInWait.since`): the episode is
    *  re-formed from these on re-attach (`sessions/signinwait.ts`'s `restored`),

@@ -185,3 +185,12 @@ test("R-plugins-070 novel: a part of the screen whose new content keeps coming o
   const w = [0, 37, 118, 161, 260].map((m, i) => u.step(String(i), level(i), T0 + m * 60_000));
   assert.deepEqual(w.slice(1), [1, 1, 1, 1]);
 });
+
+test("R-plugins-070 a PNG that inflates past what its header says is not decoded", () => {
+  // Same header as a 128x256 picture, pixel data for one twice as tall.
+  const honest = png(128, 256, grey);
+  const tall = png(128, 512, grey);
+  const bomb = Buffer.concat([honest.subarray(0, 33), tall.subarray(33)]);
+  assert.ok(thumbOf("image/png", honest));
+  assert.equal(thumbOf("image/png", bomb), null);
+});

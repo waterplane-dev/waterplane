@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   BellRing, Boxes, CircleAlert, CircleCheck, CircleHelp, CircleX, Download, FolderCog, Hammer, History,
-  PackageCheck, PackagePlus, RotateCw, Settings, Trash2, X,
+  Loader, PackageCheck, PackagePlus, RotateCw, Settings, Trash2, X,
 } from "lucide-react";
 import {
   deviceId, enableBuilds, pluginClient, pullRules, setInstallAllow, shellInstall, useConnStatus, useCore, useInstallAllow,
@@ -115,6 +115,14 @@ export function AppsSheet() {
   const waiting = appsCut(cards, { kind: "waiting" }, waitingPkgs);
   const shown = appsCut(cards, cut, waitingPkgs);
 
+  // A rule just saved: the card reads the desktop's facts, so its button says so until a newer read lands.
+  const [turned, setTurned] = useState<{ repo: string; data: unknown } | null>(null);
+  const readingAgain = (repo?: string) => turned !== null && turned.repo === repo && turned.data === res.data && !res.error && !res.gap;
+  const pullOn = (repoDir: string, done: string) => {
+    if (onEnablePull(repoDir, done) === "saved") setTurned({ repo: repoDir, data: res.data });
+    setTimeout(() => res.reload({ quiet: true }), 1500);
+  };
+
   const flip = (card: AppReadiness) => {
     const pkg = card.pkg;
     const next = toggleAllow(allow, pkg);
@@ -128,8 +136,7 @@ export function AppsSheet() {
     // One switch for the whole automatic path: on, it also turns the repo's
     // downloads on when they are known off — a person's tap, said in the toast.
     if (on && switchAlsoEnablesPull(card) && card.facts) {
-      onEnablePull(card.facts.repoDir, `${card.label}: new builds now download and install by themselves`);
-      setTimeout(() => res.reload({ quiet: true }), 1500);
+      pullOn(card.facts.repoDir, `${card.label}: new builds now download and install by themselves`);
       return;
     }
     say.toast(on
@@ -144,7 +151,7 @@ export function AppsSheet() {
       case "open-build": if (f) onOpenBuild(f.repoId); return;
       case "open-setup": if (f) onOpenSetup(f.repoId); return;
       case "enable-pull":
-        if (f) gate.guard("turn this repo's downloads on", () => { onEnablePull(f.repoDir, `${f.repoName}: new builds now download to this phone by themselves`); setTimeout(() => res.reload({ quiet: true }), 1500); })();
+        if (f) gate.guard("turn this repo's downloads on", () => pullOn(f.repoDir, `${f.repoName}: new builds now download to this phone by themselves`))();
         return;
       case "allow-access":
         void shellInstall.openSettings().catch(() => say.toast("this phone has no screen for that switch"));
@@ -256,6 +263,7 @@ export function AppsSheet() {
               <AppCard key={id} card={card} caps={known} open={open === id}
                 onToggle={() => setOpen(open === id ? null : id)}
                 onFlip={() => flip(card)} onFix={(k) => fix(k, card)}
+                readingAgain={readingAgain(card.facts?.repoDir)}
                 logged={log.doc.entries.filter((e) => e.pkg === card.pkg).length}
                 onOpenLog={() => { setPane("log"); setLogCut({ pkg: card.pkg }); say.track("action:apps.rowlog"); }}
                 onOpenDownloads={onOpenDownloads} />
@@ -282,9 +290,9 @@ const FIX_ICON: Record<FixKind, typeof Hammer> = {
  * One app. Closed: the headline, the three steps (one line each) and the verbs. A tap on the card
  * opens every checklist line under its step — it toggles nothing else; the switch is its own button.
  */
-function AppCard({ card, caps, open, onToggle, onFlip, onFix, logged, onOpenLog, onOpenDownloads }: {
+function AppCard({ card, caps, open, onToggle, onFlip, onFix, readingAgain, logged, onOpenLog, onOpenDownloads }: {
   card: AppReadiness; caps: InstallCaps; open: boolean; onToggle: () => void;
-  onFlip: () => void; onFix: (k: FixKind) => void; logged: number; onOpenLog: () => void; onOpenDownloads: () => void;
+  onFlip: () => void; onFix: (k: FixKind) => void; readingAgain: boolean; logged: number; onOpenLog: () => void; onOpenDownloads: () => void;
 }) {
   const say = useCore().say;
   const steps = appSteps(card);
@@ -344,6 +352,9 @@ function AppCard({ card, caps, open, onToggle, onFlip, onFix, logged, onOpenLog,
       <div className="row-acts pull-acts">
         {fixKind && (() => {
           const F = FIX_ICON[fixKind];
+          if (fixKind === "enable-pull" && readingAgain) {
+            return <Button variant="primary" title="the rule is saved; the desktop is being read again"><Loader size={16} className="spin" /> turned on — reading again</Button>;
+          }
           return (
             <Button variant="primary" title={card.blocker?.text} onClick={() => onFix(fixKind)}>
               <F size={16} /> {fixLabel(fixKind)}
@@ -361,7 +372,7 @@ function AppCard({ card, caps, open, onToggle, onFlip, onFix, logged, onOpenLog,
           </Button>
         )}
         {/* The switch, when it is not already the fix button above. */}
-        {caps.supported && !play && fixKind !== "allow-app" && (
+        {caps.supported && !play && !row?.tapOnly && fixKind !== "allow-app" && (
           <Button className={allowed ? "active" : ""}
             title={allowed ? `stop installing ${card.label} by itself` : `install ${card.label} by itself`}
             onClick={onFlip}><PackageCheck size={16} /> install by itself: {allowed ? "on" : "off"}</Button>

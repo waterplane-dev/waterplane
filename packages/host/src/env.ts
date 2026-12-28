@@ -34,6 +34,7 @@ import { bindHostStateDir, liveStateDir, migrateHostDirs, migrateStateDir, pendi
 import { readChosenRoot } from "./rootchoice.js";
 import { loadEnvFiles } from "./envfiles.js";
 import { hostSecretEnvPath } from "./secrets.js";
+import { loopbackDirectEnv } from "./ptyenv.js";
 
 // Before anything below reads import.meta.dirname (undefined before Node 20.11,
 // and `resolve(undefined)` throws) or envfiles.ts calls util.parseEnv (20.12):
@@ -159,6 +160,9 @@ bindHostStateDir(ROOT, STATE_DIR);
 // the old one beside a MOVED.txt; and when the move failed STATE_DIR IS the old dir.
 const envOrigins = new Map<string, string>();
 loadHostEnv(STATE_DIR, process.env, envOrigins);
+// After the files: one of them may be where the proxy is named. What the daemon says to this machine, and what
+// its children say, stays on it.
+Object.assign(process.env, loopbackDirectEnv());
 
 /**
  * The knob readers: `env("PORT")` reads the current-brand name, then each

@@ -67,3 +67,17 @@ test("setSecret refuses a .env that is a link and leaves its target untouched", 
   assert.deepEqual(r, { ok: false, error: ".env is a link, not a file" });
   assert.equal(readFileSync(join(out, "target"), "utf8"), "A=1\n");
 });
+
+test("a `.seen` committed as a link is never written through", () => {
+  const wt = tmp("wp-link-wt-");
+  const out = tmp("wp-link-out-");
+  writeFileSync(join(out, "victim.txt"), "keep");
+  for (const sub of ["inbox", "outbox"]) {
+    mkdirSync(join(wt, ".claude", sub), { recursive: true });
+    symlinkSync(join(out, sub === "inbox" ? "victim.txt" : "made.txt"), join(wt, ".claude", sub, ".seen"));
+  }
+  files.markInboxSeen(wt);
+  files.markOutboxSeen(wt);
+  assert.equal(readFileSync(join(out, "victim.txt"), "utf8"), "keep");
+  assert.equal(existsSync(join(out, "made.txt")), false);
+});

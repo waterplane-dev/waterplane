@@ -16,7 +16,7 @@ import type { HostMessage, RepoTarget, SessionInfo } from "@waterplane/shared";
 import { addSettingRows } from "../settingsIndex.ts";
 import type { ComponentType } from "react";
 import type {
-  Availability, ContributionIcon, CoreApi, FeatureManifest, LauncherItemCount, LauncherItemDef, LeaveReason, MenuItemDef, RepoChipDef, SecretFillContext, SecretFillerDef, SessionViewDef, SettingsGroupId, SetupRowDef, SheetDef, SheetId, ToolbarItemDef,
+  Availability, ContributionIcon, CoreApi, DockDef, FeatureManifest, FirstScreenDef, LauncherItemCount, LauncherItemDef, LeaveReason, MenuItemDef, RepoChipDef, SecretFillContext, SecretFillerDef, SessionViewDef, SettingsGroupId, SetupRowDef, SheetDef, SheetId, ToolbarItemDef,
 } from "../sdk/types.ts";
 
 type AnyHandler = (msg: HostMessage, c: CoreApi) => void;
@@ -290,6 +290,8 @@ export interface ContributedEntry {
   useCount?(): LauncherItemCount | null;
   /** The tap while that count is above zero (`openCount`), contained like `open`. */
   openCount?(): void;
+  /** A launcher item's own landing for its extension's tapped alert, contained like `open`. */
+  openFromNotice?(): void;
   /** `false` = never a header key beside the bell (`LauncherItemDef.headerKey`); absent = lifted. */
   headerKey?: false;
 }
@@ -364,10 +366,13 @@ export function createSessionViewTable(features: readonly FeatureManifest[], get
 export function createLauncherItemTable(features: readonly FeatureManifest[], getCore: () => CoreApi, check?: HideCheck) {
   const t = contributionTable<LauncherItemDef, []>(features, (f) => f.launcherItems, "launcher item", getCore, (d, c) => d.open(c), check);
   const counted = new Map<string, LauncherItemDef>();
-  for (const f of features) for (const d of f.launcherItems ?? []) if (typeof d.useCount === "function") counted.set(`${f.id}:${d.id}`, d);
+  for (const f of features) for (const d of f.launcherItems ?? []) if (typeof d.useCount === "function" || typeof d.openFromNotice === "function") counted.set(`${f.id}:${d.id}`, d);
   const fail = createFailReporter(true);
   const withCount = (e: ContributedEntry, d: LauncherItemDef): ContributedEntry => ({
     ...e, useCount: d.useCount,
+    ...(typeof d.openFromNotice === "function" ? {
+      openFromNotice: () => { const c = getCore(); try { d.openFromNotice!(c); } catch (err) { fail(e.feature, `a tapped alert (${d.id})`, err, c); } },
+    } : {}),
     ...(d.headerKey === false ? { headerKey: false as const } : {}),
     ...(typeof d.openCount === "function" ? {
       openCount: () => { const c = getCore(); try { d.openCount!(c); } catch (err) { fail(e.feature, `launcher item ${d.id}`, err, c); } },
@@ -436,4 +441,28 @@ export function createSecretFillerTable(features: readonly FeatureManifest[], ge
       } catch (err) { fail(e.feature, `secret filler ${d.id}`, err, getCore()); return []; }
     }),
   };
+}
+
+/** One contributed strip (`DockDef`), keyed by its manifest. */
+export interface DockEntry { key: string; feature: string; def: DockDef }
+
+/** The strips at the top of every screen, registry order, minus the features in `hidden`. The def itself, so each is drawn
+ *  as its own component under its own key and one leaving never shifts another's hooks. */
+export function dockEntries(features: readonly FeatureManifest[], hidden: ReadonlySet<string>): DockEntry[] {
+  return features.flatMap((f) => (hidden.has(f.id) ? [] : (f.docks ?? []).map((def) => ({ key: `${f.id}:${def.id}`, feature: f.id, def }))));
+}
+
+/** One contributed first screen, keyed by its manifest. */
+export interface FirstScreenEntry { key: string; feature: string; d: FirstScreenDef }
+
+/**
+ * The screens Welcome offers (`FirstScreenDef`), `order` then registry order. Only an app with no desktop saved has any: with one,
+ * its extensions' own doors are inside the app. `hideWhen` is not asked, for it reads a core that is not there. A passive
+ * device keeps its mark after its desktop is gone, and gets none.
+ */
+export function firstScreenEntries(features: readonly FeatureManifest[], at: { paired: boolean; passive: boolean }): FirstScreenEntry[] {
+  if (at.paired || at.passive) return [];
+  return features
+    .flatMap((f) => (f.firstScreens ?? []).map((d) => ({ key: `${f.id}:${d.id}`, feature: f.id, d })))
+    .sort((a, b) => (a.d.order ?? 0) - (b.d.order ?? 0));
 }

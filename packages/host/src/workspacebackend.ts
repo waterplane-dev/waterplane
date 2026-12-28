@@ -15,7 +15,7 @@
 import type { LaunchOpts } from "@waterplane/shared";
 import { claudeLocalUrl } from "./backends/claude-local.js";
 import { claudeSignInState } from "./doctorclaude.js";
-import { parsePs } from "./localrt.js";
+import { parsePs, runsElsewhere } from "./localrt.js";
 
 /**
  * The most memory a local model may peak at on this desktop (the owner's rule: one local model job at a
@@ -83,11 +83,13 @@ export async function readLocalModelFacts(): Promise<LocalModelFact[]> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   };
-  const tags = (await get("/api/tags")) as { models?: Array<{ name?: unknown; size?: unknown; details?: { family?: unknown } }> };
+  const tags = (await get("/api/tags")) as { models?: Array<{ name?: unknown; size?: unknown; remote_host?: unknown; remote_model?: unknown; details?: { family?: unknown } }> };
   const loaded = new Set(parsePs(await get("/api/ps").catch(() => null)).map((m) => m.name));
   const out: LocalModelFact[] = [];
   for (const m of tags.models ?? []) {
     if (typeof m.name !== "string" || !m.name || NOT_CHAT.test(m.name) || NOT_CHAT.test(String(m.details?.family ?? ""))) continue;
+    // Listed here and run on Ollama's servers: words are never sent there by a choice nobody made.
+    if (runsElsewhere(m)) continue;
     const size = typeof m.size === "number" && Number.isFinite(m.size) && m.size > 0 ? m.size : null;
     out.push({ id: m.name, sizeBytes: size, loaded: loaded.has(m.name) });
   }

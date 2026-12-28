@@ -173,6 +173,69 @@ test("redeem with no password: tailscale gets no token and is told; LAN is refus
   assert.equal(store.peek(code), "used");
 });
 
+test("R-security-041: a new password or gate ends every code made before it; the other changes do not", async () => {
+  const r = root();
+  const auth = new AuthManager(r);
+  const store = new PairStore({ epoch: () => auth.epoch });
+  const redeem = (code) => redeemPair({ code, deviceName: "x" }, "tailscale", deps(r, auth, store));
+  const ends = async (what, change) => {
+    const { code } = store.mint(null);
+    assert.equal(store.outstanding(), 1, what);
+    change();
+    assert.equal(store.outstanding(), 0, what);
+    const got = await redeem(code);
+    assert.deepEqual([got.status, got.body.ok, got.body.error, got.body.token], [410, false, "expired", undefined], what);
+  };
+  await ends("the first password", () => auth.setPassword("first-password"));
+  await ends("the gate goes on", () => auth.setGateTailscale(true));
+  await ends("another password", () => auth.setPassword("second-password"));
+  await ends("no password any more", () => auth.clearPassword());
+
+  auth.setPassword("third-password");
+  auth.setGateTailscale(true);
+  const { code } = store.mint(null);
+  auth.setGateTailscale(true); // already on
+  auth.issueToken("a phone", "tailscale");
+  auth.setGateTailscale(false);
+  const ok = await redeem(code);
+  assert.equal(typeof ok.body.token, "string", "a code made under the rules in force still pairs");
+  const kid = store.mint(null, true).code, open = store.mint(null).code;
+  assert.equal((await redeem(kid)).body.scope, "passive");
+  assert.equal((await redeem(open)).body.error, "expired", "a passive device switches the gate on");
+  assert.equal((await redeem(kid)).body.error, "used", "a spent code still says so");
+});
+
+test("R-security-041: a redeem already under way when the password is set gets no token", async () => {
+  const r = root();
+  const auth = new AuthManager(r);
+  const store = new PairStore({ epoch: () => auth.epoch });
+  const { code } = store.mint(null);
+  let go;
+  const slow = { ...deps(r, auth, store), net: () => new Promise((res) => { go = () => res(NET); }) };
+  const pending = redeemPair({ code, deviceName: "x" }, "tailscale", slow);
+  auth.setPassword("set-while-it-waits");
+  go();
+  const got = await pending;
+  assert.deepEqual([got.body.ok, got.body.error, got.body.token], [false, "expired", undefined]);
+});
+
+test("R-security-041: a mint whose body arrives after the password was set makes no code", async () => {
+  const r = root();
+  const auth = new AuthManager(r);
+  const store = new PairStore({ epoch: () => auth.epoch });
+  const d = { ...deps(r, auth, store), port: 8770, apk: () => null };
+  let go;
+  const body = new Promise((res) => { go = res; });
+  const req = { url: "/api/pair/mint", method: "POST", headers: {}, socket: { remoteAddress: "100.64.0.9" }, on() {}, [Symbol.asyncIterator]: async function* () { await body; yield Buffer.from("{}"); } };
+  const res = fakeRes();
+  const pending = handlePairAuthed(req, res, null, d, "tailscale");
+  auth.setPassword("set-while-it-waits");
+  go();
+  assert.equal(await pending, true);
+  assert.equal(res.status, 401);
+  assert.equal(store.outstanding(), 0);
+});
+
 test("redeem errors carry the shared sentence", async () => {
   const r = root();
   const auth = new AuthManager(r);

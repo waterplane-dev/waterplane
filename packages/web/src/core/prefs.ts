@@ -76,6 +76,7 @@ export interface DevicePrefs {
   /** Close an automatic session once its work is done. Default OFF, synced —
    *  read by the HOST; a backlog row's own answer overrides it. */
   closeWhenDone: boolean;
+  closeFinished: boolean;
   /** The local-model session cap as its raw synced string — `""` is the
    *  desktop's own default, `"0"` no cap. Read by the HOST. */
   localSessions: string;
@@ -216,6 +217,8 @@ export const prefs = createPrefs<DevicePrefs>({
   },
   // Default OFF for `launchAsk`'s reason: absent must read as "keep them open",
   // the default the person chose (`closeWhenDoneSetting` reads it the same way).
+  // Default ON (`closeFinishedSetting`): finished sessions close themselves until somebody says no.
+  closeFinished: { load: () => lsBool(LS.closeFinished, true), save: (v) => lsSetBool(LS.closeFinished, v), keys: [LS.closeFinished] },
   closeWhenDone: { load: () => lsBool(LS.closeWhenDone), save: (v) => lsSetBool(LS.closeWhenDone, v), keys: [LS.closeWhenDone] },
   // Absent is the DESKTOP's default (`WATERPLANE_LOCAL_SESSIONS`, else 1), so
   // choosing "desktop default" deletes the key rather than writing a number.

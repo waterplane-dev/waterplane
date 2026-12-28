@@ -21,9 +21,18 @@ import dev.waterplane.app.ShellBundleVerify.Refused;
  * the JVM ({@code ShellUpdatePinsTest}). The plugin is the thin shell around
  * them: prefs, a dialog, a rename.
  *
- * **The rule.** Any pin stored and no valid signature: refused. No pin stored
- * and a {@code signed} field present: refused, the page must pin first. No pin
- * and no {@code signed}: today's behaviour, so an older desktop still updates.
+ * **The rule.** A bundle runs as this app and can read the sign-ins of every
+ * desktop saved in it, so it is taken only with a valid signature by the key of
+ * a desktop a person allowed. While none is allowed nothing is taken, signed or
+ * not, and nothing stored earlier is served: a desktop too old to sign leaves
+ * the app on the build inside it. {@code ShellUpdatePlugin.swift} holds the same
+ * rules with the same codes.
+ *
+ * **Only the first "Allow" is a tap.** Each later one hands one more desktop the
+ * sign-ins of all the others, so it counts only with the phone's owner proven
+ * ({@link Ask#owner}). "First" means ever: the stored list is {@code []} once
+ * the last key was forgotten and absent only before the first, or forgetting a
+ * key would be the way around the fingerprint.
  *
  * **`gen` is a high-water mark per desktop.** Only a person's answer in a native
  * dialog lowers it (a changed key, or forget and pin again). No fallback, revert
@@ -46,7 +55,21 @@ final class ShellUpdatePins {
     }
 
     /** What a {@code pinUpdateKey} call needs from the person. */
-    enum Ask { ALREADY_PINNED, FIRST_KEY, KEY_CHANGED }
+    enum Ask {
+        /** This desktop's very key is kept already: nothing to ask. */
+        ALREADY_PINNED(false),
+        /** No desktop was ever allowed here. */
+        FIRST_DESKTOP(false),
+        ANOTHER_DESKTOP(true),
+        KEY_CHANGED(true);
+
+        /** The yes counts only with the phone's owner proven, by fingerprint or screen lock. */
+        final boolean owner;
+
+        Ask(boolean owner) {
+            this.owner = owner;
+        }
+    }
 
     /** {@code signed} and {@code sig} kept beside a verified bundle. */
     static final class Stored {
@@ -61,7 +84,15 @@ final class ShellUpdatePins {
 
     /** Stands in for a store that cannot be read: a pin that matches nothing, so nothing unsigned gets in. */
     private static final String UNREADABLE = "";
-    private static final int NAME_MAX = 60;
+    /** One line of a dialog, quotes included. */
+    private static final int NAME_MAX = 40;
+    /** No script needs more on one letter, and a tower of them is drawn over the lines beside it. */
+    private static final int MARKS_MAX = 3;
+    /** The dialog puts the name in quotes, so the name has none of its own. */
+    private static final String DOUBLE_QUOTES =
+            "\"\u00ab\u00bb\u201c\u201d\u201e\u201f\u2033\u2036\u275d\u275e\u301d\u301e\u301f\uff02";
+    /** A full host name (253) and a port. */
+    private static final int ADDRESS_MAX = 260;
 
     // ── the store ────────────────────────────────────────────────────────
     static List<Pin> parse(String json) {
@@ -111,22 +142,35 @@ final class ShellUpdatePins {
         return out;
     }
 
-    static Ask ask(List<Pin> pins, String hostId, String key) {
+    /** Over the stored text, not the rows: an emptied list has no rows either, and is not a first time. */
+    static Ask ask(String store, String hostId, String key) {
         boolean host = false;
-        for (Pin p : pins) {
+        for (Pin p : parse(store)) {
             if (!p.hostId.equals(hostId)) continue;
             if (p.key.equals(key)) return Ask.ALREADY_PINNED;
             host = true;
         }
-        return host ? Ask.KEY_CHANGED : Ask.FIRST_KEY;
+        if (host) return Ask.KEY_CHANGED;
+        return store == null || store.isEmpty() ? Ask.FIRST_DESKTOP : Ask.ANOTHER_DESKTOP;
     }
 
-    /** The store after a person said yes: one row for this desktop, its `gen` starting over unless the key is the same. */
-    static List<Pin> accept(List<Pin> pins, String hostId, String key) {
-        if (ask(pins, hostId, key) == Ask.ALREADY_PINNED) return pins;
-        List<Pin> out = forget(real(pins), hostId);
+    /**
+     * The store after a yes: one row for this desktop, its `gen` starting over
+     * unless the key is the same. Judged here, at the moment of writing, because
+     * page code picks when it asks: a question put before another desktop was
+     * allowed must not be the answer to the one that would be put now.
+     *
+     * @param answered the question the person said yes to
+     * @param owner    the phone's owner was proven for it
+     * @return the text to store, or null where that yes is not enough
+     */
+    static String accept(String store, String hostId, String key, Ask answered, boolean owner) {
+        Ask now = ask(store, hostId, key);
+        if (now == Ask.ALREADY_PINNED) return store;
+        if (now != answered || (now.owner && !owner)) return null;
+        List<Pin> out = forget(real(parse(store)), hostId);
         out.add(new Pin(hostId, key, 0));
-        return out;
+        return serialize(out);
     }
 
     static List<Pin> forget(List<Pin> pins, String hostId) {
@@ -135,13 +179,24 @@ final class ShellUpdatePins {
         return out;
     }
 
-    /** Never lowers: a verified `gen` below the mark leaves it where it is. */
-    static List<Pin> raise(List<Pin> pins, String hostId, long gen) {
+    /**
+     * Never lowers: a verified `gen` below the mark leaves it where it is.
+     *
+     * @param judged the rows the bundle was verified against. A key allowed for that desktop
+     *               since then is not the one that signed it, and starts at its own 0.
+     */
+    static List<Pin> raise(List<Pin> pins, List<Pin> judged, String hostId, long gen) {
         List<Pin> out = new ArrayList<>();
         for (Pin p : pins) {
-            out.add(p.hostId.equals(hostId) && p.gen < gen ? new Pin(p.hostId, p.key, gen) : p);
+            boolean lift = p.hostId.equals(hostId) && p.gen < gen && holds(judged, hostId, p.key);
+            out.add(lift ? new Pin(p.hostId, p.key, gen) : p);
         }
         return out;
+    }
+
+    private static boolean holds(List<Pin> pins, String hostId, String key) {
+        for (Pin p : pins) if (p.hostId.equals(hostId) && p.key.equals(key)) return true;
+        return false;
     }
 
     static long highWater(List<Pin> pins, String hostId) {
@@ -154,30 +209,30 @@ final class ShellUpdatePins {
     /**
      * {@code finishBundle}'s decision, over a complete `.part` directory.
      *
-     * @return the verified manifest, or null for the unsigned path (no pin, no
-     *         {@code signed})
+     * @return the verified manifest, never null
      */
     static Manifest admit(List<Pin> pins, String id, String signed, String sig, File dir) throws Refused {
+        if (pins.isEmpty()) throw nobodyAllowed();
         if (signed == null) {
-            if (pins.isEmpty()) return null;
             throw new Refused(ShellBundleVerify.UNSIGNED,
-                    "this bundle is not signed and this phone only takes signed updates now: update the desktop");
-        }
-        if (pins.isEmpty()) {
-            throw new Refused(ShellBundleVerify.PIN_FIRST,
-                    "this bundle is signed but no desktop's key is pinned yet: pin the key first");
+                    "this bundle is not signed and this phone only takes signed updates");
         }
         return verified(pins, id, signed, sig, dir, true);
+    }
+
+    private static Refused nobodyAllowed() {
+        return new Refused(ShellBundleVerify.PIN_FIRST,
+                "this phone takes no update until a desktop was allowed to send one");
     }
 
     /**
      * {@code stage} and {@code applyNow}: the same check again, over a final
      * directory and the {@link Stored} kept for it. {@code stored} is null for a
-     * directory no verified manifest was kept for: a bundle from before pins, or
-     * one taken unsigned. No pin stored means nothing to check it against.
+     * directory no verified manifest was kept for: a bundle an older app took
+     * unsigned.
      */
     static void recheck(List<Pin> pins, String id, Stored stored, File dir) throws Refused {
-        if (pins.isEmpty()) return;
+        if (pins.isEmpty()) throw nobodyAllowed();
         if (stored == null) {
             throw new Refused(ShellBundleVerify.NOT_VERIFIED,
                     "this phone has no verified signature for that bundle: it has to be downloaded again");
@@ -201,8 +256,7 @@ final class ShellUpdatePins {
      * that would swap a verified build for a possibly older one inside the APK.
      */
     static boolean servable(List<Pin> pins, String id, Stored stored, File dir) {
-        if (pins.isEmpty()) return true;
-        if (stored == null) return false;
+        if (pins.isEmpty() || stored == null) return false;
         try {
             verified(pins, id, stored.signed, stored.sig, dir, false);
             return true;
@@ -246,61 +300,95 @@ final class ShellUpdatePins {
 
     // ── what the dialogs say ─────────────────────────────────────────────
     /**
-     * The desktop's name as a dialog may print it. It comes from page code, the
-     * party the dialog exists to check, so nothing in it may fake a line of the
-     * dialog or reorder it: controls, line breaks and bidi marks go, and the
-     * length is capped. The fingerprint is the part that cannot be spoofed.
+     * The desktop's name as a dialog may print it. It is the desktop's own word,
+     * and page code hands it over, so nothing in it may fake a line of the dialog,
+     * reorder it or paint over one: controls, line breaks and bidi marks go, every
+     * run of blanks is one space, quotes and piled-up marks go, and it fits a line.
+     * The fingerprint is the part that cannot be spoofed.
      */
     static String safeName(String name, String hostId) {
         StringBuilder out = new StringBuilder();
-        if (name != null) {
-            int kept = 0;
-            for (int i = 0; i < name.length() && kept < NAME_MAX; ) {
-                int c = name.codePointAt(i);
-                i += Character.charCount(c);
-                switch (Character.getType(c)) {
-                    case Character.CONTROL: case Character.FORMAT: case Character.SURROGATE:
-                    case Character.PRIVATE_USE: case Character.UNASSIGNED:
-                    case Character.LINE_SEPARATOR: case Character.PARAGRAPH_SEPARATOR:
-                        continue;
-                    default:
-                        out.appendCodePoint(c);
-                        kept++;
-                }
+        int kept = 0;
+        int marks = 0;
+        for (int i = 0; name != null && i < name.length() && kept < NAME_MAX; ) {
+            int c = name.codePointAt(i);
+            i += Character.charCount(c);
+            int type = Character.getType(c);
+            switch (type) {
+                case Character.CONTROL: case Character.FORMAT: case Character.SURROGATE:
+                case Character.PRIVATE_USE: case Character.UNASSIGNED:
+                case Character.LINE_SEPARATOR: case Character.PARAGRAPH_SEPARATOR:
+                    continue;
+                case Character.SPACE_SEPARATOR:
+                    c = ' ';
+                    break;
+                default:
             }
+            if (DOUBLE_QUOTES.indexOf(c) >= 0) continue;
+            if (c == ' ' && (kept == 0 || out.charAt(out.length() - 1) == ' ')) continue;
+            boolean mark = type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK;
+            marks = mark ? marks + 1 : 0;
+            if (marks > MARKS_MAX) continue;
+            out.appendCodePoint(c);
+            kept++;
         }
         String t = out.toString().trim();
         return t.isEmpty() ? hostId : t;
     }
 
-    /** Title, message, yes, no. */
-    static String[] pinWords(Ask ask, String name, String key) {
+    /**
+     * The address the phone dials, or "" for text that is not one. Page code
+     * sends it like the name, so it is only what an honest page adds: a desktop
+     * picks its own name and not where the phone reaches it.
+     */
+    static String safeAddress(String address) {
+        return address != null && address.length() <= ADDRESS_MAX && address.matches("[A-Za-z0-9._:\\[\\]-]+")
+                ? address : "";
+    }
+
+    /** Title, message, yes, no. {@code address} is {@link #safeAddress}'s. */
+    static String[] pinWords(Ask ask, String name, String address, String key) {
+        String who = "\"" + name + "\"\nAddress: " + (address.isEmpty() ? "not given" : address) + "\n\n";
         String print = ShellBundleVerify.grouped(ShellBundleVerify.fingerprint(key));
         if (ask == Ask.KEY_CHANGED) {
             return new String[] {
                     "This desktop's update key changed",
-                    "\"" + name + "\" now signs its updates with a different key. A reinstalled desktop does this, "
+                    who + "It now signs its updates with a different key. A desktop that was set up again does this, "
                             + "and so does one pretending to be it.\n\n"
-                            + "If you allow it, this desktop will be able to update this app with the new key, "
-                            + "and the old key stops working.\n\n"
+                            + "If you allow the new key, the old one stops working, and what this desktop sends "
+                            + "can read the sign-ins of every desktop saved in this app.\n\n"
+                            + "If you keep the old key, the app will not ask again. You can still allow the new one "
+                            + "in Settings, under \"app version\".\n\n"
                             + "New key fingerprint:\n" + print,
                     "Allow new key", "Keep old key" };
         }
         return new String[] {
                 "Let this desktop update the app?",
-                "\"" + name + "\": this desktop will be able to update this app, and what it sends will run "
-                        + "here as the app.\n\n"
+                who + "A desktop that may update the app runs its own code in here, and that code can read the "
+                        + "sign-ins of every desktop saved in this app.\n\n"
+                        + (ask == Ask.ANOTHER_DESKTOP
+                                ? "If another desktop already updates the app, this one does not need to.\n\n" : "")
+                        + "If you say no, the app will not ask again. You can still allow it in Settings, "
+                        + "under \"app version\".\n\n"
                         + "Key fingerprint:\n" + print,
-                "Allow", "Not now" };
+                "Allow", "Don't allow" };
     }
 
-    /** Title, message, yes, no. {@code last}: no pin stays, so the signature rule stops applying. */
+    /** Title, subtitle, description of the sheet that proves the owner, after the dialog's yes. */
+    static String[] ownerWords(Ask ask, String name, String address) {
+        return new String[] {
+                ask == Ask.KEY_CHANGED ? "Allow this desktop's new update key" : "Let this desktop update the app",
+                name, address };
+    }
+
+    /** Title, message, yes, no. {@code last}: no desktop stays that may update the app. */
     static String[] forgetWords(String name, boolean last) {
         return new String[] {
                 "Forget this desktop's update key?",
-                "\"" + name + "\" will no longer be able to update this app."
-                        + (last ? "\n\nIt is the last key here: until another is pinned, this phone "
-                                + "takes unsigned updates again." : ""),
+                "\"" + name + "\" will no longer be able to update this app. If the build running now came from it, "
+                        + "the app restarts on the build inside it."
+                        + (last ? "\n\nNo other desktop is allowed to, so the app takes no updates until you allow "
+                                + "one again." : ""),
                 "Forget", "Keep" };
     }
 

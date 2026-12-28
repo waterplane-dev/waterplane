@@ -365,14 +365,15 @@ and the composer's badge), and the mark below.
 ### Automatic sessions stay open unless asked (`autoSessions.ts`)
 
 A session a fired backlog or scheduled item opens (`backlog · <repo> · <label>`) no longer closes
-itself by default — the person chose a global OFF (*close automatic sessions when done*, Settings →
-Sessions, the synced `waterplane.backlog.closeWhenDone`) plus a per-item override. Nothing closes itself:
-with the switch off and every slot taken, the next item WAITS and says so.
+ten minutes after its work by default — the person chose a global OFF (*close automatic sessions
+sooner*, Settings → Start sessions, the synced `waterplane.backlog.closeWhenDone`) plus a per-item
+override. Since 2026-12-24 it closes like any other finished session, after two quiet hours
+(R-sessions-076, `host/work.md`), unless the item says keep open.
 
 - **Three-way, absent = inherit.** `BacklogItem.closeWhenDone` absent follows the global, `false` is
   a real "keep this one open". The open backlog row draws the effective sentence first
-  (`closeEffectWords`, naming whose answer it is) and three chips: *as set globally (currently: keep
-  open)* · *keep open* · *close when done*. The inherit chip SAYS what inheriting means today, so a
+  (`closeEffectWords`, naming whose answer it is) and three chips: *as set globally (currently:
+  like any other session)* · *keep open* · *close when done*. The inherit chip SAYS what inheriting means today, so a
   row that merely inherits never reads as an answer that would flip silently with the global.
   `backlog.update` carries `null` to clear (never `false`), on any state — a running item's session
   is exactly the one a person may decide to keep. Only rows that open their own session (no

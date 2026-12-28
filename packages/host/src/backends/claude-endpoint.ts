@@ -41,7 +41,7 @@ import { env } from "../env.js";
 import { ACCOUNTLESS_CLAUDE_FACTS, claudeBackend, CLAUDE_SPAWN_ENV } from "./claude.js";
 import { leanArgs, withWorkspaceInstructions, WORKSPACE_LEAN_TOOLS, windowFromShow } from "./claude-local.js";
 import { measuredOverhead } from "./overhead.js";
-import type { CoreBackendDescriptor, BackendModels, LaunchPlan, LaunchRequest } from "./types.js";
+import type { CoreBackendDescriptor, BackendModels, LaunchPlan, LaunchRequest, OneShotRoute } from "./types.js";
 import { expandHome } from "../pathx.js";
 
 /** Everything this backend is configured with — data, so a test pins it. */
@@ -167,6 +167,17 @@ export function endpointLaunch(req: LaunchRequest, cfg: EndpointConfig = endpoin
   const plan: LaunchPlan = { ...base, args, env: claudeEndpointEnv(cfg, window) };
   // A lean launch is the small-model one: the workspace text is told always-on there (`withWorkspaceInstructions`).
   return cfg.lean && req.workspace === true ? withWorkspaceInstructions(plan) : plan;
+}
+
+/** One question to the same address with the same key as the sessions there. As in a launch, the key itself is in neither part. */
+export function endpointOneShot(model: string | undefined, cfg: EndpointConfig = endpointConfig()): OneShotRoute | { readonly refused: string } {
+  if (!cfg.url || !URL.canParse(cfg.url)) return { refused: "The custom endpoint of this session is not set up on this desktop any more." };
+  if (!model) return { refused: "This session does not say which model it runs on." };
+  const helper = apiKeyHelperCommand(cfg.key);
+  return {
+    model, origin: new URL(cfg.url).origin, passesOn: true, via: "claude", env: claudeEndpointEnv(cfg, cfg.windows[model] ?? measuredWindow.get(model) ?? null),
+    ...(helper ? { settings: JSON.stringify({ apiKeyHelper: helper }) } : {}),
+  };
 }
 
 /**
@@ -342,5 +353,6 @@ export const claudeEndpointBackend: CoreBackendDescriptor = {
   // (no gauge, no limit wall, no usage probe: those three providers are dropped).
   facts: ACCOUNTLESS_CLAUDE_FACTS,
   models: () => endpointModels(endpointConfig()),
+  oneShot: (model) => endpointOneShot(model),
   healthScope: false,
 };

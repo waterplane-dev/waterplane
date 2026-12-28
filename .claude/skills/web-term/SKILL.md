@@ -25,6 +25,10 @@ The two surfaces that show what the CLI is doing — the live terminal and the t
   row opens `TypedAnswer`: the words ride the SAME answer entry as `promptText` (`answerTextProblem`
   on both ends, a refusal said under the field), never the composer. `CliPeek.tsx` (the reader's empty state: the top of the live
   screen), `useReaderPick.tsx` and `useTermPick.tsx` (line pick in the reader and the terminal) live in `core/session/`.
+- `readerAnchors.ts` + `readerMark.ts` (`core/session/`) — a block in the reader names its turn, text block and source lines
+  (`data-turn`/`data-block`, `data-l0`/`data-l1`), **an answer's text only**, never thinking, a prompt or a tool result; an
+  extension's `readerActions` and `setReaderMark` stand on it. **The reader follows a mark only for a person who can see the
+  block before it, never under a finger or within a second of a scroll by hand** (`followMark`). [term.md](../../../docs/notes/web/term.md#readeranchorsts--readermarkts--which-words-of-an-answer)
 - `TranscriptView.tsx` + `transcriptUtil.ts` — reader view (code: `transcript/` — the compaction divider in `TvTurn.tsx`, the `source === "history"` test in `TvOutline.tsx`, folding in `tvRows.ts`; map: [transcript-architecture.md](../../../docs/notes/transcript-architecture.md)). **A `marker: "compaction"` turn is a labelled DIVIDER**
   (`.tr-mark`), never a prompt somebody sent and left blank — that would be a claim about a person
   where the fact is about the tool. **`source` is tested for `"history"` by EQUALITY, never

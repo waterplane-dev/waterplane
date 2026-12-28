@@ -62,7 +62,7 @@ test("the ultracode label on the composer's top rule does not blind the reader",
 });
 
 test("a box over the footer reads as null — never a mode", () => {
-  for (const name of ["permission-box", "trust-box", "model-picker", "effort-picker"]) {
+  for (const name of ["permission-box", "trust-box", "trust-repo-box", "model-picker", "effort-picker"]) {
     assert.equal(readPermMode(fx(name)), null, name);
   }
 });

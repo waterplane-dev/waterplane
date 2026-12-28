@@ -16,6 +16,10 @@ and then hands off; it attaches nothing of its own.
   `.claude/inbox/`, and any text goes to the clipboard. `drop it` closes without sending. While the
   socket is not open the sheet says sessions are still coming — a cold start from the share sheet
   draws before the session list arrives.
+- `handoverActions.ts`: a text that came with a repo (another app's own intent, `handover` beside the text): the
+  send sheet opens with the words in it and that repo chosen. The repo is looked up in this app's list, the
+  sheet says whose words they are, unsent words are put aside only after a yes, and of the launch options
+  only *plan* is taken over. A repo that is not there falls back to the sheet above.
 - `boot`: `onShellShare` → open the sheet. A second share while one waits replaces it, and says so.
 
 **Rules**

@@ -5,15 +5,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspace } from "../dist/workspacemake.js";
-import { workspaceOfCwd } from "../dist/workspace.js";
+import { WORKSPACE_STATE, workspaceOfCwd } from "../dist/workspace.js";
 import { D, git, root } from "./wskit.mjs";
 import { autoCommitWorkspace, describeAutoCommit, withWorkspaceGit } from "../dist/workspacegit.js";
 import { createTopic, listTopics, releaseTopicInbox, resolveTopic, resolveWorkspaceStart, topicSlug, transportFileRef } from "../dist/workspacetopic.js";
-import { countOutbox, deleteArtifact, discoverArtifacts, listTransport, markOutboxSeen, outboxSeenAt, resolveInTree, sweepTransport } from "../dist/files.js";
+import { countOutbox, countOutboxByTopic, deleteArtifact, discoverArtifacts, listTransport, markOutboxSeen, outboxSeenAt, resolveInTree, sweepTransport } from "../dist/files.js";
 import { passiveAllows } from "../dist/passive.js";
 
 
@@ -86,6 +86,43 @@ test("R-workspaces-004: transportFileRef(cwd, rel) is the prefix of (cwd, \"\") 
   assert.equal(transportFileRef(w.path, "x.md").repoDir, w.path);
 });
 
+test("R-workspaces-003: a file over 25 MB or a nested repo already staged is left out of the commit and named", async () => {
+  for (const born of [true, false]) {
+    const r0 = root();
+    const w = await createWorkspace(r0, join(r0, "WS"), { git: "local" });
+    if (!born) git(w.path, "update-ref", "-d", "HEAD");
+    mkdirSync(join(w.path, "notes", "sub"), { recursive: true });
+    writeFileSync(join(w.path, "notes", "a.md"), "a");
+    writeFileSync(join(w.path, "notes", "big [1].bin"), Buffer.alloc(26 * 1024 * 1024));
+    git(join(w.path, "notes", "sub"), "init", "-q");
+    git(join(w.path, "notes", "sub"), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x");
+    git(w.path, "add", "-A");
+    const r = await autoCommitWorkspace(w.path, "notes", D);
+    assert.equal(r.committed, true, r.reason);
+    assert.deepEqual(r.skipped, ["notes/big [1].bin"]);
+    assert.deepEqual(r.nested, ["notes/sub"]);
+    const tree = git(w.path, "ls-tree", "-r", "--name-only", "HEAD").split("\n");
+    assert.ok(tree.includes("notes/a.md"), tree.join());
+    assert.ok(!tree.some((p) => p.includes("big") || p.startsWith("notes/sub")), tree.join());
+    assert.equal(statSync(join(w.path, "notes", "big [1].bin")).size, 26 * 1024 * 1024, "the file itself is untouched");
+  }
+});
+
+test("R-workspaces-003: an ignored big file added with -f is left out and does not stop the commit", async () => {
+  const r0 = root();
+  const w = await createWorkspace(r0, join(r0, "WS"), { git: "local" });
+  mkdirSync(join(w.path, "notes"), { recursive: true });
+  writeFileSync(join(w.path, "notes", ".gitignore"), "*.bin\n");
+  writeFileSync(join(w.path, "notes", "a.md"), "a");
+  writeFileSync(join(w.path, "notes", "big.bin"), Buffer.alloc(26 * 1024 * 1024));
+  git(w.path, "add", "-f", "notes/big.bin");
+  const r = await autoCommitWorkspace(w.path, "notes", D);
+  assert.equal(r.committed, true, r.reason);
+  assert.deepEqual(r.skipped, ["notes/big.bin"]);
+  const tree = git(w.path, "ls-tree", "-r", "--name-only", "HEAD").split("\n");
+  assert.ok(tree.includes("notes/a.md") && !tree.includes("notes/big.bin"), tree.join());
+});
+
 test("R-workspaces-003, R-workspaces-009: auto-commit is deterministic, skips files over 25 MB, and leaves git:none alone", async () => {
   const r = root();
   const w = await createWorkspace(r, join(r, "WS"), { git: "local" });
@@ -132,6 +169,7 @@ test("R-workspaces-004, R-workspaces-008: a workspace's outbox is the union of i
   assert.equal(countOutbox(w.path), 3, "the badge counts what the gallery lists");
   assert.equal(countOutbox(w.path, "alpha"), 1, "a topic row counts its own outbox");
   assert.equal(countOutbox(w.path, "beta"), 2);
+  assert.deepEqual(Object.fromEntries(countOutboxByTopic(w.path)), { alpha: 1, beta: 2 }, "one walk, the same numbers");
   const past = new Date(Date.now() - 60_000);
   for (const t of [a, b]) for (const f of ["one.png", "two.pdf", "three.md"]) {
     try { utimesSync(join(t.path, ".claude", "outbox", f), past, past); } catch { /* not in this topic */ }
@@ -172,6 +210,18 @@ test("R-workspaces-004: a topic made after the last look does not drag the badge
   utimesSync(join(b.path, ".claude", "outbox", "new.md"), past, past);
   markOutboxSeen(ws.path);
   assert.equal(countOutbox(ws.path), 0);
+});
+
+test("a workspace's seen mark that is a link is never written through", async () => {
+  const r = root();
+  const ws = await createWorkspace(r, join(r, "WS"), { git: "none" });
+  markOutboxSeen(ws.path);
+  const state = join(ws.path, WORKSPACE_STATE);
+  writeFileSync(join(ws.path, "notes.md"), "keep");
+  rmSync(join(state, ".outbox-seen"), { force: true });
+  symlinkSync(join(ws.path, "notes.md"), join(state, ".outbox-seen"));
+  markOutboxSeen(ws.path);
+  assert.equal(readFileSync(join(ws.path, "notes.md"), "utf8"), "keep");
 });
 
 test("R-workspaces-003: every git writer in a workspace runs one at a time, a failure never blocks the next", async () => {

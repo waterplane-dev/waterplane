@@ -17,10 +17,14 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BRAND, type PluginAskModelAnswer, type PluginAskModelRequest } from "@waterplane/shared";
+import { BRAND, type PluginAskModelAnswer, type PluginAskModelRequest, type PluginModelInfo } from "@waterplane/shared";
+import { DEFAULT_BACKEND, knownBackend, resolveBackend, type OneShotRoute } from "../backends/index.js";
+import { claudeCallGoes } from "../billing.js";
+import { claudeConfigDir } from "../claudeconfig.js";
 import { haltRefusal } from "../halt.js";
+import { isLoopbackUrl, ollamaUrl } from "../localrt.js";
 import { SUMMARY_MODEL } from "../sessions/knobs.js";
-import { runCompletionTask, type CompletionRequest, type CompletionRun } from "../sidecar.js";
+import { runCompletionTask, sidecarPlan, type CompletionRequest, type CompletionRun, type SidecarPlan } from "../sidecar.js";
 
 /** Longest system prompt / prompt passed on; longer is refused in words, never cut. */
 export const ASK_MODEL_MAX_INPUT = 64_000;
@@ -64,15 +68,50 @@ export interface AskModelDeps {
   meter(e: { service: string; model: string; kind: string; inTok: number; outTok: number; ts: number }): void;
   /** Halt refusal sentence, or null. Absent ⇒ `halt.ts`. */
   halted?(): string | null;
+  /** The session a question may name. Absent ⇒ there is none, and naming one is refused. */
+  session?(id: string): AskedSession | null;
   /** The cwd. Absent ⇒ a private folder under the OS temp dir. */
   cwd?(): string;
 }
 
 const neutral: { dir: string | null } = { dir: null };
 /** One private folder per process (mkdtemp: fresh, 0700), made on first use: a shared /tmp cannot pre-create it. */
-function neutralDir(): string {
+export function neutralDir(): string {
   neutral.dir ??= mkdtempSync(join(tmpdir(), `${BRAND.slug}-plugin-ask-`));
   return neutral.dir;
+}
+
+/** The session a question names, as far as this needs to know it. Null: no such session here. */
+export interface AskedSession { readonly backend?: string; readonly model?: string }
+
+/** Who answers for a session (2.25): `claude`'s questions go the summary route, another backend's to its own model. */
+function routeFor(s: AskedSession | null): { readonly to: "summary" } | OneShotRoute | { readonly refused: string } {
+  if (!s) return { refused: "That session is not on this desktop any more." };
+  if (!knownBackend(s.backend ?? DEFAULT_BACKEND.id)) return { refused: "The assistant of that session is not on this desktop any more." };
+  const b = resolveBackend(s.backend);
+  if (b.id === DEFAULT_BACKEND.id) return { to: "summary" };
+  return b.oneShot?.(s.model) ?? { refused: `${b.label} cannot be asked a question outside its session.` };
+}
+
+/** `api.modelInfo(sessionId)` (2.25). */
+export function sessionModelInfo(s: AskedSession | null): PluginModelInfo {
+  const r = routeFor(s);
+  if ("to" in r) return modelInfo();
+  return "refused" in r ? { by: "none", why: r.refused } : { by: "server", model: r.model, origin: r.origin, ...(r.passesOn ? { passesOn: true } : {}) };
+}
+
+/** `api.modelInfo()` (2.24): who answers a question that names no local model. Reads the route, asks nobody. */
+export function modelInfo(plan: SidecarPlan = sidecarPlan("summary")): PluginModelInfo {
+  if (plan.engine === "refused") return { by: "none", why: plan.reason };
+  if (plan.engine === "openai-compat") {
+    // Ollama is known to run its models itself; any other server at a loopback address may be a gateway to a cloud.
+    const { origin, port } = new URL(plan.baseURL), ollama = ollamaUrl();
+    // By port: `localhost` and `127.0.0.1` are the same Ollama.
+    const isOllama = isLoopbackUrl(ollama) && port === new URL(ollama).port;
+    return { by: "server", model: plan.model, origin, ...(isLoopbackUrl(plan.baseURL) && !isOllama ? { passesOn: true } : {}) };
+  }
+  const goes = claudeCallGoes({ ...process.env, ...DEFAULT_BACKEND.spawnEnv }, claudeConfigDir());
+  return { by: "claude", model: SUMMARY_MODEL, ...(goes ? { goes } : {}) };
 }
 
 export async function askModelFor(pluginId: string, deps: AskModelDeps, req: PluginAskModelRequest): Promise<PluginAskModelAnswer> {
@@ -85,21 +124,29 @@ export async function askModelFor(pluginId: string, deps: AskModelDeps, req: Plu
     }
     const halt = (deps.halted ?? haltRefusal)();
     if (halt) return { ok: false, why: halt };
+    if (req.sessionId !== undefined && req.local !== undefined) return { ok: false, why: "A model question names a session or a local model, not both." };
+    const route = req.sessionId === undefined ? { to: "summary" as const } : routeFor(deps.session?.(String(req.sessionId)) ?? null);
+    if ("refused" in route) return { ok: false, why: route.refused };
+    const own = "to" in route ? null : route, model = own?.model ?? SUMMARY_MODEL;
     const t0 = Date.now();
     const busy = takeSlot(pluginId, t0);
     if (busy) return { ok: false, why: busy };
     let run: CompletionRun;
     try {
       run = await (deps.complete ?? runCompletionTask)({
-        cwd: (deps.cwd ?? neutralDir)(), system, prompt, model: SUMMARY_MODEL,
+        cwd: (deps.cwd ?? neutralDir)(), system, prompt, model,
         ...(typeof req.maxChars === "number" ? { maxChars: req.maxChars } : {}),
+        // Named at all means only there: a malformed one is refused by the seam, never sent to the summary model.
+        ...(req.local === undefined ? {} : { local: { baseURL: String(req.local?.baseURL ?? ""), model: String(req.local?.model ?? "") } }),
+        ...(own?.via === "local" ? { local: { baseURL: own.baseURL, model } } : {}),
+        ...(own?.via === "claude" ? { via: { env: own.env, origin: own.origin, ...(own.settings ? { settings: own.settings } : {}) } } : {}),
       });
     } finally { release(pluginId); }
     const ms = Date.now() - t0;
     if (!run.ok) return { ok: false, why: run.why };
     if (run.usage) {
       const u = run.usage;
-      deps.meter({ service: "claude", model: SUMMARY_MODEL, kind: `plugin:${pluginId}`, inTok: u.inTok + u.cacheRead + u.cacheWrite, outTok: u.outTok, ts: Date.now() });
+      deps.meter({ service: own ? own.origin : "claude", model, kind: `plugin:${pluginId}`, inTok: u.inTok + u.cacheRead + u.cacheWrite, outTok: u.outTok, ts: Date.now() });
     }
     return { ok: true, text: run.text, ms };
   } catch (e) {

@@ -340,7 +340,7 @@ test("a seal on a new desktop: the address is what was asked, and everything onl
   assert.equal(r.host.name, "studio");
   assert.equal(r.host.hostId, "abcd1234");
   assert.deepEqual(r.host.tls, { port: 8771, spki: SEAL_SPKI });
-  assert.deepEqual(r.host.updateKey, { key: KEY, gen: 0 });
+  assert.equal(r.host.updateKey, undefined, "its update key is pinSealed's: the person may have to be asked first");
   assert.equal(kv.getItem(parkedKeyFor(LS.deviceToken, r.host.id)), TOKEN);
   assert.deepEqual(JSON.parse(kv.getItem(parkedKeyFor(LS.lanIdentity, r.host.id))), sealed().lanIdentity);
   assert.equal(kv.getItem(LS.lanIdentity), null, "the active desktop's identity is untouched");
@@ -376,7 +376,7 @@ test("a sealed row's LAN side: asked on the LAN address it is not stored twice, 
   assert.equal(planted.host.lan, undefined);
 });
 
-test("a re-pair at the row's own address overwrites the pin, keeps gen under the same key and asks nothing", () => {
+test("a re-pair at the row's own address overwrites the pin, leaves the update key and asks nothing", () => {
   const kv = shim();
   const { host } = addHost(kv, { name: "mine", base: WIFI.base });
   kv.setItem(LS.hostActive, host.id);
@@ -393,7 +393,7 @@ test("a re-pair at the row's own address overwrites the pin, keeps gen under the
   assert.deepEqual(r.host.updateKey, { key: KEY, gen: 7 });
   assert.equal(kv.getItem(LS.deviceToken), TOKEN);
   assert.equal(readHosts(kv).length, 1);
-  assert.equal(storeSealed(kv, sealed({ updateKey: KEY2 }), WIFI).host.updateKey.gen, 0, "a new key starts its own count");
+  assert.deepEqual(storeSealed(kv, sealed({ updateKey: KEY2 }), WIFI).host.updateKey, { key: KEY, gen: 7 }, "a new key waits for the person");
 });
 
 test("a re-pair at the row's LAN address keeps its base, asks nothing, and updates the rest", () => {
@@ -402,13 +402,13 @@ test("a re-pair at the row's LAN address keeps its base, asks nothing, and updat
   setHostPins(kv, host.id, { hostId: "abcd1234" });
   kv.setItem(LS.hostActive, host.id);
   kv.setItem(LS.hostBase, NET.base);
+  kv.setItem(LS.lanIdentity, JSON.stringify(sealed().lanIdentity));
   assert.equal(sealedAsk(kv, sealed(), WIFI), null);
   const r = storeSealed(kv, sealed({ host: { name: "s", base: "http://203.0.113.5:8770", httpsUrl: null, lanBase: WIFI.base } }), WIFI);
   assert.equal(r.host.base, NET.base, "the tailnet address survives, and no reply supplied it");
   assert.equal(r.moved, false, "nothing to reload for");
   assert.deepEqual(r.host.lan, { base: WIFI.base, ssids: ["home"], auto: true });
   assert.deepEqual(r.host.tls, { port: 8771, spki: SEAL_SPKI });
-  assert.deepEqual(r.host.updateKey, { key: KEY, gen: 0 });
   assert.equal(kv.getItem(LS.hostBase), NET.base);
   assert.equal(readHosts(kv).length, 1);
 });
@@ -417,6 +417,7 @@ test("the l= swap is that same re-pair: the link's LAN address is the one asked,
   const kv = shim();
   const { host } = addHost(kv, { name: "mine", base: NET.base, lan: { base: WIFI.base, ssids: [], auto: false } });
   setHostPins(kv, host.id, { hostId: "abcd1234" });
+  kv.setItem(parkedKeyFor(LS.lanIdentity, host.id), JSON.stringify(sealed().lanIdentity));
   const link = { base: NET.base, code: "ABCDEFGH", secure: true, lan: WIFI.base };
   const swapped = pairTargetOf({ address: link.lan, code: link.code }, link);
   assert.equal(swapped.base, WIFI.base, "what the swap button puts in the form");
@@ -465,6 +466,15 @@ test("a hostId hit at another address is a second question naming both, and only
   const words = ask.lines.join(" ");
   assert.match(words, /100\.64\.0\.5:8770/);
   assert.match(words, /192\.168\.1\.20:8770/);
+  assert.match(words, /Two different desktops\? Tap "keep the old one"\. Then add this one by its address/, "the way out where the id was a lie");
+  assert.doesNotMatch(words, /different key/);
+  setHostUpdateKey(kv, host.id, { key: KEY, gen: 0 });
+  assert.doesNotMatch(sealedAsk(kv, sealed(), WIFI).lines.join(" "), /different key/, "the same desktop, moved");
+  setHostUpdateKey(kv, host.id, { key: Buffer.alloc(91, 9).toString("base64"), gen: 0 });
+  assert.match(sealedAsk(kv, sealed(), WIFI).lines.join(" "), /a different key than mine does\. It may be another desktop pretending to be mine/, "one that only says it is this desktop");
+  kv.setItem(LS.lanIdentity, JSON.stringify(sealed().lanIdentity));
+  assert.equal(sealedAsk(kv, sealed(), WIFI).title, "Move mine to this address?");
+  assert.doesNotMatch(sealedAsk(kv, sealed(), WIFI).lines.join(" "), /different key/, "known by its secret, a new key is its own");
   const r = storeSealed(kv, sealed(), WIFI);
   assert.equal(r.host.id, host.id);
   assert.equal(r.host.base, WIFI.base);
@@ -473,11 +483,113 @@ test("a hostId hit at another address is a second question naming both, and only
   assert.equal(kv.getItem(LS.hostBase), WIFI.base, "the active row's address follows, for the reload");
 });
 
-test("a legacy row at the address asked is adopted: one desktop, one row, no question", () => {
+// R-connection-033. A desktop states its id and its Wi-Fi address itself, so it can state another one's, and a sign-in
+// stored on a row goes to that row's own address from then on. What it cannot state is the other one's secret.
+const BOX = { base: "http://100.64.0.9:8770", code: "ABCDEFGH" };
+const liar = (extra = {}) => sealed({ lanIdentity: { hostId: "abcd1234", secret: "m".repeat(32) }, host: { name: "Mailbox", base: "x", httpsUrl: null, lanBase: WIFI.base }, ...extra });
+
+test("a row that states another desktop's id and Wi-Fi address does not get that one's sign-in", () => {
+  const kv = shim();
+  const box = storeSealed(kv, liar(), BOX).host;
+  assert.deepEqual([box.hostId, box.lan.base], ["abcd1234", WIFI.base], "what it said is what is saved");
+  const ask = sealedAsk(kv, sealed(), WIFI);
+  assert.equal(ask.title, "A different desktop at 192.168.1.20:8770");
+  assert.match(ask.lines.join(" "), /Both say they are the same desktop, but they are not/);
+  assert.doesNotMatch(ask.lines.join(" "), /reinstalling/, "a reinstalled desktop has a new id");
+  assert.match(ask.lines.join(" "), /Two different desktops\? Tap "keep the old one"\. Then add this one by its address/);
+  assert.equal(ask.cancelLabel, "keep the old one", "the button that sentence names");
+  assert.equal(sealedAsk(kv, liar(), WIFI), null, "the one whose secret this device holds is that row's");
+
+  const own = addHost(kv, { name: "Mac", base: WIFI.base }).host;
+  assert.equal(sealedAsk(kv, sealed(), WIFI), null, "the way out asks nothing");
+  assert.equal(storeSealed(kv, sealed(), WIFI).host.id, own.id);
+  assert.equal(kv.getItem(parkedKeyFor(LS.deviceToken, own.id)), TOKEN);
+
+  const other = shim();
+  storeSealed(other, liar(), BOX);
+  const taken = storeSealed(other, sealed(), WIFI);
+  assert.deepEqual([taken.host.base, taken.moved], [WIFI.base, true], "replaced: the sign-in goes to the address asked, never to the liar's");
+});
+
+test("with no secret held for the row, its Wi-Fi address is a question naming both addresses", () => {
+  const kv = shim();
+  const { host } = addHost(kv, { name: "mine", base: NET.base, lan: { base: WIFI.base, ssids: [], auto: false } });
+  setHostPins(kv, host.id, { hostId: "abcd1234" });
+  const ask = sealedAsk(kv, sealed(), WIFI);
+  assert.equal(ask.title, "Is this mine?");
+  assert.match(ask.lines.join(" "), /100\.64\.0\.5:8770, with 192\.168\.1\.20:8770 as its address on the Wi-Fi/);
+  assert.match(ask.lines.join(" "), /If you say yes, its new sign-in is also sent to 100\.64\.0\.5:8770\./, "where a wrong yes would send it");
+  assert.match(ask.lines.join(" "), /Two different desktops\? Tap "no"\. Then add this one by its address/);
+  assert.equal(ask.cancelLabel, "no");
+  assert.equal(sealedAsk(kv, sealed(), NET), null, "at its own address there is nothing to ask");
+  kv.setItem(parkedKeyFor(LS.lanIdentity, host.id), JSON.stringify(sealed().lanIdentity));
+  assert.equal(sealedAsk(kv, sealed(), WIFI), null);
+  assert.equal(sealedAsk(kv, sealed({ lanIdentity: undefined, scope: "passive" }), WIFI).title, "Is this mine?", "a passive pairing states no secret");
+});
+
+test("a desktop that states a saved one's id at an address of its own is a desktop of its own: nothing offers to move the saved one there", () => {
+  const kv = shim();
+  const mac = storeSealed(kv, sealed(), NET).host;
+  assert.equal(sealedAsk(kv, liar(), BOX), null);
+  const box = storeSealed(kv, liar({ token: "liar_token_0000000000000" }), BOX);
+  assert.deepEqual([box.added, box.host.name, box.host.base], [true, "Mailbox", BOX.base]);
+  assert.equal(readHosts(kv).find((h) => h.id === mac.id).base, NET.base);
+  assert.equal(kv.getItem(parkedKeyFor(LS.deviceToken, mac.id)), TOKEN);
+});
+
+test("of two rows with one id, the one whose secret it is takes the seal", () => {
+  for (const held of [true, false]) {
+    const kv = shim();
+    const box = storeSealed(kv, liar(), BOX).host;
+    if (!held) for (const k of [LS.lanIdentity, parkedKeyFor(LS.lanIdentity, box.id)]) kv.removeItem(k);
+    const mac = addHost(kv, { name: "Mac", base: NET.base, lan: { base: WIFI.base, ssids: [], auto: false } }).host;
+    setHostPins(kv, mac.id, { hostId: "abcd1234" });
+    kv.setItem(parkedKeyFor(LS.lanIdentity, mac.id), JSON.stringify(sealed().lanIdentity));
+    assert.equal(sealedAsk(kv, sealed(), WIFI), null, `the other row's secret held: ${held}`);
+    assert.equal(storeSealed(kv, sealed(), WIFI).host.id, mac.id);
+  }
+});
+
+test("nothing to compare: the question is about the row with that address, not about the first one stating the id", () => {
+  for (const [name, seal, secret] of [
+    ["a passive pairing states no secret", { lanIdentity: undefined, scope: "passive" }, true],
+    ["no row holds a secret", {}, false],
+  ]) {
+    const kv = shim();
+    const box = addHost(kv, { name: "Mailbox", base: BOX.base }).host;
+    const mac = addHost(kv, { name: "Mac", base: NET.base, lan: { base: WIFI.base, ssids: [], auto: false } }).host;
+    for (const h of [box, mac]) setHostPins(kv, h.id, { hostId: "abcd1234" });
+    kv.setItem(parkedKeyFor(LS.deviceToken, mac.id), TOKEN);
+    if (secret) kv.setItem(parkedKeyFor(LS.lanIdentity, mac.id), JSON.stringify(sealed().lanIdentity));
+    assert.equal(sealedAsk(kv, sealed(seal), WIFI).title, "Is this Mac?", name);
+    assert.equal(heldTokenFor(kv, WIFI.base, true), TOKEN, "the sign-in named to the desktop is that row's");
+    assert.equal(storeSealed(kv, sealed(seal), WIFI).host.id, mac.id);
+    assert.equal(readHosts(kv).find((h) => h.id === box.id).base, BOX.base, "the other one stays where it was");
+  }
+});
+
+test("the row's id without its secret is another desktop at the row's own address too, and takes nothing over", () => {
+  const kv = shim();
+  const mac = storeSealed(kv, sealed(), WIFI).host;
+  setHostUpdateKey(kv, mac.id, { key: KEY, gen: 7 });
+  assert.match(sealedAsk(kv, liar(), WIFI).title, /different desktop/);
+  assert.equal(storeSealed(kv, liar(), WIFI).host.updateKey, undefined, "the right to update was the old one's");
+  assert.equal(sealedAsk(kv, liar({ lanIdentity: undefined, scope: "passive" }), WIFI), null, "handing the phone on as passive asks nothing new");
+});
+
+test("sealed mode: the secret that answers is the one held in memory", (t) => {
+  t.after(releaseTokens);
+  const kv = shim({ [LS.tokenSealOn]: "1" });
+  const { host } = storeSealed(kv, sealed({ host: { name: "s", base: "x", httpsUrl: null, lanBase: WIFI.base } }), NET);
+  assert.ok(heldLanIdentities()[host.id]);
+  assert.equal(sealedAsk(kv, sealed(), WIFI), null);
+});
+
+test("a legacy row at the address asked is adopted: one desktop, one row, asked about only at its Wi-Fi address", () => {
   for (const asked of [WIFI, NET]) {
     const kv = shim();
     addHost(kv, asked === WIFI ? { name: "mine", base: NET.base, lan: { base: WIFI.base, ssids: [], auto: false } } : { name: "mine", base: NET.base });
-    assert.equal(sealedAsk(kv, sealed(), asked), null);
+    assert.equal(sealedAsk(kv, sealed(), asked)?.title, asked === WIFI ? "Is this mine?" : undefined);
     const r = storeSealed(kv, sealed(), asked);
     assert.equal(r.added, false);
     assert.equal(r.host.hostId, "abcd1234");
@@ -505,13 +617,22 @@ test("a hostId that changed under an address is a new desktop: said in words, on
   const r = storeSealed(kv, sealed(), NET);
   assert.equal(r.host.id, host.id);
   assert.equal(r.host.hostId, "abcd1234");
-  assert.equal(r.host.updateKey.gen, 0, "another desktop's count does not carry over, even under the same bytes");
-  const none = shim();
-  const h = addHost(none, { base: NET.base }).host;
-  setHostPins(none, h.id, { hostId: "oldid123" });
-  setHostUpdateKey(none, h.id, { key: KEY, gen: 7 });
-  const { updateKey: _k, ...keyless } = sealed();
-  assert.equal(storeSealed(none, keyless, NET).host.updateKey, undefined, "and its key does not either");
+  assert.equal(r.host.updateKey, undefined, "the old one's key does not stay, even where the new one states the same");
+});
+
+// R-apk-031. An id is only what a desktop says, and one saved earlier may have said this one's.
+test("the row at the address asked takes the seal, not another row that says the same id", () => {
+  for (const known of [false, true]) {
+    const kv = shim();
+    const other = addHost(kv, { name: "Mailbox", base: "http://100.64.0.9:8770" }).host;
+    setHostPins(kv, other.id, { hostId: "abcd1234" });
+    const { host } = addHost(kv, { name: "Mac", base: NET.base });
+    if (known) setHostPins(kv, host.id, { hostId: "abcd1234" });
+    assert.equal(sealedAsk(kv, sealed(), NET), null);
+    const r = storeSealed(kv, sealed(), NET);
+    assert.deepEqual([r.ok, r.host.id, r.host.name], [true, host.id, "Mac"]);
+    assert.equal(kv.getItem(parkedKeyFor(LS.deviceToken, other.id)), null, "its sign-in goes nowhere else");
+  }
 });
 
 test("a sealed re-pair clears plain HTTP before the pin, and a desktop with no listener loses its pin", () => {
@@ -604,7 +725,6 @@ test("a sealed pairing at a vouched proxy writes no LAN pin, and takes off one i
   assert.equal(r.host.tls, undefined);
   assert.equal(readHosts(kv)[0].tls, undefined);
   assert.equal(r.host.hostId, "abcd1234", "the rest of the seal still lands");
-  assert.deepEqual(r.host.updateKey, { key: KEY, gen: 0 });
   assert.equal(storeSealed(shim(), sealed(), PROXY).host.tls, undefined, "a new row at a proxy too");
 });
 

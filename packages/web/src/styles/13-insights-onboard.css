@@ -128,8 +128,8 @@
    `plugins` row, its session-menu group, and a row's plugin badges. */
 .plugin-sec { border-top: 1px solid var(--line); padding: var(--sp-10) 0 var(--sp-4); margin-top: var(--sp-8); }
 /* .list.hist sets padding by shorthand at two classes; match it or the sides go to 0. */
-.list.plugin-mgr { padding-left: var(--sp-16); padding-right: var(--sp-16); }
-.plugin-mgr-pad { padding: var(--sp-6) var(--sp-16) 0; }
+.list.plugin-mgr { padding-left: var(--gutter); padding-right: var(--gutter); }
+.plugin-mgr-pad { padding: var(--sp-6) var(--gutter) 0; }
 .plugin-mgr-h { font-size: var(--fs-11); color: var(--muted); margin-bottom: var(--sp-4); }
 .tag.plugin-tag { padding: 1px var(--sp-8); border: 1px solid var(--line); color: var(--muted); }
 .tag.plugin-tag-ok { color: var(--ok); border-color: var(--ok); }
@@ -181,7 +181,7 @@
    reads as the quiet foot of a turn, its edge the affordance (a chevron), not
    a filled key. */
 .tr-when { text-align: right; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: var(--sp-4); }
-.tr-ended { margin-top: var(--sp-2); }
+.tr-ended { margin-top: var(--sp-2); display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-8); }
 .tr-cost-btn {
   width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--line);
   border-radius: 0; font: inherit; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); cursor: pointer;

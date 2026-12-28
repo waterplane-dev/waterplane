@@ -19,6 +19,7 @@ import { firstRequestOf, measuredOverhead } from "../dist/backends/overhead.js";
 import { backendContextWindow, backendInfos, derive, primeBackendModels, resolveBackend } from "../dist/backends/index.js";
 import { claudeBackend } from "../dist/backends/claude.js";
 import { costOf, rateFor, resolveContextWindow } from "@waterplane/shared";
+import { readLocalModelFacts } from "../dist/workspacebackend.js";
 
 const req = (launch, over = {}) => ({ launch, hookPort: 8770, ...over });
 
@@ -107,6 +108,24 @@ function stubOllama(handler) {
     srv.listen(0, "127.0.0.1", () => resolve(srv));
   });
 }
+
+test("a model Ollama passes on to its own servers is hosted and not free, whatever it is called", async () => {
+  // The first says so in the list only, the second only when it is asked about.
+  const srv = await stubOllama((url, body) => url === "/api/tags" ? { models: [{ name: "here:4b" }, { name: "mine:latest", remote_host: "https://ollama.com:443", remote_model: "gpt-oss:20b" }, { name: "other:latest" }] }
+    : url === "/api/ps" ? { models: [] } : body.model === "other:latest" ? { remote_host: "https://ollama.com:443", model_info: {} } : { capabilities: ["completion"] });
+  const before = process.env.WATERPLANE_OLLAMA_URL;
+  process.env.WATERPLANE_OLLAMA_URL = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const m = await claudeLocalBackend.models();
+    assert.deepEqual(m.where, { "here:4b": "local", "mine:latest": "hosted", "other:latest": "hosted" });
+    assert.deepEqual(m.zeroCost, ["here:4b"]);
+    // R-workspaces-007: signed out of Claude, a workspace never starts on one of those by itself, small as its entry is.
+    assert.equal((await readLocalModelFacts()).some((f) => f.id === "mine:latest"), false);
+  } finally {
+    if (before === undefined) delete process.env.WATERPLANE_OLLAMA_URL; else process.env.WATERPLANE_OLLAMA_URL = before;
+    srv.close();
+  }
+});
 
 test("models come from /api/tags, windows from /api/show, embedders are left out", async () => {
   const shows = {

@@ -269,7 +269,7 @@ test("handToAgent(): an absolute worktree path resolves the same repo as its id 
   assert.match((await api.handToAgent("/nonexistent/elsewhere", "x")).reason, /no repo "\/nonexistent\/elsewhere"/);
   assert.match((await api.handToAgent(tmpdir(), "x")).reason, /no repo/, "a real path that is no worktree of the host");
   assert.equal(handed.length, 3);
-  // `api.repo` takes the same spellings (the vault's `wp-secret use --repo PATH` names its repo by path):
+  // `api.repo` takes the same spellings (a plugin's command line may name its repo by path):
   // a path that is no worktree core lists — however real — is null, never a scope.
   assert.equal((await api.repo(t.id))?.worktree, wt);
   assert.equal((await api.repo(wt))?.worktree, wt, "by path");

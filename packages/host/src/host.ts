@@ -2,7 +2,7 @@
  *  running the daemon. The phone uses these to peek at "what's going on there". */
 import os from "node:os";
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { PLUGIN_READER_NAME_RE, PLUGIN_SCREEN_CAPTURE_TIMEOUT_MS, type HostStat, type PluginScreenCapture, type PluginScreenStill } from "@waterplane/shared";
 import { execFileP as pexecFile } from "./proc.js";
@@ -104,7 +104,7 @@ export async function readGpuStat(): Promise<GpuStat | null> {
  * throws if no capture tool is available. macOS uses the built-in
  * `screencapture`; a host in WSL asks Windows (PowerShell, the primary display,
  * DPI-aware so a scaled display is not captured at its logical size); other Linux
- * tries common tools in turn.
+ * tries common tools in turn (`linuxScreenshot`).
  */
 export async function takeScreenshot(destPath: string): Promise<void> {
   if (process.platform === "darwin") {
@@ -116,19 +116,27 @@ export async function takeScreenshot(destPath: string): Promise<void> {
     await pexecFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePs(windowsScreenshotScript(stdout.trim()))], { timeout: 30_000 });
     return;
   }
-  if (process.platform === "linux") {
-    const attempts: [string, string[]][] = [
-      ["gnome-screenshot", ["-f", destPath]],
-      ["scrot", ["-o", destPath]],
-      ["import", ["-window", "root", destPath]], // ImageMagick
-    ];
-    let lastErr: unknown;
-    for (const [bin, args] of attempts) {
-      try { await pexecFile(bin, args); return; } catch (e) { lastErr = e; }
-    }
-    throw new Error(`no screenshot tool (install gnome-screenshot/scrot/imagemagick): ${String(lastErr)}`);
-  }
+  if (process.platform === "linux") return linuxScreenshot(destPath);
   throw new Error(`screenshot unsupported on ${process.platform}`);
+}
+
+/**
+ * The usual Linux tools in turn. They were written for X11: on a Wayland desktop they fail, and
+ * gnome-screenshot on a current GNOME says so and then never exits, or exits 0 with no file while an
+ * earlier one hangs (GNOME 50). So each has a time limit and counts only when it left a picture.
+ */
+export async function linuxScreenshot(destPath: string, run: (bin: string, args: string[], o: { timeout: number }) => Promise<unknown> = pexecFile): Promise<void> {
+  const attempts: [string, string[]][] = [
+    ["gnome-screenshot", ["-f", destPath]],
+    ["scrot", ["-o", destPath]],
+    ["import", ["-window", "root", destPath]], // ImageMagick
+  ];
+  for (const [bin, args] of attempts) {
+    try { await run(bin, args, { timeout: 5000 }); } catch { continue; }
+    if (await stat(destPath).then((s) => s.size > 0, () => false)) return;
+  }
+  await rm(destPath, { force: true });
+  throw new Error("The desktop's own screenshot tools (gnome-screenshot, scrot, ImageMagick's import) are missing or could not see its screen.");
 }
 
 /** Screen captures contributed by plugins (`api.screenCapture`), by name. Looked up at CALL time, so

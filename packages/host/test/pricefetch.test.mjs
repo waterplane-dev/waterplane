@@ -15,7 +15,7 @@ import { installPriceList, priceGeneration, priceListSource, rateFor } from "@wa
 import { createPriceFetch, priceHostOk, priceListRow, welcomePrices, PRICE_FETCH_FILE } from "../dist/pricefetch.js";
 import { notePriceGap, onPriceGap } from "../dist/pricegap.js";
 
-const PAGE = readFileSync(new URL("../../shared/test/fixtures/pricing-2026-11-12.md", import.meta.url), "utf8");
+const PAGE = readFileSync(new URL("../../shared/test/fixtures/pricing-2026-12-28.md", import.meta.url), "utf8");
 // The real page plus one model the built-in table has never heard of.
 const NEW_ROW = "| Claude Fable 9 | $1 / MTok | $1.25 / MTok | $2 / MTok | $0.10 / MTok | $5 / MTok |";
 const PAGE_WITH_NEW = PAGE.replace(/^\| Claude Fable 5\.2 .*$/m, (row) => `${NEW_ROW}\n${row}`);

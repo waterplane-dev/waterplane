@@ -75,13 +75,14 @@
  *   Fable 5.2 $8/$40, cache read $0.20, after 3,241 of its log records sat
  *   unpriced; Sonnet 5.5 reads the cache at $0.10, not the rule's $0.20, so
  *   every Sonnet 5.5 session had been charged twice that line).
+ *   Opus 5.6 and Sonnet 5.6 added 2026-12-28 from the page itself.
  *   `PRICES_AS_OF` is carried to the UI so the screen can say how old the
  *   table is rather than implying it is current.
  */
 
 /** When this table was taken. Shown, so a stale rate is visible rather than
  *  silently authoritative. */
-export const PRICES_AS_OF = "2026-11-12";
+export const PRICES_AS_OF = "2026-12-28";
 
 /** Multipliers on a model's INPUT rate. */
 export const CACHE_READ_MULT = 0.1;
@@ -97,7 +98,7 @@ export interface Rate {
    * that is not `input × CACHE_READ_MULT`.
    *
    * Absent means the multiplier — every model but Fable/Mythos 5.1 and 5.2,
-   * Opus 5.5 and Sonnet 5.5. Carried
+   * Opus 5.5 and 5.6, and Sonnet 5.5 and 5.6. Carried
    * as an absolute rate rather than as a per-model multiplier because that is
    * how the price list states it, and a second derivation is a second place to
    * get it wrong.
@@ -123,7 +124,7 @@ interface PriceEntry extends Rate {
  * model or a changed rate reaches an installation without a release; this
  * table is what prices a desktop that has never read the page or is told not
  * to (`WATERPLANE_PRICE_FETCH=0`). Every row here was checked against that
- * page on 2026-11-12, Mythos and the retired models included.
+ * page on 2026-12-28, Mythos and the retired models included.
  */
 export const PRICES: Record<string, PriceEntry> = {
   "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2 },
@@ -132,6 +133,7 @@ export const PRICES: Record<string, PriceEntry> = {
   "claude-mythos-5-1": { input: 10, output: 50, cacheRead: 0.25 },
   "claude-fable-5": { input: 10, output: 50 },
   "claude-mythos-5": { input: 10, output: 50 },
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5": { input: 5, output: 25 },
   "claude-opus-4-8": { input: 5, output: 25 },
@@ -141,6 +143,7 @@ export const PRICES: Record<string, PriceEntry> = {
   // Retired on the Claude API, still in older logs.
   "claude-opus-4-1": { input: 15, output: 75 },
   "claude-opus-4": { input: 15, output: 75 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
   "claude-sonnet-5": { input: 2, output: 10 },
   "claude-sonnet-4-6": { input: 3, output: 15 },
@@ -160,7 +163,7 @@ export const PRICES: Record<string, PriceEntry> = {
  * its tokens, cache hits included, and each request is judged on its own.
  *
  * Built-in floor, like `PRICES`; the host overlays the page's own long cards
- * (`LivePrices.longPrompt`). Checked against the page on 2026-11-12.
+ * (`LivePrices.longPrompt`). Checked against the page on 2026-12-28.
  */
 export const LONG_PROMPT: Record<string, Rate & { overTokens: number }> = {
   "claude-haiku-5-5": { input: 0.5, output: 2.5, cacheRead: 0.05, overTokens: 100_000 },

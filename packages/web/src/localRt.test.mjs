@@ -29,7 +29,7 @@ import { AUTO_LINGER_MS, SERIES_GAP_MS, barVisible, heldUntil,
   freshSample, gbText, gpuSeries, heldBytes, heldSeries, isResident,
   localRtState, modelBaseName, seriesCeiling,
   cpuBusyPct, cpuSeries, machineText, memAvailBytes, memTight, memUsedSeries,
-  localRtMode, readLocalRtMode,
+  localRtMode, readLocalRtMode, DISK_MARK_DEFAULT_GB, DISK_MARK_STEPS, cleanDiskMark, diskToShow, underDiskMark,
 } from "./localRt.ts";
 import { setDemoActive } from "./demo/mode.ts";
 import { LS } from "./storage.ts";
@@ -368,4 +368,38 @@ test("an unpicked strip mode is always, the demo too (its desktop sends machine 
     setDemoActive(null);
     if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage;
   }
+});
+
+// ── Free disk space on the strip (R-desktop-030) ───────────────────────────
+
+const vol = (name, freeGb, holds = [name], totalGb = 460) => ({ name, path: `/${name}`, holds, totalBytes: totalGb * GB, availBytes: freeGb * GB });
+const withDisks = (...volumes) => sample({ sys: { disks: { at: NOW, volumes } } });
+
+test("R-desktop-030: the strip shows free disk space only under the limit, 20 GB by default", () => {
+  assert.equal(DISK_MARK_DEFAULT_GB, 20);
+  assert.equal(diskToShow(withDisks(vol("home", 19.9)), DISK_MARK_DEFAULT_GB)?.name, "home");
+  assert.equal(diskToShow(withDisks(vol("home", 20)), DISK_MARK_DEFAULT_GB), null, "AT the limit is still fine");
+  assert.equal(diskToShow(withDisks(vol("home", 56)), DISK_MARK_DEFAULT_GB), null);
+  assert.equal(diskToShow(withDisks(vol("home", 56)), 75)?.name, "home", "the person's own limit decides");
+  assert.equal(diskToShow(withDisks(vol("home", 1)), 0), null, "0 is off");
+});
+
+test("R-desktop-030: only a disk holding something of ours, the one with the least room", () => {
+  const backup = vol("Backup", 2, []);
+  assert.equal(diskToShow(withDisks(vol("home", 56), backup), 20), null, "a full backup drive is not this desktop running out");
+  assert.equal(diskToShow(withDisks(vol("home", 15), vol("repos", 8), backup), 20)?.name, "repos");
+});
+
+test("no disk reading is nothing to show, never a 0-byte disk", () => {
+  assert.equal(diskToShow(null, 20), null);
+  assert.equal(diskToShow(sample(), 20), null);
+  assert.equal(diskToShow(sample({ sys: { disksNote: "No disk reader for win32." } }), 20), null);
+  assert.equal(underDiskMark(vol("odd", 0, ["home"], 0), 20), false);
+});
+
+test("a stored limit: unset or garbage is the default, 0 stays off", () => {
+  for (const raw of [null, "", " ", "abc", "-5", "12.5", "99999"]) assert.equal(cleanDiskMark(raw), DISK_MARK_DEFAULT_GB, String(raw));
+  assert.equal(cleanDiskMark("0"), 0);
+  assert.equal(cleanDiskMark("50"), 50);
+  assert.ok(DISK_MARK_STEPS.includes(DISK_MARK_DEFAULT_GB), "the default is a step the stepper can stand on");
 });

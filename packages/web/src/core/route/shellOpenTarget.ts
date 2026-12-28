@@ -1,4 +1,5 @@
 import { NOTIFICATIONS_SHELL_VIEW, isHostId, notifFromShell, type NotificationItem } from "@waterplane/shared";
+import { shellPlace, type Place } from "./shellPlace.ts";
 
 /**
  * What the Android shell's `shellOpen(string)` asked for: a session id, a plugin's screen, or a
@@ -10,7 +11,7 @@ import { NOTIFICATIONS_SHELL_VIEW, isHostId, notifFromShell, type NotificationIt
  * the prefix cannot collide with a session. (The `pending:<createAck>` ids are phone-side only and
  * never reach a notification.) An old bundle just finds no session by that string - harmless.
  */
-export type ShellOpenTarget = { plugin: string } | { notif: NotificationItem } | { view: "notifications" } | { sessionId: string };
+export type ShellOpenTarget = { plugin: string } | { notif: NotificationItem } | { view: "notifications" } | { place: Place } | { sessionId: string };
 
 /** The notification list as a target: where a multi-item summary of another desktop lands (the
  *  ':' keeps it from ever being a session id). */
@@ -20,6 +21,8 @@ export function shellOpenTarget(s: string): ShellOpenTarget {
   const notif = notifFromShell(s);
   if (notif) return { notif };
   if (s === NOTIFICATIONS_VIEW) return { view: "notifications" };
+  const place = shellPlace(s);
+  if (place) return { place };
   if (s.startsWith("plugin:") && s.length > "plugin:".length) return { plugin: s.slice("plugin:".length) };
   return { sessionId: s };
 }

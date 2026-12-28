@@ -69,6 +69,29 @@ export { memoryPressureNote } from "@waterplane/shared";
 export const ollamaUrl = (): string =>
   (env("OLLAMA_URL") || "http://127.0.0.1:11434").replace(/\/+$/, "");
 
+/**
+ * The host's OWN calls to the runner that run a model, while they are open. `localcallers.ts` reads who
+ * is connected off the sockets, where this process always is (its polls keep one open): only this says
+ * whether waterplane was asking a model at that moment or just looking.
+ */
+const ownCalls = new Set<symbol>();
+export async function ownRunnerCall<T>(url: string, run: () => Promise<T>): Promise<T> {
+  let mine = false;
+  try { mine = new URL(url).port === new URL(ollamaUrl()).port && isLoopbackUrl(url); } catch { /* not a URL: not the runner */ }
+  if (!mine) return run();
+  const call = Symbol("own");
+  ownCalls.add(call);
+  try { return await run(); } finally { ownCalls.delete(call); }
+}
+export const ownRunnerCallOpen = (): boolean => ownCalls.size > 0;
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/** Is this URL on this machine? Parsed, never substring-matched. */
+export function isLoopbackUrl(url: string): boolean {
+  try { return LOOPBACK.has(new URL(url).hostname); } catch { return false; }
+}
+
 /** Off entirely — for a desktop that runs no local models and wants no poll. */
 export const localRuntimeEnabled = (): boolean => env("LOCAL_RUNTIME") !== "0";
 
@@ -103,6 +126,16 @@ function withSessionUsage(models: LoadedModel[]): LoadedModel[] {
     ...m,
     sessionsUsing: live.filter((id) => id && modelBaseName(id) === m.name).length,
   }));
+}
+
+/**
+ * Does Ollama hand this model's questions on to another machine? Its cloud models stand in `/api/tags` and
+ * `/api/show` beside the ones that run here, and one that somebody made from such a model carries no `cloud`
+ * in its name: only `remote_host` says it. False when the document does not say.
+ */
+export function runsElsewhere(doc: unknown): boolean {
+  const d = (doc ?? {}) as { remote_host?: unknown; remote_model?: unknown };
+  return [d.remote_host, d.remote_model].some((v) => typeof v === "string" && v !== "");
 }
 
 /**
@@ -217,12 +250,13 @@ export async function evictLocalModel(name: string, timeoutMs = 5000): Promise<{
 export async function warmLocalModel(name: string, keepAlive: string, timeoutMs = 300_000): Promise<{ ok: boolean; error?: string }> {
   const ka: string | number = /^-?\d+$/.test(keepAlive) ? Number(keepAlive) : keepAlive;
   try {
-    const res = await fetch(`${ollamaUrl()}/api/generate`, {
+    const url = `${ollamaUrl()}/api/generate`;
+    const res = await ownRunnerCall(url, () => fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ model: name, keep_alive: ka }),
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    }));
     if (!res.ok) return { ok: false, error: `the runner answered ${res.status}` };
     return { ok: true };
   } catch (e) {
@@ -243,12 +277,13 @@ export type LocalLoadFailure = "unreachable" | "missing" | "timeout" | "error";
 export async function loadLocalModel(name: string, keepAlive: string, timeoutMs: number): Promise<{ ok: true } | { ok: false; kind: LocalLoadFailure; error: string }> {
   const ka: string | number = /^-?\d+$/.test(keepAlive) ? Number(keepAlive) : keepAlive;
   try {
-    const res = await fetch(`${ollamaUrl()}/api/generate`, {
+    const url = `${ollamaUrl()}/api/generate`;
+    const res = await ownRunnerCall(url, () => fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ model: name, keep_alive: ka }),
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    }));
     if (res.status === 404) return { ok: false, kind: "missing", error: "the runner has no such model" };
     if (!res.ok) return { ok: false, kind: "error", error: `the runner answered ${res.status}` };
     // Drain the body: the answer is a one-line `done_reason: "load"` document.

@@ -161,6 +161,19 @@ test("updates.apply: a repeated ackId runs once and is re-acked", async () => {
   assert.equal(sent.filter((m) => m.t === "updates.result").length, 1);
 });
 
+test("R-updates-020 updates.wait: a whole number of days reaches the switch; anything else changes nothing and is answered with what holds", async () => {
+  const { ctx, ws, sent } = routeWorld();
+  const set = [];
+  ctx.pluginUpdates = { setWait: (d) => set.push(d), status: () => ({ wait: { days: 3 } }) };
+  for (const days of [7, 0, 90]) dispatch(ctx, ws, { t: "updates.wait", days });
+  assert.deepEqual(set, [7, 0, 90]);
+  assert.deepEqual(sent, [], "a change is answered by the broadcast, not twice");
+  const bad = [-1, 91, 1.5, "7", null, undefined, NaN, {}];
+  for (const days of bad) dispatch(ctx, ws, { t: "updates.wait", days });
+  assert.deepEqual(set, [7, 0, 90]);
+  assert.deepEqual(sent, bad.map(() => ({ t: "updates.status", status: { wait: { days: 3 } } })));
+});
+
 test("updates.apply: a null or wrong-typed target is answered in words by the real applier, never thrown", async () => {
   const { ctx, ws, sent } = routeWorld();
   const base = mkdtempSync(join(tmpdir(), "wp-route-cfg-"));

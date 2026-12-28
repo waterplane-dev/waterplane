@@ -1,0 +1,98 @@
+{
+  "about": "What the two shells ask before a desktop may update the app. ShellUpdatePinsTest (Java) and tools/iosupdateverify.test.mjs (Swift) both compare against this, so neither can say less than the other. names: a name as sent, and as printed; \"\" is the desktop's id in its place.",
+  "name": "Studio",
+  "address": "100.64.0.9:8770",
+  "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXv8OetVRHTFVOP8vxCdwiaULfdDaFR2vPa5hfuARItlJ0aQe2aVuGtMHkPt1ELrZ+ETLOP9yIW21+uT9gzDCgg==",
+  "first": [
+    "Let this desktop update the app?",
+    "\"Studio\"\nAddress: 100.64.0.9:8770\n\nA desktop that may update the app runs its own code in here, and that code can read the sign-ins of every desktop saved in this app.\n\nIf you say no, the app will not ask again. You can still allow it in Settings, under \"app version\".\n\nKey fingerprint:\na7dc 9a53 e4e3 a7b4 1b24 e090 a8b4 c1cd 2a5a aa89 7db9 94ce c42d e759 4444 b88e",
+    "Allow",
+    "Don't allow"
+  ],
+  "another": [
+    "Let this desktop update the app?",
+    "\"Studio\"\nAddress: 100.64.0.9:8770\n\nA desktop that may update the app runs its own code in here, and that code can read the sign-ins of every desktop saved in this app.\n\nIf another desktop already updates the app, this one does not need to.\n\nIf you say no, the app will not ask again. You can still allow it in Settings, under \"app version\".\n\nKey fingerprint:\na7dc 9a53 e4e3 a7b4 1b24 e090 a8b4 c1cd 2a5a aa89 7db9 94ce c42d e759 4444 b88e",
+    "Allow",
+    "Don't allow"
+  ],
+  "changed": [
+    "This desktop's update key changed",
+    "\"Studio\"\nAddress: 100.64.0.9:8770\n\nIt now signs its updates with a different key. A desktop that was set up again does this, and so does one pretending to be it.\n\nIf you allow the new key, the old one stops working, and what this desktop sends can read the sign-ins of every desktop saved in this app.\n\nIf you keep the old key, the app will not ask again. You can still allow the new one in Settings, under \"app version\".\n\nNew key fingerprint:\na7dc 9a53 e4e3 a7b4 1b24 e090 a8b4 c1cd 2a5a aa89 7db9 94ce c42d e759 4444 b88e",
+    "Allow new key",
+    "Keep old key"
+  ],
+  "forget": [
+    "Forget this desktop's update key?",
+    "\"Studio\" will no longer be able to update this app. If the build running now came from it, the app restarts on the build inside it.",
+    "Forget",
+    "Keep"
+  ],
+  "forgetLast": [
+    "Forget this desktop's update key?",
+    "\"Studio\" will no longer be able to update this app. If the build running now came from it, the app restarts on the build inside it.\n\nNo other desktop is allowed to, so the app takes no updates until you allow one again.",
+    "Forget",
+    "Keep"
+  ],
+  "names": [
+    [
+      "Studio",
+      "Studio"
+    ],
+    [
+      "Stu\ndio",
+      "Studio"
+    ],
+    [
+      "\u202eevil\u200b ",
+      "evil"
+    ],
+    [
+      "\n\t ",
+      ""
+    ],
+    [
+      " \u00a0\u2003\u3000 ",
+      ""
+    ],
+    [
+      "\"\u201c\u201d\"",
+      ""
+    ],
+    [
+      "Studio\"\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003100.64.0.9:8770",
+      "Studio 100.64.0.9:8770"
+    ],
+    [
+      "Studio\u201d                              100.64.0.9:8770",
+      "Studio 100.64.0.9:8770"
+    ],
+    [
+      "Werk\u3000\u00a0Mac",
+      "Werk Mac"
+    ],
+    [
+      "Kim\u2019s  MacBook",
+      "Kim\u2019s MacBook"
+    ],
+    [
+      "\u201eB\u00fcro\u201c \u00abB\u00bb",
+      "B\u00fcro B"
+    ],
+    [
+      "a\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316\u0316b",
+      "a\u0316\u0316\u0316b"
+    ],
+    [
+      "\u0e17\u0e35\u0e48\u0e17\u0e33\u0e07\u0e32\u0e19",
+      "\u0e17\u0e35\u0e48\u0e17\u0e33\u0e07\u0e32\u0e19"
+    ],
+    [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    [
+      "\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5",
+      "\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5\ud83d\udda5"
+    ]
+  ]
+}

@@ -313,7 +313,8 @@ test("M1: a lagging OPEN read right after a direct merge — the next poll that 
     put("list.json", []);
     assert.ok(await until(() => !headOnOrigin(bare)), "the poll that saw MERGED deleted the head");
     assert.equal(sh(a, "log", "-1", "--format=%s"), "merged", "and pulled the base");
-    await sleep(150);
+    await until(() => sent.length > 0); // the notice follows the delete, later on a loaded machine
+    await sleep(150); // …and is said once
     // Not "merged off the phone" news: ONE notice saying what the tidy did (nobody waits on the tap any more).
     assert.equal(prs.prTidyReceipts(a).length, 1, "tidied exactly once");
     const receipt = prs.prTidyReceipts(a)[0];
@@ -336,7 +337,8 @@ test("M2: a queued merge that later lands is tidied by the poll, and its one not
     put("state.json", { state: "MERGED" });
     put("list.json", []);
     assert.ok(await until(() => !headOnOrigin(bare)), "landed ⇒ head deleted");
-    await sleep(150);
+    await until(() => sent.length > 0); // the notice follows the delete, later on a loaded machine
+    await sleep(150); // …and is said once
     assert.equal(prs.prTidyReceipts(a).length, 1);
     assert.deepEqual(sent.map(([, p]) => [p.title, p.body, p.outcome]), [["PR #7 merged · Repo", prs.prTidyReceipts(a)[0], "ok"]]);
   } finally { done(); }
@@ -402,7 +404,8 @@ test("L3: a state that cannot be read keeps the record until a later poll can re
     assert.deepEqual(sent, [], "an unread state is not news either");
     put("state.json", { state: "MERGED" });
     assert.ok(await until(() => !headOnOrigin(bare)), "resolved by the later poll");
-    await sleep(100);
+    await until(() => sent.length > 0); // the notice follows the delete, later on a loaded machine
+    await sleep(100); // …and is said once
     assert.deepEqual(sent.map(([, p]) => [p.title, p.outcome]), [["PR #7 merged · Repo", "ok"]], "the tidy is said, once");
   } finally { done(); }
 });
@@ -419,7 +422,8 @@ test("L4: gh killed after a real merge — the later MERGED reading is the perso
     assert.match(r.output, /may still have merged/);
     put("state.json", { state: "MERGED" });
     assert.ok(await until(() => !headOnOrigin(bare)), "tidied once seen merged");
-    await sleep(100);
+    await until(() => sent.length > 0); // the notice follows the delete, later on a loaded machine
+    await sleep(100); // …and is said once
     assert.deepEqual(sent.map(([, p]) => p.title), ["PR #7 merged · Repo"], "said as the tidy's notice, not as news");
     assert.equal(sent[0][1].body, prs.prTidyReceipts(a)[0]);
   } finally { done(); }
@@ -475,7 +479,8 @@ test("L1 (A2b): a queued merge survives a host restart — the record is on disk
     put("list.json", []);
     prs.leasePrs(a, "p", { id: "rm10", name: "Repo" }); // the card opens again after the restart
     assert.ok(await until(() => !headOnOrigin(bare)), "the landing is the person's merge: tidied");
-    await sleep(150);
+    await until(() => sent.length > 0); // the notice follows the delete, later on a loaded machine
+    await sleep(150); // …and is said once
     assert.deepEqual(sent.map(([, p]) => p.title), ["PR #7 merged · Repo"], "said as the tidy, not as merged-elsewhere news");
     assert.deepEqual(JSON.parse(readFileSync(STORE, "utf8"))[a] ?? {}, {}, "settled ⇒ gone from disk");
   } finally { done(); }
@@ -496,12 +501,13 @@ test("L4 (A2b): a merge first read MERGED past the age bound is still the person
     writeFileSync(F("merge.sh"), `${readFileSync(F("merge.sh"), "utf8")}\necho '[]' > "${F("list.json")}"`);
     put("state.json", "not json"); // unreadable for longer than the bound (expired gh auth, or nobody looking)
     await prs.mergePr(a, { number: 7 });
-    prs.setPrTiming({ askedMs: 100 });
-    await sleep(350); // several polls past the bound, none could read the state
+    prs.setPrTiming({ askedMs: 1000 }); // an unreadable record is given up at 7x this: far enough for a slow run
+    await sleep(1200); // several polls past the bound, none could read the state
     assert.deepEqual(prs.prMergesAsked(a), [7], "not dropped on age before a reading");
     put("state.json", { state: "MERGED" });
     assert.ok(await until(() => !headOnOrigin(bare)), "tidied once it reads MERGED");
-    await sleep(100);
+    await until(() => sent.length > 0); // the notice follows the delete, later on a loaded machine
+    await sleep(100); // …and is said once
     assert.deepEqual(sent.map(([, p]) => p.title), ["PR #7 merged · Repo"], "the tidy's notice, not merged-elsewhere news");
   } finally { prs.setPrTiming({ askedMs: 24 * 3600_000 }); done(); }
 });

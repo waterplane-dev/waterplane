@@ -373,10 +373,7 @@
   },
   "packages/web/src/Markdown.tsx": {
     "regexp/no-super-linear-backtracking": {
-      "count": 6
-    },
-    "regexp/no-super-linear-move": {
-      "count": 2
+      "count": 4
     }
   },
   "packages/web/src/RepoHealthRegion.tsx": {
@@ -466,7 +463,7 @@
   },
   "packages/web/src/fileRefs.ts": {
     "regexp/no-super-linear-move": {
-      "count": 10
+      "count": 2
     }
   },
   "packages/web/src/hints.ts": {

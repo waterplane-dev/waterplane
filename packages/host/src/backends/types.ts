@@ -438,6 +438,12 @@ export interface BackendDescriptor {
    */
   readonly localRunner?: "ollama";
   /**
+   * One toolless question to the model a session of this backend runs on, apart from the session (`api.askModel`'s
+   * `sessionId`): the way there, or why there is none as a sentence. Absent = it cannot be asked, except `claude`
+   * itself, whose questions go the way every other unattended one does (`sidecar.ts`'s `summary` route).
+   */
+  readonly oneShot?: (model: string | undefined) => OneShotRoute | { readonly refused: string };
+  /**
    * May `clihealth.ts` file observations about sessions on this backend?
    *
    * False ⇒ `noteHealth()` files NOTHING for them. The health board measures
@@ -468,3 +474,12 @@ export interface BackendDescriptor {
 /** A core backend: its plan is decided synchronously (`prepare` returns no promise), so
  *  tests and the claude variants read it at once and `create()` spawns before its first `await`. */
 export type CoreBackendDescriptor = Omit<BackendDescriptor, "prepare"> & { prepare(req: LaunchRequest): LaunchPlan };
+
+/**
+ * How one toolless question reaches the model a session of this backend runs on (`BackendDescriptor.oneShot`).
+ * `local`: a model server on this desktop. `claude`: a headless `claude -p` with this environment and these settings,
+ * as the backend's own sessions get them. `origin` is where the words go, for a person to read.
+ */
+export type OneShotRoute = { readonly model: string; readonly origin: string; /** A gateway: an address here says nothing about where the model is. */ readonly passesOn?: true } & (
+  | { readonly via: "local"; readonly baseURL: string }
+  | { readonly via: "claude"; readonly env: Readonly<Record<string, string>>; readonly settings?: string });

@@ -14,10 +14,44 @@
  */
 
 const SEG = "[A-Za-z0-9._~@%+-]+";
-/** A transport path, optionally prefixed by an absolute/relative lead-in
- *  (`/Users/me/dev/repo/.claude/inbox/x.png`, `~/repo/.outbox/y.md`). */
-export const FILE_REF_SRC =
-  `/?(?:${SEG}/)*\\.(?:claude/(?:inbox|outbox)|outbox)/${SEG}(?:/${SEG})*`;
+const SEG_CHAR = /[A-Za-z0-9._~@%+-]/;
+/** The part every transport path has: its dir. `fileRefAt` finds the rest of the path from there. */
+export const FILE_REF_DIR_SRC = "\\.(?:claude/(?:inbox|outbox)|outbox)/";
+const REF_DIR = new RegExp(FILE_REF_DIR_SRC, "g");
+const REF_TAIL = new RegExp(`${SEG}(?:/${SEG})*`, "y");
+const LATER_DIR = new RegExp(`/${FILE_REF_DIR_SRC}${SEG}`);
+
+/**
+ * The transport path around the transport dir at `dir`…`dirEnd`, with an absolute/relative lead-in when it has
+ * one (`/Users/me/dev/repo/.claude/inbox/x.png`, `~/repo/.outbox/y.md`), not reaching back past `from`. null
+ * for a bare dir. It is what this regex finds, whose `SEG` is the class above:
+ *   /?(?:SEG/)*\.(?:claude/(?:inbox|outbox)|outbox)/SEG(?:/SEG)*
+ * Searched for as a regex, it starts over at every letter of every word and reads to the word's end each time,
+ * so a long run of path letters cost the square of its length. From the dir outwards each letter is read once.
+ */
+export function fileRefAt(text: string, dir: number, dirEnd: number, from: number): { at: number; end: number } | null {
+  REF_TAIL.lastIndex = dirEnd;
+  if (!REF_TAIL.test(text)) return null;
+  const end = REF_TAIL.lastIndex;
+  let at = dir;
+  // `x/a.claude/inbox/b`: a dir glued to a word has no lead-in, unless the path goes on to a dir that is not.
+  if (at > from && text[at - 1] !== "/" && !LATER_DIR.test(text.slice(dir, end))) return { at, end };
+  while (at > from && (text[at - 1] === "/" ? text[at] !== "/" : SEG_CHAR.test(text[at - 1] ?? ""))) at--;
+  return { at, end };
+}
+
+/** Every transport path in `text`, in order. */
+function fileRefRuns(text: string): { at: number; end: number }[] {
+  const out: { at: number; end: number }[] = [];
+  REF_DIR.lastIndex = 0;
+  for (let m = REF_DIR.exec(text), from = 0; m; m = REF_DIR.exec(text)) {
+    const run = fileRefAt(text, m.index, REF_DIR.lastIndex, from);
+    if (!run) continue;
+    out.push(run);
+    REF_DIR.lastIndex = from = run.end;
+  }
+  return out;
+}
 
 const TRANSPORT_RE = /\.claude\/(?:inbox|outbox)\/|(?:^|\/)\.outbox\//;
 
@@ -42,7 +76,9 @@ export interface FileRef {
  * must not resolve to `a.md.`.
  */
 export function parseFileRef(match: string): FileRef | null {
-  const raw = match.replace(/[.,;:!?)\]]+$/, "");
+  let end = match.length;
+  while (end > 0 && ".,;:!?)]".includes(match[end - 1] ?? "")) end--;
+  const raw = match.slice(0, end);
   if (!raw) return null;
   const m = TRANSPORT_RE.exec(raw);
   if (!m) return null;
@@ -59,8 +95,8 @@ export function parseFileRef(match: string): FileRef | null {
  *  the whole content (not a run inside prose) is the candidate. */
 export function wholeFileRef(text: string): FileRef | null {
   const t = text.trim();
-  if (!new RegExp(`^(?:${FILE_REF_SRC})$`).test(t)) return null;
-  return parseFileRef(t);
+  const run = fileRefRuns(t)[0];
+  return run?.at === 0 && run.end === t.length ? parseFileRef(t) : null;
 }
 
 /**
@@ -69,15 +105,14 @@ export function wholeFileRef(text: string): FileRef | null {
  *
  * The markdown renderer walks text token by token because it has to keep the
  * prose around it; the queue and the pad want the opposite — the FILES, without
- * the sentence. Both ask the same regex, so a path the reader turns into a
+ * the sentence. Both ask `fileRefAt`, so a path the reader turns into a
  * thumbnail is exactly one the queue can check the existence of.
  */
 export function refsIn(text: string): FileRef[] {
-  const re = new RegExp(FILE_REF_SRC, "g");
   const out: FileRef[] = [];
   const seen = new Set<string>();
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    const r = parseFileRef(m[0]);
+  for (const { at, end } of fileRefRuns(text)) {
+    const r = parseFileRef(text.slice(at, end));
     if (!r || seen.has(r.relPath)) continue;
     seen.add(r.relPath);
     out.push(r);
@@ -96,14 +131,17 @@ export function refsIn(text: string): FileRef[] {
  * survives.
  */
 export function dropFileRef(text: string, relPath: string): string {
-  const re = new RegExp(FILE_REF_SRC, "g");
   const lines: string[] = [];
   let hit = false;
   for (const line of text.split("\n")) {
-    const cut = line.replace(re, (m) => {
-      const r = parseFileRef(m);
-      return r && r.relPath === relPath ? m.slice(r.raw.length) : m;
-    });
+    let cut = "", from = 0;
+    for (const { at, end } of fileRefRuns(line)) {
+      const r = parseFileRef(line.slice(at, end));
+      if (r?.relPath !== relPath) continue;
+      cut += line.slice(from, at);
+      from = at + r.raw.length;
+    }
+    cut += line.slice(from);
     if (cut === line) { lines.push(line); continue; }
     hit = true;
     const tidy = cut.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])/g, "$1").trimEnd();
@@ -177,7 +215,7 @@ export function bareFileRef(text: string, known: readonly string[] | undefined):
  * before, never a broken picture and never a path outside the tree.
  */
 export function docImageRef(href: string, docPath: string): FileRef | null {
-  const target = href.replace(/[?#].*$/, "");
+  const target = href.replace(/[?#][\s\S]*/, "");
   if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("//")) return null;
   let decoded: string;
   try { decoded = decodeURIComponent(target); } catch { return null; }
@@ -223,7 +261,7 @@ export function docLinkTarget(href: string, docPath: string): DocLink | null {
     try { slug = decodeURIComponent(href.slice(1)); } catch { return null; }
     return slug ? { kind: "anchor", slug: slug.toLowerCase() } : null;
   }
-  const target = href.replace(/[?#].*$/, "");
+  const target = href.replace(/[?#][\s\S]*/, "");
   if (!target || target.endsWith("/")) return null;
   let decoded: string;
   try { decoded = decodeURIComponent(target); } catch { return null; }
@@ -238,8 +276,11 @@ export function docLinkTarget(href: string, docPath: string): DocLink | null {
  * get no `-1` suffix here; a link to one finds the first.
  */
 export function headingSlug(text: string): string {
-  return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  // A `[…` that is no link is taken whole and put back: the brackets inside it end at the same `]`, so none of
+  // them is a link either, and each trying again would read a long run once per bracket.
+  const end = text.lastIndexOf(")") + 1;
+  const words = text.slice(0, end).replace(/!?\[([^\]]*)(\]\([^)]*\))?/g, (m, label: string, target?: string) => target ? label : m);
+  return (words + text.slice(end))
     .replace(/[`*]/g, "")
     .trim()
     .toLowerCase()
@@ -254,21 +295,94 @@ export function headingSlug(text: string): string {
  * comment on its own line becomes a blank line (it is an HTML block, which
  * ends the paragraph above) and the line numbers a review remark names stay
  * true. A comment inside a code span is text and stays; an unclosed one stays.
- * Fenced code is the caller's to skip.
+ * Fenced code is the caller's to skip. The unclosed one is matched to the end
+ * of the text and put back, or every `<!--` after it would look for its end too.
  */
 export function stripHtmlComments(text: string): string {
   if (!text.includes("<!--")) return text;
-  return text.replace(/(`+)[\s\S]*?\1|<!--[\s\S]*?-->/g, (m, tick) => tick ? m : m.replace(/[^\n]/g, ""));
+  return text.replace(/(`+)[\s\S]*?\1|<!--[\s\S]*?(-->|$)/g, (m, tick, close) => tick || !close ? m : m.replace(/[^\n]/g, ""));
 }
 
 /** One picture, wrapped in a link or not, as `linkedImages` finds it; `href` is `src` for a bare one. */
 export interface LinkedImage { at: number; end: number; alt: string; src: string; href: string }
 
-const MD_LINKED_IMG_RE = /\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/g;
-const HTML_LINKED_IMG_RE = /<a\s[^>]*?\bhref="([^"]+)"[^>]*>\s*<img\s([^>]*?)\/?>\s*<\/a>/gi;
-const HTML_IMG_RE = /<img\s([^>]*?)\/?>/gi;
 const attr = (attrs: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`, "i").exec(attrs)?.[1];
 const unescapeHtml = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/** The layout tags a README wraps its pictures in (`<p align="center">`, `<div>`, `<br>`) become spaces. Only up to the
+ *  last `>`: past it no tag ends, and each `<p` there would read to the end of the text to find that out. */
+export function dropLayoutTags(text: string): string {
+  const end = text.lastIndexOf(">") + 1;
+  return (text.slice(0, end).replace(/<\/?(?:p|div|center)\b[^>]*>|<br\s*\/?>/gi, " ") + text.slice(end)).trim();
+}
+
+/*
+ * The two finders below take the place of one regex each:
+ *   /\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/g
+ *   /<a\s[^>]*?\bhref="([^"]+)"[^>]*>\s*<img\s([^>]*?)\/?>\s*<\/a>/gi
+ * and find exactly what those find (`fileRefs.test.mjs` compares them). A regex starts over at every opening and
+ * reads to the far end each time, so openings that never close cost the square of the text, the second one the cube:
+ * 16 KB of `<a href="a` took 5 s on a desktop, twice that 40 s. All openings before the same closing sign share what
+ * follows it, so here the first one answers for all of them, and the text is read once.
+ */
+
+/** Where `stop` (a global regex) first matches at or after `from`, or the text's end. For a `from` that never goes back. */
+function nextAt(text: string, stop: RegExp): (from: number) => number {
+  let hit = -1;
+  return (from) => {
+    if (hit < from) { stop.lastIndex = from; hit = stop.exec(text)?.index ?? text.length; }
+    return hit;
+  };
+}
+
+/** Every `[![alt](src)](href)`. */
+function* mdLinkedImages(text: string): Generator<LinkedImage> {
+  const open = /\[!\[/g;
+  const srcEnd = nextAt(text, /[)\s]/g), hrefEnd = nextAt(text, /[)\s]/g);
+  for (let m = open.exec(text); m; m = open.exec(text)) {
+    const altEnd = text.indexOf("]", open.lastIndex);
+    if (altEnd < 0) return;
+    const alt = text.slice(open.lastIndex, altEnd);
+    open.lastIndex = altEnd;
+    const src = altEnd + 2;
+    if (text[altEnd + 1] !== "(") continue;
+    const a = srcEnd(src);
+    if (a === src || !text.startsWith(")](", a)) continue;
+    const href = a + 3, b = hrefEnd(href);
+    if (b === href || text[b] !== ")") continue;
+    yield { at: m.index, end: b + 1, alt, src: text.slice(src, a), href: text.slice(href, b) };
+    open.lastIndex = b + 1;
+  }
+}
+
+/** Every `<a … href="…"><img …></a>`, its picture's attributes still unread. */
+function* htmlLinkedImages(text: string): Generator<{ at: number; end: number; href: string; attrs: string }> {
+  const open = /<a\s/gi, rest = /\s*<img\s([^>]*?)\/?>\s*<\/a>/iy;
+  for (let m = open.exec(text); m; m = open.exec(text)) {
+    const close = text.indexOf(">", open.lastIndex);
+    if (close < 0) return;
+    const tag = text.slice(open.lastIndex, close);
+    open.lastIndex = close;
+    // The href that closes inside the tag; or the tag's last one, whose value holds the `>` and ends at a later quote.
+    const ends: [href: string, close: number][] = [];
+    const inside = /\bhref="([^"]+)"/i.exec(tag)?.[1];
+    if (inside) ends.push([inside, close]);
+    const quote = tag.lastIndexOf('"') + 1;
+    if (/\bhref="$/i.test(tag.slice(0, quote))) {
+      const from = m.index + m[0].length + quote, to = text.indexOf('"', from);
+      const after = to < 0 ? -1 : text.indexOf(">", to);
+      if (after >= 0) ends.push([text.slice(from, to), after]);
+    }
+    for (const [href, tagEnd] of ends) {
+      rest.lastIndex = tagEnd + 1;
+      const img = rest.exec(text);
+      if (!img) continue;
+      yield { at: m.index, end: rest.lastIndex, href, attrs: img[1] ?? "" };
+      open.lastIndex = rest.lastIndex;
+      break;
+    }
+  }
+}
 
 /**
  * A docs gif whose tap opens the whole film, in either spelling a README uses:
@@ -282,16 +396,38 @@ const unescapeHtml = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, 
  */
 export function linkedImages(text: string): LinkedImage[] {
   const out: LinkedImage[] = [];
-  for (const m of text.matchAll(MD_LINKED_IMG_RE)) out.push({ at: m.index!, end: m.index! + m[0].length, alt: m[1] ?? "", src: m[2] ?? "", href: m[3] ?? "" });
-  for (const m of text.matchAll(HTML_LINKED_IMG_RE)) {
-    const src = attr(m[2] ?? "", "src");
-    if (src) out.push({ at: m.index!, end: m.index! + m[0].length, alt: unescapeHtml(attr(m[2] ?? "", "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(m[1] ?? "") });
+  for (const m of mdLinkedImages(text)) out.push(m);
+  for (const m of htmlLinkedImages(text)) {
+    const src = attr(m.attrs, "src");
+    if (src) out.push({ at: m.at, end: m.end, alt: unescapeHtml(attr(m.attrs, "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(m.href) });
   }
-  const linked = out.slice();
-  for (const m of text.matchAll(HTML_IMG_RE)) {
+  // One inside a link is that link's picture, found above. No `<img` past the last `>` ever closes.
+  const linked = out.slice().sort((a, b) => a.at - b.at);
+  let next = 0, linkedTo = 0;
+  for (const m of text.slice(0, text.lastIndexOf(">") + 1).matchAll(/<img\s([^>]*?)\/?>/gi)) {
+    for (let l = linked[next]; l && l.at <= m.index; l = linked[++next]) linkedTo = Math.max(linkedTo, l.end);
     const src = attr(m[1] ?? "", "src");
-    if (!src || linked.some((l) => m.index! >= l.at && m.index! < l.end)) continue;
-    out.push({ at: m.index!, end: m.index! + m[0].length, alt: unescapeHtml(attr(m[1] ?? "", "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(src) });
+    if (!src || m.index < linkedTo) continue;
+    out.push({ at: m.index, end: m.index + m[0].length, alt: unescapeHtml(attr(m[1] ?? "", "alt") ?? ""), src: unescapeHtml(src), href: unescapeHtml(src) });
   }
   return out.sort((a, b) => a.at - b.at);
+}
+
+/** A line cut at the names a tap can open (a fan-out lead's repos): exact words only, so `trading` is not found in
+ *  `trading-peer`, `/dev/trading/x` or `trading.md`, and the longest name wins. */
+export function splitNames(text: string, names: Iterable<string>): { text: string; name?: string }[] {
+  const byLength = [...names].filter(Boolean).sort((a, b) => b.length - a.length);
+  const out: { text: string; name?: string }[] = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (i > 0 && /[\p{L}\p{N}_/.@~-]/u.test(text[i - 1] ?? "")) continue;
+    const name = byLength.find((n) => text.startsWith(n, i) && !/^(?:[\p{L}\p{N}_/@-]|\.[\p{L}\p{N}])/u.test(text.slice(i + n.length, i + n.length + 2)));
+    if (!name) continue;
+    if (i > from) out.push({ text: text.slice(from, i) });
+    out.push({ text: name, name });
+    from = i + name.length;
+    i = from - 1;
+  }
+  if (from < text.length) out.push({ text: text.slice(from) });
+  return out;
 }

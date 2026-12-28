@@ -8,7 +8,7 @@ import { LOCAL_MOVE_POLLS, LOCAL_SUBMIT_TRIES, UNANNOUNCED_POLLS, UNANNOUNCED_TR
 import { realClock, type Clock } from "../waitclock.js";
 import type { DeliveryResult, DeliveryRun } from "./delivertypes.js";
 import { resolveBackend } from "../backends/index.js";
-import { trustRule, type TrustRule } from "../backends/derive.js";
+import { REPO_TRUST_REFUSAL, asksRepoTrust, trustRule, type TrustRule } from "../backends/derive.js";
 import { readNavBox, trustKeys } from "../prompt.js";
 import { composerHolds } from "./deliverscreen.js";
 
@@ -55,6 +55,7 @@ export async function trustAnswerKeys(read: () => Promise<string>, clock: Clock 
  * session hung, since `settle.ts` can never call a delivery `absent` without a conversation log.
  */
 export async function answerLateTrust(read: () => Promise<string>, write: (keys: string) => void, clock: Clock = realClock): Promise<{ result: DeliveryResult; detail: string }> {
+  if (asksRepoTrust(await read())) return { result: "retry", detail: REPO_TRUST_REFUSAL };
   const { keys } = await trustAnswerKeys(read, clock);
   if (!keys) return { result: "retry", detail: "claude is asking whether to trust this folder and this app could not read the box — answer it in the terminal" };
   write(keys);

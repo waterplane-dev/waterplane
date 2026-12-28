@@ -8,7 +8,7 @@
  * is the pipe/CLI surface and the per-session draft, the one the compose bar
  * has always had (`web-send`) — nothing new is hand-rolled.
  */
-import { useEffect, useLayoutEffect, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   AppWindow, ArrowDown, ArrowUp, Camera, Check, ChevronsUpDown, CircleAlert, Clock, Eye, EyeOff, Hourglass, KeyRound, ListPlus, ListTodo, Loader, NotebookPen, Paperclip,
   Plus, Quote, SendHorizontal, Terminal as TerminalIcon, Trash2, Waypoints, X, Zap,
@@ -80,6 +80,8 @@ export interface ComposeBarProps {
 export function ComposeBar(p: ComposeBarProps) {
   const { api, active, sessions, outbox, online, repoForCwd, activeRepoId, pickImageFor, pickFileFor, visibleBacklogItems, setOverlay } = p;
   const { uploading, parking, upProg, uploadPending, uploadRowLinger, cancelUploads } = p.uploads;
+  const [canceled, setCanceled] = useState(false);
+  useEffect(() => { if (uploadPending) setCanceled(false); }, [uploadPending]);
   const {
     compose, setCompose, composeRef, cmdHistory, histIdx, setHistIdx, clearArmed, setClearArmed, setComposeFocused,
     snippetOpen, setSnippetOpen, sendMode, sendWhere, setSendWhere, sendWhereSid, setSendWhereSid,
@@ -164,12 +166,12 @@ export function ComposeBar(p: ComposeBarProps) {
             <div className="upload-progress-line">
               {uploadPending
                 ? <><Loader size={12} className="spin" /> {uploading}{parking > 0 ? " · still reading it" : ""}</>
-                : <><Check size={12} /> uploads done</>}
+                : <><Check size={12} /> {canceled ? "uploads canceled" : "uploads done"}</>}
               {/* Only while something is in flight: in the linger frame the
                   line already says "uploads done", and a dimmed cancel beside
                   it was a control with nothing to cancel. */}
               {uploadPending && (
-                <Button className="upload-cancel" onPointerDown={keepFocus} onClick={cancelUploads} title="cancel uploads">
+                <Button className="upload-cancel" onPointerDown={keepFocus} onClick={() => { setCanceled(true); cancelUploads(); }} title="cancel uploads">
                   <X size={12} /> cancel
                 </Button>
               )}

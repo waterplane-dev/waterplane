@@ -3,7 +3,7 @@
  * the recovery bar's Restore and Dismiss. Lifted verbatim from App; every one
  * writes through `writeOutbox` and nothing else.
  */
-import { canRetarget, isLocalCommand, moveInLane, retargetEntry, serialGroup } from "@waterplane/shared";
+import { canRetarget, isLocalCommand, moveInLane, retargetEntry, serialGroup, type Rescued } from "@waterplane/shared";
 import {
   clearDeadUpload, isCreateOp, isSerializable, loadDraft, newAckId, noteDeadUpload, saveDraft, type OutboxEntry,
 } from "../../outbox";
@@ -125,7 +125,7 @@ export function verbFns(c: QueueCtx): VerbFns {
    * may already be on a live PTY) and any op (its payload names its own
    * subject — "send this build somewhere else" is meaningless).
    */
-  function retargetQueued(ackId: string, to: { sessionId: string; cwd: string; mode?: "input" | "backlog"; targetSessionId?: string }): boolean {
+  function retargetQueued(ackId: string, to: { sessionId: string; cwd: string; mode?: "input" | "backlog"; targetSessionId?: string; rescued?: Rescued }): boolean {
     const cur = outboxRef.current;
     const e = cur.find((x) => x.ackId === ackId);
     if (!e) return false;
@@ -134,7 +134,10 @@ export function verbFns(c: QueueCtx): VerbFns {
     const relayNo = relayReaimRefusal(e, relayHeld());
     if (relayNo) { showToast(relayNo); return false; }
     track("action:queue.retarget");
-    writeOutbox(retargetEntry(cur, ackId, { ...to, ackId: newAckId() }));
+    const { rescued, ...at } = to, id = newAckId(), next = retargetEntry(cur, ackId, { ...at, ackId: id });
+    // Rescued words wait for a tap there, whatever the queue was going to do with them.
+    writeOutbox(rescued ? next.map((x) => (x.ackId === id ? { ...x, rescued, hold: true } : x)) : next);
+    if (rescued) return true; // whoever rescues many says it once
     showToast(to.mode === "backlog" ? "moved to that repo's backlog" : "moved to that session");
     return true;
   }

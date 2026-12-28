@@ -183,6 +183,9 @@ test("the manifest is signed once, not once per poll", () => {
   assert.ok(first.sig);
   assert.equal(second, first); // ECDSA signs differently each time, so one object is the proof
   assert.ok(verifies(updatePublicKey(root), first));
+  // R-apk-031: a passive (kids') phone opens no socket, so the manifest is where it learns the key.
+  assert.equal(first.updateKey, updatePublicKey(root));
+  assert.equal(first.hostId, readBody(first).hostId);
   assert.deepEqual(readBody(first).files, FILES);
   assert.equal(base.signed, undefined);
 });
@@ -256,7 +259,8 @@ test("a process-level read error at first load keeps the key file and serves uns
   assert.equal(readFileSync(file, "utf8"), before, "the good key was not renamed aside");
   assert.deepEqual(readdirSync(dirname(file)).filter((n) => n.includes(".corrupt-")), []);
   restart(root);
-  assert.equal(signUpdate(root, body("b1")).key, good.key, "the next poll finds the same key");
+  assert.ok(good.updateKey);
+  assert.equal(signUpdate(root, body("b1")).updateKey, good.updateKey, "the next poll finds the same key");
 });
 
 test("gen is re-read under the write: another daemon's number is never lowered or reused (updates-4)", () => {

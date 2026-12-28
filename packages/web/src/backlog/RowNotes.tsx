@@ -65,7 +65,7 @@ export function RowNotes({ m, row }: { m: BacklogModel; row: RowFacts }) {
                       The sentence is worded OFF THE ROW — it promised "a new
                       session of its own" on rows that name a session and will
                       run in that one. */}
-                  {runAgainOffered(it) && (
+                  {runAgainOffered(it) && !m.requeued.has(it.id) && (
                     <span className="bl-smart-note">{runAgainRowNote(it)}</span>
                   )}
                   {/* **What `fire`/`re-fire` skip — as text.** Drawn where the

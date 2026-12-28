@@ -77,6 +77,7 @@ const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await new Pro
 
 test("the runner: off without the knob; with it, one run whose pass resolves the alert and is never repeated", async (t) => {
   const r = rig(t, REPORT(true));
+  delete process.env[envName("CLI_SMOKE")]; // a shell the live host started has it set
   r.consider("2.1.349");
   await new Promise((d) => setTimeout(d, 100));
   assert.equal(r.ran(), "", "opt-in: nothing is spent by default");

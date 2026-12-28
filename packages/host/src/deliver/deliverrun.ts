@@ -227,7 +227,7 @@ export async function runDelivery(
   // CLI's (Gemini's digit trusts the repo's hooks for good) is a person's — `retry`, nothing typed.
   const trust = trustRuleFor(live?.backend);
   if (!shell && trust.asks(await screen())) {
-    if (!trust.autoAccept) return { result: "retry", detail: trust.refusal };
+    const no = trust.refuses(await screen()); if (no) return { result: "retry", detail: no };
     const { keys, nav } = await trustAnswerKeys(() => sessions.screenText(sessionId, 60), clock);
     if (!keys || (!nav && /noexit/.test(await screen()))) {
       return { result: "retry", detail: "claude is asking whether to trust this folder and this app could not read the box — answer it in the terminal" };

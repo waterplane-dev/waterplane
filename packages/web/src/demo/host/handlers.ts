@@ -73,6 +73,7 @@ const AUTH = because("change the password gate that guards it");
 const PLUGINS = because("run a plugin installed there");
 const LOCALRT = because("run a local model loaded there");
 const UPDATE = because("update claude on it");
+const UPDATES = because("look for new versions of itself and its plugins");
 const LIMITS = because("resume a real claude session stopped at a usage limit");
 const NETRETRY = because("retry in a real claude session that lost the network");
 const CONVO = because("read the real conversation log");
@@ -521,9 +522,10 @@ export const HANDLERS = {
   "stream.open": DESKTOP,
   "stream.params": DESKTOP,
   "update.apply": UPDATE,
-  "updates.apply": UPDATE,
-  "updates.check": UPDATE,
-  "updates.get": UPDATE,
+  "updates.apply": because("install the new version"),
+  "updates.check": UPDATES,
+  "updates.get": UPDATES,
+  "updates.wait": because("change how long it waits before new versions"),
   "update.check": UPDATE,
   // A re-read answers the reading the demo holds (a scenario's turns move it). The app asks on
   // every screen change, so this is answered quietly like `usage.get`: a toast about the demo's own

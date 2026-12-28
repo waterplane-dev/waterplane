@@ -34,7 +34,7 @@ interface Props {
   repos: RepoTarget[];
   /** Repo the sheet opens on — the focused one, or the row that opened it. */
   initialRepoId: string;
-  /** A conversation to open straight in the reader (a session-search hit); Back lands on the list. */
+  /** A conversation to open straight in the reader (a session-search hit, a podcast chapter's session); Back is the screen it was opened from (R-navigation-006). */
   initialReading?: ArchivedConversation;
   /** Conversation ids that are already open as live sessions: their rows say so
    *  and resume in place rather than offering a second copy of the same chat. */
@@ -99,7 +99,9 @@ export function ArchiveSheet({ repos, initialRepoId, initialReading, liveIds, on
   const [bmOnly, setBmOnly] = useState(false);
   /** A row open in the read-only reader — a sub-view with its own Back. */
   const [reading, setReading] = useState<ArchivedConversation | null>(initialReading ?? null);
-  useBackStep(!!reading, () => setReading(null));
+  // Opened straight on one conversation (a search hit, a podcast's chapter): the list was never shown, so Back is where it came from.
+  const straight = !!reading && reading.id === initialReading?.id;
+  useBackStep(!!reading && !straight, () => setReading(null));
   /** The row whose bookmark note is being typed — one at a time. */
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -206,7 +208,7 @@ export function ArchiveSheet({ repos, initialRepoId, initialReading, liveIds, on
   // The reader reads claude's jsonl only, and is only ever opened from claude's list.
   if (reading && repo) {
     const live = liveIds.has(reading.id);
-    return <ArchiveReader repoId={repo.id} row={reading} live={live} onToast={showToast} onBack={() => setReading(null)}
+    return <ArchiveReader repoId={repo.id} row={reading} live={live} onBack={straight ? onClose : () => setReading(null)}
       onResume={() => (live ? onOpenLive(reading.id) : onResume(reading.cwd, reading.name || reading.title || "resumed", reading.id, CLAUDE_TAB.id))} />;
   }
 

@@ -81,6 +81,7 @@ export function appSteps(r: AppReadiness): AppStep[] {
 /** The card's headline: does it update itself, and if not, which step stops it. A step this device
  *  cannot read (install, in a browser) never lets the headline claim the whole chain. */
 export function appHeadline(r: AppReadiness): string {
+  if (r.row?.tapOnly) return "never by itself: each version waits for your tap";
   const steps = appSteps(r);
   if (r.blocker) {
     const i = steps.findIndex((s) => s.id === STEP_OF[r.blocker!.id]);

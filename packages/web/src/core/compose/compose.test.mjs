@@ -46,6 +46,10 @@ const CLEARS = {
   "core/compose/useUnreadSend.ts": [
     /if \(composeNow\.current\.trim\(\) !== b\) return "kept";/,
   ],
+  // "Keep my things first" moved the draft to the desktop: only a box that still holds exactly those words.
+  "core/compose/useDraftMoved.ts": [
+    /composeNow\.current !== moved\.text\) return;/,
+  ],
   "core/compose/useCompose.ts": [
     // clearCompose: the SECOND tap — the first only arms and returns.
     /if \(!clearArmed\) \{[^\n]*return; \}/,

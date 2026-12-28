@@ -8,7 +8,7 @@
  * A hand-rolled `try { JSON.parse(readFileSync(p)) } catch { renameSync(p, p + ".corrupt") }` moves a
  * good file aside on EMFILE and starts empty (android-apps' install log did, until this).
  *
- * RULE: in `packages/extensions/*\/host/**\/*.mts` (the vault has its own atomicbook.mts and is out),
+ * RULE: in `packages/extensions/*\/host/**\/*.mts` (one with an own rule, `ownrules.mjs`, is out),
  * a `catch` block that calls `renameSync(`/`rename(` and whose `try` read a file (`readFileSync`,
  * `readFile`, `JSON.parse`) fails; so does a rename in the 400 characters after such a catch, or a call
  * in it to a helper of the file that renames. The whole `try` body is searched, however long, and
@@ -21,9 +21,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { underOwnRule } from "./ownrules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SCOPE = /^packages\/extensions\/(?!vault\/)[^/]+\/host\/.+\.mts$/;
+const SCOPE = /^packages\/extensions\/[^/]+\/host\/.+\.mts$/;
 const OUT = /(?:^|\/)(?:node_modules|dist|test|tests)\/|\.test\.|\.d\.ts$/;
 const READS = /readFileSync|readFile\(|JSON\.parse/;
 const RENAMES = /\brename(?:Sync)?\(/;
@@ -127,7 +128,7 @@ test("the rule sees the old install-log shape and passes the helper's", () => {
 test("no extension host renames a file aside in a catch of a read", () => {
   const allowed = new Set(ALLOWED.map(([f]) => f));
   const bad = tracked()
-    .filter((f) => SCOPE.test(f) && !OUT.test(f) && existsSync(join(ROOT, f)) && !allowed.has(f))
+    .filter((f) => SCOPE.test(f) && !OUT.test(f) && !underOwnRule(f, "extstorerename") && existsSync(join(ROOT, f)) && !allowed.has(f))
     .filter((f) => renamesAsideOnReadError(readFileSync(join(ROOT, f), "utf8")));
   assert.deepEqual(bad, [],
     "a read error is not a corrupt file: read through readStore (@waterplane/shared storefile.ts), which moves a file aside only when it parsed badly and leaves an EMFILE/EACCES file where it is");

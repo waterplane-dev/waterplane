@@ -31,12 +31,13 @@ import { registerThermalReader } from "../sysstat.js";
 import { registerScreenCapture } from "../host.js";
 import type { PluginEntry, PluginRegistry } from "./pluginregistry.js";
 import { hostStateDir } from "../branddirs.js";
-import { askModelFor } from "./pluginask.js";
+import { askModelFor, modelInfo, sessionModelInfo } from "./pluginask.js";
 import { makePluginRoute, pluginRouteProblem } from "./pluginroutes.js";
 import { screenOf } from "./plugintoolkit/screen.js";
 import { lastPromptFacts, pinnedPromptFact, liveSessionOfProbes, matchSessionOf } from "./plugintoolkit/sessionof.js";
 import { sessionFilesDir } from "./plugintoolkit/sessionfiles.js";
 import { tailJsonl } from "./plugintoolkit/tail.js";
+import { workApi } from "./pluginwork.js";
 
 /** A text file's bytes, or null for binary / unreadable — the `readRepoFile` rule. */
 function readText(full: string, maxBytes: number): string | null {
@@ -442,8 +443,9 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
     },
     // Since 2.22: one toolless call on the summary model (`pluginask.ts`); a switched-off activation is refused in words.
     askModel: (req) => (live()
-      ? askModelFor(id, { meter: (m) => reg.deps.meter(m), ...(reg.deps.complete ? { complete: reg.deps.complete } : {}) }, req)
+      ? askModelFor(id, { meter: (m) => reg.deps.meter(m), session: (sid) => sessions.get(sid) ?? null, ...(reg.deps.complete ? { complete: reg.deps.complete } : {}) }, req)
       : Promise.resolve({ ok: false as const, why: `The ${e.manifest.name} plugin is switched off.` })),
+    modelInfo: (sid) => (sid === undefined ? modelInfo() : sessionModelInfo(sessions.get(sid) ?? null)),
     notify: (n) => {
       if (!live()) return;
       reg.deps.notify(n.urgent ? "approval" : "plugin", { plugin: id, title: String(n.title).slice(0, 200), body: String(n.body).slice(0, 1000), ...(n.sessionId ? { sessionId: n.sessionId } : {}), tag: `plugin-${id}-${typeof n.tag === "string" && n.tag ? n.tag.slice(0, 120) : (n.sessionId ?? "all")}` });
@@ -658,6 +660,8 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
       if (!live()) throw new Error(`${e.manifest.name} is not running`);
       return reg.files.offer(id, e.manifest.name, api.dataDir, file, opts);
     },
+    // 2.26: in-repo extensions only, the gate and the six methods are `pluginwork.ts`.
+    ...workApi(reg, e, live, (t, path, max) => repoScope(t).readFile(path, max)),
   };
   return api;
 }

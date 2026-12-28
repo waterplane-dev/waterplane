@@ -45,7 +45,7 @@ export {
   autoInstallText,
   allowToggle,
   installIntroText,
-  cleanedText,
+  cleanedText, tapOnlyRow,
 } from "@waterplane/shared";
 export type { InstallCaps } from "@waterplane/shared";
 

@@ -2,10 +2,11 @@
  * Every writer of the context feature's store, and the one thing it sends.
  */
 import { replanPromptText, type RepoTarget, type SessionInfo } from "@waterplane/shared";
-import { core } from "../../sdk";
+import { core, markCmd } from "../../sdk";
+import { markSent } from "../../kit";
 import { compactToast, contextFallbackToast, replanBlockedToast, replanDoneToast } from "./logic";
 import { explainCostPrompt } from "../../explainCost";
-import { ctxSid } from "./store";
+import { compactSeen, ctxSid } from "./store";
 
 /**
  * Open the context sheet for ONE session — the launcher row's cost tile.
@@ -73,6 +74,12 @@ export function freshFromContext(repo: RepoTarget): void {
   core().nav.openRepo(repo);
 }
 
+/** A compaction of a large window takes minutes; the button comes back earlier when the chart shows one (`ContextSheet`). */
+const COMPACT_SENT_MS = 5 * 60_000;
+/** As long as the card can go on naming the agent that was just stopped. */
+const REPLAN_SENT_MS = 3 * 60_000;
+export const replanKey = (sessionId: string): string => `replan:${sessionId}`;
+
 /**
  * The other door out of an expensive conversation, and the one the panel's own
  * ledger can put a figure on. Same durable path as the header chip
@@ -80,13 +87,15 @@ export function freshFromContext(repo: RepoTarget): void {
  * aimed at SUBJECT, which is not necessarily the attached session: a launcher
  * row's cost tile opens this graph without attaching, and `/compact` typed
  * into the conversation behind the list is the one failure this button could
- * have. The sheet stays open: the effect lands in a session that may not even
- * be on screen, so the toast is the receipt.
+ * have. The sheet stays open, so the button itself says what became of it
+ * (`useCmdState`): the effect lands in a session that may not even be on screen.
  */
-export function compactSubject(subject: SessionInfo): void {
+export function compactSubject(subject: SessionInfo, newest?: number): void {
   const c = core();
   c.say.track("action:ctx.compact");
-  c.queue.submitInput(subject.id, subject.cwd, "/compact", "command");
+  if (!c.queue.submitInput(subject.id, subject.cwd, "/compact", "command")) return;
+  markCmd(subject.id, "/compact", COMPACT_SENT_MS);
+  compactSeen.set((m) => ({ ...m, [subject.id]: newest }));
   c.compose.pushHistory("/compact");
   c.say.toast(compactToast(c.conn.status === "open", c.world.sessionRowTitle(subject)));
 }
@@ -125,5 +134,5 @@ export function replanSubject(subject: SessionInfo, title: string): void {
   const sp = subject.contextSpark;
   const sent = c.conn.liveSend({ t: "session.input", id: subject.id, data: "\x1b" }, replanDoneToast(title), replanBlockedToast(title));
   if (!sent) return;
-  c.queue.submitInput(subject.id, subject.cwd, replanPromptText(sp?.liveAgentTok ?? 0, sp?.liveAgentType), "prompt");
+  if (c.queue.submitInput(subject.id, subject.cwd, replanPromptText(sp?.liveAgentTok ?? 0, sp?.liveAgentType), "prompt")) markSent(replanKey(subject.id), REPLAN_SENT_MS);
 }

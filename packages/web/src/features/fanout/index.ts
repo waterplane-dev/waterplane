@@ -6,6 +6,8 @@ import { createElement } from "react";
 import type { FeatureManifest } from "../../sdk";
 import { FanoutEntrySheet } from "./FanoutEntrySheet";
 
+export { LeadLinks } from "./LeadLinks";
+
 export const manifest: FeatureManifest = {
   id: "fanout",
   sheets: [

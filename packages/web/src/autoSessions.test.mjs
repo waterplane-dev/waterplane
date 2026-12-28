@@ -31,18 +31,18 @@ test("the wire: update clears with null, add sends nothing for inherit", () => {
 });
 
 test("the inherit chip says what the global does today", () => {
-  assert.equal(closeChoiceLabel("inherit", false), "as set globally (currently: keep open)");
+  assert.equal(closeChoiceLabel("inherit", false), "as set globally (currently: like any other session)");
   assert.equal(closeChoiceLabel("inherit", true), "as set globally (currently: close when done)");
   assert.equal(closeChoiceLabel("keep", true), "keep open");
   assert.equal(closeChoiceLabel("close", false), "close when done");
 });
 
 test("the effective sentence follows the global only when the row inherits", () => {
-  assert.match(closeEffectWords(undefined, false), /stays open .* as set globally\.$/);
+  assert.match(closeEffectWords(undefined, false), /like any other .* as set globally\.$/);
   assert.match(closeEffectWords(undefined, true), /closes itself .* as set globally\.$/);
   assert.match(closeEffectWords(false, true), /stays open .* this item's own choice\.$/);
   assert.match(closeEffectWords(true, false), /closes itself .*Recently closed.* this item's own choice\.$/);
-  assert.equal(closeChoiceToast("inherit", false), "follows the global setting — stays open");
+  assert.equal(closeChoiceToast("inherit", false), "follows the global setting — like any other session");
   assert.equal(closeChoiceToast("close", false), "its session will close when done");
 });
 
@@ -95,6 +95,6 @@ test("only WORKING sessions hold a slot: idle ones are neither counted nor offer
 });
 
 test("a slot session's state line", () => {
-  assert.equal(slotSessionState(sess("a", { turnActive: true }), false), "working · stays open until closed");
+  assert.equal(slotSessionState(sess("a", { turnActive: true }), false), "working");
   assert.equal(slotSessionState(sess("a"), true), "idle · closes itself when done");
 });

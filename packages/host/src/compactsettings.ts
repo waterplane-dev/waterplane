@@ -17,7 +17,9 @@
  * a fixed relative path on the trusted worktree, realpath-checked, never written through a link.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   AUTO_COMPACT_ENV, COMPACT_WINDOW_PROOF, IDLE_COMPACTION_PROOF, compactAlarms, compactCause, compactValuesOf,
@@ -31,6 +33,7 @@ import { isHalted } from "./halt.js";
 import { writeTextAtomicKeepMode } from "./jsonstore.js";
 import { contained, inRoot } from "./paths.js";
 import { ptyEnv } from "./ptyenv.js";
+import { trustRefusal, workspaceTrust } from "./sidecar.js";
 import { autoCompactFor, PROJECT_SETTINGS_REL } from "./setupcheck/readers.js";
 import { slot } from "./slot.js";
 
@@ -65,6 +68,10 @@ async function cliVersion(bin: string, cwd: string): Promise<string | null> {
 /** Ask the CLI which window it would use here. Cached; never while halted; stops if it ever costs. */
 async function probe(cwd: string, model: string | null, files: string[], force: boolean): Promise<ProbeResult> {
   const bin = claudeBin();
+  // A headless run loads the folder's own settings (hooks, apiKeyHelper, env) with no trust box. Before
+  // the cache, and never cached: answering the box must take effect at once.
+  const untrusted = trustRefusal(cwd, await workspaceTrust(cwd));
+  if (untrusted) return { error: untrusted, version: await cliVersion(bin, homedir()) };
   const key = [cwd, model ?? "", bin, mtimeOf(bin.includes("/") ? bin : "") ?? "", ...files.map((f) => mtimeOf(f) ?? "-"), process.env[AUTO_COMPACT_ENV] ?? ""].join("|");
   const c = caches.get();
   const hit = c.probes.get(key);
@@ -87,15 +94,22 @@ async function probe(cwd: string, model: string | null, files: string[], force: 
   return res;
 }
 
-/** Every compaction in this repo's newest top-level logs, with its cause, size, model and the log's start. */
-function scanEvents(cwd: string, windowFor: (model: string | null) => number | null): CompactEvent[] {
+/** Every compaction in this repo's newest top-level logs, with its cause, size, model and the log's start.
+ *  Async: the logs run to gigabytes and every socket shares this loop. A log last written before
+ *  `since` holds no conversation begun after it, so it is not read. */
+async function scanEvents(cwd: string, since: number, windowFor: (model: string | null) => number | null): Promise<CompactEvent[]> {
   const dir = claudeProjectDir(cwd);
   let names: { p: string; m: number; s: number }[] = [];
   try {
-    names = readdirSync(dir).filter((n) => n.endsWith(".jsonl")).flatMap((n) => {
-      try { const st = statSync(join(dir, n)); return [{ p: join(dir, n), m: st.mtimeMs, s: st.size }]; } catch { return []; }
-    }).sort((a, b) => b.m - a.m).slice(0, SCAN_FILES);
+    const all = (await readdir(dir)).filter((n) => n.endsWith(".jsonl"));
+    // In batches: thousands of stats at once would queue ahead of everyone else's file reads.
+    for (let i = 0; i < all.length; i += 64) {
+      await Promise.all(all.slice(i, i + 64).map(async (n) => {
+        try { const st = await stat(join(dir, n)); if (st.mtimeMs >= since) names.push({ p: join(dir, n), m: st.mtimeMs, s: st.size }); } catch { /* gone meanwhile */ }
+      }));
+    }
   } catch { return []; }
+  names = names.sort((a, b) => b.m - a.m).slice(0, SCAN_FILES);
   const c = caches.get();
   const out: CompactEvent[] = [];
   for (const f of names) {
@@ -103,7 +117,7 @@ function scanEvents(cwd: string, windowFor: (model: string | null) => number | n
     const key = `${f.m}:${f.s}`;
     const hit = c.scans.get(f.p);
     if (hit && hit.key === key) { out.push(...hit.events); continue; }
-    const text = readOrNull(f.p);
+    const text = await readFile(f.p, "utf8").catch(() => null);
     if (text == null) continue;
     const lines = text.split("\n");
     const events: CompactEvent[] = [];
@@ -170,7 +184,9 @@ export async function readCompactSettings(cwd: string, model: string | null, o: 
     const r = autoCompactFor(cwd, { model: m });
     return r.source === "env" ? null : r.value.kind === "size" ? r.value.tokens : null;
   };
-  const events = windowSince != null || idleSince != null ? scanEvents(cwd, windowFor) : [];
+  // The older of the two edges: each alarm filters on its own one.
+  const edges = [windowSince, idleSince].filter((x): x is number => x != null);
+  const events = edges.length ? await scanEvents(cwd, Math.min(...edges), windowFor) : [];
   const since = Math.max(windowSince ?? 0, idleSince ?? 0);
   const recent = events.filter((e) => e.startAt != null && e.startAt >= since);
   return {

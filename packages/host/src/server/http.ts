@@ -82,8 +82,8 @@ export function createHttp(ctx: ServerCtx) {
   };
   /** Wrong passwords per untrusted source: growing wait, then a lockout (`loginguard.ts`). */
   const loginGuard = new LoginGuard((l) => console.log(`${logTag} ${l}`));
-  // Pairing codes: memory only, so a restart invalidates every outstanding one.
-  const pairs = new PairStore();
+  // Pairing codes: memory only, so a restart invalidates every outstanding one, as does a new password or gate.
+  const pairs = new PairStore({ epoch: () => ctx.auth.epoch });
   const pairDeps = (): PairDeps => ({
     root: ctx.ROOT, port: ctx.PORT, auth: ctx.auth, store: pairs, net: () => pairNet(ctx.PORT), apk: () => latestApk(),
     // A passive redeem switches the Tailscale gate on: the tokenless Tailscale sockets that
@@ -115,8 +115,8 @@ export function createHttp(ctx: ServerCtx) {
       const tok = tokenFromRequest(req.headers);
       const authed = !ctx.auth.needsToken(kind) || ctx.auth.checkToken(tok, kind, named);
       res.writeHead(200, jsonHead);
-      // The guard's counts go to a trusted caller only (never an address).
-      res.end(JSON.stringify({ kind, authed, ...ctx.authStateFor(kind), ...passiveFields(tok), ...(ctx.auth.canManage(kind) ? { loginGuard: loginGuard.reading() } : {}) }));
+      // The guard's counts go to a trusted caller only (never an address), and one the gate has let in.
+      res.end(JSON.stringify({ kind, authed, ...ctx.authStateFor(kind), ...passiveFields(tok), ...(authed && ctx.auth.canManage(kind) ? { loginGuard: loginGuard.reading() } : {}) }));
       return;
     }
     // Passive devices (`passive.ts`): the unlock is the passive token's own
@@ -225,7 +225,10 @@ export function createHttp(ctx: ServerCtx) {
       const trusted = !ctx.auth.needsToken(kind) || !!presented;
       if (!trusted) { res.writeHead(401, jsonHead); res.end(JSON.stringify({ ok: false, error: "auth required", authRequired: true, enabled: ctx.auth.isEnabled() })); return; }
       if (!ctx.auth.isEnabled()) { res.writeHead(403, jsonHead); res.end(JSON.stringify({ ok: false, error: "no password set on host" })); return; }
+      const epoch = ctx.auth.epoch;
       const body = await readSmallJson(req);
+      // Let in before its body arrived: a password or gate set meanwhile was not asked of it (R-security-041).
+      if (ctx.auth.epoch !== epoch) { res.writeHead(401, jsonHead); res.end(JSON.stringify({ ok: false, error: "auth required", authRequired: true, enabled: ctx.auth.isEnabled() })); return; }
       const name = normalizeDeviceName(body.deviceName);
       if (!name) { res.writeHead(400, jsonHead); res.end(JSON.stringify({ ok: false, error: "deviceName required" })); return; }
       const { token, deviceId } = ctx.auth.issueToken(name, kind);
@@ -462,7 +465,7 @@ export function createHttp(ctx: ServerCtx) {
           usage: ctx.usage.get(), readings: ctx.usageSources.readings(), billing: ctx.billing.status(),
           budget: ctx.budget.get(), periods: ctx.budget.periods(), backends: backendInfos(),
         }),
-        intents: ctx.intents, acks: ctx.acks, backlog: ctx.backlog, containRepoDir: (d) => ctx.containRepoDir(d), onboard: ctx.onboard, slowJobs,
+        intents: ctx.intents, acks: ctx.acks, backlog: ctx.backlog, fanout: ctx.fanout, decision: (row) => ctx.decisionLog.add(row), containRepoDir: (d) => ctx.containRepoDir(d), onboard: ctx.onboard, slowJobs,
         pluginHook: (id, payload) => ctx.plugins.hook(id, payload),
         pluginRoute: (id, method, parts) => ctx.plugins.route(id, method, parts),
         pluginAsset: (id, file) => ctx.plugins.assetFile(id, file),

@@ -1,0 +1,26 @@
+/* The voice screen (VoiceSheet.tsx): one column, every line on the sheet's --gutter. */
+.ra-body { padding-bottom: var(--sp-24); }
+.ra-pad { padding: var(--sp-6) var(--gutter); }
+.ra-keys { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+
+.ra-card { margin: 0; padding: var(--sp-16) var(--gutter) var(--sp-8); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-12); }
+.ra-say { margin: 0; line-height: var(--lh-15); color: var(--fg); overflow-wrap: anywhere; }
+.ra-say.warn, .ra-warn { color: var(--warn); }
+
+.ra-progress { width: 100%; display: flex; flex-direction: column; gap: var(--sp-6); font-variant-numeric: tabular-nums; }
+.ra-progress progress { width: 100%; }
+
+/* A radio row is padded so that its dot sits inside it: those pixels come off here, so the dot stands on the gutter. */
+.ra-voice-row, .ra-engines { padding: 0 var(--gutter) 0 calc(var(--gutter) - var(--sp-6)); }
+.ra-models { padding-left: calc(var(--gutter) + var(--sp-16)); }
+.ra-voice-row { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-6); }
+.ra-voice-row > .radio-rows { flex: 1 1 0; }
+.ra-voice-row > .key { flex: none; font-variant-numeric: tabular-nums; }
+
+.ra-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-10); padding: var(--sp-8) var(--gutter); }
+.ra-form label { width: 100%; display: flex; flex-direction: column; gap: var(--sp-4); color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.ra-form input { width: 100%; box-sizing: border-box; min-height: 44px; padding: var(--sp-6) var(--sp-10); font: inherit; font-size: calc(var(--fs-16) * var(--ui-font, 1)); color: var(--fg); background: var(--well); border: 1px solid var(--line); border-radius: var(--r-8); }
+
+.ra-foot { margin-top: var(--sp-24); padding: 0 var(--gutter); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-12); }
+/* A hint pads itself to the gutter; inside these its column has done so already. */
+.ra-form .form-hint, .ra-foot .form-hint { padding-left: 0; padding-right: 0; }

@@ -113,12 +113,18 @@ What each script pins, in full: [testing-and-ops.md](../../../docs/notes/testing
 
 - **Close what a test opens on EVERY path.** A server, socket or child closed only on the line after
   the assertions stays open when an assertion throws, and the file's process never exits. Register
-  the close in `after()`/`t.after()` or a `finally` (`vault/test/cli.test.mjs`'s `open` set). That
+  the close in `after()`/`t.after()` or a `finally`. That
   leak hung `npm run test:host` — and every pre-push with it — for over a day.
 - `test:unit` and `test:host` run with `--test-timeout=120000` (slowest real test ~10 s): a test
   that never settles goes RED after two minutes. **Never add `--test-force-exit`**: it
   silently dropped 27 of 3514 unit tests, all green. A count that shrinks with no failure is worse
-  than a hang, so a leaked handle is still a hang.
+  than a hang.
+- **A file that does not end goes RED too** (`scripts/lib-testhang.mjs`, in the preload): no test has run for
+  two minutes and the process lives on ⇒ it names the file and what is open, and exits 1.
+- **A test that runs out of time goes on running** beside the next one: node only calls it failed. A long loop
+  over something shared asks `signal.throwIfAborted()` (the test's own `signal`), and a helper that opens
+  something closes it itself when it throws before handing it over (`vaultdlost.test.mjs` left a vault open that
+  way, and a run stood still for ten hours).
 - Prove a timing fix UNDER LOAD (`yes > /dev/null` on every core, several copies in parallel):
   passing alone says nothing about a race. an e2e script once failed 5/5 that way and passed alone.
   **Kill the load by PID, on exit** — never `kill %1`: an agent's shell has no job control, the

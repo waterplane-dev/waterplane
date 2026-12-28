@@ -122,6 +122,8 @@ export interface DemoModel {
   repos?: unknown[];
   /** The demo workspace's topic folders, newest first (`/api/workspace/topics`); seeded on first read. */
   topics?: { name: string; mtime: number; outboxCount: number }[];
+  /** The dictation model the visitor chose in this run (`/api/host/dictate/models`); absent or null is automatic. */
+  dictateModel?: string | null;
   sessions?: SessionInfo[];
   screens?: { [sessionId: string]: DemoScreen };
   history?: { [sessionId: string]: Frame<"session.history">["entries"] };

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TranscriptDoc, TranscriptTurn } from "@waterplane/shared";
 import { mixSlots } from "../turnMix";
 import { lastCostTurn, turnAgents } from "../lastTurnCost";
-import { api, copyText, isOffline } from "../api";
+import { api, isOffline } from "../api";
+import { useReread } from "./useReread";
 import { dataSaver } from "../media";
 import { getToolDetails, getTranscriptAt, putToolDetails, putTranscript } from "../offlineCache";
 import { matches, newestTs, readSeen, turnText, turnTs, wantedDetail, writeSeen } from "../transcriptUtil";
@@ -12,6 +13,7 @@ import type { DetailState, TranscriptViewProps } from "./tvTypes";
 import { BUSY_POLL_MS, PAGE, POLL_MS, SAVER_POLL_FACTOR } from "./tvRows";
 import { liveReading } from "./tvLive";
 import { readThrough } from "./readThrough";
+import { useReaderMark } from "../core/session/useReaderMark";
 import { takeVerb } from "./spentVerb";
 
 const READ_SETTLE_MS = 1200;  // a turn's end must stay on screen this long to count as read
@@ -22,7 +24,7 @@ const READ_SETTLE_MS = 1200;  // a turn's end must stay on screen this long to c
  * components under `transcript/` only read what this returns.
  */
 export function useTranscriptView(p: TranscriptViewProps) {
-  const { sessionId, refreshKey, status, cliPeek, onToast, jumpTo, toolsMode, cmd } = p;
+  const { sessionId, refreshKey, status, cliPeek, jumpTo, toolsMode, cmd } = p;
   const sourceRef = useRef(p.source); sourceRef.current = p.source; // a ref: a fresh object per render must not move `load`
   const [doc, setDoc] = useState<TranscriptDoc | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export function useTranscriptView(p: TranscriptViewProps) {
 
   const inflightRef = useRef(0); // a poll waits for the last read: on HTTP/1.1 stacked polls held the WebView's six sockets (2026-11-18)
   const load = useCallback(async (incremental: boolean) => {
-    if (incremental && inflightRef.current > 0) return;
+    if (incremental && inflightRef.current > 0) return false;
     inflightRef.current += 1;
     try {
       if (!incremental) setLoading(true);
@@ -166,6 +168,7 @@ export function useTranscriptView(p: TranscriptViewProps) {
       // the one failed fetch that raised it.
       gotLiveRef.current = true; setErr(null); setOfflineAt(null); setCachedAt(null);
       if (next) { setDoc(next); scheduleCacheWrite(next); }
+      return true;
     } catch (e) {
       // The host is unreachable (or errored). Keep serving whatever's already
       // on screen — live or cache-seeded — flagged as stale, instead of
@@ -186,6 +189,7 @@ export function useTranscriptView(p: TranscriptViewProps) {
           ? "Can't reach the host, and there's no transcript saved on this device for this session yet."
           : String(e));
       }
+      return false;
     } finally {
       inflightRef.current -= 1;
       setLoading(false);
@@ -411,11 +415,12 @@ export function useTranscriptView(p: TranscriptViewProps) {
   // that used to sit in the header, and there is no second tap-to-close now
   // that the field only exists while it is open.
   const cmdKey = cmd?.key ?? 0;
+  const [rereadWords, reread] = useReread();
   useEffect(() => {
     if (!cmd || !cmdKey || !takeVerb(cmd)) return;
     if (cmd.kind === "outline") { track("action:read.outline"); setOutline((v) => !v); }
     else if (cmd.kind === "find") setFindOpen((v) => { if (v) setQ(""); return !v; });
-    else void load(false);
+    else reread(() => load(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `cmd` moves with `cmdKey` (a new object per tap) and `load` is a per-render closure; the setters are stable
   }, [cmdKey]);
 
@@ -456,7 +461,6 @@ export function useTranscriptView(p: TranscriptViewProps) {
     }
   }, [sessionId]);
 
-  const copy = (text: string) => void copyText(text).then((ok) => onToast(ok ? "copied" : "copy failed"));
 
   // One turn's fork/reset row open at a time: four controls in a turn header is
   // a reach on a phone, and two verbs that both start a session should not sit
@@ -477,15 +481,16 @@ export function useTranscriptView(p: TranscriptViewProps) {
       document.getElementById("tr-ask")?.scrollIntoView({ block: "end", behavior: "smooth" }));
   }, [asking]);
 
+  useReaderMark(bodyRef, stickRef, sessionId);
   const lv = liveReading(status, busy);
 
   return {
     ...p, ...lv,
-    doc, err, loading, q, setQ, outline, findOpen, setFindOpen, limit, setLimit, openBlocks, details,
+    doc, err, loading, q, setQ, outline, rereadWords, findOpen, setFindOpen, limit, setLimit, openBlocks, details,
     hitIdx, setHitIdx, hitCount, seenMark, setSeenMark, offlineAt, cachedAt, probing,
     bodyRef, stickRef, seenRef, turnsRef, noteRead, mixSlotsDoc, whyTurnId, costLastOpen, costOpen, toggleCost,
     agentsSoFar, turns, emptyNow, peek, setPeek, newIdx, unread, shown, outlineTurns, jump, goTurn,
-    markRead, toggleBlock, loadDetails, copy, forkTurn, setForkTurn, asking, busy,
+    markRead, toggleBlock, loadDetails, forkTurn, setForkTurn, asking, busy,
   };
 }
 

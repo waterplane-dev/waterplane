@@ -12,33 +12,34 @@ import { Button } from "@waterplane/kit";
 import { Plus, X } from "lucide-react";
 import type { Modifier } from "../shared/wire.mts";
 import { addFav, chordLabel, favLabel, removeFav } from "./favs.ts";
-import { MOD_GLYPH, MOD_NAME, MOD_ORDER, toggleMod } from "./keys.ts";
-import { favs, setFavs } from "./state.ts";
+import { toggleMod } from "./keys.ts";
+import { favs, setFavs, useKeyWords } from "./state.ts";
 import type { DesktopController } from "./controller.ts";
 
 const PANEL = { flex: "0 0 auto", maxHeight: "45%", overflowY: "auto", touchAction: "pan-y", background: "var(--panel)", borderTop: "1px solid var(--line)", padding: "8px" } as const;
 
 export function FavPanel({ ctl, last, onClose }: { ctl: DesktopController; last: { mods: Modifier[]; key: string } | null; onClose(): void }) {
   const list = useStore(favs);
+  const w = useKeyWords();
   const [mods, setMods] = useState<Modifier[]>([]);
   const [key, setKey] = useState("");
   const [name, setName] = useState("");
   const save = (m: readonly Modifier[], k: string, n: string): boolean => {
-    const next = addFav(list, m, k, n);
+    const next = addFav(list, m, k, n, w);
     if (typeof next === "string") { core().say.toast(next); return false; }
     setFavs(next);
-    core().say.toast(`Saved ${chordLabel(next[next.length - 1]!)} — it is at the start of the key row.`);
+    core().say.toast(`Saved ${chordLabel(next[next.length - 1]!, w)} — it is at the start of the key row.`);
     return true;
   };
   const lastSaved = last ? list.some((f) => f.key === last.key && f.mods.join() === last.mods.join()) : true;
   return (
     <div style={PANEL} className="fav-panel">
       <div className="fav-add">
-        {MOD_ORDER.map((m) => {
+        {w.order.map((m) => {
           const on = mods.includes(m);
           return (
-            <Button key={m} className={on ? "active" : undefined} aria-pressed={on} title={`${MOD_NAME[m]} — part of the shortcut`}
-              onClick={() => setMods(toggleMod(mods, m))}>{MOD_GLYPH[m]}</Button>
+            <Button key={m} className={on ? "active" : undefined} aria-pressed={on} title={`${w.names[m]} — part of the shortcut`}
+              onClick={() => setMods(toggleMod(mods, m))}>{w.mods[m]}</Button>
           );
         })}
         {/* Raw on purpose, like the type panel's masked field: two short one-line fields the kit has no piece for. */}
@@ -54,7 +55,7 @@ export function FavPanel({ ctl, last, onClose }: { ctl: DesktopController; last:
       {last && !lastSaved && (
         <div className="fav-add">
           <Button title="save the last shortcut sent in this view" onClick={() => save(last.mods, last.key, "")}>
-            <Plus size={16} /> save {chordLabel(last)} <span className="muted">— last sent</span>
+            <Plus size={16} /> save {chordLabel(last, w)} <span className="muted">— last sent</span>
           </Button>
         </div>
       )}
@@ -64,10 +65,10 @@ export function FavPanel({ ctl, last, onClose }: { ctl: DesktopController; last:
         <ul className="fav-list">
           {list.map((f, i) => (
             <li key={`${f.mods.join()}-${f.key}`}>
-              <Button title={`send ${chordLabel(f)} to the desktop`} onClick={() => ctl.pressFav(f)}>{favLabel(f)}</Button>
+              <Button title={`send ${chordLabel(f, w)} to the desktop`} onClick={() => ctl.pressFav(f)}>{favLabel(f, w)}</Button>
               <span className="spacer" />
-              <Button aria-label={`remove ${favLabel(f)}`} title={`remove ${favLabel(f)} from the key row`}
-                onClick={() => { setFavs(removeFav(list, i)); core().say.toast(`Removed ${favLabel(f)}.`); }}><X size={16} /></Button>
+              <Button aria-label={`remove ${favLabel(f, w)}`} title={`remove ${favLabel(f, w)} from the key row`}
+                onClick={() => { setFavs(removeFav(list, i)); core().say.toast(`Removed ${favLabel(f, w)}.`); }}><X size={16} /></Button>
             </li>
           ))}
         </ul>

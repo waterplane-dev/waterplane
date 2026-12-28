@@ -181,7 +181,7 @@ export interface PluginView {
    *  under the switch. */
   auto?: { state: "on" | "off"; why: string };
   /** Set by the host ONLY for an in-repo builtin whose own `ship.json` says `"ship": false` — an
-   *  extension the public snapshot leaves out (like the vault). Absent = not private. */
+   *  extension the public snapshot leaves out. Absent = not private. */
   privacy?: "private";
   /** An in-repo extension that ships with the product (loaded from the bundle, not installed by the
    *  person). Absent = an outside plugin. */

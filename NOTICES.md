@@ -50,6 +50,22 @@ build time and downloaded to the phone only when the person switches the extensi
 | `tesseract.js-core` (Tesseract + Leptonica in wasm) | 7.0.0 | Apache-2.0 | https://github.com/naptha/tesseract.js-core |
 | `@tesseract.js-data/eng`, `@tesseract.js-data/deu` (`4.0.0_best_int`) | 1.0.0 | MIT (package); the traineddata is Apache-2.0 (tesseract-ocr/tessdata_best) | https://github.com/naptha/tessdata |
 
+## `packages/extensions/read-aloud` (downloaded to the desktop on a tap, not bundled)
+
+The voice of the read-aloud extension is fetched from its publisher when the person taps the set-up, and only
+then. No release of waterplane contains or passes on the program, the model or a voice. Every file, with its address, checksum and
+licence, is listed in `packages/extensions/read-aloud/shared/voices.mts`.
+
+The demo's spoken sentences (`packages/web/public/demo/voice/`) are in the bundle. They were made with that
+program and model and the voice Alba (from a recording by Alba MacKenna, CC BY 4.0).
+
+| What | Version | License | Project |
+| --- | --- | --- | --- |
+| Pocket TTS, the program | 3.3.0 (release v4.0.1) | MIT | https://github.com/kyutai-labs/pocket-tts |
+| Pocket TTS, the English model and its tokenizer, by Kyutai | pinned revision | CC BY 4.0 | https://huggingface.co/kyutai/pocket-tts-without-voice-cloning |
+| 13 voices, from recordings by Alba MacKenna and of the VCTK corpus | pinned revision | CC BY 4.0 | the same |
+| 6 voices, from Voice-Zero (LibriVox) and Unmute voice donations | pinned revision | CC0 | the same |
+
 ## `packages/shared`
 
 No runtime dependencies — it's the wire-protocol type definitions shared by
@@ -57,7 +73,7 @@ the other two workspaces.
 
 ## Verifying this file
 
-Every license claim above was read directly from the installed package's own
+Every license claim above about an npm package was read directly from the installed package's own
 `package.json` (`node_modules/<pkg>/package.json`), not assumed from
 reputation. If a dependency is upgraded or a new one added, re-check its
 license the same way before updating this file.

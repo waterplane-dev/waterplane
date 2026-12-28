@@ -26,6 +26,9 @@ import { closeGitWarnings } from "./closeWarn";
 
 type CloseCheck = Extract<HostMessage, { t: "session.closecheck" }>;
 
+/** How long a row says "closing…" when the desktop never answers. */
+const CLOSING_MS = 20_000;
+
 /** The one sentence every archiving path ends in — where the words went. */
 export function archivedToast(title: string, n = 1): string {
   const what = n > 1 ? `archived ${n} sessions` : `archived ${title}`;
@@ -43,6 +46,13 @@ export function useSessionVerbs(conn: Connection, getSessions: () => SessionInfo
   // mechanism (`usePendingMark`), two keys.
   const stars = usePendingMark(conn, PENDING_STARS_KEY, STAR_MARK, (id, on) => ({ t: "session.star", id, starred: on }));
   const followUps = usePendingMark(conn, PENDING_FOLLOWUPS_KEY, FOLLOWUP_MARK, (id, on) => ({ t: "session.followup", id, on }));
+
+  // Rows whose close is on its way: asked, the desktop not yet answered.
+  const [closing, setClosing] = useState<Readonly<Record<string, boolean>>>({});
+  function markClosing(id: string, on: boolean) {
+    setClosing((m) => ({ ...m, [id]: on }));
+    if (on) setTimeout(() => setClosing((m) => ({ ...m, [id]: false })), CLOSING_MS);
+  }
 
   /**
    * Archive one session: end the CLI process AND take the row off the list, in
@@ -67,7 +77,11 @@ export function useSessionVerbs(conn: Connection, getSessions: () => SessionInfo
    */
   function closeSession(s: SessionInfo) {
     track("action:session.close");
-    if (s.running) { liveAsk({ t: "session.closecheck", id: s.id }, "no connection — the desktop didn't get that, the session is still open"); return; }
+    if (s.running) {
+      if (closing[s.id]) return;
+      if (liveAsk({ t: "session.closecheck", id: s.id }, "no connection — the desktop didn't get that, the session is still open")) markClosing(s.id, true);
+      return;
+    }
     // Mark it THIS phone's close before it ships — `session.closed` is a
     // broadcast, and this is what keeps its shells-stopped toast off every
     // OTHER open phone (`features/shells/store.ts`).
@@ -100,6 +114,7 @@ export function useSessionVerbs(conn: Connection, getSessions: () => SessionInfo
     const name = sess?.title ?? msg.branch ?? "session";
     if (warn.length === 0) { noteSessionClosing(msg.id); send({ t: "session.remove", id: msg.id }); showToast(archivedToast(name)); return; }
     const label = msg.branch || "this session";
+    markClosing(msg.id, false); // a question stands between the tap and the close
     // The one confirm in this app that genuinely needs a dialog: the
     // question is composed from a HOST FRAME that arrives long after the
     // tap, so there is no button left to arm. `askConfirm` rather than
@@ -107,7 +122,7 @@ export function useSessionVerbs(conn: Connection, getSessions: () => SessionInfo
     // while it is up, which on this link means the socket's own keepalive
     // stalls behind a question about a branch.
     const lines = warn.map((w) => w.replace(/^• /, ""));
-    const close = (toast: string) => { noteSessionClosing(msg.id); send({ t: "session.remove", id: msg.id }); showToast(toast); };
+    const close = (toast: string) => { markClosing(msg.id, true); noteSessionClosing(msg.id); send({ t: "session.remove", id: msg.id }); showToast(toast); };
     // "Don't ask again" was ticked earlier: close, but still say what was left.
     if (!prefRef("confirmClose").current) { close(`${archivedToast(name)} — left: ${lines.join("; ")}`); return; }
     void (async () => {
@@ -158,7 +173,7 @@ export function useSessionVerbs(conn: Connection, getSessions: () => SessionInfo
 
   return {
     pendingStars: stars.pending, toggleStar, pendingFollowUps: followUps.pending, toggleFollowUp,
-    settleStars, closeSession, archivedToast, clearExited, onCloseCheck,
+    settleStars, closeSession, closing, archivedToast, clearExited, onCloseCheck,
   };
 }
 

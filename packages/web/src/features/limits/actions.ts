@@ -32,8 +32,7 @@ export function setSessionOverride(id: string, override: boolean | null): void {
  *  `inherit` means right now. */
 export function cycleSessionOverride(id: string, next: boolean | null): void {
   const c = core();
-  c.conn.send({ t: "limit.session", id, override: next });
-  c.say.toast(overrideToast(next, limitCfg.get().auto));
+  c.conn.liveSend({ t: "limit.session", id, override: next }, overrideToast(next, limitCfg.get().auto));
 }
 
 export function setResumeFirst(id: string, on: boolean): void {

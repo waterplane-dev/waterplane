@@ -26,7 +26,7 @@ import { CtxSlice } from "./sessions/ctxseries.js";
 import { BudgetSlice } from "./sessions/budgetwatch.js"; import { ChannelSlice, type SendHold } from "./sessions/sidechannel.js";
 import { RosterSlice } from "./sessions/roster.js";
 import { WallSlice } from "./sessions/wall.js"; import { NetRetrySlice } from "./sessions/apiretry.js"; import { SignInSlice } from "./sessions/signinwait.js"; import { hasAccountLimit } from "./usagesources.js";
-import { ResumeSlice } from "./sessions/resume.js";
+import { ResumeSlice } from "./sessions/resume.js"; import { ReopenedSlice } from "./sessions/reopened.js";
 import * as turn from "./sessions/turn.js"; import * as askwatch from "./sessions/askwatch.js"; import * as agentpoll from "./sessions/agentpoll.js"; import * as loopwatch from "./sessions/loopwatch.js"; import * as idle from "./sessions/idlewatch.js";
 import * as boxes from "./sessions/boxes.js"; import * as boxread from "./sessions/boxread.js";
 import * as drive from "./sessions/drive.js";
@@ -61,7 +61,7 @@ export class SessionManager extends EventEmitter {
   /** The usage-limit wall: the auto-continue config and the continue ladder (`sessions/wall.ts`). */
   private wall: WallSlice;
   /** The resume queue and resurrection: the resume* state and the revived pairings (`sessions/resume.ts`). */
-  private resume: ResumeSlice;
+  private resume: ResumeSlice; private reopened: ReopenedSlice; // …and what a closed session was reopened as (`sessions/reopened.ts`)
   private budget: BudgetSlice; private channel: ChannelSlice; // own budget (sessions/budgetwatch.ts); the backend side channel (sessions/sidechannel.ts)
   private net: NetRetrySlice; private signIn: SignInSlice; // the retry after a transient API give-up (sessions/apiretry.ts); the sign-in episode (sessions/signinwait.ts)
 
@@ -152,7 +152,7 @@ export class SessionManager extends EventEmitter {
     // after ctxWindows and before revived/limit config, as before the split.
     this.roster = new RosterSlice(this.core);
     // Reads the revived pairings — after pins, before the limit config, as before the split.
-    this.resume = new ResumeSlice(this.core);
+    this.resume = new ResumeSlice(this.core); this.reopened = new ReopenedSlice(root);
     // Reads the limit config — LAST among the file reads, as before the split.
     this.wall = new WallSlice(this.core); this.net = new NetRetrySlice(this.core); this.signIn = new SignInSlice(this.core);
     // Limit detection is otherwise data-driven (checks run on PTY output), but
@@ -240,7 +240,7 @@ export class SessionManager extends EventEmitter {
     this.roster.applyStar(info);
     // Persist so a boot after a restart can rebuild this session from tmux.
     this.persistLive({ id, cwd, title: info.title, launch, createdAt: info.createdAt, claudeSessionId, backendSessionId, told, askRulesVia, ...(askRulesVia === "gate" ? { askRules } : {}), ...(opts.origin ? { origin: opts.origin } : {}), ...(opts.budget ? { budget: opts.budget } : {}) });
-    const out = this.register(id, proc, info, launch, cols, rows, backend, createsRecord === true); const made = this.sessions.get(id); if (made && opts.origin) made.origin = opts.origin; const carry = opts.carry ?? this.closedCarry(opts.resumeSessionId, resumeMode); if (made && carry) record.adoptCarry(this.core, made, carry); readSpawnVersion(this.core, made); readSignInAtSpawn(this.core, made); if (made) record.shellTabTitle(this.core, made, !!opts.tabTitle); return out;
+    const out = this.register(id, proc, info, launch, cols, rows, backend, createsRecord === true); const made = this.sessions.get(id); if (made && opts.origin) made.origin = opts.origin; const carry = opts.carry ?? this.closedCarry(opts.resumeSessionId, resumeMode, id); if (made && carry) record.adoptCarry(this.core, made, carry); readSpawnVersion(this.core, made); readSignInAtSpawn(this.core, made); if (made) record.shellTabTitle(this.core, made, !!opts.tabTitle); return out;
   }
 
   /**
@@ -453,10 +453,10 @@ export class SessionManager extends EventEmitter {
   /** A resume of a conversation whose session is already closed carries the
    *  reopen stack's prompts and tab name (`record.carryOfClosed`). A fork is a
    *  different conversation and carries nothing. */
-  private closedCarry(resumeSessionId: string | undefined, resumeMode: string | undefined): record.SessionCarry | null {
+  private closedCarry(resumeSessionId: string | undefined, resumeMode: string | undefined, id?: string): record.SessionCarry | null {
     if (!resumeSessionId || resumeMode === "fork") return null;
     const row = this.roster.closedRowOfConversation(resumeSessionId);
-    return row ? record.carryOfClosed(row) : null;
+    if (row && id) this.reopened.note(row.id, id); return row ? record.carryOfClosed(row) : null;
   }
   /** What a relaunch of `id` carries over, if it resumes the same conversation (`record.carryOf`). */
   carryFor(id: string, resumeSessionId: string | undefined): record.SessionCarry | null { return record.carryOf(this.core, id, resumeSessionId); }
@@ -506,7 +506,7 @@ export class SessionManager extends EventEmitter {
   /** Is this session's conversation record claude's jsonl? (`RosterSlice.keepsClaudeLog`) */
   keepsClaudeLog(id: string): boolean { return this.roster.keepsClaudeLog(id); }
 
-  revivedSessionFor(deadSessionId: string): string | null { return this.resume.revivedSessionFor(deadSessionId); }
+  revivedSessionFor(deadSessionId: string): string | null { return this.resume.revivedSessionFor(deadSessionId); } successorOf(id: string): string | null { return this.resume.successorOf(id) ?? this.reopened.next(id); } // ← one hop, running or not
 
   /**
    * The newest still-running session whose cwd is exactly `dir`, or null. Used by

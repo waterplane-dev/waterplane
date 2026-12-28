@@ -5,6 +5,44 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.49
+
+### New
+
+- **Answers can be read aloud (beta).** The headphones button on an answer plays a short spoken summary first, or the answer as it is written. The voice runs on your own desktop, after one download of about 233 MB. A summary is an extra model call, and the player says who writes it before the first one. English only for now. Switch it off under Plugins.
+- **A run over several repos gets a lead session.** It reads the other sessions, steers them and answers ordinary questions. Permissions, plans, trust and anything destructive stay with you. You can switch it off for a run.
+- **Finished sessions close by themselves** after two quiet hours, and reopen where they left off. One with anything left in it stays open. On by default; the switch is in Settings.
+- **The live desktop now works on Linux with GNOME.** You can see and control it from your phone, and with control on you can unlock it without the password. So far it has been tried only on Ubuntu 26.04 with GNOME 50 in a virtual machine.
+- **You can see which sessions used a local model.** They are listed under the model on This desktop, one tap away, and other programs that used it are named too.
+- **A desktop can wait a week before it takes a new version.** The switch is off by default, and "update now" takes a waiting version early.
+- **The context sheet warns when a conversation has stopped compacting itself.**
+- **The desktop strip shows free disk space when it runs low,** under 20 GB unless you set another limit.
+- **You can choose the dictation model on the phone,** and download one that is missing.
+- **The newest Claude models can be picked by exact version,** including Opus 5.6, Sonnet 5.6 and Fable 5.2.
+
+### Fixed
+
+- **A tap now shows on the button or row you tapped,** and every copy button says that it copied.
+- **Unlocking the desktop sign-ins with your fingerprint works again when the app starts.**
+- **Opus 5.6 and Sonnet 5.6 turns show a cost** even when the desktop has never read Anthropic's price page.
+- **A long or malformed document no longer freezes the reader** for seconds.
+- **A notification no longer closes a prompt you are editing** without asking first.
+- **Back from a conversation opened from search returns to where you were,** not to a list you never opened.
+- **The first prompt is no longer typed into Claude Code's "Trust this repository?" question.** That question is left to you.
+- **A model that Ollama runs on its own servers is no longer called local and free.**
+- **The screenshot button no longer hangs on GNOME 50.**
+- **Session titles on This desktop are no longer squeezed to one letter** on narrow screens.
+
+### Security
+
+- **Only a desktop you allow can put code into the phone app.** Every desktop after the first also needs your fingerprint or screen lock. This needs the new Android or iPhone app.
+- **A desktop can no longer pose as another one to get its new sign-in** when you pair again.
+- **Locking the desktop ends every pairing code made while it was open.** Such a code could be used for up to 10 minutes afterwards.
+- **A paired desktop can no longer turn your desktop's own request back on it,** or fill its memory with an endless answer.
+- **Traffic meant for your own computer no longer goes through a proxy.** With one configured, prompts, sign-in links and local model conversations could be sent to it.
+- **Approving a project's new MCP server is always left to you.** A lead session or an answering plugin could have approved it.
+- **Removing a phone also ends its browser notifications.**
+
 ## 0.1.48
 
 ### New

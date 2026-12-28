@@ -10,7 +10,7 @@
  */
 import { dateText } from "../../dateFmt";
 import { PIN_MAX, PIN_MIN, cleanDeviceRow, normalizePin, sortDevices, type DeviceRow } from "@waterplane/shared";
-import { Baby, KeyRound, Loader2, Lock, RotateCw, Smartphone, Trash2 } from "lucide-react";
+import { Baby, Check, KeyRound, Loader2, Lock, RotateCw, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Sheet } from "../../Sheet";
 import { Empty } from "../../Empty";
@@ -23,7 +23,7 @@ import { useRemoteResource } from "../../useRemoteResource";
 import { useCore } from "../../sdk";
 import { openSettingsAt } from "../../settingsFocus";
 import { deviceWhere, devicesEmptyText, revokeLines, seenAgo } from "./logic";
-import { Button, Row, RowTitle, RowSub, Hint } from "../../kit";
+import { Button, Row, RowTitle, RowSub, Hint, useBusy, useFlash } from "../../kit";
 import { SetLine } from "../../SettingsKit";
 
 const ICON = 16;
@@ -43,6 +43,8 @@ export function PairedDevicesSheet() {
   // The passive devices' unlock PIN: `undefined` = not asked yet.
   const [pinSet, setPinSet] = useState<boolean | undefined>(undefined);
   useEffect(() => { void passiveApi.status().then((st) => { if (st) setPinSet(!!st.pinSet); }); }, []);
+  const [savingPin, runPin] = useBusy();
+  const [pinSaved, flashPin] = useFlash();
   const anyPassive = rows.some((d) => d.scope === "passive");
 
   async function setPin(): Promise<void> {
@@ -55,13 +57,15 @@ export function PairedDevicesSheet() {
     const pin = normalizePin(raw);
     if (!pin) { c.say.toast(`not saved: a PIN is ${PIN_MIN}–${PIN_MAX} digits`); return; }
     c.say.track("action:devices.pin");
-    try {
-      const r = await passiveApi.setPin(pin);
-      setPinSet(r.pinSet);
-      c.say.toast("unlock PIN saved");
-    } catch (e) {
-      c.say.toast(`PIN not saved: ${(e as Error)?.message || "no answer"}`);
-    }
+    await runPin(async () => {
+      try {
+        const r = await passiveApi.setPin(pin);
+        setPinSet(r.pinSet);
+        flashPin();
+      } catch (e) {
+        c.say.toast(`PIN not saved: ${(e as Error)?.message || "no answer"}`);
+      }
+    });
   }
 
   async function revoke(row: DeviceRow): Promise<void> {
@@ -133,7 +137,8 @@ export function PairedDevicesSheet() {
           </Hint>
           <SetLine>
             <Button title="the PIN a passive device unlocks with" onClick={() => void setPin()}>
-              <Lock size={ICON} /> {pinSet ? "change the unlock PIN" : "set the unlock PIN"}
+              {savingPin !== null ? <Loader2 size={14} className="spin" /> : pinSaved ? <Check size={ICON} /> : <Lock size={ICON} />}{" "}
+              {savingPin !== null ? "saving the PIN…" : pinSaved ? "PIN saved" : pinSet ? "change the unlock PIN" : "set the unlock PIN"}
             </Button>
           </SetLine>
         </>

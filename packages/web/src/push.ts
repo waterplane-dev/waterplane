@@ -104,6 +104,21 @@ export async function resyncShellPush(): Promise<string | null> {
   return null;
 }
 
+/**
+ * Hand this browser's subscription to the desktop again, once per page boot: the desktop keeps it under the device that sent it and drops it with
+ * that device (a removal, a sign-out, a new host password), so a phone signed in again has to say it is there. Only a subscription made for THIS
+ * desktop's key: another desktop's would be refused at every send. Quiet: the next boot tries again.
+ */
+export async function resyncWebPush(): Promise<void> {
+  if (shellPush() || !pushSupported() || Notification.permission !== "granted") return;
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) return;
+    const mine = new Uint8Array(sub.options.applicationServerKey ?? new ArrayBuffer(0)), key = urlB64ToUint8Array((await api.push.key()).key);
+    if (mine.length === key.length && mine.every((b, i) => b === key[i])) await api.push.subscribe(sub);
+  } catch { /* the next boot tries again */ }
+}
+
 export function pushSupported(): boolean {
   if (shellPush()) return true;
   if (nativeNoPush()) return false;

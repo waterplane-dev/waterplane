@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  ACTION_IDS, NOTE_DELAY_MS, OVERLAY_IDS, archiveBackendHint, bootReachNote, outageWhen, readingsLine, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds, liveSessionFor,
+  ACTION_IDS, NOTE_DELAY_MS, OVERLAY_IDS, archiveBackendHint, bootReachNote, outageWhen, readingsLine, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds,
+  callerName, callerWhen, callerWhere, callersAsRead, callersLine, placeOf,
 } from "./logic.ts";
 
 const desc = (id, label, caps = {}, extra = {}) => ({ id, label, caps, ...extra });
@@ -39,14 +40,6 @@ test("live conversation ids include a plugin session's backendSessionId", () => 
 
 test("a session with neither id contributes nothing", () => {
   assert.equal(liveConversationIds([{}, { claudeSessionId: undefined, backendSessionId: undefined }]).size, 0);
-});
-
-test("the live session for a conversation is found by either id", () => {
-  const a = { id: "a", claudeSessionId: "c1" };
-  const b = { id: "b", backendSessionId: "p1" };
-  assert.equal(liveSessionFor([a, b], "c1"), a);
-  assert.equal(liveSessionFor([a, b], "p1"), b);
-  assert.equal(liveSessionFor([a, b], "zz"), undefined);
 });
 
 test("the catalog prefixes every id the way track() records it, toolbar ids first", () => {
@@ -136,4 +129,47 @@ test("a short drop reads nothing; an unsupported desktop says nothing", async ()
   r.link(false); await r.tick(20_000); r.link(true); await r.tick(NOTE_DELAY_MS);
   assert.equal(r.reads(), after, "under a minute down is the link's own business");
   assert.equal(r.toasts.length, 0);
+});
+
+// ── Who used a local model (R-local-models-007) ──
+
+const session = { kind: "session", key: "s", title: "bench the models", models: { a: 60_000 }, live: true, program: "python bench.py" };
+const program = { kind: "program", key: "p", program: "python -m hablaya", models: { a: 60_000 } };
+
+test("the card counts its rows, and says when none of them is a session", () => {
+  assert.equal(callersLine([]), "nobody seen using it yet");
+  assert.equal(callersLine([session, session]), "2 sessions");
+  assert.equal(callersLine([session, program]), "1 session + 1 other program");
+  assert.equal(callersLine([program]), "no session, 1 program");
+});
+
+test("a row says when and how; connected is never worded as used", () => {
+  assert.equal(callerWhen(session, "a", 240_000), "last used it 3m ago");
+  assert.equal(callerWhen({ ...session, models: {}, now: { model: "a" } }, "a", 0), "connected now");
+  assert.equal(callerWhen({ ...session, models: {}, runsOn: "a" }, "a", 0), "runs on it");
+  assert.equal(callerWhen(session, undefined, 240_000), "a · last used it 3m ago");
+  assert.equal(callerWhen({ ...session, models: {}, unknownAt: 60_000 }, undefined, 240_000), "last used one 3m ago, which one is not known");
+});
+
+test("the second line says where, and that a program belongs to no session", () => {
+  assert.equal(callerWhere(session, "app"), "app · through python bench.py");
+  assert.equal(callerWhere({ ...session, live: undefined, program: undefined }, "app"), "app · ended");
+  assert.equal(callerWhere(program, "spanish-teacher"), "a program in spanish-teacher, started by no session");
+  assert.equal(callerName(program), "python -m hablaya");
+});
+
+test("a folder inside a repo is that repo, the deepest one, by the name a person gave it", () => {
+  const repos = [{ worktreePath: "/d/app", repoName: "app" }, { worktreePath: "/d/app/wt", repoName: "app", displayName: "App two" }];
+  assert.equal(placeOf("/d/app/server", repos), "app");
+  assert.equal(placeOf("/d/app/wt/x", repos), "App two");
+  assert.equal(placeOf("/d/apple", repos), "apple");
+  assert.equal(placeOf(undefined, repos), null);
+});
+
+test("a kept copy never says connected now, and drops who was only connected", () => {
+  const rows = [{ ...session, now: { model: "a" } }, { ...session, key: "only", models: {}, now: { model: "a" } }, { ...session, key: "runs", models: {}, runsOn: "a" }];
+  assert.deepEqual(callersAsRead(rows, true), rows);
+  const kept = callersAsRead(rows, false);
+  assert.deepEqual(kept.map((c) => c.key), ["s", "runs"]);
+  assert.ok(kept.every((c) => c.now === undefined));
 });

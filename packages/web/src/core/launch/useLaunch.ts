@@ -157,10 +157,10 @@ export function useLaunch(deps: LaunchDeps) {
    * all the activity strip could offer — tells you the app has given up without
    * admitting it; a row that says "as of 20 min ago" is the same fact, acted on.
    */
-  function refreshRepos() {
-    api.repos()
-      .then((r) => { setRepos(r); saveReposSnap(r); setReposAt(Date.now()); noteSynced("repos"); })
-      .catch(() => { setReposFailAt(Date.now()); /* keep the last snapshot — `reposAt` stays where it was, so its age keeps growing */ });
+  function refreshRepos(): Promise<boolean> {
+    return api.repos()
+      .then((r) => { setRepos(r); saveReposSnap(r); setReposAt(Date.now()); noteSynced("repos"); return true; })
+      .catch(() => { setReposFailAt(Date.now()); return false; /* keep the last snapshot — `reposAt` stays where it was, so its age keeps growing */ });
   }
   function setLaunchOpt(patch: Partial<LaunchOpts>) {
     setLaunch((l) => { const n = mergeLaunch(l, patch); lsSetJson(LS.launch, n); return n; });

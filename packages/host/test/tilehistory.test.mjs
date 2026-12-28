@@ -356,7 +356,7 @@ test("recordBatch: one index write for the batch, the loop is yielded between pi
   await p;
   assert.equal(existsSync(dir), false, "a removed tile is not recreated by a batch still running");
   assert.ok(h.pluginSince("sim") >= T0, "the tombstone keeps the plugin's next since at the removal time");
-  assert.equal(readdirSync(root).length, 0);
+  assert.deepEqual(readdirSync(root), [".floors.json"], "only the record of the delete is left");
 });
 
 test("R-plugins-067: a plugin keeping every frame drains in one pull — a full batch asks again from its newest", async () => {
@@ -442,4 +442,17 @@ test("a past picture is never cacheable on the phone's disk", async () => {
   const r = await fetch(`http://127.0.0.1:${server.address().port}/api/plugin-tile/simg/history/${T0}-0123456789ab`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("cache-control"), "no-store");
+});
+
+test("R-plugins-066: the delete still holds after a host restart, and the boot sweep leaves its record alone", () => {
+  const root = tmp("tilefloor-");
+  new TileHistory(root, () => T0).remove("sim");
+  const restarted = new TileHistory(root, () => T0 + 1000);
+  restarted.sweep(new Set(["sim"]));
+  assert.equal(restarted.pluginSince("sim"), T0);
+  // Read again: the sweep must not have removed the file.
+  assert.equal(new TileHistory(root, () => T0 + 2000).pluginSince("sim"), T0);
+  // Missing or corrupt: no floor, as before.
+  writeFileSync(join(root, ".floors.json"), "{nope");
+  assert.equal(new TileHistory(root, () => T0).pluginSince("sim"), 0);
 });

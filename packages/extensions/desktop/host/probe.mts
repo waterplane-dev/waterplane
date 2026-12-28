@@ -10,7 +10,7 @@
 import type { DesktopDisplay, DesktopMethods, DesktopWindow } from "../shared/wire.mjs";
 import type { HelperBin, Runner } from "./helperbin.mjs";
 import { runFile } from "./helperbin.mjs";
-import { BUILDING, NOT_MAC, WIN_NO_DESKTOP, osOf, type DesktopOs } from "./knobs.mjs";
+import { BUILDING, NOT_HERE, WIN_NO_DESKTOP, osOf, type DesktopOs } from "./knobs.mjs";
 
 export type ProbeResult = DesktopMethods["probe"]["result"];
 
@@ -22,6 +22,14 @@ export interface RawProbe {
   displays: DesktopDisplay[];
   os?: string;
   helperVersion?: string;
+  /** Linux: why there is nothing to show, or that it is locked. */
+  reason?: string;
+  /** Linux: nobody is signed in. An open view shows the desktop by itself once somebody is. */
+  waits?: boolean;
+  /** Linux: why it can send stills only (no H.264 encoder installed). */
+  noVideo?: string;
+  /** Linux: why only whole displays can be shown. */
+  noWindows?: string;
 }
 
 export interface ProberOpts {
@@ -38,6 +46,7 @@ export interface ProberOpts {
 }
 
 const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, 500) : null);
 
 export function parseProbe(stdout: string): RawProbe | null {
   const line = stdout.trim().split("\n").filter(Boolean).at(-1);
@@ -54,12 +63,17 @@ export function parseProbe(stdout: string): RawProbe | null {
   return {
     screenRecording: bool(o.screenRecording), accessibility: bool(o.accessibility), responsibleSelf: bool(o.responsibleSelf), displays,
     ...(typeof o.os === "string" ? { os: o.os } : {}), ...(typeof o.helperVersion === "string" ? { helperVersion: o.helperVersion } : {}),
+    ...(text(o.reason) ? { reason: text(o.reason)! } : {}), ...(o.waits === true ? { waits: true } : {}), ...(text(o.noVideo) ? { noVideo: text(o.noVideo)! } : {}),
+    ...(text(o.noWindows) ? { noWindows: text(o.noWindows)! } : {}),
   };
 }
 
-function parseWindows(stdout: string): DesktopWindow[] {
-  let o: { windows?: unknown };
-  try { o = JSON.parse(stdout.trim().split("\n").filter(Boolean).at(-1) ?? "") as { windows?: unknown }; } catch { return []; }
+/** The windows, or (GNOME names none to a program) the helper's sentence why there is no list. */
+function parseWindows(stdout: string): DesktopWindow[] | string {
+  let o: { windows?: unknown; reason?: unknown };
+  try { o = JSON.parse(stdout.trim().split("\n").filter(Boolean).at(-1) ?? "") as { windows?: unknown; reason?: unknown }; } catch { return []; }
+  const why = text(o?.reason);
+  if (why) return why;
   const out: DesktopWindow[] = [];
   for (const w of Array.isArray(o?.windows) ? o.windows : []) {
     const r = (w ?? {}) as Record<string, unknown>;
@@ -91,7 +105,7 @@ export class Prober {
 
   async probe(): Promise<ProbeResult> {
     const controlEnabled = this.o.control();
-    if (this.os === null) return { available: false, reason: NOT_MAC, screenRecording: null, accessibility: null, controlEnabled, displays: [] };
+    if (this.os === null) return { available: false, reason: NOT_HERE, screenRecording: null, accessibility: null, controlEnabled, displays: [] };
     if (this.last && this.now() - this.last.at < (this.o.ttlMs ?? 5000)) return this.result(this.last.raw);
     this.inflight ??= this.fresh().finally(() => { this.inflight = null; });
     const r = await this.inflight;
@@ -107,12 +121,14 @@ export class Prober {
   }
 
   async windows(): Promise<{ windows: DesktopWindow[] }> {
-    if (this.os === null) throw new Error(NOT_MAC);
+    if (this.os === null) throw new Error(NOT_HERE);
     const ready = await this.o.bin.ensure();
     if (!ready.ok) throw new Error(ready.reason);
     const r = await this.run(ready.path, ["windows"], 5000);
     if (r.code !== 0) throw new Error(`The desktop helper could not list windows: ${r.stderr.trim().split("\n").at(-1) || r.error || `exit ${r.code}`}`);
-    return { windows: parseWindows(r.stdout) };
+    const windows = parseWindows(r.stdout);
+    if (typeof windows === "string") throw new Error(windows);
+    return { windows };
   }
 
   private async fresh(): Promise<ProbeResult> {
@@ -120,7 +136,7 @@ export class Prober {
     const bin = this.o.bin;
     const st = await bin.check();
     if (st.kind === "missing" || st.kind === "stale") void bin.build();
-    if (bin.isBuilding) return off(BUILDING);
+    if (bin.isBuilding && this.os !== "linux") return off(BUILDING); // nothing is compiled there: under a second
     const ready = await bin.ensure();
     if (!ready.ok) return off(ready.reason);
     const r = await this.run(ready.path, ["probe", ...(this.o.noCapture ? ["--no-capture"] : [])], 5000);
@@ -136,6 +152,13 @@ export class Prober {
     if (this.os === "windows" && raw.screenRecording === false) {
       return { available: false, reason: WIN_NO_DESKTOP, screenRecording: null, accessibility: null, controlEnabled: this.o.control(), displays: raw.displays };
     }
-    return { available: true, screenRecording: raw.screenRecording, accessibility: raw.accessibility, controlEnabled: this.o.control(), displays: raw.displays };
+    // Linux asks no permission either: the helper's own sentence says which desktop it cannot show.
+    // With nobody signed in (`waits`) the view opens and says so itself: this answer is asked for once
+    // per connection, and a host that starts at boot is connected to before the sign-in.
+    // The test pattern (`noCapture`) needs no desktop at all.
+    if (this.os === "linux" && !this.o.noCapture && raw.screenRecording !== true && !raw.waits) {
+      return { available: false, reason: raw.reason ?? "The desktop helper found no desktop to show.", screenRecording: null, accessibility: null, controlEnabled: this.o.control(), displays: raw.displays };
+    }
+    return { available: true, screenRecording: raw.waits ? null : raw.screenRecording, accessibility: raw.accessibility, controlEnabled: this.o.control(), displays: raw.displays, ...(this.os ? { os: this.os } : {}), ...(raw.noWindows ? { noWindows: raw.noWindows } : {}) };
   }
 }

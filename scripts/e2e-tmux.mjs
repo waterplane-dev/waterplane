@@ -33,7 +33,7 @@ import { waitForHost } from "./lib-e2e.mjs";
 
 if (spawnSync("tmux", ["-V"]).status !== 0) { console.log("SKIP: tmux not installed"); process.exit(0); }
 
-const PORT = 8796;
+const PORT = 8918;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-tmux-`));
 const SERVER = `${SLUG}-e2e-${process.pid}`;
 // The CLI's conversation log lives under a throwaway home: the test writes the

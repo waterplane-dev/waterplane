@@ -160,8 +160,9 @@ const PINS = [
     // +1 server/shutdown.ts (2026-12-04): the 2 s orphan check, armed only with WATERPLANE_EXIT_WITH_PARENT=1 (test hosts; unref'd).
     // MOVED main.ts → server/bind.ts (2026-12-03, W1): the MagicDNS re-read interval (`watchMagicDns`).
     // +1 agentcountlog.ts (2026-12-21): the 5-minute heartbeat of the agent-count record (unref'd; a beat is one appended line, nothing to flush).
+    // +1 backlog/backlogfinished.ts (2026-12-24): the minute sweep that closes finished sessions (unref'd; a pass skips while one runs; off with WATERPLANE_FINISHED_CLOSE_MS=0).
     today: {
-      "agentcountlog.ts": 1, "intents/manager.ts": 1, "localrt.ts": 1, "main.ts": 1, "opendeliveries.ts": 1,
+      "agentcountlog.ts": 1, "backlog/backlogfinished.ts": 1, "intents/manager.ts": 1, "localrt.ts": 1, "main.ts": 1, "opendeliveries.ts": 1,
       "server/bind.ts": 1, "server/billingwire.ts": 1, "server/sessionEvents.ts": 1, "server/shutdown.ts": 1, "server/wsops.ts": 1, "sessions.ts": 1, "sessions/sidechannel.ts": 2, "setupwatch.ts": 1, "healthwatch.ts": 1, "diskwatch.ts": 1, "gitnotify.ts": 1, "exposurepush.ts": 1, "update.ts": 3, "usage.ts": 3, "usagesources.ts": 1, "plugins/pluginregistry.ts": 1, "pricefetch.ts": 1, "linkback.ts": 1,
     },
     why: "an interval left in the facade AND its slice ticks twice",
@@ -220,7 +221,7 @@ const PINS = [
   {
     name: "intents persist",
     re: /\b(?:this|core)\.persist\(\)/g, scope: INTENTS,
-    today: { "intents/clock.ts": 2, "intents/disk.ts": 5, "intents/fire.ts": 10, "intents/ladder.ts": 3, "intents/requeue.ts": 5, "intents/watch.ts": 7, "intents/write.ts": 5 }, // watch +1 (2026-11-27): `completeTurn`'s hold (R-automation-079)
+    today: { "intents/clock.ts": 2, "intents/disk.ts": 5, "intents/fire.ts": 10, "intents/ladder.ts": 3, "intents/requeue.ts": 6, "intents/watch.ts": 7, "intents/write.ts": 5 }, // watch +1 (2026-11-27): `completeTurn`'s hold (R-automation-079)
   },
   {
     name: "intents archive",

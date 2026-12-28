@@ -141,7 +141,7 @@ function LogoCountAsk() {
     </div>
   ) : (
     <div className="hint-card-opt" role="status">
-      <span>Number hidden. Settings › Appearance › number on the logo brings it back.</span>
+      <span>Number hidden. Settings › Look and feel › number on the logo brings it back.</span>
       <Button data-nohint onClick={() => setPref("logoCount", true)}>undo</Button>
     </div>
   );

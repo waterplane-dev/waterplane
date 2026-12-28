@@ -27,6 +27,9 @@ import { lanHttpsFix, lanTestWords, lanTlsLine, routeCardTag, routeNowWords, sta
 import { useHostRoute } from "./hostRoute";
 import { fmtSince, useLink } from "./link";
 import { Tag } from "./kit/Tag";
+import { FirstScreenRows, FirstScreenView } from "./core/FirstScreens";
+import type { FirstScreenEntry } from "./core/featureRun.ts";
+import { useBootBack } from "./core/route/bootBack.ts";
 
 /**
  * Add or edit one desktop — Android shell only.
@@ -131,7 +134,7 @@ function ssidWhy(st: NetState | null): string {
   return "The phone did not say the Wi-Fi name — location may be switched off, or this app build is not allowed to read it.";
 }
 
-export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onDone, onCancel, onEditLan, linkDoors }: {
+export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onDone, onCancel, onEditLan, linkDoors, firstScreens = [] }: {
   mode: HostSetupMode;
   /** Open on "pair with code", prefilled (a deep link, or a typed code). */
   pair?: PairTarget | null;
@@ -149,6 +152,8 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
   /** Edit of the ACTIVE desktop: doors to the link's health and its tests, under "in use" (the
    *  caller's; this form also renders before `App`, where there is no sheet to open). */
   linkDoors?: ReactNode;
+  /** `first`, with no desktop saved: what Welcome offers beside connecting one (extensions', `core/extensionPoints.ts`). */
+  firstScreens?: readonly FirstScreenEntry[];
 }) {
   const [noRoute, setNoRoute] = useState<PairNoRoute | null>(null);
   const [name, setName] = useState(host?.name ?? "");
@@ -173,6 +178,9 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
    * form below, which says the desktop has to run waterplane first.
    */
   const [welcome, setWelcome] = useState(mode === "first" && !pair);
+  // The one of `firstScreens` that is open, over Welcome. Back returns to Welcome, which listens for it here: `App` is not mounted.
+  const [firstOpen, setFirstOpen] = useState<FirstScreenEntry | null>(null);
+  useBootBack(welcome && firstScreens.length > 0);
   const [pairing, setPairing] = useState(mode !== "edit" && (mode === "first" || !!pair));
   // A desktop found on the tailnet that has a password: the pair form, on its address.
   const [found, setFound] = useState<{ target: PairTarget; note: string } | null>(null);
@@ -199,7 +207,7 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
   const tailTag = mode === "edit" ? routeCardTag("tailnet", tagFacts) : null;
   const lanTag = routeCardTag("lan", tagFacts);
 
-  useEffect(() => { if (pair && mode !== "edit") { setPairing(true); setWelcome(false); } }, [pair, mode]);
+  useEffect(() => { if (pair && mode !== "edit") { setPairing(true); setWelcome(false); setFirstOpen(null); } }, [pair, mode]);
 
   // Typing invalidates a previous verdict — a green tick next to an edited
   // address is worse than no tick.
@@ -343,12 +351,14 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
     );
   }
 
+  if (firstOpen) return <FirstScreenView entry={firstOpen} onClose={() => setFirstOpen(null)} />;
+
   return (
     <div className={mode === "first" ? "auth-gate" : undefined}>
       <div className={mode === "first" ? "auth-card" : "form host-form"}>
         {mode === "first" && welcome && (
-          // The first thing a fresh install shows: what this app is, and the two ways on. Nothing
-          // else on this step — the form and its choices come after `Connect my computer`.
+          // The first thing a fresh install shows: what this app is, the two ways on, and under them what
+          // works with no desktop at all. The form and its choices come after `Connect my computer`.
           <>
             <div className="auth-title pair-title"><span className="pair-title-icon"><Smartphone size={18} /></span> Welcome to {BRAND.name}</div>
             <div className="pair-welcome">
@@ -359,6 +369,7 @@ export function HostSetup({ mode, host, lanSuggest = [], pair, pairFromLink, onD
               </SetLine>
               <SetNote>No desktop to hand? The demo is a pretend one inside this app: nothing connects and nothing runs.</SetNote>
             </div>
+            <FirstScreenRows entries={firstScreens} onOpen={setFirstOpen} />
           </>
         )}
         {mode === "first" && !welcome && !fromPairLink && (

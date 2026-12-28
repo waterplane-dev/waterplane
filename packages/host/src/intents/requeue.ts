@@ -8,7 +8,7 @@
  * docs/notes/host-architecture.md ("IntentCore — the same, in
  * intents/contract.ts").
  */
-import {
+import { isFanoutRow,
   busyIntentGroups,
   intentVerdict,
   isTimedWorkRow,
@@ -505,6 +505,17 @@ export function noteSession(core: IntentCore, id: string, sessionId: string): vo
   if (!core.stopBase.has(id)) core.stopBase.set(id, core.deps.stopCount(sessionId));
   core.persist();
   core.deps.onChange(row);
+}
+
+/** A conversation moved to a new session id (`supersede`: a relaunch, a limit reopen). A fan-out's settled
+ *  rows are how its lead and its follow-ups find a session, so they move along; a row still in flight is
+ *  followed by `watch.ts`. */
+export function followSuperseded(core: IntentCore, from: string, to: string): void {
+  const moved = core.rows().filter((r) => r.sessionId === from && isTerminal(r) && isFanoutRow(r));
+  if (!moved.length) return;
+  for (const r of moved) r.sessionId = to;
+  core.persist();
+  for (const r of moved) core.deps.onChange(r);
 }
 
 /** An upload landed in this worktree — re-ask the gate now rather than in two

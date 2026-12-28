@@ -202,6 +202,12 @@ export const SYNCED_SETTING_KEYS = [
    */
   lsKey("backlog.closeWhenDone"),
   /**
+   * Close ANY session by itself once its work is finished and nothing is left in it
+   * (R-sessions-076) — absent is ON, `"0"` off. Read by the HOST (`closeFinishedSetting`),
+   * the one place that can act; synced for the reason the key above is.
+   */
+  lsKey("closeFinished"),
+  /**
    * How many LOCAL-model coding sessions may be working at once on this
    * desktop (`LOCAL_SESSIONS_KEY`, read by the HOST — `localSessionsSetting` is
    * the one parse). A whole number; `"0"` is no cap; absent is the desktop's
@@ -217,6 +223,11 @@ export const SYNCED_SETTING_KEYS = [
    */
   lsKey("agentWarn"),
   /**
+   * Free disk space, in GB, under which the desktop strip shows it (`web/localRt.ts`,
+   * `cleanDiskMark`). Synced: how much room is too little is about the desktop's disk.
+   */
+  lsKey("diskMarkGb"),
+  /**
    * The context size, in tokens, at which a RUNNING subagent is called large
    * (`AGENT_WINDOW_WARN_KEY`, `agentWindowWarnSetting` the one parse): the
    * context sheet's line and the host's one push per agent. Synced because the
@@ -229,6 +240,8 @@ export const SYNCED_SETTING_KEYS = [
    * on the laptop too.
    */
   lsKey("starAsked"),
+  /** Choices one phone kept here before its app was cleared, for its own next pairing (`web/keep/keptDoc.ts`). Never a sign-in or a key. */
+  lsKey("phoneKept"),
   /**
    * The session-tab strip's order and its open history, SHARED — read in place
    * of the per-device pair (`sessionTabs.order`, `sessionTabs.opens`) while a
@@ -292,6 +305,14 @@ export const CLOSE_WHEN_DONE_KEY = lsKey("backlog.closeWhenDone");
  */
 export function closeWhenDoneSetting(raw: string | undefined | null): boolean {
   return raw === "1" || raw === "true";
+}
+
+/** The synced key the host reads for "finished sessions close themselves". */
+export const FINISHED_CLOSE_KEY = lsKey("closeFinished");
+
+/** Off the raw synced string: ON unless the person switched it off (the owner's default, 2026-12-24). */
+export function closeFinishedSetting(raw: string | undefined | null): boolean {
+  return raw !== "0" && raw !== "false";
 }
 
 /** The synced key the host reads for which apps may install by themselves. */

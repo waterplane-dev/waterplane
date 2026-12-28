@@ -9,11 +9,11 @@ import { Button } from "../kit/Button";
 
 export function SendActions({ m }: { m: SendSheetModel }) {
   const {
-    seed, online, onBrowseRepoFiles, onClose, retime, promptsRef, focusStep, blocker, label, attachRepo, ready, when, busy, updatePrompts, pick, go,
+    seed, online, onBrowseRepoFiles, onClose, retime, promptsRef, focusStep, blocker, label, attachCwd, attachRepo, ready, when, busy, updatePrompts, pick, go,
   } = m;
   return (
     <div className="sheet-actions">
-      {!retime && <AttachButtons prompts={promptsRef} onPrompts={updatePrompts} focusRef={focusStep} busy={busy} unavailable={attachRepo ? undefined : "pick where it goes first, a file needs a repo's inbox to land in"}
+      {!retime && <AttachButtons prompts={promptsRef} onPrompts={updatePrompts} focusRef={focusStep} busy={busy} unavailable={attachRepo ? undefined : attachCwd ? "a file cannot go along to a new folder yet" : "pick where it goes first, a file needs a repo's inbox to land in"}
         onFiles={(f) => void pick(f)}
         onBrowse={onBrowseRepoFiles && attachRepo ? () => { track("action:send.browse"); onBrowseRepoFiles(attachRepo); } : undefined}
         trackImage="action:send.attach" trackFile="action:send.attachfile" />}

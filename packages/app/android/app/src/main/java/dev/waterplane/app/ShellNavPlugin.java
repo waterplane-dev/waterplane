@@ -6,9 +6,15 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.util.Set;
 
 /**
  * One fact, pushed the other way: **how many screens the web app has below the
@@ -40,25 +46,109 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * the air and the shell does not, so the receiving end has to be able to sit
  * here unused until a bundle that knows about it arrives.
  *
- * Registered as a plugin rather than by a bare `addJavascriptInterface` in the
- * activity for one reason: a plugin's {@code load()} runs while the bridge is
- * being built, i.e. before the page is loaded, which is the only point at which
- * adding an interface is guaranteed to be visible to the document's own scripts.
+ * Registered as a plugin rather than from the activity for one reason: a
+ * plugin's {@code load()} runs while the bridge is being built, i.e. before the
+ * page is loaded, which is the only point at which what is added here is
+ * guaranteed to be visible to the document's own scripts.
+ *
+ * **Main frame only.** `addJavascriptInterface` reaches every frame, the
+ * gallery's sandboxed artifact iframe included. So the page's object is a
+ * document-start script that the top window alone defines, posting to a message
+ * listener that drops every other frame (iOS: `ShellViewController`).
  */
 @CapacitorPlugin(name = "ShellNav")
 public class ShellNavPlugin extends Plugin {
 
     static final String INTERFACE = "ShellAndroidInterface";
 
+    /** The message listener's name, what {@link #SHIM} posts to. */
+    static final String PORT = "shellNavPort";
+
+    /** `window.ShellAndroidInterface`, in the top window only. The arguments are coerced as the
+     *  Java bridge did; {@link #parse} reads one line for the method and one per argument. */
+    static final String SHIM = "(function(){"
+            + "if(window!==window.top)return;"
+            + "function send(){window." + PORT + ".postMessage([].join.call(arguments,'\\n'));}"
+            + "window." + INTERFACE + "={"
+            + "setBackDepth:function(depth){send('setBackDepth',depth|0);},"
+            + "setTheme:function(theme,background){send('setTheme',theme,background);},"
+            + "setImmersive:function(on){send('setImmersive',!!on);},"
+            + "setAudioFocus:function(on){send('setAudioFocus',!!on);}"
+            + "};})();";
+
     @Override
     public void load() {
         super.load();
-        getBridge().getWebView().addJavascriptInterface(this, INTERFACE);
+        WebView web = getBridge().getWebView();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            Set<String> origins = getBridge().getAllowedOriginRules();
+            WebViewCompat.addWebMessageListener(web, PORT, origins, (view, message, origin, isMainFrame, reply) -> {
+                if (isMainFrame) dispatch(parse(message.getData()));
+            });
+            WebViewCompat.addDocumentStartJavaScript(web, SHIM, origins);
+        } else {
+            // An old WebView cannot tell frames apart; keep the bars and Back working.
+            web.addJavascriptInterface(this, INTERFACE);
+        }
+    }
+
+    /** One accepted message from {@link #SHIM}. */
+    static final class Call {
+        final String method;
+        int depth;
+        boolean on;
+        String theme;
+        String background;
+
+        Call(String method) {
+            this.method = method;
+        }
+    }
+
+    /** The call a message asks for, or null for anything the shim would not send. */
+    static Call parse(String message) {
+        if (message == null) return null;
+        String[] part = message.split("\n", -1);
+        Call call = new Call(part[0]);
+        switch (part[0]) {
+            case "setBackDepth":
+                if (part.length != 2) return null;
+                try {
+                    call.depth = Integer.parseInt(part[1]);
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+                return call;
+            case "setTheme":
+                if (part.length != 3) return null;
+                call.theme = part[1];
+                call.background = part[2];
+                return call;
+            case "setImmersive":
+            case "setAudioFocus":
+                if (part.length != 2 || !(part[1].equals("true") || part[1].equals("false"))) return null;
+                call.on = part[1].equals("true");
+                return call;
+            default:
+                return null;
+        }
+    }
+
+    private void dispatch(Call call) {
+        if (call == null) return;
+        switch (call.method) {
+            case "setBackDepth": setBackDepth(call.depth); break;
+            case "setTheme": setTheme(call.theme, call.background); break;
+            case "setImmersive": setImmersive(call.on); break;
+            case "setAudioFocus": setAudioFocus(call.on); break;
+        }
     }
 
     /**
-     * Called on the WebView's JavaScript thread, never the main thread — the
-     * activity hops back for the part that touches the callback.
+     * Called on the main thread by the message listener, or on the WebView's
+     * JavaScript thread on an old WebView — the activity hops back for the part
+     * that touches the callback.
      *
      * @param depth entries the web app has pushed below the current screen; 0
      *              means the launcher screen, i.e. "the next Back is not mine".

@@ -551,4 +551,7 @@ export class ResumeSlice {
     if (cur === deadSessionId) return null;
     return this.core.sessions.get(cur)?.info.running ? cur : null;
   }
+
+  /** The id this one was reopened under at a limit reset, running or not: one hop of the chain. */
+  successorOf(id: string): string | null { return this.revivedBy.get(id) ?? null; }
 }

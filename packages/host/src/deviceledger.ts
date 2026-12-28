@@ -12,6 +12,10 @@
  * in again anyway, and a row with no token would be a device in the list that
  * can no longer do anything — a lie about who is paired.
  *
+ * Paired again, a phone names its old sign-in, and that one ends when the new one is first USED
+ * (`replaces`, `settle`), never when it is handed out: the person may still say no on the phone, which
+ * then drops the new one and keeps the old, and a reply lost on the way must not sign the phone out.
+ *
  * A row made under a name only the local network vouches for (`under`) ends by itself
  * (`deviceEndsAt`): from that moment it is as good as revoked, and the next write drops it.
  *
@@ -25,7 +29,13 @@ import { cleanDeviceRow, deviceEndsAt, deviceSeenDue, normalizeDeviceName, sortD
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
 
-interface StoredRow extends DeviceRow { tokenHash: string }
+interface StoredRow extends DeviceRow {
+  tokenHash: string;
+  /** The hash of the sign-in this one takes the place of, until it is used. */
+  replaces?: string;
+}
+
+const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
 /** Past this many rows the least recently seen is dropped on the next mint —
  *  a browser that logs in every week must not grow the file for ever. */
@@ -52,11 +62,11 @@ export class DeviceLedger {
       const seen = new Set<string>();
       for (const raw of list) {
         const row = cleanDeviceRow(raw);
-        const h = (raw as { tokenHash?: unknown })?.tokenHash;
-        if (!row || typeof h !== "string" || !/^[0-9a-f]{64}$/.test(h) || seen.has(row.id)) continue;
+        const { tokenHash: h, replaces } = (raw ?? {}) as { tokenHash?: unknown; replaces?: unknown };
+        if (!row || !isHash(h) || seen.has(row.id)) continue;
         seen.add(row.id);
         delete row.current;
-        this.rows.push({ ...row, tokenHash: h });
+        this.rows.push({ ...row, tokenHash: h, ...(isHash(replaces) ? { replaces } : {}) });
       }
     } catch { this.rows = []; }
   }
@@ -95,13 +105,42 @@ export class DeviceLedger {
 
   /** The row a token belongs to, or null. Constant-time over the whole ledger. */
   lookup(tok: string | null | undefined, now = Date.now()): DeviceRow | null {
-    if (!tok || tok.length > 256) return null;
-    const want = Buffer.from(hashToken(tok), "hex");
+    return tok && tok.length <= 256 ? this.byHash(hashToken(tok), now) : null;
+  }
+
+  /** The row whose token has this hash, or null. A hash admits nobody: `lookup` makes it from a token. */
+  private byHash(hash: string, now = Date.now()): DeviceRow | null {
+    const want = Buffer.from(hash, "hex");
     let hit: StoredRow | null = null;
     for (const r of this.rows) {
       if (timingSafeEqual(Buffer.from(r.tokenHash, "hex"), want) && !hit) hit = r;
     }
     return hit && this.live(now).includes(hit) ? publicRow(hit) : null;
+  }
+
+  /** Row `id` takes the place of the sign-in whose token has this hash, once it is used. An unknown hash is nothing. */
+  replace(id: string, hash: string): void {
+    const r = this.rows.find((x) => x.id === id);
+    const old = r && isHash(hash) ? this.byHash(hash) : null;
+    if (!r || !old || old.id === id) return;
+    r.replaces = hash;
+    this.persist();
+  }
+
+  /** Row `id` was used: the sign-in it takes the place of ends now, and what that one was to replace, if it was never used. */
+  settle(id: string): void {
+    let r = this.rows.find((x) => x.id === id);
+    if (!r?.replaces) return;
+    const gone: string[] = [];
+    while (r?.replaces) {
+      const hash: string = r.replaces;
+      delete r.replaces;
+      r = this.rows.find((x) => x.tokenHash === hash && x.id !== id);
+      if (r) gone.push(r.id);
+    }
+    this.rows = this.rows.filter((x) => !gone.includes(x.id));
+    this.persist();
+    if (gone.length) this.removed(gone);
   }
 
   /** The public row for an id, or null. */

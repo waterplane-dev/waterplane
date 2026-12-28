@@ -57,7 +57,7 @@ const testGit = (map) => async (args, cwd) => {
   catch (e) { throw new Error(String(e.stderr || e.message).trim().split("\n").pop()); }
 };
 
-function world({ map = {}, catalog = [], restarts = [], supervised = true, selfApply, selfMode, remoteLatest, other, latest = "1.0.0" } = {}) {
+function world({ map = {}, catalog = [], restarts = [], supervised = true, selfApply, selfMode, remoteLatest, other, latest = "1.0.0", ahead = { head: 2 }, date } = {}) {
   const cfg = tmp("wp-cfg-");
   const root = tmp("wp-root-");
   const pluginsDir = join(cfg, "plugins");
@@ -68,12 +68,13 @@ function world({ map = {}, catalog = [], restarts = [], supervised = true, selfA
   });
   const broadcasts = [];
   const checker = new UpdatesChecker({
-    stateDir: tmp("wp-state-"), installed: () => installedFrom(reg.entries), remoteLatest, autoCheck: () => false, onChange: (s) => broadcasts.push(s),
+    stateDir: tmp("wp-state-"), installed: () => installedFrom(reg.entries), remoteLatest, date, autoCheck: () => false, onChange: (s) => broadcasts.push(s),
     fetchCatalog: async () => catalog,
     self: {
       mode: () => selfMode ?? { kind: "tarball", dataDir: "/x", version: "1.0.0" },
       current: () => "1.0.0", latest: async () => latest, notes: async () => undefined, installed: () => ["0.9.0", "1.0.0"],
-      behind: async () => ({ behind: 2, upstream: "origin/main" }),
+      behind: async () => ({ behind: 2, upstream: "origin/main", commit: "head" }),
+      ahead: async (_root, ids) => new Map(ids.filter((c) => ahead[c]).map((c) => [c, ahead[c]])),
     },
   });
   const a = new UpdateApplier({ pluginsDir, plugins: reg, checker, git: testGit(map), restart: (r) => { restarts.push(r); return "auto"; }, supervised: () => supervised, selfApply, other });
@@ -362,6 +363,33 @@ test("a plugin installed by URL (outside the org catalogue) shows as manager-ins
   assert.equal(down.checker.status().error, undefined, "one unreadable remote never fails the check");
 });
 
+test("R-updates-020 a plugin on a desktop that waits: the tap asks GitHub for the date, is refused until the days are over, and then takes the commit that waited", async () => {
+  const DAY = 86_400_000, T0 = Date.parse("2026-12-01T09:00:00Z"); // long past by this machine's own clock
+  const r = remote("waity"), url = URL_OF("waity");
+  r.release(good({ id: "waity" }), "v1.0.0");
+  const gh = { t: T0, heard: true, asks: 0 }, at = {};
+  const w = world({ map: { [url]: r.bare }, remoteLatest: async () => ({ kind: "tag", ref: "v1.1.0", commit: at.commit }), date: { now: () => (gh.heard ? gh.t : null), ask: async () => { gh.asks++; if (gh.mute) return null; gh.heard = true; return gh.t; } } });
+  assert.equal((await w.a.apply({ kind: "plugin-install", url })).ok, true, "a first install does not wait");
+  r.release(good({ id: "waity", version: "1.1.0" }), "v1.1.0");
+  at.commit = git(r.bare, "rev-parse", "v1.1.0").trim();
+  w.checker.setWait(7);
+  for (let i = 0; i < 100 && !w.checker.status().checkedAt; i++) await new Promise((ok) => setTimeout(ok, 10));
+  const tap = (over = {}) => w.a.apply({ kind: "plugin-update", id: "waity", ...over }), ref = () => readInstallRecord(join(w.pluginsDir, "waity")).ref;
+  Object.assign(gh, { t: T0 + 6 * DAY, heard: false, asks: 0 }); // the desktop was restarted
+  gh.mute = true;
+  assert.equal((await tap()).message, "GitHub did not answer, and its date is what the days are counted by. Nothing was changed.");
+  Object.assign(gh, { mute: false, asks: 0 });
+  const no = await tap();
+  assert.equal(no.ok, false); assert.match(no.message, /waits 7 days before it takes a new version\. It first saw v1\.1\.0 on 2026-12-01.*Nothing was changed\.$/);
+  assert.equal(gh.asks, 1); assert.equal(ref(), "v1.0.0");
+  assert.match((await tap({ early: "v1.1.0@" + "0".repeat(40) })).message, /not the one you were shown any more/);
+  assert.equal(ref(), "v1.0.0");
+  gh.t = T0 + 7 * DAY;
+  const yes = await tap();
+  assert.equal(yes.ok, true, yes.message);
+  assert.equal(ref(), "v1.1.0"); assert.equal(readInstallRecord(join(w.pluginsDir, "waity")).commit, at.commit);
+});
+
 // ── review fixes ──────────────────────────────────────────────────────────
 
 test("every apply is kept as lastApply (and broadcast), a malformed target stores nothing", async () => {
@@ -493,9 +521,9 @@ test("npm install: the button installs the CHECKED version at this install's roo
 });
 
 test("checkout: due while behind its upstream; the button pulls, clears 'behind' and restarts only when code changed", async () => {
-  const restarts = [];
-  const co = world({ restarts, selfMode: { kind: "checkout", root: "/c" },
-    other: { root: () => "/c", checkout: async () => ({ ok: true, changed: true, message: "pulled 2 commits from origin/main (a → b) and rebuilt" }) } });
+  const restarts = [], ahead = { head: 2 };
+  const co = world({ restarts, ahead, selfMode: { kind: "checkout", root: "/c" },
+    other: { root: () => "/c", checkout: async () => { delete ahead.head; return { ok: true, changed: true, message: "pulled 2 commits from origin/main (a → b) and rebuilt" }; } } });
   await co.checker.check({ timer: false });
   const st = co.checker.status();
   assert.equal(st.self.behind, 2); assert.equal(st.self.upstream, "origin/main"); assert.equal(st.self.canApply, true);

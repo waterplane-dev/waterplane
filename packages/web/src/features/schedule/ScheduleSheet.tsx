@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { CalendarClock, CircleAlert, CircleCheck, CloudOff, History, Loader, Pause, Pencil, Play, Plus, Power, Repeat, SkipForward, Trash2, X } from "lucide-react";
+import { CalendarClock, CircleAlert, CircleCheck, Clock, CloudOff, History, Loader, Pause, Pencil, Play, Plus, Power, Repeat, SkipForward, Trash2, X } from "lucide-react";
 import type { HorizonBucket, Intent, RepoTarget, ScheduleEntry, SessionInfo, WindowResets } from "@waterplane/shared";
 import { repoShown, HORIZON_LABEL, SPENT_ONCE_TEXT, describeRule, hoursOpenFrom, inHours, isStandingSchedule, nextFireAt, ruleRecurs, scheduleActionText, typedName } from "@waterplane/shared";
 import { track } from "../../usage";
@@ -22,6 +22,8 @@ import { Button, Hint, Tag } from "../../kit";
 import { SHEET, TITLE } from "../../sheetNames";
 import { WaitingTabs } from "../../WaitingFrame";
 import { useClearOnNewSchedule } from "./useClearOnNewSchedule";
+import { useQueueEntries } from "../../sdk";
+import { RUN_QUEUED, queuedRuns } from "./logic";
 
 interface Props {
   repos: RepoTarget[];
@@ -268,6 +270,9 @@ export function ScheduleSheet({
     () => new Map(clocks.pendingCards.map((p) => [p.entry.id, !!p.failed])),
     [clocks.pendingCards],
   );
+  const outbox = useQueueEntries();
+  /** Rules whose "now" waits in this phone's queue. A second tap would queue a second run. */
+  const runsQueued = useMemo(() => queuedRuns(outbox), [outbox]);
   /** Ids the HOST's own listing carries — the only thing that earns a green
    *  mark. An ack says a frame was taken; the listing says it was stored. */
   const hostIds = useMemo(() => new Set(entries.map((e) => e.id)), [entries]);
@@ -551,7 +556,8 @@ export function ScheduleSheet({
         {(() => {
           const why = {
             run: sendFailed ? "the send gave up — the desktop never got it, so there is nothing there to run"
-              : queued ? "it is still in the send queue — the desktop does not have it yet" : null,
+              : queued ? "it is still in the send queue — the desktop does not have it yet"
+              : null,
             toggle: sendFailed ? "the send gave up — the desktop never got it, so there is nothing there to switch"
               : queued ? "it is still in the send queue — the desktop does not have it yet"
               : !online ? OFFLINE_TOGGLE : null,
@@ -575,7 +581,7 @@ export function ScheduleSheet({
           // none greyed. `delete` asks once (`ConfirmButton`, disarms itself).
           return (<>
             <div className="approve-opts">
-              {why.run ? null : (
+              {why.run ? null : (runsQueued.has(e.id) && !online ? <span className="act-cant act-cant-inline"><Clock size={14} /> {RUN_QUEUED}</span> :
                 <button className="approve-btn" data-hint="schedule.runnow"
                   title="Run it now. This does not use up the next scheduled run."
                   onClick={() => { track("action:schedule.runnow"); onRunNow(e.id); }}><Play size={14} /> now</button>

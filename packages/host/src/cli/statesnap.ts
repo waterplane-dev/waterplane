@@ -51,10 +51,10 @@ export const NEVER_RESTORE: ReadonlySet<string> = new Set([
   "acks.json", "intents.json", "intents-archive.jsonl", "sent.json", "deliveries.json", "peer-jobs.json",
   // Who else may connect (a revoked peer's token, the kids' device PIN), push
   // delivery (subscriptions and the key they were made with, which must stay
-  // a pair), the at-most-once list of follow-up launches, and the two latches a
+  // a pair), the at-most-once list of follow-up launches, and the latches a
   // person set on purpose: the emergency halt (absent reads as OFF, so a restore
-  // would lift one nobody lifted) and the force-a-tap rules.
-  "peers.json", "passive-pin.json", "push-subs.json", "apns-subs.json", "vapid.json", "followup-launched.json", "halt.json", "askrules.json",
+  // would lift one nobody lifted), the force-a-tap rules and the wait before new versions.
+  "peers.json", "passive-pin.json", "push-subs.json", "apns-subs.json", "vapid.json", "followup-launched.json", "halt.json", "askrules.json", "update-wait.json",
 ]);
 
 /**

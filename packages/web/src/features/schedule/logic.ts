@@ -33,3 +33,10 @@ export function spentLabel(n: number): string {
   return `the ${n} one-off${n === 1 ? " that has" : "s that have"} been and gone`;
 }
 
+/** Rules whose "now" waits in this phone's queue. One that gave up is not waiting: its button is back, and the queue strip says why. */
+export function queuedRuns(outbox: readonly Pick<OutboxEntry, "mode" | "op" | "status">[]): ReadonlySet<string> {
+  return new Set(outbox.flatMap((e) => (e.mode === "op" && e.op?.t === "schedule.run" && e.status !== "failed" ? [e.op.id] : [])));
+}
+
+/** In place of "now" while one waits (R-ui-149): each further tap would queue another run. */
+export const RUN_QUEUED = "run queued — goes when the link is back";

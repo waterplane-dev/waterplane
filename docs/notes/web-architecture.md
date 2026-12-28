@@ -252,7 +252,38 @@ A feature declares what it adds; it does not patch App:
   after a sheet and a fingerprint, and must never land on whatever is on screen by then.
   `labelFor(ctx)` words the button for THIS ask ("fill with mac · johannes", the login remembered
   for that prompt) or drops it (null), so a contributor can offer a one-tap choice beside its picker.
+- `firstScreens` — `FirstScreenDef { id, label, line?, icon, title, order?, render(onClose) }`: a screen for an app with
+  NO desktop saved, a button on Welcome (`HostSetup.tsx`, `core/FirstScreens.tsx`) below the ways to connect one. Every manifest
+  in the bundle counts: which extensions are on is a desktop's list, and there is none. `hideWhen` is not asked, a paired app
+  draws none, a passive device never. **`App` is not mounted under it**: `core()` throws, there is no socket and no `boot` has
+  run; toasts, `askConfirm`, hints and Back work. Back needs a listener of its own there, because a pop is heard by `useRoute`,
+  which is App's: `useBootBack` (`core/route/bootBack.ts`) runs the same stack and landing while Welcome is up.
+- `docks` — `DockDef { id, useShown(), render() }`: a strip in the fixed stack at the top of every screen
+  (`core/DockBar.tsx`, mounted beside `App` in `main.tsx`), for something that goes on while the person is elsewhere in the
+  app: a player. It stands under the connection, machine and session-tab strips, because it comes and goes and they do
+  not. `useShown` is a hook, called whether or not the strip is drawn, each in a component of its own. A strip is
+  `DOCK_H` (48 px) high; the height of those shown is `--ui-dock-h`, added wherever `--ui-tabs-h` is
+  (`dockPlaces.test.mjs` compares the sums), and with none shown it is `0px` and there is no element. **It stays up in
+  typing room and full screen**, at the very top, where core's own strips are hidden: they are readings, this may be the
+  only control over something still running. Every screen makes room for it, so with a session open the terminal is
+  resized once when it comes and once when it goes. A throw takes the strip away until the app is opened again, said once.
+- `turnActions` — `TurnActionDef { id, icon, title, available?(turn), run(core, { sessionId, turn }) }`: an icon button in a
+  turn's head row in the reader, before "copy turn" (`core/session/TurnActions.tsx`). None on a prompt the CLI has not
+  started, nor on a compaction's divider. `available` is asked once per turn object, because the reader re-renders every
+  second while a turn runs, so it answers from the turn alone.
+- `readerActions` — `ReaderActionDef { id, icon, menuLabel, barLabel, run(core, { sessionId, picks, from }) }`: a line in the
+  reader's long-press menu (`from: true`, the one block under the finger) and a key in its pick bar (`from: false`, the
+  picked blocks in document order; picking then ends). A `ReaderPick` is `{ turn, block, l0, l1, text }`: a text block of
+  the turn and the source lines in it. Words outside an answer (a prompt, thinking, a tool result) have no such place: no
+  line over them, and a pick there is left out, with a sentence when nothing is left. The terminal's menu and bar have
+  none. Both tables are `core/readerPoints.ts`.
 - `boot` — once on App's mount (`bootFeatures`), may return a cleanup.
+
+Three reads an extension gets beside the manifest's points, each over the one thing core already has: `micOpen()` and
+`watchMic(fn)` (`core/mic.ts`: a claim per capture in `useVoice.ts`, both engines, from the ask to the give-back),
+and `readTurns(sessionId)` (`core/session/turnsRead.ts` over `offlineCache.ts`'s `readTranscript` and `getTranscriptAt`).
+And one thing it may set: `setReaderMark(mark | null)`, the block of an answer it is at
+([the reader's anchors and its mark](web/term.md#readeranchorsts--readermarkts--which-words-of-an-answer)).
 
 `features/registry.ts` is a static list. **Nothing is lazily loaded**: sheets are opened from a
 phone on a link that may be gone, so they must already be in the bundle. `vite.config.ts` packs
@@ -424,6 +455,14 @@ stayed inside one — a change that needed `core/`, `sdk/` or `App.tsx` says whi
 class string to remember. Class composition is in node-tested `keyClass.ts`, `rowClass.ts`,
 `hintClass.ts`.
 
+**A tapped control says what became of the tap** (R-ui-149): a toast over a button that looks the same
+reads as broken. `kit/tapState.ts` holds the three moments. `useBusy` is the words while it runs
+("removing…") and drops a second tap; `useFlash` is a short receipt on the control ("checked");
+`useSent`/`markSent` outlive the component, for a send whose effect shows up much later. `CopyButton`
+is every copy button, and `tools/tapshows.test.mjs` counts the `copyText` calls that are not one. In
+the sdk, `markCmd`/`useCmdState` say whether a slash command a button sent (`/compact`, `/login`) waits
+in the phone's queue or has gone. All of them end by themselves, so a lost answer brings the button back.
+
 The first migration was render-neutral on purpose: the harness (`scripts/ui/screens.mjs` +
 `screendiff.mjs`, [testing-and-ops.md](testing-and-ops.md#the-render-gate-for-ui-refactors-scriptsuiscreensmjs-screendiffmjs)) compares the DOM and the pixels before and after. That is why `className` is written FIRST
 (React sets attributes in props order, and `outerHTML` shows it) and why there is no `type` default
@@ -456,7 +495,7 @@ points it has four more, each read through ONE core module and each contained + 
 `core/extensionPoints.ts` is the one registry reader for the first three (lazy: `features/setup` →
 `SetupSheet` → it → the registry is otherwise a cycle), so `REGISTRY_READERS` in `tools/eslint/rules.js`
 is `core/dispatch`, `sheets`, `settingsRows`, `toolbarItems`, `extensionPoints`. `core/ExtBoundary.tsx`
-wraps every extension sheet, menu line and chip. **Open sheet ids:** `Overlay` accepts
+wraps every extension sheet, menu line, chip, dock and reader button. **Open sheet ids:** `Overlay` accepts
 `feature:<manifest id>/<sheet>` (`routing.ts`'s `featureSheetId`, `FeatureSheetId`); never in
 `PERSISTED_OVERLAYS`, so a reload does not restore one. **Calls:** `pluginClient<M>(id)` →
 `core/pluginCall.ts` (the retry rule is in [plugins.md](plugins.md)). **Remembered choices:**

@@ -257,6 +257,10 @@
 .tr-xmsg-foot { padding: 0 var(--sp-12) var(--sp-8); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); }
 .tr-say { font-size: calc(var(--fs-14) * var(--ui-font, 1)); line-height: var(--lh-15); overflow-wrap: anywhere; }
 .tr-p { margin: var(--sp-8) 0; white-space: pre-wrap; }
+/* The block an extension is at (`setReaderMark`, `core/session/useReaderMark.ts`): the paragraph being read aloud. The
+   accent's own wash and nothing harder, because it moves every few seconds beside the words. The spread is the same wash,
+   so the text does not touch its edge. */
+.tr-say [data-rmark] { background: var(--accent-wash); border-radius: var(--r-6); box-shadow: 0 0 0 var(--sp-4) var(--accent-wash); }
 .tr-h { font-weight: var(--fw-semibold); margin: var(--sp-12) 0 var(--sp-4); }
 /* A document's relative link (Markdown.tsx `linkNode`): a heading jump or a
    file opened in the viewer. A button, never a relative <a>, drawn as the link
@@ -329,6 +333,9 @@
 .pull-bar-fill { display: block; height: 100%; background: var(--accent); transition: width var(--dur-fast) linear; }
 /* Fan-out kickoff strip: pinned above the Run bar, because the run's own rows
    sit below the whole repo checklist. Words first, the bar on its own line. */
+/* The run's two switches: a bare chip is accent-tinted, which reads as "on" either way. */
+.fanout-opts .row-chip { min-height: 32px; padding: var(--sp-4) var(--sp-10); background: none; color: var(--dim); border-color: var(--line); }
+.fanout-opts .row-chip.on { background: var(--pick-fill); color: var(--fg); border-color: var(--pick-edge); }
 .fanout-kick { display: flex; flex-wrap: wrap; gap: var(--sp-6); align-items: center; padding: var(--sp-8) var(--sp-12); background: var(--panel); border-top: 1px solid var(--line); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--fg); }
 .fanout-kick .grow { flex: 1; min-width: 0; }
 /* A bar that is merely PARKED at 63% and one that is filling both render as a

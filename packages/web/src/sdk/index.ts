@@ -10,9 +10,9 @@
  * feature needs it, not before.
  */
 export type {
-  ApprovalLine, ApprovalLineDef, ApprovalLineEntry, Availability, CommandDef, ImageTextReader, ConnInfo, ContributionIcon, CoreApi, DurableOp, FeatureManifest, LauncherItemCount, LauncherItemDef, LedgerSummary, MenuItemDef, SecretFillContext, SecretFillerDef, SecretFillerEntry, LedgerViewDef, LedgerViewParts, LedgerViewProps,
-  LeaveReason, MessageHandlers, QueueBacklogOpts, RepoActionDef, RepoChipCount, RepoChipDef, RepoSetupSectionDef, ReturnTo, SessionViewDef, SettingsGroupId, SettingsRowsDef, SetupRowDef, SheetDef, SheetId,
-  ToolbarItemDef, UploadApi, UploadBuf, UploadProgress,
+  ApprovalLine, ApprovalLineDef, ApprovalLineEntry, Availability, CommandDef, ImageTextReader, ConnInfo, ContributionIcon, CoreApi, DockDef, DurableOp, FeatureManifest, FirstScreenDef, LauncherItemCount, LauncherItemDef, LedgerSummary, MenuItemDef, SecretFillContext, SecretFillerDef, SecretFillerEntry, LedgerViewDef, LedgerViewParts, LedgerViewProps,
+  LeaveReason, MessageHandlers, QueueBacklogOpts, ReaderActionDef, ReaderMark, ReaderPick, RepoActionDef, RepoChipCount, RepoChipDef, RepoSetupSectionDef, ReturnTo, SessionViewDef, SettingsGroupId, SettingsRowsDef, SetupRowDef, SheetDef, SheetId,
+  ToolbarItemDef, TurnActionDef, UploadApi, UploadBuf, UploadProgress,
 } from "./types.ts";
 export { core } from "../core/api.ts";
 /** The one way to write the clipboard (`local/one-copy-path`): true when it landed; scrubs read tickets. Never for a secret. */
@@ -23,7 +23,9 @@ export { armStep, useBackStep } from "../backStep.ts";
 /** This device's preferences (`core/prefs.ts`) — read-only from a feature; the
  *  Settings sheet is their writer. */
 export { useConnStatus, watchConnStatus } from "./connStatus.ts";
-export { activeHostName } from "./hostName.ts";
+/** Another app of this phone, by its name; "cannot" in a browser and in an older app shell. */
+export { openApp, type AppOpened } from "./shellApps.ts";
+export { activeHostBase, activeHostName, otherDesktopAt, savedDesktops, savedEntries, type SavedDesktop } from "./hostName.ts";
 export { prefRef, setPref, usePref, type DevicePrefs, type PrefKey } from "../core/prefs.ts";
 /** Every date an extension prints goes through these: the person's own pattern (Settings › date format). */
 export { clockText, dateText, dateTimeText, dayText, dayTimeText, useDateFmt } from "../dateFmt.ts";
@@ -47,13 +49,15 @@ export { setInstallAllow, shellInstall, useInstallAllow, useInstallCaps, useInst
 /** This phone's download records (read-only) and the per-repo auto-download rules. */
 /** What became of an op queued with `track` (`core/queue/fireFate.ts`), outside React. */
 export { fireFateNow, watchFires } from "./fires.ts";
-export { enableBuilds, pullRules, usePullRecords, watchPullRecords, type PullRecord } from "./downloads.ts";
+export { canShareSaved, enableBuilds, pullBytes, pullRules, shareSaved, usePullRecords, watchPullRecords, type PullRecord } from "./downloads.ts";
 /** This phone's stable id (the one the desktop's install log and link log name it by). */
 export { deviceId } from "../link/linkLog.ts";
 export { deviceModel, deviceName, setDeviceName } from "../deviceInfo.ts";
 /** An extension's downloaded engine files, kept in IndexedDB for offline use (works in the APK and on plain http). */
 export { extAssets, type ExtAssets } from "./extAssets.ts";
 export { extDeviceBlobs, type ExtDeviceBlobs } from "./extDeviceBlobs.ts";
+/** The bytes of a file the desktop half offers (`api.offerFile`), for a sheet that uses them itself; a file to KEEP is `files.downloadArtifact`. */
+export { pluginFileBytes } from "./pluginFile.ts";
 export type { PluginCallResult, PluginMethods } from "@waterplane/shared";
 export { openStream, type StreamCallbacks, type StreamHandle, type StreamState, type StreamStats, type StreamStopCause } from "./stream.ts";
 export type { StreamFrame } from "@waterplane/shared";
@@ -61,12 +65,19 @@ export { ledgers, type CachedRead } from "./ledgers.ts";
 export { aimEvidence, cutByIds, evidenceCutWords, peekEvidence, useEvidenceFocus } from "./evidence.ts";
 /** A host list's rows with its read time, read as unread / empty / rows (`listRead.ts`). */
 export { listRead, type HostList, type ListRead } from "../listRead.ts";
+/** The way back to one conversation (`PluginWorkConversation`): its live session, or the archive. */
+export { conversationWay } from "../archiveOpen.ts";
+export { liveSessionFor, type ConversationDoor, type ConversationRef } from "./conversationDoor.ts";
 export { secretFillers } from "./secretFillers.ts";
 export { approvalLines } from "./approvalLines.ts";
 /** Open a URL outside the app — the one call that works in both a browser tab and the Android shell. */
 export { openExternal } from "../openExternal.ts";
+/** The button for a screen that asks to have this app's storage cleared: what is only on this phone goes to the desktop first. */
+export { KeepThings } from "../keep/KeepThings.tsx";
 // Under an ask-the-agent button: the session that button started last time (a seed's `askKey`, `lastAsk.ts`).
 export { LastAskLink } from "../LastAskLink.tsx";
+/** The app's one download button: it starts the transfer, says how far it is, and leads to where the file is. Never an `<a download>`. */
+export { DownloadButton } from "../DownloadButton.tsx";
 /** A full-resolution screenshot of the desktop, into a repo's `.claude/outbox/` or the desktop's own clipboard. */
 export { desktopScreenshot, desktopScreenshotToClipboard } from "../desktopShot.ts";
 /** Hide (or bring back) the Android shell's system bars; false where the shell cannot. */
@@ -84,5 +95,13 @@ export { hasShellTls, shellTls, shellTlsRefusal } from "./shellTls.ts";
  *  reading core's attention counts and tab dots use, so an extension's number cannot disagree with them.
  *  Pass the backend list (or null) so a shell, which has no turns, reads `done`. */
 export { sessionStatus, type SessionStatus } from "../attention.ts";
+/** Is any microphone of the app recording (`micOpen`, or told on each change by `watchMic`): a voice reading aloud pauses then. */
+export { micOpen, watchMic } from "../core/mic.ts";
+/** A session's turns outside the reader: the desktop's now, or this phone's saved copy and its age, or why there are none. */
+export { readTurns } from "./turns.ts";
+export type { TurnsRead } from "../core/session/turnsRead.ts";
+/** Marks one block of an answer in the reader, and moves the reader along with it for a person who is reading there. */
+export { setReaderMark } from "../core/session/readerMark.ts";
 export { useViewerFlag } from "./useViewerFlag.ts";
+export { markCmd, useCmdState, type CmdState } from "./useCmdState.ts";
 export { SDK_VERSION } from "./version.ts";

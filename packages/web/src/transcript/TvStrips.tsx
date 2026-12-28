@@ -11,7 +11,7 @@ import type { TvModel } from "./useTranscriptView";
 export function TvStrips({ m }: { m: TvModel }) {
   const {
     status, live, stale, liveTitle, work, shellFirstWords, now, onOpenShells, asking, onAnswer,
-    offlineAt, cachedAt,
+    offlineAt, cachedAt, rereadWords,
   } = m;
   return (
     <>
@@ -65,6 +65,7 @@ export function TvStrips({ m }: { m: TvModel }) {
           </span>
         </div>
       )}
+      {rereadWords && <div className="tr-status" role="status"><span className="tr-live-what">{rereadWords}</span></div>}
       <TvTop m={m} />
     </>
   );

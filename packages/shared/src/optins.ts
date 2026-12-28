@@ -197,11 +197,13 @@ export function optInMarkedIds(text: string): string[] {
   return ids.length === 1 ? ids : [];
 }
 
-const SECURITY_PROMPT = `Weekly security review of {repo}. Read-only: change no file, commit nothing, push nothing.
+const SECURITY_PROMPT = `Weekly security review of {repo}. Read-only for this repo: change no file, commit nothing, push nothing.
 
-1. Read what changed since the last review (\`git log --since="8 days ago" --stat\`, then the diffs that touch auth, input handling, file paths, shell/process spawning, network listeners, secrets or dependencies).
-2. Check the dependency manifests and lockfiles for new or bumped packages, install scripts and known-vulnerable versions (\`npm audit --omit=dev\` or the ecosystem's equivalent, if it runs offline-safe).
-3. Look for secrets committed by accident (keys, tokens, .env files) in the changed files.
+1. Open the newest \`.claude/outbox/security-review-*.md\`, if there is one. Say for each of its findings whether the fix is on the default branch, only on another branch (then it is still open) or missing.
+2. Read what changed since that report, or in the last 8 days without one (\`git log --since=… --stat\`, then the diffs that touch auth, input handling, file paths, shell/process spawning, network listeners, requests to addresses from outside, secrets or dependencies).
+3. Check the dependency manifests and lockfiles for new or bumped packages, install scripts and known-vulnerable versions (\`npm audit --omit=dev\` or the ecosystem's equivalent, if it runs offline-safe).
+4. Look for secrets committed by accident (keys, tokens, .env files) in the changed files.
+5. If this machine has a skill or a knowledge base for security reviews, use it: run its checks, and record there what you found or cleared, in the way it asks for. That record is the one thing you may write and commit outside this repo.
 
 Write the findings to \`.claude/outbox/security-review-<YYYY-MM-DD>.md\`: each finding with severity (high/medium/low), the file and line, why it matters, and a proposed fix as words. If nothing was found, write that and what you checked. Do not fix anything — the person decides.
 

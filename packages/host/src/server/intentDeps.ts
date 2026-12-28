@@ -18,6 +18,8 @@ import { FANOUT_CONCURRENCY } from "../fanout.js";
 import type { IntentDeps } from "../intents/manager.js";
 import {
   ORIGIN_FANOUT_FOLLOWUP,
+  ORIGIN_FANOUT_LEAD,
+  ORIGIN_FANOUT_NOTE,
   ORIGIN_FANOUT_TARGET,
   fanoutRuns,
   intentToBuildRun,
@@ -231,7 +233,7 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
         // that has just booted, and the refusal to guess a completion from
         // silence. Routed on `origin`, the same way the schedule's work-item
         // action is: the target shape is identical, the meaning is not.
-        if (i.origin === ORIGIN_FANOUT_TARGET) return ctx.fanout.runTarget(i);
+        if (i.origin === ORIGIN_FANOUT_TARGET || i.origin === ORIGIN_FANOUT_LEAD) return ctx.fanout.runTarget(i);
         // Same atomic relaunch semantics a direct create has: killing the old
         // session is part of the op, not a separate write that could be lost.
         if (typeof i.replaceSessionId === "string") ctx.sessions.kill(i.replaceSessionId, undefined, "replaced");
@@ -322,7 +324,7 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
       async deliver(i, sessionId) {
         // A fan-out follow-up types into a session the sweep already opened, with
         // the fan-out's own retry rule and its own "never guess a completion".
-        if (i.origin?.startsWith(ORIGIN_FANOUT_FOLLOWUP)) return ctx.fanout.followUpTarget(i, sessionId);
+        if (i.origin?.startsWith(ORIGIN_FANOUT_FOLLOWUP) || i.origin === ORIGIN_FANOUT_NOTE) return ctx.fanout.followUpTarget(i, sessionId);
         // Everything else is a work item, and `backlog.ts` is the one place that
         // knows what each of `deliverPrompt`'s four verdicts should say.
         return ctx.backlog.deliver(i, sessionId);
@@ -367,6 +369,8 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
       assess: (i) => ctx.assessExecutor(i),
     },
     onChange: (intent) => {
+      // A repo of a fan-out may have settled: its lead is told (`fanoutlead.ts`, folded over 4 s).
+      if (!intent || isFanoutRow(intent)) ctx.fanout?.lead.poke();
       // Six views of one store, and every client gets whichever it speaks. Each
       // old vocabulary is a filter over the same rows — which is the whole point
       // of folding the managers in, and the reason `backlog.*`, `fanout.*` and

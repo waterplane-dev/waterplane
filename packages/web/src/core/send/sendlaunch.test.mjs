@@ -58,3 +58,20 @@ test("the picker is the launch ask's own, never a fork of it", () => {
   assert.match(row, /import \{ LaunchPicker, launchOf \} from "\.\.\/LaunchPicker"/);
   assert.doesNotMatch(row, /disabled/, "a control that cannot act says why in text");
 });
+
+test("a sheet that another app opened does not send on a tap that was on its way: its first moment is deaf, every other sheet's is not", async () => {
+  const { SETTLE_MS, noteShown, settling } = await import("./settle.ts"), theirs = { prompts: ["x"], settle: true }, own = { prompts: ["x"] };
+  noteShown(theirs, 1000); noteShown(own, 1000); noteShown(theirs, 5000);
+  assert.deepEqual([settling(theirs, 1000), settling(theirs, 999 + SETTLE_MS), settling(theirs, 1000 + SETTLE_MS), settling(own, 1000), settling({ ...theirs }, 1000)], [true, true, false, false, false]);
+  const { sameSheet, sheetKeyOf } = await import("./sheetKey.ts"), drawn = { prompts: ["x"], settle: true };
+  sheetKeyOf(drawn); assert.equal(settling(drawn), true, "from the moment it is drawn"); assert.equal(settling(sameSheet(drawn, { ...drawn })), false, "what is left after a part went is the person's own");
+  assert.match(read("./SendSheetEntry.tsx"), /onSend=\{\(intent\) => \{\n {8}if \(settling\(sendSeed\)\) return false;/, "before anything of a send, and the words stay");
+});
+
+test("a seed that comes while the sheet is open starts the sheet over: its own words would go back over the seed's", async () => {
+  const { sameSheet, sheetKeyOf } = await import("./sheetKey.ts"), a = { prompts: ["one"] }, b = { prompts: ["one"] };
+  assert.equal(sheetKeyOf(a), sheetKeyOf(a)); assert.notEqual(sheetKeyOf(a), sheetKeyOf(b));
+  assert.equal(sheetKeyOf(sameSheet(a, { prompts: ["the rest"] })), sheetKeyOf(a), "a send that was cut leaves the sheet as it is");
+  const entry = read("./SendSheetEntry.tsx");
+  assert.match(entry, /<SendSheet key=\{sheetKeyOf\(sendSeed\)\}/); assert.match(entry, /setSendSeed\(sameSheet\(sendSeed, seedAfterCut\(/);
+});

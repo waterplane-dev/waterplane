@@ -35,7 +35,7 @@ export function lineToShell(s: SessionInfo, line: string): void {
   const c = core();
   c.say.track("action:shell.fromReader");
   const cant = c.launch.shellCant();
-  if (cant) { void copyText(line); c.say.toast(`${cant} — the line is copied instead`); return; }
+  if (cant) { void copyText(line).then((ok) => c.say.toast(ok ? `${cant} — the line is copied instead` : cant)); return; }
   const pair = companionToggle(s, c.world.sessions);
   let sid: string | null;
   if (pair?.to === "shell" && pair.target.running) { c.nav.attach(pair.target); sid = pair.target.id; }

@@ -27,11 +27,10 @@ export const GIT_FIX_LABEL = "fix in a new session…";
 
 /**
  * The same words onto the clipboard, for a session or a chat that is not this
- * repo's new one. The receipt is a TOAST, never the note: the note is what the
- * two buttons belong to, so writing it would take them both away.
+ * repo's new one. The button itself says "copied"; the note stays as it is: it is
+ * what the two buttons belong to, so writing it would take them both away.
  */
 export const GIT_COPY_LABEL = "copy";
-export const GIT_COPIED = "Copied: the log, with the branch, upstream and how long it ran.";
 export const GIT_COPY_FAILED = "Couldn't reach the clipboard. Select the log below instead.";
 
 /**

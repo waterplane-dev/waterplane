@@ -7,11 +7,28 @@
  * line break is a `Return` key of its own — the helper types text with a unicode string, which
  * carries no Return.
  */
-import { NAMED_KEYS, TEXT_MAX, type DesktopInput, type Modifier } from "../shared/wire.mts";
+import { NAMED_KEYS, TEXT_MAX, type DesktopInput, type DesktopOs, type DesktopStatus, type Modifier } from "../shared/wire.mts";
 
 export const MOD_ORDER: readonly Modifier[] = ["cmd", "alt", "ctrl", "shift"];
-export const MOD_GLYPH: Record<Modifier, string> = { cmd: "⌘", alt: "⌥", ctrl: "⌃", shift: "⇧" };
-export const MOD_NAME: Record<Modifier, string> = { cmd: "Command", alt: "Option", ctrl: "Control", shift: "Shift" };
+
+/** What the watched desktop calls its keys: a Mac's signs (⌘⇧5), or a PC keyboard's words
+ *  (Ctrl+Shift+5). `order` is how that system writes a chord; what is sent and stored keeps
+ *  `MOD_ORDER`. `keys` are the named keys drawn otherwise than by their name. */
+export interface KeyWords { mods: Record<Modifier, string>; names: Record<Modifier, string>; order: readonly Modifier[]; join: string; keys: Record<string, string> }
+const ANY_KEYS = { Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", PageUp: "PgUp", PageDown: "PgDn" };
+export const MAC_KEYS: KeyWords = {
+  mods: { cmd: "⌘", alt: "⌥", ctrl: "⌃", shift: "⇧" }, names: { cmd: "Command", alt: "Option", ctrl: "Control", shift: "Shift" },
+  order: MOD_ORDER, join: "", keys: { ...ANY_KEYS, Return: "↩", Backspace: "⌫", Delete: "⌦" },
+};
+const pcKeys = (cmd: string): KeyWords => {
+  const mods = { cmd, alt: "Alt", ctrl: "Ctrl", shift: "Shift" };
+  return { mods, names: mods, order: ["cmd", "ctrl", "alt", "shift"], join: "+", keys: { ...ANY_KEYS, Return: "Enter", Delete: "Del" } };
+};
+const PC_KEYS = { windows: pcKeys("Win"), linux: pcKeys("Super") };
+/** An older host does not say which system it is: the Mac's signs, as they always were. */
+export const keyWords = (os: DesktopOs | undefined): KeyWords => (os === "windows" || os === "linux" ? PC_KEYS[os] : MAC_KEYS);
+/** The held modifiers as that system writes them. */
+export const modText = (w: KeyWords, mods: readonly Modifier[]): string => w.order.filter((m) => mods.includes(m)).map((m) => w.mods[m]).join(w.join);
 
 /** A stored typing draft (`state.ts`, an older build may have written it) → the composer's one-box
  *  list. A string is kept as it is, words never trimmed away; anything else is an empty box. */
@@ -61,6 +78,14 @@ export function textEvents(s: string, held: readonly Modifier[] = [], max = TEXT
   }
   flush();
   return out;
+}
+
+/** The characters of `s` the desktop's keyboard layout has no keys for, each once. None when the
+ *  desktop named no layout (macOS and Windows type any text). */
+export function untypeable(s: string, keyboard: DesktopStatus["keyboard"]): string[] {
+  if (!keyboard) return [];
+  const known = new Set([...keyboard.chars, "\n", "\r", "\t"]);
+  return [...new Set(s.normalize("NFC"))].filter((c) => !known.has(c));
 }
 
 /** The key row, in the terminal key row's order and words, plus Backspace (a desktop has no

@@ -727,6 +727,9 @@ export interface FanoutRun {
   /** Set once every target reached a terminal status. */
   finishedAt?: number;
   targets: FanoutTarget[];
+  /** The run's lead: one more session that reads and steers the targets. Never one of
+   *  `targets`, and never what `finishedAt` waits for. Absent = this run has none. */
+  lead?: Pick<FanoutTarget, "sessionId" | "status" | "error">;
   /**
    * Follow-up instructions typed into the run's EXISTING sessions afterwards
    * (newest last) — a sweep is rarely one prompt ("...now commit that"), and

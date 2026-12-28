@@ -172,7 +172,7 @@
   height: 100%;
   overflow: auto;
   padding: var(--sp-24) var(--sp-16) calc(24px + env(safe-area-inset-bottom));
-  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px));
+  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--sp-14);
@@ -208,7 +208,7 @@
    answers ("did my tap do anything?") is asked from whatever view the tap
    was made in. Pointer-events off — it must never eat a tap of its own. */
 .net-activity {
-  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px)); left: 0; right: 0; z-index: 60;
+  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px)); left: 0; right: 0; z-index: 60;
   display: flex; flex-direction: column; align-items: center;
   pointer-events: none;
 }
@@ -416,7 +416,7 @@
   min-height: 0; height: 100%; overflow-y: auto;
   align-items: flex-start;
   padding: var(--sp-24) var(--sp-16) calc(24px + env(safe-area-inset-bottom));
-  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px));
+  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px));
 }
 .auth-card { margin: auto; }
 

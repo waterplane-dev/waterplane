@@ -50,7 +50,7 @@ export function nf(n: number): string {
 
 /**
  * A path shortened in the MIDDLE to at most `max` characters, keeping the
- * filename whole when it fits: `packages/…/wp-secret.mjs`. The first directory
+ * filename whole when it fits: `packages/…/sessions.ts`. The first directory
  * is kept next (where in the tree), then the directories nearest the file,
  * then more from the front. A filename too long by itself is cut in its own
  * middle; a string with no `/` is cut in the middle. The caller puts the full

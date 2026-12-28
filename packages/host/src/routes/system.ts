@@ -12,6 +12,7 @@ import { cliHealth } from "../clihealth.js";
 import { backendInfos, recheckUnavailableBackends } from "../backends/index.js";
 import { evictLocalModel, localRtWatch } from "../localrt.js";
 import { BUSY_SENTENCE } from "../updates/apply.js";
+import { MAX_WAIT_DAYS } from "../updates/wait.js";
 import type { HostCtx, Route, RouteSpec, RouteTable } from "./types.js";
 
 /**
@@ -200,6 +201,13 @@ const onUpdatesCheck: Route<"updates.check"> = (a) => {
     void a.c.pluginUpdates.check().then((ran) => { if (!ran) a.c.send(a.ws, { t: "updates.status", status: a.c.pluginUpdates.status() }); });
 };
 
+/** The switch "wait before new versions": this desktop's own, answered by the status broadcast. A length it does not take changes nothing and is answered with what holds. */
+const onUpdatesWait: Route<"updates.wait"> = (a) => {
+    const { days } = a.msg;
+    if (Number.isInteger(days) && days >= 0 && days <= MAX_WAIT_DAYS) a.c.pluginUpdates.setWait(days);
+    else a.c.send(a.ws, { t: "updates.status", status: a.c.pluginUpdates.status() });
+};
+
 /**
  * Durable (at-most-once per ackId): it changes the machine. The ack means STARTED; the outcome comes
  * back as `updates.result` on the asking socket (the receipt of a self update also rides
@@ -301,7 +309,7 @@ const onPluginAction: Route<"plugin.action"> = (a) => {
 // NOT durable, not contained: a live question, answered to the asking socket only (`pluginrpc.ts`).
 /** Who sent a `plugin.call`: the socket's tier, and the paired device's name when its token named one.
  *  A passive (kids') row says so (`scope`, plugin API 2.9): only an UNLOCKED one has a socket at all, and
- *  a plugin holding credentials refuses it — the vault does (`viewgate.mts`'s `gatedHandle`). */
+ *  a plugin holding credentials refuses it. */
 export function callerOf(kind: PeerKind | undefined, deviceId: string | undefined | null, ledger: { get(id: string): { name: string; scope?: string } | null }): PluginCaller {
   const id = deviceId ?? null;
   const row = id ? ledger.get(id) : null;
@@ -518,6 +526,7 @@ export const systemRoutes: RouteTable = {
   "update.apply": onUpdateApply,
   "updates.get": onUpdatesGet,
   "updates.check": onUpdatesCheck,
+  "updates.wait": onUpdatesWait,
   "updates.apply": onUpdatesApply,
   "usage.get": onUsageGet,
   "usage.refresh": onUsageRefresh,

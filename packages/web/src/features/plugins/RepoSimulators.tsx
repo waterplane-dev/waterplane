@@ -12,14 +12,17 @@ import { useStore } from "../../sdk";
 import { allPlugins } from "./store";
 import { tilePlugins } from "./PluginTiles";
 import { setTileRepo } from "./tileActions";
+import { useAskedSwitches } from "./TileRepos";
 
 export function RepoSimulators({ repo }: { repo: RepoTarget }) {
   const list = tilePlugins(useStore(allPlugins));
   const [said, setSaid] = useState<Record<string, string>>({});
-  if (list.length === 0) return null;
   const at = repo.worktreePath;
+  const { waiting, ask } = useAskedSwitches((id) => !!list.find((p) => p.manifest.id === id)?.tile?.repos?.includes(at));
+  if (list.length === 0) return null;
   const flip = async (id: string, on: boolean) => {
-    const why = await setTileRepo(id, at, on);
+    if (id in waiting) return;
+    const why = await ask(id, on, () => setTileRepo(id, at, on));
     setSaid((s) => { const n = { ...s }; if (why) n[id] = why; else delete n[id]; return n; });
   };
   return (
@@ -31,7 +34,7 @@ export function RepoSimulators({ repo }: { repo: RepoTarget }) {
         const on = !!p.tile?.repos?.includes(at);
         return (
           <SetSwitch key={id} label={p.tile?.title ?? p.manifest.name} icon={MonitorSmartphone} on={on}
-            onChange={() => void flip(id, !on)}>
+            state={id in waiting ? (waiting[id] ? "turning on…" : "turning off…") : undefined} onChange={() => void flip(id, !on)}>
             {said[id] && <SetWarn>{said[id]}</SetWarn>}
           </SetSwitch>
         );

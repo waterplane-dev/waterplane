@@ -97,3 +97,11 @@ test("the cut: one function for the waiting chip's number and its rows, and for 
   assert.deepEqual(appsCut(all, { kind: "waiting" }, new Set(["b"])), [b]);
   assert.deepEqual(appsCut(all, { kind: "repo", repo: "B" }, new Set()), [b, c]);
 });
+
+test("an app an extension handed over: the headline never promises it goes on by itself, and no fix is the switch", () => {
+  const row = { pkg: "x.y", label: "Handed", allowed: false, tapOnly: true, buildId: "l_9", note: "" };
+  const r = readiness(null, [row], ph({ allow: ["x.y"], sources: null })).find((c) => c.pkg === "x.y");
+  assert.equal(appHeadline(r), "never by itself: each version waits for your tap");
+  assert.notEqual(fixFor(r), "allow-app");
+  assert.match(r.checks.find((c) => c.id === "switch").text, /an extension hands it over/);
+});

@@ -19,7 +19,7 @@
 // that), so a new guard is a decision about when it runs, not a default.
 // Measured, and the reasoning: docs/notes/testing-and-ops.md#guards-before-the-push
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,6 +39,7 @@ export const GUARDS = [
   { test: "webshape", tier: "edit", paths: [...WEB, ...EXT] },
   { test: "webshapesplits", tier: "edit", paths: [...WEB, ...EXT] },
   { test: "webshapemarkup", tier: "edit", paths: [...WEB, ...EXT] },
+  { test: "tapshows", tier: "edit", paths: [...WEB, ...EXT, "tools/tapshows.test.mjs"] },
   { test: "webmove", tier: "edit", paths: ["tools/webmove.mjs", "tools/webmove.test.mjs", "tools/eslint/boundaries.js"] },
   { test: "vscodeshell", tier: "edit", paths: [...WEB, ...EXT, "tools/vscodeshell.test.mjs"] },
   { test: "cssshape", tier: "edit", paths: ["packages/web/src/styles.css", "packages/web/src/styles/**", "tools/csssource.mjs"] },
@@ -86,8 +87,6 @@ export const GUARDS = [
   { test: "reqshape", tier: "edit", paths: ["tools/reqshape.mjs", "docs/requirements/**"] },
   { test: "decisions", tier: "edit", paths: ["tools/decisions.mjs", "docs/decisions/**", "docs/requirements/**"] },
   { test: "flakyrate", tier: "edit", paths: ["tools/flakyrate.mjs", "scripts/run-e2e.mjs"] },
-  { test: "vaultcoverage", tier: "edit", paths: ["tools/vaultcoverage.mjs"] },
-  { test: "vaultconsent", tier: "edit", paths: ["packages/extensions/vault/host/**", "tools/vaultconsent.test.mjs"] },
   { test: "repohealth-habits", tier: "edit", paths: ["tools/repohealth/metrics/habits.mjs", "tools/repohealth/metrics/workspace.mjs", "tools/repohealth/git.mjs"] },
   { test: "repohealth-native", tier: "edit", paths: ["tools/repohealth/metrics/native.mjs", "packages/shared/src/repohealthnative.ts"] },
   { test: "repohealth-python", tier: "edit", paths: ["tools/repohealth/packs/python.mjs", "tools/repohealth/lang/python-*.mjs"] },
@@ -104,14 +103,13 @@ export const GUARDS = [
   { test: "appglossary", tier: "commit", paths: [...WEB, ...EXT, "README.md", "docs/guide.md", "tools/appglossary.baseline.json", "tools/glossaryscan.mjs"] }, // needs typescript; the whole-app journey spec's glossary (D1)
   { test: "wherefind", tier: "commit", paths: ["packages/web/src/doors/**", "README.md", "tools/wherefind.mjs"] }, // README "Where do I find" table equals the door registry (D10)
   { test: "appdoors", tier: "commit", paths: ["packages/web/src/doors/**", "packages/web/src/routing.ts", "packages/web/src/sheetNames.ts", "tools/appdoors.baseline.json"] }, // runs the web TypeScript (type stripping): door label vs title (D1)
-  { test: "vaultglossary", tier: "commit", paths: ["packages/extensions/vault/web/**", "packages/extensions/vault/README.md", "tools/vaultglossary.baseline.json"] }, // needs typescript
   { test: "apppins", tier: "commit", paths: WEB },
   { test: "assesspins", tier: "commit", paths: WEB },
   { test: "pulllinkpins", tier: "commit", paths: WEB },
   { test: "sendpins", tier: "commit", paths: WEB },
   { test: "transcriptpins", tier: "commit", paths: WEB },
   { test: "importcycles", tier: "commit", paths: ["packages/**"] },
-  { test: "iosupdateverify", tier: "commit", paths: ["packages/app/ios/App/App/ShellUpdatePlugin.swift", "packages/app/ios/App/App/ShellViewController.swift", "packages/app/ios/test/**", "packages/web/src/webUpdate.ts", "packages/web/src/updateTrust.ts", "tools/iosupdateverify.test.mjs"] }, // spawns swiftc (~10 s, macOS only): the iOS OTA bundle check against Node signatures
+  { test: "iosupdateverify", tier: "commit", paths: ["packages/app/ios/App/App/ShellUpdatePlugin.swift", "packages/app/ios/App/App/ShellViewController.swift", "packages/app/ios/test/**", "packages/app/android/app/src/test/resources/update-ask-words.json", "packages/web/src/webUpdate.ts", "packages/web/src/updateTrust.ts", "tools/iosupdateverify.test.mjs"] }, // spawns swiftc (~10 s, macOS only): the iOS OTA bundle check against Node signatures
   { test: "spenderssplit", tier: "commit", paths: HOST },
   { test: "hostsplitpins", tier: "commit", paths: HOST },
   { test: "deliverclock", tier: "commit", paths: ["packages/host/src/deliver.ts", "packages/host/src/deliver/**", "packages/host/src/waitclock.ts"] },
@@ -130,7 +128,7 @@ export const GUARDS = [
   { test: "portholder", tier: "commit", paths: ["scripts/lib-portholder.mjs"] },
   { test: "stublogo", tier: "commit", paths: ["scripts/media/**", "scripts/claude-stub-tui.mjs"] },
   { test: "uiencode", tier: "commit", paths: ["scripts/ui/**"] },
-  { test: "withtmp", tier: "commit", paths: ["scripts/with-tmp.mjs", "scripts/lib-testtmp.mjs"] },
+  { test: "withtmp", tier: "commit", paths: ["scripts/with-tmp.mjs", "scripts/lib-testtmp.mjs", "scripts/lib-testhang.mjs"] },
   { test: "plugintestkit", tier: "push", paths: [], why: "imports the testkit, which loads @waterplane/shared's dist" },
   { test: "backendparity", tier: "push", paths: [], why: "renders the descriptors from packages/host/dist" },
 
@@ -152,6 +150,14 @@ export const GUARDS = [
   { test: "repohealth-ownbackfill", tier: "push", paths: [], why: "git repos, worktrees and child processes, and shared's dist" },
   { test: "rune2e", tier: "push", paths: ["scripts/run-e2e.mjs"], why: "spawns run-e2e.mjs, whose lib-brand imports shared/dist" },
 ];
+
+// A guard over ONE extension's own files is listed in that extension's `guards.json` (the same rows), so a
+// private extension's guards leave the public tree together with its folder.
+const EXT_DIR = join(REPO_ROOT, "packages/extensions");
+for (const id of existsSync(EXT_DIR) ? readdirSync(EXT_DIR).sort() : []) {
+  const f = join(EXT_DIR, id, "guards.json");
+  if (existsSync(f)) GUARDS.push(...JSON.parse(readFileSync(f, "utf8")).guards);
+}
 
 const TIER_RANK = { edit: 0, commit: 1, push: 2 };
 

@@ -8,7 +8,7 @@ import { CantInline } from "./Unavailable";
 import { Button, Hint } from "./kit";
 import { openExternal } from "./openExternal";
 import { showToast } from "./toast";
-import { LEASE_RENEW_MS, checksState, checksWords, mergeMethod, pickedMethod, prActionFailWords, reviewWords } from "./prCardLogic";
+import { LEASE_RENEW_MS, type PrActed, applyActed, checksState, checksWords, mergeMethod, pickedMethod, prActionFailWords, reviewWords } from "./prCardLogic";
 import { randId } from "./randId";
 
 /** One failing check's log (or its page), shown under the card until closed. */
@@ -32,6 +32,9 @@ export function PrCard({ repoId, rules }: { repoId: string; rules: BranchRules }
   const [method, setMethod] = useState<MergeMethod | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const holder = useRef(`phone-${randId(11)}`);
+  const [acted, setActed] = useState<PrActed[]>([]);
+  const readAt = useRef<number | undefined>(undefined);
+  readAt.current = doc?.at;
 
   const lease = useCallback(async () => {
     try { setDoc(await api.prLease(repoId, holder.current)); setErr(null); }
@@ -44,10 +47,12 @@ export function PrCard({ repoId, rules }: { repoId: string; rules: BranchRules }
   }, [lease]);
 
   /** Run one action and say what came back, in a toast and in the note. */
-  async function act(key: string, run: () => Promise<PrActionResult>, fallback: string) {
+  async function act(key: string, run: () => Promise<PrActionResult>, fallback: string, done?: { n: number } & ({ closed: true } | { autoMerge: boolean })) {
+    if (busy === key) return;
     setBusy(key);
     try {
       const r = await run();
+      if (r.ok && done) setActed((a) => [...a, { ...done, since: readAt.current }]);
       const words = r.ok ? (r.output ?? fallback) : (r.error ?? "The desktop refused.");
       setNote(words);
       showToast(words.split("\n")[0] ?? words);
@@ -75,7 +80,7 @@ export function PrCard({ repoId, rules }: { repoId: string; rules: BranchRules }
     setBusy(null);
   }
 
-  const prs = doc?.prs;
+  const prs = applyActed(doc?.prs, doc?.at, acted);
   const allowed = rules.allowedMerge;
   const use = mergeMethod(rules, method);
   return (
@@ -117,8 +122,8 @@ export function PrCard({ repoId, rules }: { repoId: string; rules: BranchRules }
                 <GitMerge size={14} /> {busy === `merge-${pr.number}` ? "merging…" : use ? `Merge (${use})` : "Merge"}
               </Button>
               {rules.autoMerge && (
-                <Button title="merge by itself once every check is green" onClick={() => { void act(`auto-${pr.number}`, () => api.prAutoMerge(repoId, pr.number, !pr.autoMerge, pickedMethod(rules, method)), pr.autoMerge ? "Merge when green is off." : "Merge when green is on."); }}>
-                  Merge when green: {pr.autoMerge ? "on" : "off"}
+                <Button title="merge by itself once every check is green" onClick={() => { void act(`auto-${pr.number}`, () => api.prAutoMerge(repoId, pr.number, !pr.autoMerge, pickedMethod(rules, method)), pr.autoMerge ? "Merge when green is off." : "Merge when green is on.", { n: pr.number, autoMerge: !pr.autoMerge }); }}>
+                  {busy === `auto-${pr.number}` ? "switching…" : `Merge when green: ${pr.autoMerge ? "on" : "off"}`}
                 </Button>
               )}
               <Button title="open this pull request on GitHub" onClick={() => { if (!openExternal(pr.url)) showToast("That link is not a web link."); }}>
@@ -126,8 +131,8 @@ export function PrCard({ repoId, rules }: { repoId: string; rules: BranchRules }
               </Button>
               <ConfirmButton title={`close #${pr.number} without merging`} confirmTitle={`tap again to close #${pr.number}`}
                 confirm={<><X size={14} /> sure?</>}
-                onConfirm={() => { void act(`close-${pr.number}`, () => api.prClose(repoId, pr.number), "Closed.") }}>
-                <X size={14} /> Close
+                onConfirm={() => { void act(`close-${pr.number}`, () => api.prClose(repoId, pr.number), "Closed.", { n: pr.number, closed: true }) }}>
+                <X size={14} /> {busy === `close-${pr.number}` ? "closing…" : "Close"}
               </ConfirmButton>
             </div>
             {pr.blockedBy && <CantInline>{pr.blockedBy}</CantInline>}

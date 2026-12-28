@@ -21,6 +21,9 @@ the `web-numbers` skill. This folder is WHICH session it is about and its two do
   the context sheet; Back returns. A session whose repo the desktop does not list gets the Setup
   door as a sentence (`setupCant`), never a greyed button. Beside them the sheet draws
   `CarriedSection.tsx` (what the first request carried), off the same `GET /api/context` doc.
+- The "auto-compact has stopped here" card (R-token-stats-016): `logic.ts`'s `compactOverdue`
+  over the same doc, drawn directly under the row that holds the sheet's one
+  `/compact`. The only panel between the charts, because it is about that button.
 - Track ids: `action:session.context`, `action:ctx.compact`, `action:ctx.setup`, `action:ctx.tokens`.
 
 **Reads from core**: `world.sessions/active/backends/sessionRepo/sessionRowTitle/sessionCan/

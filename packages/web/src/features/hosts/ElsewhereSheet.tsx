@@ -7,7 +7,8 @@
  * switch button. Nothing switches until a tap. Each alert has `done` (and the card `all done`), asked
  * of THAT desktop (`markElsewhereDone`) — clearing it needs no switch.
  */
-import { ArrowLeftRight, Check, CircleDot, KeyRound, MonitorDot, MonitorOff, Server } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeftRight, Check, CircleDot, KeyRound, Loader, MonitorDot, MonitorOff, Server } from "lucide-react";
 import { Sheet } from "../../Sheet";
 import { realHosts } from "../../hosts";
 import { agoText } from "../../format";
@@ -46,6 +47,14 @@ export function ElsewhereSheet() {
 
 function HostCard({ row, now }: { row: ElsewhereRow; now: number }) {
   const name = row.host.name;
+  // Ids asked of that desktop and not yet answered (it can take seconds).
+  const [sending, setSending] = useState<ReadonlySet<string>>(() => new Set());
+  const done = (ids: string[]) => {
+    const fresh = ids.filter((id) => !sending.has(id));
+    if (!fresh.length) return;
+    setSending((s) => new Set([...s, ...fresh]));
+    void markElsewhereDone(row.host.id, fresh).finally(() => setSending((s) => new Set([...s].filter((id) => !fresh.includes(id)))));
+  };
   if (row.state !== "waiting") {
     const Icon = row.state === "signedOut" ? KeyRound : MonitorOff;
     return (
@@ -77,8 +86,9 @@ function HostCard({ row, now }: { row: ElsewhereRow; now: number }) {
           <Button onClick={() => switchHost(row.host.id)}><ArrowLeftRight size={ICON} /> switch to {name}</Button>
           {s.attention.items.length > 1 && (
             <ConfirmButton className="key" confirm={`mark all ${s.attention.items.length} done on ${name}?`}
-              onConfirm={() => void markElsewhereDone(row.host.id, s.attention.items.map((i) => i.id))}>
-              <Check size={ICON} /> all done
+              onConfirm={() => done(s.attention.items.map((i) => i.id))}>
+              {s.attention.items.every((i) => sending.has(i.id))
+                ? <><Loader size={14} className="spin" /> marking…</> : <><Check size={ICON} /> all done</>}
             </ConfirmButton>
           )}
         </div>
@@ -92,7 +102,9 @@ function HostCard({ row, now }: { row: ElsewhereRow; now: number }) {
               <RowSub className="dim">{itemWord(i)} · {agoText(now - i.ts)} · tap to switch and {open ? "open it" : "see it"}</RowSub>
             </Row>
             <div className="row-acts">
-              <Button aria-label={`mark ${i.title} done on ${name}`} onClick={() => void markElsewhereDone(row.host.id, [i.id])}>done</Button>
+              <Button aria-label={`mark ${i.title} done on ${name}`} onClick={() => done([i.id])}>
+                {sending.has(i.id) ? <><Loader size={14} className="spin" /> marking…</> : "done"}
+              </Button>
             </div>
           </Row>
         );

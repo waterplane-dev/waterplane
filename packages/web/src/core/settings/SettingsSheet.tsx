@@ -64,6 +64,7 @@ import {
   AppearanceRows, OfflineRows, WritingRows, type InstallFacts, type ReconnectFacts, type VoiceFacts,
 } from "./SettingsGroups.tsx";
 import { Button } from "../../kit/Button";
+import { useBusy, useFlash } from "../../kit/tapState";
 import { SetNote, SetWarn } from "../../SettingsKit";
 
 /**
@@ -305,8 +306,10 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
   const setLaunchOpt = c.launch.setOpt;
   const launchAsk = usePref("launchAsk");
   const closeWhenDone = usePref("closeWhenDone");
+  const closeFinished = usePref("closeFinished");
   const confirmClose = usePref("confirmClose");
   const localSessions = usePref("localSessions");
+  const [noticeReset, flashNotice] = useFlash();
   return (
     <>
       {/* Rendered ONLY once this desktop has said what it can launch
@@ -466,26 +469,44 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
         note="Prompts that run on their own: on a clock, every week, or around a usage window."
       />
 
-      {/* **Automatic sessions stay open unless asked.** The session a fired
-          backlog or scheduled item opens used to close itself once done; the
-          person chose OFF as the default, with a per-row answer on the
-          backlog that wins either way. Synced, and read by the HOST — the
-          desktop is the one place it acts. */}
+      {/* **Finished sessions close themselves** (R-sessions-076), any session,
+          ON by default. What counts as "something left" is the host's ladder
+          (`backlog/backlogfinished.ts`); this names it in the same words. */}
       <SetSwitch
-        id="close-when-done" label="close automatic sessions when done" icon={DoorClosed}
+        id="close-finished" label="close finished sessions" icon={DoorClosed}
+        on={closeFinished}
+        onChange={() => { track("action:closeFinished.toggle"); setPref("closeFinished", !closeFinished); }}
+        note={closeFinished
+          ? <>On: a session that is done, with nothing left in it, closes itself after 2 quiet hours (the desktop's default). It stays under “Recently closed” and reopens where it left off.</>
+          : <>Off: finished sessions stay open until you close them{closeWhenDone ? ", except the automatic ones below" : ""}.</>}
+        more={<>
+          <p><b>What keeps a session open.</b> A question or a box waiting for you, a last answer you have not opened yet, a star or a follow-up flag, a running turn, agent or background shell, work queued for it, work that failed, a usage limit, words typed and not sent, a repeating job it set up, or somebody looking at it.</p>
+          <p><b>What it cannot see.</b> A last message that lists open points without asking you anything looks finished. Flag such a session for follow up to keep it.</p>
+          <p><b>Fan-outs.</b> A repo's session closes even if you have not opened its answer: the lead reads it. It can still read that answer afterwards, and words the lead sends open it again. The lead itself stays open while a repo is still working.</p>
+          <p><b>One backlog item, kept.</b> “Keep open” on a backlog item keeps its session open here too.</p>
+        </>}
+      />
+
+      {/* **Automatic sessions, sooner.** The session a fired backlog or
+          scheduled item opens can close ten minutes after its work; OFF by
+          default, with a per-row answer on the backlog that wins either way.
+          Synced, and read by the HOST — the desktop is the one place it acts. */}
+      <SetSwitch
+        id="close-when-done" label="close automatic sessions sooner" icon={DoorClosed}
         on={closeWhenDone}
         onChange={() => { track("action:closeWhenDone.toggle"); setPref("closeWhenDone", !closeWhenDone); }}
         note={closeWhenDone
           ? <>On: a session that a backlog or scheduled item opened closes itself once its work is done and it has sat idle for 10 minutes (the desktop's default). Its conversation stays under “Recently closed” and reopens where it left off.</>
-          : <>Off: a session that a backlog or scheduled item opened stays open until you close it, so you can read it and carry on in it.</>}
+          : <>Off: a session that a backlog or scheduled item opened {closeFinished ? "closes like any other finished session" : "stays open until you close it"}.</>}
         more={<>
           <p><b>Which sessions this covers.</b> Only the ones {BRAND.name} opens for work you queued: a backlog item (whether the backlog fired it or you tapped fire), each run of a scheduled item, a prompt an agent posted for later, and the session that continues one of these after a usage limit. Their titles start with “backlog ·”.</p>
-          <p><b>Never closed by this.</b> Sessions you open yourself, the backlog's “open a session here”, one prompt sent to several repos, a launch you queued for later, and anything you reopened from “Recently closed”.</p>
+          <p><b>Fewer things hold it.</b> A star, an answer you have not opened, words typed and not sent or a repeating job do not keep one of these open. “Keep open” on its backlog item does.</p>
+          <p><b>Not covered by this one.</b> Sessions you open yourself, the backlog's “open a session here”, one prompt sent to several repos, a launch you queued for later, and anything you reopened from “Recently closed”.</p>
           <p><b>What “done” means.</b> The turn has ended and the idle wait (10 minutes by default) has passed with nobody watching it on a phone, no background agent and no background shell still running under it. A session waiting on your answer is never closed.</p>
           <p><b>One item, its own answer.</b> Open a row on the backlog (or use the choice under “To” when you schedule one) to say “keep open” or “close when done” for that item only; it wins over this switch.</p>
           <p><b>What a slot is.</b> The desktop runs at most 3 automatic sessions at the same time (the default; <code>{envName("BACKLOG_SESSIONS")}</code> on the desktop changes it). A “backlog ·” session holds one of those slots only while it is working (a turn running, a box waiting on you, a background shell or agent still going); finished and idle, it holds none, even left open. The backlog's “open a session here” counts the same way. Sessions you open yourself never do.</p>
           <p><b>Why there is a limit.</b> Every session is a real <code>claude</code> process on your desktop, using its memory and your account's usage. Without a limit, a desktop that comes back after a few days with a pile of due items would start them all inside a minute.</p>
-          <p><b>Leaving sessions open does not stop queued work.</b> With this switch off, finished sessions stay open for you to read, and the next backlog or scheduled item still starts as soon as fewer than 3 are working. When all 3 are working, it waits and says “waiting for a free slot”; a slot frees itself when one goes idle, and “close one to make room” lists the working ones if you want to stop one sooner.</p>
+          <p><b>Leaving sessions open does not stop queued work.</b> A finished session that is still open takes no slot, and the next backlog or scheduled item still starts as soon as fewer than 3 are working. When all 3 are working, it waits and says “waiting for a free slot”; a slot frees itself when one goes idle, and “close one to make room” lists the working ones if you want to stop one sooner.</p>
         </>}
       />
 
@@ -524,11 +545,11 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
           was agreed to, or to hand the phone to somebody who has agreed
           to nothing. Clearing it starts nothing and refuses nothing. */}
       <SetAction
-        id="hosted-notice" label="show the hosted-model notice again" icon={RotateCw}
+        id="hosted-notice" label={noticeReset ? "notice will show again" : "show the hosted-model notice again"} icon={RotateCw}
         onClick={() => {
           track("action:hostedAck.reset");
           clearHostedAck();
-          showToast("hosted-model notice reset — the next hosted launch will show it again");
+          flashNotice();
         }}
         note="The first session on a model that runs on somebody else's server stops once and says what that means."
         more={<p>After you accept, it stays out of the way. Local models and Claude Code never show it.</p>}
@@ -544,6 +565,19 @@ function ConnectionRows({ redial }: { redial(): void }) {
   const authState = c.conn.info.auth;
   const status = c.conn.status;
   const lanPw = useStore(lanPwDraft);
+  // A password change is answered by a new `auth.state`; until that object replaces the one at the tap, it is still on its way.
+  const [recent, flash] = useFlash(6000);
+  const [asked, setAsked] = useState<{ auth: typeof authState; waiting: string; done: string } | null>(null);
+  const pwSaid = recent && asked ? (asked.auth === authState ? asked.waiting : asked.done) : null;
+  const sendPassword = (frame: Parameters<typeof c.conn.liveSend>[0], toast: string, waiting: string, done: string): boolean => {
+    if (!c.conn.liveSend(frame, toast)) return false;
+    setAsked({ auth: authState, waiting, done });
+    flash();
+    return true;
+  };
+  const [loggingOut, runLogout] = useBusy();
+  const [pushed, flashPushed] = useFlash();
+  const [pushedN, setPushedN] = useState(0);
   return (
     <>
       {authState.canManage ? (
@@ -561,23 +595,30 @@ function ConnectionRows({ redial }: { redial(): void }) {
             />
             {/* A password shorter than four characters is refused in
                 words, where a grey button used to say it silently. */}
-            {lanPw.length >= 4 ? (
+            {pwSaid ? (
+              <span className="set-cant-why">{pwSaid}</span>
+            ) : lanPw.length >= 4 ? (
               <Button
                 variant="primary"
-                onClick={() => { c.conn.send({ t: "auth.set", password: lanPw }); lanPwDraft.set(""); showToast(authState.enabled ? "password changed" : "password set"); }}
+                onClick={() => {
+                  const had = authState.enabled;
+                  if (sendPassword({ t: "auth.set", password: lanPw }, "sending the password to the desktop", "saving…", had ? "password changed" : "password set")) lanPwDraft.set("");
+                }}
               >{authState.enabled ? "change" : "set password"}</Button>
             ) : (
               <span className="set-cant-why">{lanPw.length === 0 ? "type a password of at least four characters" : "at least four characters"}</span>
             )}
-            {authState.enabled && (
-              <Button variant="danger" onClick={() => { c.conn.send({ t: "auth.clear" }); showToast("password cleared — LAN blocked"); }}>clear</Button>
+            {!pwSaid && authState.enabled && (
+              <Button variant="danger" onClick={() => void sendPassword({ t: "auth.clear" }, "asking the desktop to clear the password", "clearing…", "password cleared — LAN blocked")}>clear</Button>
             )}
           </div>
         </SetCustom>
       ) : (
         <SetAction
-          id="lan-logout" label="log out this device" icon={Lock}
-          onClick={async () => { await api.auth.logout(); redial(); }}
+          id="lan-logout" label={loggingOut === null ? "log out this device" : "logging out…"} icon={Lock} busy={loggingOut !== null}
+          onClick={() => void runLogout(async () => {
+            try { await api.auth.logout(); redial(); } catch (e) { showToast(`not logged out: ${(e as Error)?.message || "no answer"}`); }
+          })}
           note="Connected over the local network (authenticated). The password is managed from the desktop or a Tailscale connection."
         />
       )}
@@ -594,11 +635,11 @@ function ConnectionRows({ redial }: { redial(): void }) {
       {/* Was `disabled` with the reason in a `title` — invisible on a
           phone, which is the thing this app does not do. */}
       <SetAction
-        id="sync-push" label="use this device's copy" icon={CloudUpload}
+        id="sync-push" label={!pushed ? "use this device's copy" : pushedN ? `sending ${pushedN} setting${pushedN === 1 ? "" : "s"}` : "nothing to push"} icon={CloudUpload}
         cant={status !== "open" ? "no connection to the host right now" : undefined}
         onClick={() => {
-          const n = pushAllSettings();
-          showToast(n ? `pushing ${n} setting${n === 1 ? "" : "s"} from this device` : "nothing to push");
+          setPushedN(pushAllSettings());
+          flashPushed();
         }}
         note="Makes this device's copy the one every other client gets. The newest edit wins."
         more={<p>Prompt templates, fan-out presets, header commands, the prompt pad, the toolbar layout and your new-session defaults are kept on the host, so every client — this phone, a desktop tab, the Android app — has the same ones. The send queue, drafts and anything about this device's link stay here. If a client adopted the wrong list (the first one to connect after an update seeds the host), push from the device that has the good one.</p>}

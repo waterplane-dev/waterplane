@@ -12,12 +12,12 @@ type P = { m: TvModel; prompt: string; sentAt?: number };
  * never the raw `<cross-session-message>` tag, which read as typed XML.
  */
 export function TvPrompt({ m, prompt, sentAt }: P) {
-  const { q, copy, files, today } = m;
+  const { q, files, today } = m;
   const when = sentAt && new Date(sentAt).toDateString() !== today ? <div className="tr-when">posted {stamp(sentAt)}</div> : null;
   return (
     <>
       {splitCrossMsgs(prompt).map((p, i) => p.kind === "text" ? (
-        <div className="tr-you" key={i}><Markdown src={p.text} q={q} onCopy={copy} files={files} /></div>
+        <div className="tr-you" key={i}><Markdown src={p.text} q={q} files={files} /></div>
       ) : (
         <div className="tr-xmsg" key={i}>
           <div className="tr-xmsg-head">
@@ -27,7 +27,7 @@ export function TvPrompt({ m, prompt, sentAt }: P) {
               <span className="tr-xmsg-name">{p.fromName}</span>
             </span>
           </div>
-          <div className="tr-xmsg-body"><Markdown src={p.body} q={q} onCopy={copy} files={files} /></div>
+          <div className="tr-xmsg-body"><Markdown src={p.body} q={q} files={files} /></div>
           {(p.pid || p.mode) && (
             <div className="tr-xmsg-foot">
               {[p.pid && `sent by claude process ${p.pid} on this desktop`, p.mode && `that session was ${p.mode}`].filter(Boolean).join(" · ")}

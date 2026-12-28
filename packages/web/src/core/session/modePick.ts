@@ -190,3 +190,9 @@ export function fastWarning(model: string | null | undefined): string[] {
   // The CLI's own words: "auto mode is off while fast mode is on".
   return [...price, "The CLI turns auto mode off while fast mode is on."];
 }
+
+/** What a row says after "turn on/off" was tapped (R-ui-149), or null once the footer moved. */
+export function footerWaiting(asked: { from: boolean | undefined } | null, queued: boolean, now: boolean | undefined): string | null {
+  if (queued) return "queued — goes when the link is back";
+  return asked && asked.from === now ? "sent — waiting for the footer" : null;
+}

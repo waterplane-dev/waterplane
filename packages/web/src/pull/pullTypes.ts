@@ -53,6 +53,11 @@ export interface PullRecord {
   pkg?: string;
   pkgLabel?: string;
   pkgVersion?: string;
+  /** `versionCode`, 0 where it was not read. */
+  pkgCode?: number;
+  /** Android's dialog is shown for every install of it, whoever asks: the app's manifest says so (`Installs.ASK_EVERY_TIME`).
+   *  Absent = no, or a shell older than the field. */
+  pkgAsks?: boolean;
   install?: "" | "queued" | "installing" | "asked" | "installed" | "failed";
   installError?: string;
   /** When the install reached its outcome, by the PHONE's clock. Absent on a

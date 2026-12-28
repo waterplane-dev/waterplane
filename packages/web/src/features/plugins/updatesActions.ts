@@ -30,12 +30,20 @@ export function checkNow(): void {
   if (core().conn.liveAsk({ t: "updates.check" }, "no connection — the desktop can't be asked to check from here")) checking.set(true);
 }
 
+/** This desktop's own switch; it answers with the status, which moves the switch and every row it changes. */
+export function setUpdateWait(days: number): void {
+  core().conn.liveAsk({ t: "updates.wait", days }, "no connection — this is kept on the desktop and can't be changed from here");
+}
+
 /** Confirm, then send one apply. Resolves false when the person said no or the link is down. */
 export async function applyTarget(target: UpdatesTarget, question: string, confirmLabel: string): Promise<boolean> {
   if (!(await askConfirm({ title: question, confirmLabel }))) return false;
   const reqId = seqId("up");
   if (!core().conn.liveAsk({ t: "updates.apply", target, reqId, ackId: reqId }, OFFLINE)) return false;
-  applies.set({ ...applies.get(), [targetKey(target)]: { reqId, target, pending: true, at: Date.now() } });
+  const next = { ...applies.get(), [targetKey(target)]: { reqId, target, pending: true as const, at: Date.now() } };
+  // A newer apply needs its own restart: the last one's answer no longer speaks for it.
+  if (target.kind !== "restart") delete next[targetKey({ kind: "restart" })];
+  applies.set(next);
   return true;
 }
 
@@ -90,12 +98,15 @@ export function installFromUrl(url: string): Promise<boolean> {
   return applyTarget({ kind: "plugin-install", url }, urlConfirm({ url, desktop: desktopLabel() }), "install");
 }
 
-export function updatePlugin(id: string, name: string, from: string | undefined, to: string, origin: { fromOrg: boolean; url: string }): void {
-  void applyTarget({ kind: "plugin-update", id }, updatePluginConfirm({ name, from, to, desktop: desktopLabel(), ...origin }), "update");
+/** A version taken before its days are over: `id` is the one on screen, and the desktop takes that one or refuses. */
+export interface Early { id: string; days: number }
+
+export function updatePlugin(id: string, name: string, from: string | undefined, to: string, origin: { fromOrg: boolean; url: string }, early?: Early): void {
+  void applyTarget({ kind: "plugin-update", id, ...(early ? { early: early.id } : {}) }, updatePluginConfirm({ name, from, to, desktop: desktopLabel(), ...origin, skipDays: early?.days }), early ? "update now" : "update");
 }
 
-export function updateSelf(current: string, to: string, mode?: SelfUpdateInfo["mode"]): void {
-  void applyTarget({ kind: "self" }, selfConfirm({ desktop: desktopLabel(), current, to, mode }), "update");
+export function updateSelf(current: string, to: string, mode?: SelfUpdateInfo["mode"], early?: Early): void {
+  void applyTarget({ kind: "self", ...(early ? { early: early.id } : {}) }, selfConfirm({ desktop: desktopLabel(), current, to, mode, skipDays: early?.days }), early ? "update now" : "update");
 }
 
 export function rollbackSelf(current: string, to: string, stateAt?: number): void {

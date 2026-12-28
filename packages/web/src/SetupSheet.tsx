@@ -93,6 +93,7 @@ import { showToast } from "./toast";
 import { Button } from "./kit/Button";
 import { Hint } from "./kit/Hint";
 import { ViewTabs } from "./kit";
+import { useBusy } from "./kit/tapState";
 import { AlwaysOnRows, type SessionDoor } from "./AlwaysOnRows";
 import { AcceptControl, AcceptedSection, MarkedSection, DigestGroup, TriageControl, WatchVerdict } from "./ExposureAccept";
 import {
@@ -691,7 +692,7 @@ function Row({ c, busy, onFix, onIgnore, size, remedy, extra, actsInExtra, hideD
   c: ComplianceCheck;
   busy: boolean;
   onFix: (f: string[]) => unknown;
-  onIgnore: (id: string, ignore: boolean) => void;
+  onIgnore: (id: string, ignore: boolean) => unknown;
   /** The auto-compact window this desktop's fix writes. */
   size?: string;
   /** A prompt that answers this finding. Not a `fix` — see `onRemedy`. */
@@ -707,14 +708,16 @@ function Row({ c, busy, onFix, onIgnore, size, remedy, extra, actsInExtra, hideD
   // A thing to consider, not a finding: its own icon and stripe, and a word
   // saying so, because amber beside the badge's findings read as one of them.
   const consider = isSetupConsider(c);
+  const [acting, run] = useBusy();
+  const fix = () => void run(async () => onFix([c.fix!]), "fix");
   return (
     <li className={`check-row check-${consider ? "consider" : c.status}`} data-check={c.id}>
       <div className="check-top">
         <span className="check-icon">{consider ? <Lightbulb size={16} color="var(--accent)" /> : STATUS_ICON[c.status]}</span>
         <span className="check-label">{c.label}{consider && <span className="check-kind"> · consider</span>}</span>
         {c.fix && !fixNeedsConfirm(c.fix) && (
-          <Button onClick={() => onFix([c.fix!])} disabled={busy}>
-            <Wrench size={12} /> {fixVerb(c.fix, size, setupRows())}
+          <Button onClick={fix} disabled={busy && !acting}>
+            <Wrench size={12} /> {acting === "fix" ? "fixing…" : fixVerb(c.fix, size, setupRows())}
           </Button>
         )}
       </div>
@@ -724,8 +727,8 @@ function Row({ c, busy, onFix, onIgnore, size, remedy, extra, actsInExtra, hideD
       {consider && !c.exposure && (
         <div className="check-acts check-acts-split">
           <Hint as="span">Not counted in the badge. Leaving it is a fine answer.</Hint>
-          <Button onClick={() => onIgnore(c.id, true)}>
-            <EyeOff size={12} /> ignore in this repo
+          <Button onClick={() => void run(async () => onIgnore(c.id, true), "ignore")}>
+            <EyeOff size={12} /> {acting === "ignore" ? "ignoring…" : "ignore in this repo"}
           </Button>
         </div>
       )}
@@ -736,8 +739,8 @@ function Row({ c, busy, onFix, onIgnore, size, remedy, extra, actsInExtra, hideD
       {c.fix && fixNeedsConfirm(c.fix) && !actsInExtra && (
         <div className="check-acts">
           <ConfirmButton confirm={<><Wrench size={12} /> {fixConfirmWords(c.fix, size)}</>}
-            disabled={busy} onConfirm={() => void onFix([c.fix!])}>
-            <Wrench size={12} /> {fixVerb(c.fix, size, setupRows())}
+            disabled={busy && !acting} onConfirm={fix}>
+            <Wrench size={12} /> {acting === "fix" ? "fixing…" : fixVerb(c.fix, size, setupRows())}
           </ConfirmButton>
         </div>
       )}

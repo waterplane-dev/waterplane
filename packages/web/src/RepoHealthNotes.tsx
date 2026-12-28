@@ -3,7 +3,6 @@
  * that frame stays free of `api.ts` and `Markdown` (the VS Code Health view
  * imports it, and has no narrative to fold).
  */
-import { copyText } from "./api";
 import { Markdown } from "./Markdown";
 import { notesSummaryWords } from "./repoHealthWords";
 
@@ -19,7 +18,7 @@ export function DailyNotes({ days }: { days: readonly { day: string; body: strin
       <summary>{notesSummaryWords(days.length)}</summary>
       {days.map((d) => (
         <div className="tr-say rh-doc" key={d.day}>
-          <Markdown src={`## ${d.day}${d.body}`} q="" onCopy={(t) => void copyText(t)} />
+          <Markdown src={`## ${d.day}${d.body}`} q="" />
         </div>
       ))}
     </details>

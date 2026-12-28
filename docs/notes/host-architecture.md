@@ -1380,7 +1380,7 @@ and `git.ts` already own the plain names; each ≤ 500 lines, `hostshape`):
 | `apiio.ts` | `json`, `readBody`/`readJson`, the multipart parser, `MIME`, `serveRange`, `serveFileStream`, `serveTreeFile`, the upload ceiling |
 | `apisystem.ts` | health, theme, web bundle, both hook sinks, a plugin's own routes (`* /api/plugin/:id/*`, `api.route`, plugin API 1.2), the four mounts, speed test, ui-usage, netstats, push |
 | `apisession.ts` | transcript (+tools), scrollback, shell, context, slash, external |
-| `apistats.ts` | tokenstats (+ per backend), localusage, tokenwindows, usagelog |
+| `apistats.ts` | tokenstats (+ per backend), localusage (+ callers), tokenwindows, usagelog |
 | `apihost.ts` | repos listing, storage, search, `/api/host/*`, scaffolding, secrets |
 | `apirepofiles.ts` | the repo scope and its file routes: archive, inbox, envfiles, artifacts, sweep, artifact, tree |
 | `apirepowork.ts` | compliance, the repo's git routes |

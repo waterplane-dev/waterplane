@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
@@ -202,8 +203,10 @@ final class Installs {
         final String label;
         final String version;
         final long code;
-        Info(String pkg, String label, String version, long code) {
-            this.pkg = pkg; this.label = label; this.version = version; this.code = code;
+        /** The file carries {@link #ASK_EVERY_TIME}. */
+        final boolean asks;
+        Info(String pkg, String label, String version, long code, boolean asks) {
+            this.pkg = pkg; this.label = label; this.version = version; this.code = code; this.asks = asks;
         }
     }
 
@@ -212,7 +215,7 @@ final class Installs {
         if (!apk.isFile()) return null;
         PackageManager pm = ctx.getPackageManager();
         try {
-            PackageInfo info = pm.getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            PackageInfo info = pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_META_DATA);
             if (info == null || info.packageName == null) return null;
             String label = info.packageName;
             ApplicationInfo app = info.applicationInfo;
@@ -230,7 +233,8 @@ final class Installs {
                     ? info.getLongVersionCode()
                     : info.versionCode;
             return new Info(info.packageName, label,
-                    info.versionName == null ? "" : info.versionName, code);
+                    info.versionName == null ? "" : info.versionName, code,
+                    app != null && marked(app.metaData));
         } catch (RuntimeException e) {
             // A truncated or corrupt archive. The row keeps the file and says
             // nothing about a package, which is the honest answer.
@@ -281,6 +285,50 @@ final class Installs {
         }
     }
 
+    // ── apps that are never installed quietly ────────────────────────────
+
+    /**
+     * An app's own word that every install of it is the person's to confirm, in Android's dialog:
+     *
+     * <pre>{@code <meta-data android:name="dev.waterplane.install.ASK_EVERY_TIME" android:value="true" />}</pre>
+     *
+     * inside its {@code <application>}. For an app that guards something from the very desktop its builds
+     * come from: the page, the list and the address of a file are all that desktop's to choose, so none of
+     * them is asked. The marker is read by Android's own parser from the file AND from the app as it is
+     * installed. The installed one is what holds: Android takes an update only with the signature of the
+     * installed app, and a file that left the marker out is still an update of an app that has it. So
+     * nothing sent from outside can take it back; only a version the person confirmed in the dialog can.
+     *
+     * Its presence counts, whatever its value: a value somebody mistyped must not mean "quietly".
+     */
+    static final String ASK_EVERY_TIME = "dev.waterplane.install.ASK_EVERY_TIME";
+
+    private static boolean marked(@Nullable Bundle meta) {
+        return meta != null && meta.containsKey(ASK_EVERY_TIME);
+    }
+
+    /** Does the app as INSTALLED carry the marker? Not installed is no (a first install asks anyway); an
+     *  answer that could not be read is yes. */
+    static boolean installedAsks(Context ctx, String pkg) {
+        try {
+            return marked(ctx.getPackageManager().getApplicationInfo(pkg, PackageManager.GET_META_DATA).metaData);
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /** Must a person confirm this file in Android's dialog, whoever asks for it and however it came? A file
+     *  nobody could read has no name to look up, so it is one too. */
+    static boolean asksEveryTime(Context ctx, @Nullable Info info) {
+        return asksEveryTime(info, info != null && installedAsks(ctx, info.pkg));
+    }
+
+    static boolean asksEveryTime(@Nullable Info info, boolean installedAsks) {
+        return info == null || info.asks || installedAsks;
+    }
+
     // ── the allow-list ───────────────────────────────────────────────────
 
     static Set<String> allowed(Context ctx) {
@@ -312,13 +360,22 @@ final class Installs {
     }
 
     /**
+     * A file an extension handed over ({@code api.offerFile}) goes on only by a tap, whatever the
+     * list says: no repo's rule built it, so nobody decided about its next version. The page draws
+     * no switch for it either ({@code InstallRow.tapOnly}).
+     */
+    static boolean tapOnly(@Nullable String url) {
+        return url != null && url.contains("/api/plugin-file/");
+    }
+
+    /**
      * May this file install itself, with nobody watching?
      *
      * Three conditions, all of them the person's own decisions: they granted
      * the special access, they put this package on the list, and the package is
      * already installed — a first install shows a dialog whatever anybody wants,
      * so starting one unattended would leave a notification asking for a tap
-     * that nobody asked for.
+     * that nobody asked for. The same goes for an app that asks every time.
      */
     static boolean mayAutoInstall(Context ctx, @Nullable Info info) {
         if (info == null) return false;
@@ -328,6 +385,7 @@ final class Installs {
         if (refusal(ctx, info) != null) return false;
         if (!canInstall(ctx)) return false;
         if (!allowed(ctx).contains(info.pkg)) return false;
+        if (asksEveryTime(ctx, info)) return false;
         return isInstalled(ctx, info.pkg);
     }
 
@@ -353,7 +411,8 @@ final class Installs {
         // a new caller could walk around them.
         String refused = refusal(ctx, info);
         if (refused != null) throw new IOException(refused);
-        if (!BuildConfig.QUIET_INSTALLS) silent = false;
+        // Here for the same reason: an app that asks every time asks on every way in.
+        if (!BuildConfig.QUIET_INSTALLS || asksEveryTime(ctx, info)) silent = false;
         PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);

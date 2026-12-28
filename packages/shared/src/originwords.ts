@@ -14,7 +14,7 @@
  *   backlog                → "backlog item · run by you" | "· after another item" | "· started by the queue"
  *   schedule               → "scheduled · run by you" | "scheduled item"
  *   agent                  → "posted by an agent · run by you" | "· started by the queue"
- *   fanout                 → "one repo of a fan-out"
+ *   fanout                 → "fan-out" | "fan-out lead"
  *   resurrect              → "reopened after the usage limit"
  *
  * An agent's posted row is called exactly that: the host cannot tell whether
@@ -80,7 +80,8 @@ export function sessionOriginWords(o: SessionOrigin | undefined | null, ctx: Ori
     case "agent":
       return { text: `posted by an agent · ${o.byHand ? "run by you" : "started by the queue"}`, title: `an agent in another session posted${item || " this work"} for later; ${o.byHand ? "you tapped run on it" : "the queue started it"}` };
     case "fanout":
-      return { text: "one repo of a fan-out", title: `opened by a fan-out that sent one prompt to several repos${item ? `:${item}` : ""}` };
+      if (o.lead) return { text: "fan-out lead", title: "opened beside a fan-out's repos to read and steer their sessions for you" };
+      return { text: "fan-out", title: `opened by a fan-out that sent one prompt to several repos${item ? `:${item}` : ""}` };
     case "resurrect":
       return { text: "reopened after the usage limit", title: `the desktop reopened this conversation when the usage limit reset${item ? `, still working on${item}` : ""}` };
   }

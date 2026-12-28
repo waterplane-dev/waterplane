@@ -28,6 +28,8 @@ export interface HeadlessRequest {
   readonly prompt: string;
   readonly timeoutMs: number;
   readonly maxBuffer: number;
+  /** On top of the daemon's own: another server for the CLI to talk to (`OneShotRoute`). Not read by a streamed run. */
+  readonly env?: Readonly<Record<string, string>>;
   /**
    * **Watch the run happen.** Called with stdout as it arrives, in whatever
    * chunks the pipe delivers — a caller that wants lines splits them itself,
@@ -61,6 +63,13 @@ export interface HeadlessRequest {
 /** How much of a streamed run's stdout is kept when the caller did not say. */
 const STREAM_KEEP_BYTES = 256 * 1024;
 
+/** The environment of a call to another server (`env`): nothing that would send it, or a header or key of Claude's own
+ *  set-up, somewhere else. A provider switch wins over `ANTHROPIC_BASE_URL`, whatever that says. */
+function elsewhereEnv(env: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
+  const all = Object.entries({ ...process.env, ...claudeBackend.spawnEnv }).filter(([k]) => !/^(ANTHROPIC_|CLAUDE_CODE_USE_)/.test(k));
+  return { ...Object.fromEntries(all), ...env };
+}
+
 /**
  * One headless `claude -p`, prompt on stdin — the shape all three callers had.
  *
@@ -77,7 +86,7 @@ export function runHeadlessClaude(req: HeadlessRequest): Promise<HeadlessRun> {
     let untrack = (): void => {};
     const proc = execFile(
       claudeBackend.bin(), [...req.args],
-      { cwd: req.cwd, timeout: req.timeoutMs, maxBuffer: req.maxBuffer, env: { ...process.env, ...claudeBackend.spawnEnv } },
+      { cwd: req.cwd, timeout: req.timeoutMs, maxBuffer: req.maxBuffer, env: req.env ? elsewhereEnv(req.env) : { ...process.env, ...claudeBackend.spawnEnv } },
       (err, stdout, stderr) => {
         untrack();
         resolve({

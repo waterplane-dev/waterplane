@@ -1,19 +1,20 @@
-import { Clock, Copy, CornerDownRight, FoldVertical, GitFork, Terminal as TerminalIcon, Wrench } from "lucide-react";
+import { Clock, CornerDownRight, FoldVertical, GitFork, Terminal as TerminalIcon, Wrench } from "lucide-react";
 import { answeredOnlyInCli, nextTurnText, type TranscriptTurn } from "@waterplane/shared";
 import { TvPrompt } from "./TvXMsg";
 import { CostFold } from "../TurnCostCard";
 import { ForkTurnRow } from "../ForkTurn";
+import { TurnActions } from "../core/session/TurnActions";
 import { clock, turnText, turnTs } from "../transcriptUtil";
 import { stamp, took } from "./turnWhen";
 import { track } from "../usage";
 import { TvBlocks } from "./TvBlocks";
 import type { TvModel } from "./useTranscriptView";
-import { Button, Tag, RowSub } from "../kit";
+import { Button, Tag, RowSub, CopyButton } from "../kit";
 
 /** One turn: its header, the prompt, the notes about how it was sent, its blocks and its foot. */
 export function TvTurn({ m, t }: { m: TvModel; t: TranscriptTurn }) {
   const {
-    turns, seenMark, newIdx, unread, markRead, copy, fork, forkTurn, setForkTurn, doc, stillGoing,
+    turns, seenMark, newIdx, unread, markRead, fork, forkTurn, setForkTurn, doc, stillGoing,
     whyTurnId, costLastOpen, costOpen, toggleCost, mixSlotsDoc, agentsSoFar, usdPerWeekPct, weekIncl, weekRefused,
     onOpenCost, nextTurn, onShowCli,
   } = m;
@@ -65,7 +66,8 @@ export function TvTurn({ m, t }: { m: TvModel; t: TranscriptTurn }) {
         )}
         {t.toolCount > 0 && <Tag><Wrench size={11} /> {t.toolCount}</Tag>}
         {t.sidechains > 0 && <Tag>{t.sidechains} sub-agent</Tag>}
-        <Button title="copy turn" onClick={() => copy(turnText(t))}><Copy size={13} /></Button>
+        <TurnActions sessionId={m.sessionId} turn={t} />
+        <CopyButton title="copy turn" text={() => turnText(t)} icon={13} />
         {fork && (
           <Button title="fork or reset to this turn" aria-expanded={forkTurn === t.id}
             onClick={() => setForkTurn((id) => (id === t.id ? null : t.id))}>
@@ -155,9 +157,12 @@ export function TvTurn({ m, t }: { m: TvModel; t: TranscriptTurn }) {
         const dur = took(t.sentAt, t.endedAt);
         return (
           <div className="tr-when tr-ended">
-            {going
+            <span>{going
               ? `last reply ${stamp(t.endedAt)} · not finished — ${going}`
-              : `finished ${stamp(t.endedAt)}${dur ? ` · took ${dur}` : ""}`}
+              : `finished ${stamp(t.endedAt)}${dur ? ` · took ${dur}` : ""}`}</span>
+            {/* The extensions' buttons once more under the newest answer: the reader stands here when one arrives, and
+                the head they are in is a screen or five further up. */}
+            {!going && turns[turns.length - 1]?.id === t.id && <TurnActions sessionId={m.sessionId} turn={t} />}
           </div>
         );
       })()}

@@ -7,7 +7,7 @@
 import { join } from "node:path";
 import { BRAND, LEGACY } from "../packages/shared/dist/brand.js";
 
-/** `E.PORT` is the current spelling of the PORT knob: `{ [E.PORT]: "8795" }`. */
+/** `E.PORT` is the current spelling of the PORT knob: `{ [E.PORT]: "8917" }`. */
 export const E = new Proxy({}, { get: (_t, key) => (typeof key === "string" ? `${BRAND.envPrefix}${key}` : undefined) });
 /** The previous identity's spelling of a knob, for the one test of the fallback. */
 export const LEGACY_E = new Proxy({}, { get: (_t, key) => (typeof key === "string" ? `${LEGACY[0].envPrefix}${key}` : undefined) });

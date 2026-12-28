@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { HOME_FACTS, ROW_FACTS, ROW_FACT_LABEL } from "../../rowFacts.ts";
 import { DateFormatRow } from "./DateFormatRow.tsx";
+import { DiskMarkRow } from "./DiskMarkRow.tsx";
 import { SideColumnRow } from "./SideColumnRow.tsx";
 import {
   DICTATE_AUTO, DICTATE_TERMS_MAX, dictateLangChoices, dictateLangOffered, dictateLangTitle, dictateTermsDropped,
@@ -350,6 +351,8 @@ export function AppearanceRows() {
           <p>It exists for the one question a hosted model never raises and a local one raises constantly — “is the thing I am talking to still resident, or is the desktop swapping?” With no model loaded it is the machine itself — CPU, GPU, memory available, amber when memory is tight. Tap it for the full readout.</p>
         </>}
       />
+
+      <DiskMarkRow />
 
       <SetAction
         id="new-strip" label="new files strip: show again" icon={Images}

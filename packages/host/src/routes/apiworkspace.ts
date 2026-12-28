@@ -4,7 +4,7 @@
  * no git feature). The list of workspaces is the existing target list (`GET /api/repos`, `kind`).
  * A write, so NOT in `passive.ts`: a passive (kids') token is refused it by default.
  */
-import { countOutbox } from "../files.js";
+import { countOutboxByTopic } from "../files.js";
 import { workspaceIn } from "../workspace.js";
 import { createWorkspace } from "../workspacemake.js";
 import { createTopic, listTopics } from "../workspacetopic.js";
@@ -24,7 +24,8 @@ export const WORKSPACE_ROUTES: readonly ApiEntry[] = [
   route("GET", "/api/workspace/topics", async ({ res, url }, ctx) => {
     const ws = workspaceIn(ctx.root, url.searchParams.get("workspace") || "");
     if (!ws) return json(res, { error: "That is not a workspace." }, 400), true;
-    json(res, { topics: listTopics(ws).map((t) => ({ ...t, outboxCount: countOutbox(ws, t.name) })) });
+    const unread = countOutboxByTopic(ws);
+    json(res, { topics: listTopics(ws).map((t) => ({ ...t, outboxCount: unread.get(t.name) ?? 0 })) });
     return true;
   }),
   // A NEW topic folder, named by the deterministic slug of what was typed (never a model). The launch

@@ -38,6 +38,8 @@ export interface SessionDeps {
   /** Source pixels per CGEvent point for these params (the display's backing scale); null when
    *  unknown, and a scroll is then dropped rather than sized by a guess. */
   scale?(p: DesktopParams): number | null;
+  /** This helper types a text key by key and takes `drop` (Linux); the others hand it over in one piece. */
+  drops?: boolean;
 }
 
 /**
@@ -93,6 +95,11 @@ export class HelperSession {
   get isClosing(): boolean { return this.closing; }
   /** For the close log line: how long it ran. */
   get ageMs(): number { return this.now() - this.startedAt; }
+  /** The status that says somebody at the desktop ended this view (Linux), or null. */
+  get endedThere(): Record<string, unknown> | null { return this.helperStatus?.ended === true ? this.helperStatus : null; }
+
+  /** In place of `start()`: no helper and no picture, only this word. */
+  tell(status: Record<string, unknown>): void { this.helperStatus = status; this.owe(); }
 
   /** Spawn the helper and hand it its first `config`. Resolves once the process exists: null, or
    *  the sentence that refuses the open (it could not be started at all). */
@@ -153,8 +160,11 @@ export class HelperSession {
   /** A `stream.ack` arrived. */
   ack(): void { this.tick(); this.flushStatus(); }
 
-  /** The control setting moved: the view says so at once. */
-  controlChanged(): void { this.owe(); }
+  /** The control setting moved: the view says so at once. Off, what is still to be typed is not typed any more. */
+  controlChanged(): void {
+    if (this.d.drops && !this.d.control()) this.write({ t: "drop" });
+    this.owe();
+  }
 
   close(): void {
     if (this.closing) return;

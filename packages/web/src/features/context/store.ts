@@ -14,3 +14,7 @@
 import { createStore } from "../../sdk";
 
 export const ctxSid = createStore<string | null>(null);
+
+/** Per session, the newest compaction on the chart when `/compact` was tapped: a later one is this tap's. The desktop's clock on both sides, so a
+ *  phone whose clock is off does not bring the button back at once. */
+export const compactSeen = createStore<Readonly<Record<string, number | undefined>>>({});

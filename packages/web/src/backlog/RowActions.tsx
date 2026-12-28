@@ -16,13 +16,14 @@ import { ConfirmButton } from "../Confirm";
 import { isPendingProposal } from "@waterplane/shared";
 import { SKIP_QUEUE_BUSY_NOTE, skipQueueNote } from "../sendIntent";
 import { RUN_AGAIN_LABEL, dropClockNote, holderOffer, isFailedRow, refireOffered, runAgainRowNote } from "../backlogFilter";
+import { RUN_AGAIN_QUEUED } from "../backlogFilter/queuedOps";
 import { track } from "../usage";
 import type { BacklogModel } from "./backlogTypes";
 import { dropOffered } from "./backlogLabels";
 import { Button } from "../kit/Button";
 
 export function RowActions({ m, row }: { m: BacklogModel; row: RowFacts }) {
-  const { beginEdit, fireIntoBusy, here, p, queuedHere, runAgainOffered } = m;
+  const { beginEdit, fireIntoBusy, here, p, queuedHere, requeued, runAgainOffered } = m;
   const { it } = row;
   // fire/re-fire = the MANUAL OVERRIDE: one tap, always. A busy checkout is SAID (title, `RowNotes`), never asked.
   const fireTitle = fireIntoBusy(it) ? `${skipQueueNote(!it.targetSessionId)} — ${SKIP_QUEUE_BUSY_NOTE}` : skipQueueNote(!it.targetSessionId);
@@ -128,7 +129,8 @@ export function RowActions({ m, row }: { m: BacklogModel; row: RowFacts }) {
                     Not a `ConfirmButton` — the per-row tap is one row and its
                     own note says what it does; the BULK one asks, because a
                     number is not a list somebody has read. */}
-                {runAgainOffered(it) && (
+                {runAgainOffered(it) && requeued.has(it.id) && <span className="bl-waiting"><RotateCcw size={14} /> {RUN_AGAIN_QUEUED}</span>}
+                {runAgainOffered(it) && !requeued.has(it.id) && (
                   <Button data-hint="backlog.runagain" title={runAgainRowNote(it)}
                     onClick={() => {
                       track("action:backlog.runagain");

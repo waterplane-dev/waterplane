@@ -258,3 +258,17 @@ test("appRows carries the repeated-version sentence onto the app's card", () => 
   recs[1].pkgVersion = "1.5";
   assert.equal(appRows(buildsOf(recs), [], PHONE)[0].repeat, undefined);
 });
+
+test("a download an extension handed over: a row to install by tap, never one that installs by itself", () => {
+  const rec = { item: { id: "l_9", name: "handed.apk", src: "/api/plugin-file/x/token" }, state: "done", pkg: "x.y", pkgLabel: "Handed" };
+  const [r] = appRows(buildsOf([rec]), ["x.y"], PHONE);
+  assert.equal(r.tapOnly, true);
+  assert.equal(r.allowed, false, "a package on the list does not count");
+  assert.match(r.note, /only when you tap install/);
+  assert.equal(readyApps([r]).length, 1);
+  const own = { ...rec, item: { id: "l_9", name: "handed.apk" } };
+  const [built] = appRows(buildsOf([own]), ["x.y"], PHONE);
+  assert.equal(built.allowed, true);
+  const [asks] = appRows(buildsOf([{ ...own, pkgAsks: true }]), ["x.y"], PHONE);
+  assert.deepEqual([asks.tapOnly, asks.allowed], [true, false], "an ordinary file of an app that asks every time");
+});

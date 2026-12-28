@@ -274,6 +274,17 @@ pull.ts ─► ShellPull.enqueue ─► ShellPullService  ──OkHttp Range─�
 
 `web/nativePull.ts` is the page's side and keeps every decision: queue, order, words, give-up rule.
 
+### Other apps of the phone (`ShellAppsPlugin`, `ShellShare`)
+
+- **Out:** `ShellApps.open({package, url})` starts the named app with an address in its own scheme and
+  says whether Android started it. A navigation to `scheme://…` would go to whichever app claims the
+  scheme. The certificate the app had the first time is remembered, and an app of that name with another
+  one is not opened (`ShellAppCerts`). Web addresses, files, `intent:` and scripts are refused; `sdk/shellApps.ts` is the page's side.
+- **In:** an ordinary share may carry a `handover` string beside its text: which repo the prompt is for.
+  Java passes it on unread; `features/share/handoverActions.ts` looks the repo up and fills in the send
+  sheet. A place to open comes as `place:<json>` in the `openSession` extra (`core/route/shellPlace.ts`).
+  Any app can send either, so nothing is sent or answered by them.
+
 ### Installing a build (`Installs`, `ShellInstallReceiver`)
 
 A finished download is a fresh APK in the app's own directory. The platform shapes the install:
@@ -297,6 +308,9 @@ A finished download is a fresh APK in the app's own directory. The platform shap
   and a bridge call would never be answered. `Installs.mayAutoInstall` is narrower than a tap: access
   granted, package on the list, and already installed (an unattended first install would only produce a
   notification asking for a tap nobody wanted).
+- **An app can ask for the dialog every time**, with a `<meta-data>` named
+  `dev.waterplane.install.ASK_EVERY_TIME` in its `<application>`. `Installs.asksEveryTime` reads it from the
+  file and from the installed app, natively; no list, address, file name or call from the page changes it.
 - **A confirmation that cannot be shown becomes a notification.** `ShellInstallReceiver` starts the
   installer directly when the app is in front; otherwise the same intent rides on a notification and
   the row reads *waiting for you to confirm*, never *failed*.
@@ -361,7 +375,7 @@ network, delivering that daemon's notifications. There is no cloud component.
 ### One socket per saved desktop (`multiLink`)
 
 A phone paired with several desktops gets one link per desktop, so a card raised by a desktop the phone
-is not switched to (a vault approval above all) still reaches the shade with the app swiped away.
+is not switched to (an approval above all) still reaches the shade with the app swiped away.
 
 - **`ShellLink.start({url, label, protocol, links})`**: the web layer (`shellLink.ts` →
   `shellLinkSet.ts`) sends every saved desktop as `links: [{hostId, url, label}]`, active one first,
@@ -430,7 +444,7 @@ the WebView has its own in-app feed.
   decides how loudly. A kind this APK does not know (a host newer than the binary) gets a channel named
   after itself rather than being dropped.
 - **Channel importance is immutable**, which is why `approval` (a plugin's must-approve-now request,
-  e.g. a vault fingerprint) is HIGH on its own id `kind.approval.high`: an older APK created
+  e.g. one a fingerprint answers) is HIGH on its own id `kind.approval.high`: an older APK created
   `kind.approval` at DEFAULT. An alert with a `plugin` and no session opens that plugin via
   `shellOpen("plugin:<id>")`. `signin` ("Signed out", HIGH; a session stopped by a sign-out asks you to
   continue) has its own channel and needs an APK that has it; on an older APK the alert still lands, on
@@ -560,7 +574,7 @@ retry loop.
 ## Biometric keystore (`ShellKeystorePlugin`)
 
 A key on the phone that only a fingerprint can use, or on request one the phone's PIN opens too. It is
-generic: it wraps and unwraps bytes and knows nothing of their meaning (a vault, a token). Typed wrapper:
+generic: it wraps and unwraps bytes and knows nothing of their meaning (a key, a token). Typed wrapper:
 `web/src/nativeKeystore.ts`, exported from `web/src/sdk`. Needs `USE_BIOMETRIC` and
 `androidx.biometric:biometric:1.1.0`; a shell without it has no `ShellKeystore` and
 `nativeKeystore.available()` is false.
@@ -658,7 +672,9 @@ repository sends one yet, and without a pinned key the sheets look as they alway
   leads its description with one native line: "Machine checked 3 min ago: unchanged", "Machine: 2 changes
   since you approved (…)", "No fresh machine report (40 min)" (older than 15 min, or a lower counter
   than one already seen: a replay), "Machine report not signed by the pinned key", "Machine report
-  unreadable", or "No machine report given" when the page sent none. Before a key is pinned only a page
+  unreadable", or "No machine report given" when the page sent none (more when this key's approvals carried
+  one before). A check nobody reviewed ("1 check not reviewed yet") and a shortened report ("report
+  shortened") are named in the line, and neither reads as the all-clear. Before a key is pinned only a page
   that sent the key gets "Machine check not set up". A page line that could pass for the machine line is
   dropped. The line never refuses anything.
 - `machineVerify({machineEnvelope})` returns the same verdict without a sheet; `machineStatus()` says
@@ -666,7 +682,9 @@ repository sends one yet, and without a pinned key the sheets look as they alway
 
 JVM tests: `ShellMachineCheckTest` (a flipped byte, a wrong key, replay, stale, unpinned; recorded
 vectors too, where a checkout has them).
-The iPhone app has no native check yet: `machineCheckInShell()` is false there.
+The iPhone app has the same check in Swift, with the same words (`ios/test/machinecheck/parity.mjs`
+compares the two); it has no sheet of its own to draw the line in, so there only the page shows it.
+
 ---
 
 ## Permissions, and what each one is for
@@ -795,47 +813,18 @@ without any Play key stops with a message naming all of this, never producing an
 signed with yours (or the reverse), so a second machine without `keystore-dev.properties` produces a
 `dev` build your phone refuses as an update.
 
-**Keys from the vault (`wp-secret`, the experimental vault extension, not shipped by default).** The
-keystore and its passwords can be vaulted instead of sitting on disk, and released per build with a
-fingerprint on the phone.
+**Keys from a secrets tool.** The keystore and its passwords need not sit on disk: a tool that puts the
+variables above into the environment of one command works as it is.
 
-```bash
-# once: store them (one fingerprint each), with the lease policy you want
-wp-secret put waterplane-dev-jks --kind file --file ~/keys/waterplane-dev.jks --label "dev signing key" --lease 8h
-wp-secret put waterplane-dev-store-pw --label "dev keystore password" --lease 8h
-wp-secret put waterplane-dev-key-pw --label "dev key password" --lease 8h
-wp-secret put play-upload-jks --kind file --file ~/keys/play-upload.jks --label "Play upload key" --no-lease
-wp-secret put play-upload-store-pw --no-lease
-wp-secret put play-upload-key-pw --no-lease
-
-# a dev release build: one fingerprint, then 8 h of builds from this folder without asking
-DEV_KEY_ALIAS=waterplane-dev wp-secret exec --as-file DEV_STORE_FILE=waterplane-dev-jks --as-tmpfile \
-  --secret DEV_STORE_PASSWORD=waterplane-dev-store-pw --secret DEV_KEY_PASSWORD=waterplane-dev-key-pw \
-  -- npm run apk:dev-release
-
-# the Play bundle: never kept, so every build asks
-PLAY_UPLOAD_KEY_ALIAS=upload wp-secret exec --as-file PLAY_UPLOAD_STORE_FILE=play-upload-jks --as-tmpfile \
-  --secret PLAY_UPLOAD_STORE_PASSWORD=play-upload-store-pw --secret PLAY_UPLOAD_KEY_PASSWORD=play-upload-key-pw \
-  -- npm run aab:play
-```
-
-Without `--ttl` each secret is kept as its own policy says. `wp-secret policy <id> --lease 8h` / `--no-lease`
-changes a policy later without re-entering the value (one fingerprint).
-
-- **`--as-file … --as-tmpfile`, never `--as-file` alone.** Gradle opens the keystore more than once;
-  `--as-tmpfile` gives a regular 0600 file in a 0700 temp dir, deleted on exit, while a bare `--as-file`
-  is a FIFO, which the build refuses by name.
-- **An alias is not a secret:** set it plainly in front of `wp-secret`, not via `-- env NAME=… npm …`
-  (a lease is keyed to the command's basename, and `env` would be one key for every command). The dev
-  lease is keyed to `npm`, this folder and this tmux pane, so any `npm …` asking for those ids there gets
-  them for 8 h; revoke it from the phone when done. The Play upload key has no lease, so it asks every build.
+- **The store file must be a regular file.** Gradle opens the keystore more than once, so a named pipe is
+  refused by name. A temporary 0600 file that lives as long as the build is fine.
 - **The Gradle daemon gets the environment per build**, so an earlier daemon sees this build's secrets and
-  the next build without `wp-secret exec` does not. Keep the configuration cache off for signed builds
-  (it is by default): turning it on would write the inputs into `android/.gradle/configuration-cache/`.
+  the next build without them does not. Keep the configuration cache off for signed builds (it is by
+  default): turning it on would write the inputs into `android/.gradle/configuration-cache/`.
 
-Vaulting the **debug** key buys nothing (its password is public). The **dev** key matters because the
+Protecting the **debug** key buys nothing (its password is public). The **dev** key matters because the
 `dev` shell updates itself from a downloaded APK: whoever holds it can build an update the phone accepts
-as the same app. The Play upload key is never kept (a lost one is a Play support case).
+as the same app. A lost Play upload key is a Play support case.
 
 ### Attaching the dev APK to a release
 
@@ -920,7 +909,8 @@ this has run on a real phone**; the Java side has JVM tests (`ShellRouteTest`, `
   in `ShellLinkService` and `ShellPullService` (a host with a pin and a URL that is not protected means no
   dial, "locked: open the app"), and the `ShellRoute` port of the route rule;
 - native bundle verification and the update-key pin store (`ShellBundleVerify`, `ShellUpdatePins`, with
-  its own dialog: no `MainActivity` edit);
+  its own dialog: no `MainActivity` edit), and that no desktop's code runs before a person allowed it: the
+  first with a tap, every further one with the phone's fingerprint or screen lock;
 - `NetState.tailnet`, so a phone with Tailscale off stops treating `100.x` as safe.
 
 **Ships over the air** (the page): the signature check and key pinning, pairing by the encrypted
@@ -998,12 +988,12 @@ content. WKWebView refuses a custom handler for `http`/`https`, so iOS serves th
 | Android | iOS |
 |---|---|
 | `MainActivity` (keyboard, bar colours, deep links, resume nudge) | `ShellViewController.swift`: keyboard resizes the WebView, status bar follows the page theme read off the DOM, `waterplane://pair`, resume nudge. No back button on iOS. |
-| `ShellSavePlugin` (bytes to Downloads) | `ShellSavePlugin.swift`, same methods, writes to Documents, shown in Files as *On My iPhone › waterplane*. |
+| `ShellSavePlugin` (bytes to Downloads, and the share menu for a file it put there) | `ShellSavePlugin.swift`, same methods, writes to Documents, shown in Files as *On My iPhone › waterplane*. |
 | `ShellNetPlugin` | `ShellNetPlugin.swift`: `current()`/`requestLocation()` with the same `NetState`; `NWPathMonitor` for the transport, a `utun*` scan for `vpn`/`tailnet`, `NEHotspotNetwork.fetchCurrent` for the Wi-Fi name (wifi-info entitlement + when-in-use location; without either `ssid` is null and `permission` says so); pushes `shellNetChanged` debounced 500 ms, on change only. Not yet tried on a phone. |
 | `ShellPullPlugin` | `ShellPullPlugin.swift`: same seven calls and `pullChanged`; one background `URLSession` (`dev.waterplane.app.pull`) so transfers continue suspended, rows in `Application Support/pull/rows.json` (that folder is excluded from backup: it is a cache of the desktop's files). Resume is URLSession resume data (it sends Range + If-Range itself) instead of Android's `.part` append; 416 drops it; 50-attempt cap and backoff as Android. Never sends a Bearer (Android does so only for a pinned desktop; iOS holds no pins); borrows the WebView cookie. Finished file is copied to Documents with `ShellSavePlugin`'s naming. No `pull.new` adoption (needs the background link), no install. Not yet tried on a phone. |
 | `ShellShare` (+ `MainActivity.rememberShare`) | Share Extension `ShareExtension/` (`dev.waterplane.app.share`, app group `group.dev.waterplane.app`): copies the shared files and text into the group's `Shared/inbox/<id>/` (streams, never in memory), then opens `waterplane://share?id=` through the responder chain (if refused it says *Saved. Open waterplane to finish.*). `ShellShare.swift` moves each share into `Library/Caches/share/<id>/` and `ShellViewController.takeShares` calls `window.shellShare(json)` with the 20 s retry; it runs on the link and on every come-to-front, and sweeps copies older than a day. Needs the app group assigned to the extension's App ID in the portal. Not yet tried on a phone. |
 | `ShellKeystorePlugin` | `ShellKeystorePlugin.swift`: same eight calls and refusal words, same AES-256-GCM shape (`ctB64` = ct‖tag, 12-byte nonce apart). The root is a Secure Enclave P-256 key (`.biometryCurrentSet`, or `.userPresence` for `auth: "any"`; `WhenPasscodeSetThisDeviceOnly`, never synced); each use is one Face ID/Touch ID sheet and an Enclave ECDH + HKDF to the AES key, so the key is never in the Keychain. `keyInvalidated` only when the enrolment's domain state changed. No Enclave (the Simulator): `generate` refuses `noHardware`. No reuse window. `status`/`lockStatus` add `biometry`/`credential`, which word the lock's sentences (Face ID, passcode). Not yet tried on a phone. |
-| `ShellUpdatePlugin` (+ `ShellUpdatePins`, `ShellBundleVerify`) | `ShellUpdatePlugin.swift`: same ten calls, refusal codes and alert words. CryptoKit ECDSA P-256/SHA-256, P1363 `sig`, pinned base64 SPKI; the same strict JSON reader, exact file set (sizes, sha256, no links, ≤32 deep). Bundles live in `Library/NoCloud/ionic_built_snapshots/<buildId>` (where Capacitor resolves a persisted `serverBasePath`), `signed`/`sig` beside them in `NoCloud/shell-bundle-manifests/`, pins in `Application Support/ShellUpdate/update-keys.json` (fsync + rename; a file that exists but will not read refuses everything). Re-verified at `stage`, `applyNow` and every launch from `ShellViewController.instanceDescriptor()` before Capacitor picks a directory. A new binary (version strings + Mach-O UUID + built-in build id + executable size/mtime) drops the download. Watchdog: 3 launches or 15 s on screen without `markHealthy` (per document, via a document-start script). Pin alert: Allow disabled for 700 ms after it is on screen. No native toast on fallback (the page's `sayFallback` says it). `tools/iosupdateverify.test.mjs` runs the pure half with `swiftc` against Node signatures. Not yet tried on a phone. |
+| `ShellUpdatePlugin` (+ `ShellUpdatePins`, `ShellBundleVerify`) | `ShellUpdatePlugin.swift`: same ten calls, refusal codes and alert words. CryptoKit ECDSA P-256/SHA-256, P1363 `sig`, pinned base64 SPKI; the same strict JSON reader, exact file set (sizes, sha256, no links, ≤32 deep). Bundles live in `Library/NoCloud/ionic_built_snapshots/<buildId>` (where Capacitor resolves a persisted `serverBasePath`), `signed`/`sig` beside them in `NoCloud/shell-bundle-manifests/`, pins in `Application Support/ShellUpdate/update-keys.json` (fsync + rename; a file that exists but will not read refuses everything). Re-verified at `stage`, `applyNow` and every launch from `ShellViewController.instanceDescriptor()` before Capacitor picks a directory. A new binary (version strings + Mach-O UUID + built-in build id + executable size/mtime) drops the download. Watchdog: 3 launches or 15 s on screen without `markHealthy` (per document, via a document-start script). Pin alert: both answers disabled for 700 ms after it is on screen; what the two shells ask is one list (`android/app/src/test/resources/update-ask-words.json`). No native toast on fallback (the page's `sayFallback` says it). `tools/iosupdateverify.test.mjs` runs the pure half with `swiftc` against Node signatures. Not yet tried on a phone. |
 | `ShellLinkService` stack, `ShellInstallPlugin` | Android-only. No background service on iOS: OS alerts come from the desktop over APNs (`ShellPush`, next row), so there is no background relay of queued prompts and no `pull.new` auto-download. Install controls are hidden by `nativeInstallSupported()`, and an automatic pull skips `.apk`. |
 | (alerts via `ShellLinkService`) | `ShellPushPlugin.swift` (`ShellPush`): `status`/`requestPermission`/`register`/`enable`/`disable`/`openSettings`; the page (`web/src/push.ts`) registers the APNs token with the desktop in use (`POST /api/push/apns`, re-sent on every boot so each desktop opened learns it) and the host sends (`host/src/apnspush.ts`, env `WATERPLANE_APNS_*`). Foreground: nothing extra shown. A tap hands `wp.target` to `window.shellOpen` (20 s retry). A registration is bound to the paired device that made it and goes when that device is revoked. A push that is only the auto-download transport is not sent to an iPhone. No silent push, so no `pull.new` auto-download and no queue relay. Not yet tried on a phone. |
 
@@ -1016,7 +1006,7 @@ fetching Capacitor's two binary xcframeworks. Seeding `~/Library/Caches/org.swif
 the two checksum-verified zips unblocks it; later builds are cached.
 
 **Not done.** No silent push, so no background relay of queued prompts and no `pull.new` auto-adopt; the OTA
-swap takes an update only from a desktop whose key the phone holds (paired with a code). Every ported plugin
+swap takes an update only from a desktop the person allowed. Every ported plugin
 is built and on TestFlight but not yet tried on a phone. (Done: an automatic pull skips `.apk` where
 `nativeInstallSupported()` is false, a tap still fetches; save-folder copy follows the plugin's `where`; `<html data-viewer>` keeps the status bar light over the image viewer.)
 

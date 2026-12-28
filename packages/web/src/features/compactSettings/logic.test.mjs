@@ -5,6 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { NONE, chipOf, idleLine, proofLine, strayValue } from "./logic.ts";
 
 test("a stored number lights its chip; text and odd sizes light none", () => {
@@ -32,4 +33,9 @@ test("idle compaction as it stands, with what the logs saw", () => {
   assert.equal(idleLine(doc({})), "Idle compaction is on (Claude Code's default).");
   assert.match(idleLine(doc({ idle: { on: false, source: "project", where: "/r/.claude/settings.json" }, seen: { since: 1, full: 1, idle: 2 } })),
     /off \(\/r\/\.claude\/settings\.json\)\. Since the last settings change this repo saw 2 idle and 1 window-full compaction\./);
+});
+
+test("a failed first read still draws \"check again\"", () => {
+  const src = readFileSync(new URL("./CompactSettingsSheet.tsx", import.meta.url), "utf8");
+  assert.match(src, /\{\(doc \|\| error\) && \(\s*<Button onClick=\{\(\) => read\(true\)\}>/);
 });

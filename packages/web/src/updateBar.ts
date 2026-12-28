@@ -24,6 +24,7 @@
  * the TypeScript directly, so it must never reach for the DOM.
  */
 import type { UpdateInfo } from "@waterplane/shared";
+import { hhmm } from "./format.ts";
 
 /** How long a finished `brew upgrade` keeps the bar up by itself. */
 export const RESULT_FRESH_MS = 30_000;
@@ -54,4 +55,11 @@ export function updateBarView(u: UpdateInfo | null, dismissed: string, now: numb
   if (!u.available && !u.running && !recentResult && !u.lastError) return { show: false, sig, recentResult, canApply, staleAt };
   if (!u.running && dismissed === sig) return { show: false, sig, recentResult, canApply, staleAt };
   return { show: true, sig, recentResult, canApply, staleAt };
+}
+
+/** The check button's words (R-ui-149): on its way, then when the desktop answered. `""` = just the icon. */
+export function checkWords(asking: boolean, done: boolean, u: Pick<UpdateInfo, "lastChecked" | "lastError">): string {
+  if (asking) return "checking…";
+  if (!done || !u.lastChecked) return "";
+  return u.lastError ? "check failed" : `checked ${hhmm(u.lastChecked)}`;
 }

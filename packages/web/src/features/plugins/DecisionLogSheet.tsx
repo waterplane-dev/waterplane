@@ -13,7 +13,7 @@ import { scopedTitle } from "../../sheetScope";
 import { TITLE } from "../../sheetNames";
 import { useState, type ReactNode } from "react";
 import {
-  AlertTriangle, Archive, Bot, Check, CircleSlash, Hand, Hourglass, Puzzle, RefreshCw, ScrollText, Send, ShieldAlert, ThumbsUp, Trash2,
+  AlertTriangle, Archive, Bot, Check, CircleSlash, Hand, Hourglass, Loader, Puzzle, RefreshCw, ScrollText, Send, ShieldAlert, ThumbsUp, Trash2,
 } from "lucide-react";
 import type { DecisionLogEntry, PluginView } from "@waterplane/shared";
 import { useCore, useStore } from "../../sdk";
@@ -21,7 +21,7 @@ import { SheetHead } from "../../Sheet";
 import { ConfirmButton } from "../../Confirm";
 import { Empty } from "../../Empty";
 import { Explain } from "../../Explain";
-import { FilterBar, FilterChip, Button, RowSub, Hint, Tag } from "../../kit";
+import { FilterBar, FilterChip, Button, RowSub, Hint, Tag, useFlash } from "../../kit";
 import { ago } from "../../format";
 import { cleanTerm, cutDecisions, decisionSource, decisionSources, sourceLabel } from "./logic";
 import { decisions, decisionScope, plugins } from "./store";
@@ -55,6 +55,9 @@ export function DecisionLogSheet() {
   const [source, setSource] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // Refresh is answered by a new `entries` array, equal rows or not.
+  const [recent, flash] = useFlash();
+  const [askedOn, setAskedOn] = useState<DecisionLogEntry[] | null>(null);
   const session = sid ? c.world.sessions.find((x) => x.id === sid) : undefined;
   const { inScope, shown, archived } = cutDecisions(entries, { sessionId: sid, source, showArchived });
   // What a person can SEE before any chip is tapped: archived rows stay hidden until asked for,
@@ -83,7 +86,9 @@ export function DecisionLogSheet() {
           confirmTitle="tap again to archive every unarchived entry, in every session"
           confirm={<><Archive size={14} /> all?</>}
           onConfirm={() => live.liveSend({ t: "decisions.archiveAll" }, "all archived")}><Archive size={14} /></ConfirmButton>
-        <Button title="refresh" onClick={() => live.liveAsk(sid ? { t: "decisions.get", sessionId: sid } : { t: "decisions.get" })}><RefreshCw size={14} /></Button>
+        <Button title="refresh" onClick={() => { if (live.liveAsk(sid ? { t: "decisions.get", sessionId: sid } : { t: "decisions.get" })) { setAskedOn(entries); flash(); } }}>
+          {!recent ? <RefreshCw size={14} /> : askedOn === entries ? <Loader size={14} className="spin" /> : <Check size={14} />}
+        </Button>
       </SheetHead>
 
       {/* One line says what this is; what a row holds is behind the `?`. */}

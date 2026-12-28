@@ -8,6 +8,7 @@ import type { Finding } from "../findings/types.js";
 import type { AppRepoFacts } from "../wire/install.js";
 import type { PluginScreenCapture, PluginThermalReader, PluginTileDef, PluginUsageProbe } from "../pluginreadings.js";
 import type { BindLook, BindVerdict } from "../bindconv.js";
+import type { PluginWorkApi } from "./work.js";
 
 /** Who a `handle` method was called by (since 1.8): the socket's trust tier, and the paired
  *  device's id/name (null: no token, or an in-process call). Never a proof beyond pairing.
@@ -16,7 +17,28 @@ import type { BindLook, BindVerdict } from "../bindconv.js";
 export interface PluginCaller { kind: PeerKind; deviceId: string | null; deviceName: string | null; scope?: "passive" }
 
 /** `HostPluginApi.askModel`'s question (2.22): the system prompt, the prompt, and the longest answer wanted. */
-export interface PluginAskModelRequest { system: string; prompt: string; maxChars?: number }
+export interface PluginAskModelRequest {
+  system: string;
+  prompt: string;
+  maxChars?: number;
+  /** (since 2.24) Ask this model on THIS desktop instead of the host's own: an OpenAI-compatible server on a loopback
+   *  address. Any other address is refused, and it never falls back to the host's model. */
+  local?: PluginLocalModel;
+  /** (since 2.25) Ask the assistant this session runs on, through its own server and login, instead of the host's
+   *  model. One that cannot answer a single question is a refusal; it never falls back to another. Not with `local`. */
+  sessionId?: string;
+}
+/** A model server on this desktop (2.24). `baseURL` as OpenAI's clients take it: `http://127.0.0.1:11434/v1`. */
+export interface PluginLocalModel { baseURL: string; model: string }
+/** Who answers `HostPluginApi.askModel` when no `local` is named (2.24). `claude`: Claude Code as this desktop has it set
+ *  up. `goes` (2.25) says when that is not its Claude login: `key`, to Anthropic on an API key, paid per use; `elsewhere`,
+ *  to another cloud or address. `server`: the model server this desktop's settings, or the session asked about (2.25),
+ *  name instead; `origin` need not be this desktop, and `passesOn` (2.25) says that it is but may only be a gateway to a
+ *  service that is not. `none`: neither, and `why` is the sentence. */
+export type PluginModelInfo =
+  | { by: "claude"; model: string; goes?: "key" | "elsewhere" }
+  | { by: "server"; model: string; origin: string; passesOn?: true }
+  | { by: "none"; why: string };
 /** `HostPluginApi.askModel`'s answer: the text and how long it took, or a sentence saying why there is none. */
 export type PluginAskModelAnswer = { ok: true; text: string; ms: number } | { ok: false; why: string };
 
@@ -155,7 +177,7 @@ export type PluginSessionMatch = PluginSession & {
   claudeSessionId?: string;
 };
 
-export interface HostPluginApi {
+export interface HostPluginApi extends PluginWorkApi {
   readonly id: string;
   /** `<state dir>/plugins/<id>/` — the plugin's own files. Created on activate. */
   readonly dataDir: string;
@@ -255,6 +277,10 @@ export interface HostPluginApi {
    * nothing: what the answer means, and whether anything happens, is the plugin's.
    */
   askModel(req: PluginAskModelRequest): Promise<PluginAskModelAnswer>;
+  /** (since 2.24) Who `askModel` asks when the request names no `local` model, for a plugin that tells a person where
+   *  their words go. Reads this desktop's settings, asks nobody and spends nothing. `sessionId` (since 2.25): who
+   *  answers a question that names this session. */
+  modelInfo(sessionId?: string): PluginModelInfo;
   /** `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. */ notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; tag?: string }): void;
   /**
    * (since 2.6) The thing a `notify({tag})` was about is settled (a card approved, denied or expired):

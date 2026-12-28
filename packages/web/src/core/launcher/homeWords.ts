@@ -52,3 +52,9 @@ export const WORK_EXT: ReadonlySet<string> = new Set(["requirements"]);
 
 /** The Home chip for questions: "1 question", "2 questions". */
 export const questionsWords = (n: number): string => counted(n, "question", "questions");
+
+/** What "Find repos" found out. `plain` is null and `listed` false when the desktop did not answer. */
+export function findReposWords(plain: number | null, listed: boolean): string {
+  if (plain === null || !listed) return "The desktop did not answer — the list was not re-read";
+  return plain ? `Looked for repos: ${counted(plain, "folder", "folders")} without git, see above the list` : "Looked for repos: the list is up to date";
+}

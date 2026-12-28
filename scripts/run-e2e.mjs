@@ -108,10 +108,11 @@ const matched = [...where.keys()]
   .sort();
 const scripts = matched.filter((f) => !BY_HAND.has(f));
 
-// The vault's e2e also measures what it executed of the vault host (`tools/vaultcoverage.mjs`, the
-// `vaultHostUncovered` reading's cache): its child gets `NODE_V8_COVERAGE`, folded after the retries.
-// Imported only when the tool is in the tree — the public snapshot has neither it nor the vault.
-const VC = existsSync(join(repoRoot, "tools/vaultcoverage.mjs")) ? await import("../tools/vaultcoverage.mjs").catch(() => null) : null;
+// One extension's e2e also measures what it executed of its host half (`tools/*coverage.mjs`, a reading's
+// cache): its child gets `NODE_V8_COVERAGE`, folded after the retries. Imported only when the tool is in
+// the tree: the public snapshot has none.
+const covTool = readdirSync(join(repoRoot, "tools")).find((f) => f.endsWith("coverage.mjs"));
+const VC = covTool ? await import(`../tools/${covTool}`).catch(() => null) : null;
 const COV_E2E = VC ? VC.E2E_FILE.split("/").pop() : null;
 const covHalf = VC && scripts.includes(COV_E2E) ? VC.coverageEnv(repoRoot) : null;
 process.on("exit", () => { if (covHalf) rmSync(covHalf.NODE_V8_COVERAGE, { recursive: true, force: true }); });
@@ -181,7 +182,7 @@ async function groupGone(pgid, deadlineMs = 3000) {
  * The ports a script declares in its own source.
  *
  * The scripts hand-assign them as literals (`const PORT = 8813`) and **they
- * collide**: four scripts sit on 8813, five on 8796. That is fine for a
+ * collide**: four scripts sit on 8813, five on 8918. That is fine for a
  * sequential runner and fine only for as long as each host is provably gone
  * before its successor binds — and reaping alone did not get there, because a
  * script's host can outlive the reap by more than the wait, or hold the port in
@@ -421,10 +422,10 @@ function runChild(file, say) {
       reap();
       // …and WAIT for the group to actually be gone before the next script
       // starts. Killing is asynchronous, and the ports here are shared — five
-      // scripts sit on 8796 alone, which is fine for a sequential runner and
+      // scripts sit on 8918 alone, which is fine for a sequential runner and
       // fine only for as long as each host is provably dead before its
       // successor binds. Without this the next script boots into
-      // `port 8796 already in use`, exits, and its assertions fail against a
+      // `port 8918 already in use`, exits, and its assertions fail against a
       // host that never existed.
       await groupGone(child.pid);
       // A daemonized grandchild that left the group could still hold a pipe: never wait on it long.

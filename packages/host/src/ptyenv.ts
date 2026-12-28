@@ -37,7 +37,7 @@
  *
  * A value that IS set is never overwritten: a session started from a shell
  * keeps everything that shell decided. PATH is the one that is added TO:
- * `~/.local/bin` (where `wp-secret`, pipx and uv put a person's own commands) is
+ * `~/.local/bin` (where pipx, uv and a person's own commands live) is
  * appended when it exists and is not listed, because a launchd PATH has only the
  * system dirs and the CLI's shell snapshot keeps the PATH it was started with, so
  * a `.zshrc` line never repairs it. Appended, never put first: it can only add a
@@ -65,6 +65,28 @@ export function withUserBin<T extends string | undefined>(path: T, home: string 
 export function userBinEnv(path: string | undefined = process.env.PATH): Record<string, string> {
   const p = withUserBin(path);
   return p && p !== path ? { PATH: p } : {};
+}
+
+const PROXY_VARS = ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"];
+/** No `[::1]`: Python's httpx fails on it, in every program of the session. */
+const LOOPBACK = ["127.0.0.1", "localhost"];
+
+/**
+ * With a proxy in the environment, `{ NO_PROXY, no_proxy }`: what each lists, plus this machine. Else `{}`.
+ *
+ * The programs a session runs ask the proxy for 127.0.0.1 as well (measured: `claude` 2.1.358 with a local
+ * model's base URL, `opencode` with its own server), so the words of a session on a local model, and the
+ * password of that server, went to the company's proxy. Laid over the daemon's own environment too
+ * (`env.ts`): Node's `fetch` does the same under `NODE_USE_ENV_PROXY`.
+ */
+export function loopbackDirectEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  if (!PROXY_VARS.some((k) => env[k])) return {};
+  const direct = (list: string): string => {
+    const has = list.split(/[\s,]+/).filter(Boolean);
+    return has.includes("*") ? list : [...has, ...LOOPBACK.filter((h) => !has.includes(h))].join(",");
+  };
+  // Programs differ in which spelling they read first; each keeps its own list.
+  return { NO_PROXY: direct(env.NO_PROXY ?? env.no_proxy ?? ""), no_proxy: direct(env.no_proxy ?? env.NO_PROXY ?? "") };
 }
 
 export function ptyEnv(platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {

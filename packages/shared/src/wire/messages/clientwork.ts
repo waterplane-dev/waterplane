@@ -144,8 +144,9 @@ export type ClientWorkMsg =
   /** Run one prompt in N repos at once — a FRESH session per dir, same text fed
    *  into each. `dirs` are worktree paths; the host only accepts discovered repos.
    *  `ackId` (optional): durable-op receipt — see `op.ack`. The one message where
-   *  a duplicate is most expensive: a re-send would spawn the whole sweep twice. */
-  | ({ t: "fanout.run"; dirs: string[]; text: string; launch?: LaunchOpts; budget?: SessionBudget; flagWhenDone?: boolean; cols?: number; rows?: number; ackId?: string } & SendStamp)
+   *  a duplicate is most expensive: a re-send would spawn the whole sweep twice.
+   *  `lead: false`: no lead session for this run (absent = one is opened). */
+  | ({ t: "fanout.run"; dirs: string[]; text: string; launch?: LaunchOpts; budget?: SessionBudget; flagWhenDone?: boolean; lead?: boolean; cols?: number; rows?: number; ackId?: string } & SendStamp)
   /** Send another instruction into the sessions a run already spawned. `dirs`
    *  narrows it to a subset of the run's targets (omitted = every target whose
    *  session is still alive). NEVER spawns anything — a dead target is skipped.

@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PEER_API_HEADER, PEER_API_VERSION, peerReportId } from "@waterplane/shared";
 import { PeerJobs, UNREACHABLE_CEILING_MS } from "../dist/peers/jobs.js";
+import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { PeerClient } from "../dist/peers/client.js";
 import { makePeerAgentHandler, verifyPushed } from "../dist/peers/agentpeer.js";
 
@@ -253,6 +255,56 @@ test("the client: a network error and a 5xx are 'unreachable', a 403 is 'not pai
   await ch.hello(t); await ch.hello(t); assert.equal(hits, 1);
   now = 11 * 60_000; await ch.hello(t); assert.equal(hits, 2);
   assert.equal(n, 1);
+});
+
+// A paired desktop may be the one that was broken into: its answer is read, never obeyed.
+
+/** A real server on loopback, closed with the test, and its `host:port`. */
+async function answering(t, handler) {
+  const s = createServer(handler);
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  t.after(() => { s.closeAllConnections(); s.close(); });
+  return `127.0.0.1:${s.address().port}`;
+}
+
+test("the client never follows a peer's redirect: a 307 cannot replay our own POST at our own loopback routes", async (t) => {
+  const reached = [];
+  const own = await answering(t, (q, res) => { reached.push(`${q.method} ${q.url}`); q.resume(); res.end('{"ok":true,"id":"x","state":"queued"}'); });
+  for (const status of [301, 302, 303, 307, 308]) {
+    const peer = await answering(t, (q, res) => { q.resume(); q.on("end", () => res.writeHead(status, { location: `http://${own}/api/agent/intents` }).end()); });
+    const c = new PeerClient();
+    const to = { name: "pc", addr: peer, token: "t" };
+    const sent = await c.postJob(to, { key: "k", steps: ["go"] });
+    assert.equal(sent.kind, "rejected", String(status));
+    assert.match(sent.text, /answered with a redirect.*not followed/);
+    assert.equal((await c.getJob(to, "x")).kind, "rejected", String(status));
+    assert.equal((await c.getArtifact(to, "x", "a.png")).kind, "rejected", String(status));
+  }
+  assert.deepEqual(reached, [], "nothing reached this host's own routes");
+});
+
+test("the client reads a peer's answer only up to a cap, counted after unpacking", async (t) => {
+  let written = 0;
+  const endless = await answering(t, (q, res) => {
+    const chunk = Buffer.alloc(1 << 16, "A");
+    const more = () => { while (!res.destroyed) { written += chunk.length; if (!res.write(chunk)) { res.once("drain", more); return; } } };
+    res.writeHead(200, { "content-type": "application/json" }); more();
+  });
+  const c = new PeerClient();
+  const job = await c.getJob({ name: "pc", addr: endless, token: "t" }, "x");
+  assert.equal(job.kind, "rejected"); assert.match(job.text, /larger than 1 MB, so it was not read/);
+  const file = await c.getArtifact({ name: "pc", addr: endless, token: "t" }, "x", "a.png");
+  assert.equal(file.kind, "rejected"); assert.match(file.text, /larger than 8 MB/);
+  assert.ok(written < 64 << 20, `the peer stopped being read (${written} bytes written)`);
+
+  const packed = gzipSync(Buffer.alloc(32 << 20, " "));
+  assert.ok(packed.length < 1 << 16);
+  const bomb = await answering(t, (q, res) => res.writeHead(200, { "content-encoding": "gzip" }).end(packed));
+  assert.equal((await c.getJob({ name: "pc", addr: bomb, token: "t" }, "x")).kind, "rejected");
+
+  const honest = await answering(t, (q, res) => res.end(q.url.includes("/artifact") ? Buffer.from([1, 2, 3]) : '{"id":"x","state":"running"}'));
+  assert.deepEqual((await c.getJob({ name: "pc", addr: honest, token: "t" }, "x")).body, { id: "x", state: "running" });
+  assert.deepEqual([...new Uint8Array((await c.getArtifact({ name: "pc", addr: honest, token: "t" }, "x", "a.png")).body)], [1, 2, 3]);
 });
 
 // ── the loopback route ───────────────────────────────────────────────────────

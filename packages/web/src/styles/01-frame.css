@@ -31,11 +31,28 @@ html, body {
      local-runner strip below it (LocalRtBar). Adding them here and on `.sheet`
      is what makes each one a bar rather than an overlay: every screen in the
      app is one of those two, so no view — including ones written later — has to
-     know either exists in order to stay clear of them. A third always-on strip
-     adds its variable to the same calc sites and to nothing else. */
-padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-tabs-h, 0px) + 18px);
+     know either exists in order to stay clear of them. A further strip adds its
+     variable to the same calc sites: `--ui-tabs-h` (SessionTabsBar) and
+     `--ui-dock-h` (DockBar) did. With the machine strip off its 18px stay empty. */
+padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + max(var(--ui-localrt-h, 0px), 18px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px));
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* A strip an extension keeps at the top of every screen (`core/DockBar.tsx`): the last of the stack, `--dock-at` below
+   the ones core draws. 48px is `DOCK_H`. `--app-top` because it is used with the keyboard up: where the browser scrolls
+   the page under the keyboard, `#root` moves down by that much and the room kept for this strip moves with it.
+   In typing room and full screen the strips above it are hidden and it takes the top. */
+.dock {
+  position: fixed; left: 0; right: 0; z-index: 60;
+  top: calc(var(--app-top, 0px) + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--dock-at, 0px));
+  height: 48px; display: flex; align-items: center; gap: var(--sp-8); overflow: hidden;
+  padding-left: calc(var(--gutter) + env(safe-area-inset-left)); padding-right: calc(var(--gutter) + env(safe-area-inset-right));
+  background: var(--panel); border-bottom: 1px solid var(--line); color: var(--fg);
+}
+html[data-typing="1"] .dock { top: calc(var(--app-top, 0px) + env(safe-area-inset-top) + var(--dock-at, 0px)); }
+/* The halt banner (`11-token-stats.css`) stands under such a strip, not over it: the strip may hold the only way to stop a voice. */
+html:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + 8px); }
+html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + 8px); }
 
 /* Both headers — the launcher's and a session's. The padding and the gap were
    10/12 and 8: on the session screen that is four rows of chrome (title, the
@@ -109,6 +126,9 @@ padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pu
 .pair-title { display: flex; align-items: center; gap: var(--sp-10); margin-bottom: var(--sp-16); }
 .pair-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: var(--r-10); background: var(--raise); color: var(--accent); }
 .pair-welcome { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); margin-bottom: var(--sp-20); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
+/* What Welcome offers with no desktop at all (`core/FirstScreens.tsx`), under the line that ends the ways to connect one. */
+.pair-first { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); }
+.pair-first + .pair-first { margin-top: var(--sp-16); }
 .pair-subtitle { margin-bottom: var(--sp-10); font-weight: var(--fw-semibold); font-size: calc(var(--fs-15) * var(--ui-font, 1)); }
 .pair-modes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-16); }
 .pair-modes .seg { min-height: 44px; font-size: calc(var(--fs-13) * var(--ui-font, 1)); }

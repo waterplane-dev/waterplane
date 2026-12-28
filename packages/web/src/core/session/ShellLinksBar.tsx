@@ -30,7 +30,7 @@ export function ShellLinksBar({ sessionId, links, awaitingCode, onOpen, onCopy, 
   links: readonly ShellLink[];
   awaitingCode: boolean;
   onOpen: (url: string) => void;
-  onCopy: (url: string) => void;
+  onCopy: (url: string) => Promise<boolean>;
   /** Resolves false when the clipboard refused. */
   onCopyCode: (code: string) => Promise<boolean>;
   onPasteCode: () => void;
@@ -70,7 +70,7 @@ export function ShellLinksBar({ sessionId, links, awaitingCode, onOpen, onCopy, 
                 openNote={odd ? SUSPICIOUS_LINK_NOTE : undefined}
                 code={l.code ? {
                   label: copyCodeLabel(l.code),
-                  onCopy: () => { const c = l.code!; void onCopyCode(c).then((ok) => setTypeBy(ok ? null : c)); },
+                  onCopy: async () => { const c = l.code!, ok = await onCopyCode(c); setTypeBy(ok ? null : c); return ok; },
                 } : undefined}
               >
                 {l.code && typeBy === l.code && <div className="shell-code-big mono">{l.code}</div>}

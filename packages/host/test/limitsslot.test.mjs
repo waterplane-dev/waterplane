@@ -85,7 +85,9 @@ for (const [name, text] of Object.entries({ WALL, STUB, WEEKLY, MENU, IN2H, WARN
     assert.equal(o.weekly, det.blocked ? det.weekly : false);
     // A weekly screen banner's bare time is KEPT as its next occurrence — a lower
     // bound re-armed daily (`markLimitBlocked`, owner 2026-10-31; weeklybare.test.mjs).
-    assert.equal(o.resetAt, det.blocked ? det.resetAt : null);
+    // "in 2 hours" is counted from each read's own clock, so the two may differ by the time between them.
+    if (name === "IN2H") assert.ok(Math.abs(o.resetAt - det.resetAt) < 5_000, `${o.resetAt} vs ${det.resetAt}`);
+    else assert.equal(o.resetAt, det.blocked ? det.resetAt : null);
     assert.deepEqual(o.events, det.blocked ? ["updated", "limit:blocked", "updated", "limit:scheduled"] : []);
     assert.equal(o.armed, det.blocked, "a block arms the continue ladder; nothing else does");
     assert.equal(h.s.info.limit.needsYou, undefined, "claude's walls never carry needsYou");

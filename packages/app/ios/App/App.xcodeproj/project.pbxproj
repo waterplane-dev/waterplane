@@ -11,6 +11,7 @@
 		A1C0FFEE0000000000000017 /* ShellUpdatePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000016 /* ShellUpdatePlugin.swift */; };
 		A1C0FFEE0000000000000015 /* ShellPullPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000014 /* ShellPullPlugin.swift */; };
 		A1C0FFEE0000000000000013 /* ShellNetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000012 /* ShellNetPlugin.swift */; };
+		A1C0FFEE00000000000000A1 /* ShellMachineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000A0 /* ShellMachineCheck.swift */; };
 		A1C0FFEE0000000000000011 /* ShellKeystorePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000010 /* ShellKeystorePlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -37,6 +38,7 @@
 		A1C0FFEE0000000000000016 /* ShellUpdatePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellUpdatePlugin.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000014 /* ShellPullPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellPullPlugin.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000012 /* ShellNetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellNetPlugin.swift; sourceTree = "<group>"; };
+		A1C0FFEE00000000000000A0 /* ShellMachineCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellMachineCheck.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000010 /* ShellKeystorePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellKeystorePlugin.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -121,6 +123,7 @@
 				A1C0FFEE0000000000000014 /* ShellPullPlugin.swift */,
 				A1C0FFEE0000000000000012 /* ShellNetPlugin.swift */,
 				A1C0FFEE0000000000000010 /* ShellKeystorePlugin.swift */,
+				A1C0FFEE00000000000000A0 /* ShellMachineCheck.swift */,
 				A1C0FFEE0000000000000001 /* ShellViewController.swift */,
 				A1C0FFEE0000000000000040 /* ShellShare.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -336,6 +339,7 @@
 				A1C0FFEE0000000000000015 /* ShellPullPlugin.swift in Sources */,
 				A1C0FFEE0000000000000013 /* ShellNetPlugin.swift in Sources */,
 				A1C0FFEE0000000000000011 /* ShellKeystorePlugin.swift in Sources */,
+				A1C0FFEE00000000000000A1 /* ShellMachineCheck.swift in Sources */,
 				A1C0FFEE0000000000000002 /* ShellViewController.swift in Sources */,
 				A1C0FFEE0000000000000041 /* ShellShare.swift in Sources */,
 			);

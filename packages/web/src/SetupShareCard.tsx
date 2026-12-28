@@ -25,14 +25,14 @@ import { ConfirmButton } from "./Confirm";
 import { DownloadButton } from "./DownloadButton";
 import { Explain } from "./Explain";
 import { useOfflineGate } from "./kit/offlineGate";
-import { copyText } from "./webapi/webapiClipboard";
 import { showToast } from "./toast";
 import { LS, lsGet, lsJson, lsSet, lsSetJson } from "./storage";
 import type { RemoteResource } from "./useRemoteResource";
 import {
-  SHARE_CAPTION, SHARE_COPIED, SHARE_COPY_REFUSED, SHARE_HELP, SHARE_IMPORT_ASK, SHARE_KEPT, SHARE_LEAVES, SHARE_NAME_ASK, SHARE_NO_POINTS, SHARE_TITLE,
+  SHARE_CAPTION, SHARE_COPY_REFUSED, SHARE_HELP, SHARE_IMPORT_ASK, SHARE_KEPT, SHARE_LEAVES, SHARE_NAME_ASK, SHARE_NO_POINTS, SHARE_TITLE,
   shareImportedText, shareProbeLine, shareProbeNote, shareStartLine, shareRanLine, shareRepoHalfText, shareRowLine, shareSavedText,
 } from "./agentReadingsWords";
+import { CopyButton } from "./kit/CopyButton";
 
 /** Most blocks this phone keeps. */
 const MAX_IMPORTS = 12;
@@ -120,10 +120,6 @@ export function SetupShareCard({ repoId, pts, probe }: {
     setRefusal(null);
     showToast(`The block will say it is from ${n}.`);
   };
-  const copy = async () => {
-    if (!text) return;
-    showToast((await copyText(text)) ? SHARE_COPIED : SHARE_COPY_REFUSED);
-  };
   const save = gate.guard("save the block to the outbox", async () => {
     if (!block || isAgentAbsent(block)) return;
     setSaveRefused(null);
@@ -188,7 +184,7 @@ export function SetupShareCard({ repoId, pts, probe }: {
               <div className="rh-cap">{SHARE_LEAVES}</div>
               <pre className="ar-share-pre mono">{text}</pre>
               <div className="ar-share-acts">
-                <Button variant="primary" onClick={() => { void copy(); }}>copy</Button>
+                <CopyButton variant="primary" text={text ?? ""} label="copy" refused={SHARE_COPY_REFUSED} />
                 <Button onClick={save}>save to outbox</Button>
                 {savedNow ? <DownloadButton target={{ repoId, relPath: savedNow.relPath, name: savedNow.relPath.split("/").pop(), size: savedNow.size, mtime: savedNow.mtime }} trackId="action:agents.share" /> : null}
                 <Button onClick={() => { setName(null); setNameDraft(name); }}>change name</Button>

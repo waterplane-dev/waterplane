@@ -341,17 +341,25 @@ test("isTargetGit: the root .git is the target's, as a clone's directory or a wo
   for (const p of [".gitignore", ".gitattributes", ".github/workflows/ci.yml", "a/.git", "a/.git/HEAD", ".gitx"]) assert.equal(isTargetGit(p), false, p);
 });
 
+test("publicAllowlist: drops the private blocks whole, and refuses one it cannot find the end of", async () => {
+  const { publicAllowlist } = await import("./public-lib.mjs");
+  const text = "packages/**\n# private:begin\n# why\n!packages/extensions/hidden-one/**\n# private:end\n!docs/x/**\n# private:begin\n!tools/h.mjs\n# private:end\n";
+  assert.equal(publicAllowlist(text), "packages/**\n!docs/x/**\n");
+  assert.equal(publicAllowlist("a/**\n# about private:begin marks\n"), "a/**\n# about private:begin marks\n", "words about a mark are no mark");
+  for (const bad of ["# private:begin\n!x\n", "!x\n# private:end\n", "# private:begin\n# private:begin\n# private:end\n"]) assert.throws(() => publicAllowlist(bad), /private:/, bad);
+});
+
 test("publicSuppressions: keeps the published paths' entries untouched, drops the rest, ESLint's format", () => {
   const all = {
     "packages/shared/src/a.ts": { "regexp/no-super-linear-move": { count: 2 } },
-    "packages/extensions/vault/host/x.mts": { "regexp/no-super-linear-backtracking": { count: 1 } },
+    "packages/extensions/hidden-one/host/x.mts": { "regexp/no-super-linear-backtracking": { count: 1 } },
     "scripts/reach-dashboard.mjs": { "regexp/no-super-linear-move": { count: 3 } },
   };
   const pub = new Set(["packages/shared/src/a.ts"]);
   const r = publicSuppressions(JSON.stringify(all, null, 2), (p) => pub.has(p));
   assert.equal(r.dropped, 2);
   assert.deepEqual(JSON.parse(r.text), { "packages/shared/src/a.ts": all["packages/shared/src/a.ts"] });
-  assert.ok(!r.text.includes("vault"));
+  assert.ok(!r.text.includes("hidden-one"));
   assert.equal(r.text, JSON.stringify(JSON.parse(r.text), null, 2));
 });
 

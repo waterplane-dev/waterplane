@@ -5,7 +5,7 @@
  */
 import type { ComponentType } from "react";
 import type { ReactNode } from "react";
-import type { BackendInfo, SessionInfo } from "@waterplane/shared";
+import type { BackendInfo, SessionInfo, TranscriptTurn } from "@waterplane/shared";
 import type { CoreApi } from "./coreapi.ts";
 import type { LauncherItemCount } from "./contributions.ts";
 import type { ResourceState } from "../useRemoteResource.ts";
@@ -46,6 +46,102 @@ export interface TabMarkDef {
   icon: ContributionIcon;
   /** A HOOK, called once per render per tab: the sentence for the tab's title, or null = no mark. */
   useMark(sessionId: string): { title: string } | null;
+}
+
+/**
+ * A strip in the fixed stack at the top of every screen (under the connection, machine and session-tab strips), for
+ * something of this extension's that goes on while the person is elsewhere in the app: a player. It stays up over sheets
+ * and while the person types or reads in full screen, so what it runs can always be stopped. Every screen makes room for
+ * it, and with a session open that resizes the terminal once when it comes and once when it goes: show it for something
+ * that lasts, never for a message (that is `core().say.toast`). Never on a passive device.
+ */
+export interface DockDef {
+  id: string;
+  /** A HOOK, called on every render whether or not the strip is drawn: is there something to show now? A throw takes the
+   *  strip away until the app is opened again, and is said once. */
+  useShown(): boolean;
+  /** The strip's content, called only while `useShown` is true: one row, `DOCK_H` (48) px high and as wide as the window.
+   *  Core draws the ground, the line under it and the side margins. A tap leaves focus where it was, so the keyboard
+   *  stays up: the strip holds keys, never a text field or a select, which could not be focused here. */
+  render(): ReactNode;
+}
+
+/**
+ * A button in a turn's head row in the reader, before "copy turn": something this extension does with that one turn. On the
+ * newest answer, once it is finished, also at its end, where the reader stands when it arrives.
+ * Not drawn on a prompt the CLI has not started yet, nor on a compaction's divider: neither is a turn anybody answered.
+ * It is drawn in the archive's read-only reader too, where the session id is the archived conversation's.
+ */
+export interface TurnActionDef {
+  id: string;
+  icon: ContributionIcon;
+  /** What a tap does, in words: the button is an icon, and a long press reads this out. */
+  title: string;
+  /** Is there anything here for this turn? Absent = always; false = no button. Asked ONCE for each turn as it was read (a
+   *  running turn is read again as it grows), so answer from the turn and nothing else. A throw is a no, said once. */
+  available?(turn: TranscriptTurn): boolean;
+  run(core: CoreApi, ctx: { sessionId: string; turn: TranscriptTurn }): void;
+}
+
+/** A block of an answer the person chose in the reader: a paragraph, a heading, a list item, a quote, a table, a code block. */
+export interface ReaderPick {
+  /** The turn as it was on screen when the block was chosen. */
+  turn: TranscriptTurn;
+  /** The index into `turn.blocks`, always one of kind `text`. */
+  block: number;
+  /** The SOURCE lines inside that block's text, 1-based and inclusive. A list item's lines cover the list nested in it. */
+  l0: number;
+  l1: number;
+  /** The words as they are drawn, without the markdown. */
+  text: string;
+}
+
+/**
+ * Something this extension does with words chosen in the reader. Two places, one entry: a line in the menu a long press
+ * opens (`from: true`, the one block under the finger: start here and go on), and a key in the bar under picked blocks
+ * (`from: false`, exactly these, in document order). Only words of an answer count: with the finger on a prompt or a tool
+ * result there is no line, and such a block among the picked ones is left out. After the key, picking ends.
+ */
+export interface ReaderActionDef {
+  id: string;
+  icon: ContributionIcon;
+  /** The line in the menu ("Listen from here"). Short. */
+  menuLabel: string;
+  /** The key in the bar ("Listen to these"). Short. */
+  barLabel: string;
+  run(core: CoreApi, ctx: { sessionId: string; picks: ReaderPick[]; from: boolean }): void;
+}
+
+/** A place in the reader (`setReaderMark`): the lines a `ReaderPick` or a segment of an answer came from. */
+export interface ReaderMark {
+  sessionId: string;
+  turnId: string;
+  /** The index into the turn's `blocks`. */
+  block: number;
+  l0: number;
+  l1: number;
+}
+
+/**
+ * A screen an app with NO desktop offers on its first screen (Welcome), under the ways to connect one: something this
+ * extension can do with what is on the phone alone. Drawn only while no desktop is saved, from every manifest in the
+ * bundle: which extensions are on is a desktop's list, and there is none yet. Never on a passive device.
+ *
+ * `App` is NOT mounted there: `core()` throws, there is no socket and no `boot` has run. Toasts, `askConfirm` and Back work.
+ */
+export interface FirstScreenDef {
+  id: string;
+  /** The button on Welcome. */
+  label: string;
+  /** One short line under it: what the person needs to have at hand. */
+  line?: string;
+  icon: ContributionIcon;
+  /** The head of the screen it opens; the core draws the head and its Back. */
+  title: string;
+  /** Lower first, then registry order. Default 0. */
+  order?: number;
+  /** The body. Returns an element: hooks go in its component, which unmounts when the screen is left. `onClose` leaves it, as Back does. */
+  render(onClose: () => void): ReactNode;
 }
 
 /**
@@ -130,6 +226,11 @@ export interface SecretFillContext {
   askLine: string;
   /** Put `value` into the masked field — true if it landed, false when that ask is gone. */
   fill(value: string): boolean;
+  /**
+   * Only for a session's terminal: this filler goes on in ANOTHER app of this phone, which types into the session itself and opens
+   * it here again (`place:{"k":"session","filled":"yes"}`). Called once that app is open; without it, what it says is not repeated.
+   */
+  leave?(): void;
 }
 
 /**

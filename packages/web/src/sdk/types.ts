@@ -14,7 +14,7 @@ import type { AppsDoor } from "./appsDoor.ts";
 import type { LauncherItemDef, SessionViewDef } from "./contributions.ts";
 import type { CoreApi, SheetId, SettingsGroupId, LeaveReason } from "./coreapi.ts";
 import type {
-  ApprovalLineDef, ImageTextReader, LedgerViewDef, MenuItemDef, SecretFillerDef, TabMarkDef,
+  ApprovalLineDef, DockDef, FirstScreenDef, ImageTextReader, LedgerViewDef, MenuItemDef, ReaderActionDef, SecretFillerDef, TabMarkDef, TurnActionDef,
 } from "./contribtypes.ts";
 // The facade: every name that lived here still imports from here.
 export type {
@@ -22,8 +22,8 @@ export type {
   SeedOutcome, SessionViewDef, SettingsGroupId, SheetId, UploadApi, UploadBuf, UploadProgress,
 } from "./coreapi.ts";
 export type {
-  ApprovalLine, ApprovalLineDef, ApprovalLineEntry, Availability, ContributionIcon, ImageTextReader, LedgerSummary, LedgerViewDef, LedgerViewParts, LedgerViewProps,
-  MenuItemDef, SecretFillContext, SecretFillerDef, SecretFillerEntry, TabMarkDef,
+  ApprovalLine, ApprovalLineDef, ApprovalLineEntry, Availability, ContributionIcon, DockDef, FirstScreenDef, ImageTextReader, LedgerSummary, LedgerViewDef, LedgerViewParts, LedgerViewProps,
+  MenuItemDef, ReaderActionDef, ReaderMark, ReaderPick, SecretFillContext, SecretFillerDef, SecretFillerEntry, TabMarkDef, TurnActionDef,
 } from "./contribtypes.ts";
 /** Wire-message handlers, by `t`. They run AFTER App's own switch has handled
  *  the same frame, in registry order; a throw is contained to its feature. */
@@ -188,6 +188,14 @@ export interface FeatureManifest {
   approvalLines?: readonly ApprovalLineDef[];
   /** Marks on a session's tab in the strip and its row in the open-tabs list (`TabMarkDef`). */
   tabMarks?: readonly TabMarkDef[];
+  /** Strips at the top of every screen, under core's own (`DockDef`). */
+  docks?: readonly DockDef[];
+  /** Buttons in a turn's head row in the reader (`TurnActionDef`). */
+  turnActions?: readonly TurnActionDef[];
+  /** A line in the reader's long-press menu and a key in its pick bar (`ReaderActionDef`). */
+  readerActions?: readonly ReaderActionDef[];
+  /** Screens an app with no desktop saved offers on Welcome (`FirstScreenDef`). */
+  firstScreens?: readonly FirstScreenDef[];
   /** Reads the words inside a mark on an image, on the phone (`ImageTextReader`). Consulted only
    *  while this extension is switched on (`isExtensionEnabled(id)`); the first such one wins. */
   imageText?: ImageTextReader;

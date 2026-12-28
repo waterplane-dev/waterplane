@@ -40,6 +40,7 @@ import {
   isFailedRow, refireOffered, retimeEligible, rowStatusKey, rowStatusWord, statusBucket,
   categoryBucket, categoryChipTitle, headlineEditHint, nameLabel, nameNote, nameableInCut, namingToast,
 } from "./backlogFilter.ts";
+import { nameQueued, queuedRequeueIds } from "./backlogFilter/queuedOps.ts";
 
 const NOW = 1_700_000_000_000;
 const H = 3600_000;
@@ -1403,4 +1404,15 @@ test("edit form: when & where is offered only on a clean form", async () => {
   assert.equal(editFormDirty(it0, { ...form, text: "do y" }), true);
   assert.equal(editFormDirty(it0, { ...form, target: "s1" }), true);
   assert.equal(editFormDirty({ ...it0, label: undefined }, { ...form, label: "" }), false);
+});
+
+test("R-ui-149: a re-queue or naming held on the phone marks its row as waiting, one that gave up does not", () => {
+  const outbox = [
+    { status: "queued", op: { t: "intent.requeue", id: "a" } },
+    { status: "failed", op: { t: "intent.requeue", id: "b" } },
+    { status: "pending", op: { t: "backlog.name", repoDir: "/r", ids: ["a"] } },
+  ];
+  assert.deepEqual([...queuedRequeueIds(outbox)], ["a"]);
+  assert.equal(nameQueued(outbox, "/r"), true);
+  assert.equal(nameQueued(outbox, "/other"), false);
 });

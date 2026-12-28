@@ -9,6 +9,7 @@
 import { BellRing, CalendarClock, ClipboardCheck, ListChecks, Sparkles } from "lucide-react";
 import { Explain } from "../Explain";
 import { NAME_COST_NOTE, NAME_RUNNING_NOTE, RETIME_PICK_LABEL, clockPickLabel, nameLabel, nameNote } from "../backlogFilter";
+import { NAME_QUEUED_NOTE } from "../backlogFilter/queuedOps";
 import { RetimeBar, RetimeLayer } from "../RetimeBar";
 import { SLOT_ASK_ON_LABEL, SLOT_ASK_ON_TITLE, slotAskOnToast, slotCheckLabel, slotCheckTitle } from "../slotCheck";
 import { setSlotAskOff } from "../slotAskStore";
@@ -27,7 +28,7 @@ import type { BacklogModel } from "./backlogTypes";
  */
 export function PickBars({ m }: { m: BacklogModel }) {
   const {
-    choosing, cut, displayOrder, nameIds, namingHere, p, picking, repoDir, retimeable, retimeClocks, retimeIds,
+    choosing, cut, displayOrder, nameIds, namingHere, namingQueued, p, picking, repoDir, retimeable, retimeClocks, retimeIds,
     setChoosing, setPicked, setPicking, slotCheckList, slotAskOff, now,
   } = m;
   /** The slot check, one verb per slot with ≥2 waiting rows — live-only, like
@@ -107,8 +108,8 @@ export function PickBars({ m }: { m: BacklogModel }) {
               <BellRing size={14} /> {SLOT_ASK_ON_LABEL}
             </button>
           )}
-          {showName && (namingHere ? (
-            <Unavailable cants={[{ label: nameLabel(nameIds.length), reason: NAME_RUNNING_NOTE }]} />
+          {showName && (namingHere || namingQueued ? (
+            <Unavailable cants={[{ label: nameLabel(nameIds.length), reason: namingHere ? NAME_RUNNING_NOTE : NAME_QUEUED_NOTE }]} />
           ) : (
             <>
               <button className="link-btn" data-hint="backlog.name"

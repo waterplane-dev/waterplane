@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Lock, LockOpen, Package, RotateCw } from "lucide-react";
+import { Loader, Lock, LockOpen, Package, RotateCw } from "lucide-react";
 import { passiveUnlockErrorText, unlockedUntilText, type PassiveUnlockResponse } from "@waterplane/shared";
 import { pulls, type PullRecord } from "./pull";
 import { passiveApi } from "./passiveApi";
 import { passiveRows, passiveRowText, relockDelayMs } from "./passiveMode";
 import { hhmm } from "./format";
-import { showToast } from "./toast";
+import { useBusy, useFlash } from "./kit/tapState";
 import { Button } from "./kit/Button";
 
 /** How often the passive screen asks the desktop for new builds while visible. */
@@ -30,15 +30,26 @@ export function PassiveScreen({ onUnlocked }: { onUnlocked: (until: number) => v
 
   useEffect(() => { pulls.start(); return pulls.subscribe(setRecords); }, []);
 
-  const check = async (): Promise<void> => {
+  const [checking, run] = useBusy();
+  const [nothing, flashNothing] = useFlash();
+
+  /** Resolves to the desktop's list, or null when it did not answer. */
+  const check = async () => {
     const st = await passiveApi.state();
-    if (!st) { setReach("unreachable"); return; }
+    if (!st) { setReach("unreachable"); return null; }
     setReach("ok");
     setCheckedAt(st.checkedAt);
-    if (st.unlockedUntil && st.unlockedUntil > Date.now()) { onUnlocked(st.unlockedUntil); return; }
+    if (st.unlockedUntil && st.unlockedUntil > Date.now()) { onUnlocked(st.unlockedUntil); return null; }
     pulls.sync(st.items);
     pulls.pump();
+    return st.items;
   };
+
+  const checkNow = () => run(async () => {
+    const had = new Set(records.map((r) => r.item.id));
+    const items = await check();
+    if (items && items.every((i) => had.has(i.id))) flashNothing();
+  });
 
   useEffect(() => {
     void check();
@@ -73,8 +84,8 @@ export function PassiveScreen({ onUnlocked }: { onUnlocked: (until: number) => v
               ? `Desktop not reachable${checkedAt ? ` — last check ${hhmm(checkedAt)}` : ""}`
               : checkedAt ? `Last check ${hhmm(checkedAt)}` : "Checking…"}
           </span>
-          <button className="link-btn" title="check the desktop for new builds now" onClick={() => { void check(); showToast("checking for new builds"); }}>
-            <RotateCw size={12} /> check now
+          <button className="link-btn" title="check the desktop for new builds now" onClick={() => void checkNow()}>
+            {checking !== null ? <><Loader size={12} className="spin" /> checking…</> : <><RotateCw size={12} /> {nothing ? "nothing new" : "check now"}</>}
           </button>
         </div>
         {!asking && (

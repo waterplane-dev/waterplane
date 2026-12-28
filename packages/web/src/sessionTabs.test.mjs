@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 
 import {
   TAB_COUNT_DEFAULT, TAB_COUNT_MAX, TAB_COUNT_MIN, TAB_STRIP_H, tabStripHeight,
-  TAB_LIMIT_DEFAULT, SHARED_OPENS_TTL_MS, adoptOpens, mergeOpens, offerUnsync, saverOn, bumpOpen, cleanFileTabs, fileOpenKey, filterStrip, isTabsListPress, mergeStrip, fileTabKey, fileTabLabel, setPinned, clampTabCount, clampTabLimit, limitTabs, cleanTabOrder, migrateOpens, openOwed, orderTabs, pruneOpens, tabCloseAsk, tabFacts, tabLabel, tabsDefaultOn, tabsListInBar, tabsSwitchKey,
+  TAB_LIMIT_DEFAULT, SHARED_OPENS_TTL_MS, adoptOpens, mergeOpens, offerUnsync, saverOn, bumpOpen, cleanFileTabs, fanoutTag, rowLabel, fileOpenKey, filterStrip, isTabsListPress, mergeStrip, fileTabKey, fileTabLabel, setPinned, clampTabCount, clampTabLimit, limitTabs, cleanTabOrder, migrateOpens, openOwed, orderTabs, pruneOpens, tabCloseAsk, tabFacts, tabLabel, tabsDefaultOn, tabsListInBar, tabsSwitchKey,
 } from "./sessionTabs.ts";
 
 const tab = (id, createdAt, over = {}) => ({
@@ -356,4 +356,23 @@ test("the tabs list carries the launcher row's marks and figures, and nothing it
     tabFacts({ starred: true, followUp: { by: "agent", at: 1 }, contextSpark: { costUsd: 4.21, usageTok: 38e6 } }, 12),
     { starred: true, flagBy: "agent", turns: 12, spent: "$4.21" });
   assert.match(tabFacts({ contextSpark: { usageTok: 38e6 } }, null).spent, /38/, "an unpriced session falls back to tokens");
+});
+
+test("a fan-out's session is labelled, says what the run was asked, and is found by either (R-tabs-022)", () => {
+  assert.equal(fanoutTag({ origin: { kind: "backlog" }, firstPrompt: "x" }), null);
+  assert.equal(fanoutTag({}), null);
+  assert.deepEqual(fanoutTag({ origin: { kind: "fanout" }, firstPrompt: "Tidy the changelog" }), { tag: "fan-out", asked: "Tidy the changelog" });
+  assert.deepEqual(fanoutTag({ origin: { kind: "fanout" } }), { tag: "fan-out" }, "no prompt yet: the label alone");
+  assert.deepEqual(fanoutTag({ origin: { kind: "fanout", lead: true, itemLabel: "Lead · Tidy the changelog" }, firstPrompt: "You are the lead" }), { tag: "fan-out lead", asked: "Tidy the changelog" });
+  const run = "2fa0b529-e3e9-4796-8e98-aaca0d305506";
+  assert.equal(fanoutTag({ origin: { kind: "resurrect", itemId: `${run}#3` } })?.tag, "fan-out", "reopened after the usage limit");
+  assert.deepEqual(fanoutTag({ origin: { kind: "resurrect", itemId: `${run}#lead`, itemLabel: "Lead · Tidy" } }), { tag: "fan-out lead", asked: "Tidy" });
+  assert.equal(fanoutTag({ origin: { kind: "resurrect", itemId: run } }), null, "a backlog item reopened is no fan-out");
+  assert.equal(rowLabel({ label: "Lead · Tidy", fanout: { tag: "fan-out lead" } }), "Tidy");
+  assert.equal(rowLabel({ label: "Lead · Tidy" }), "Lead · Tidy", "somebody's own name stays");
+  const tab = (id, over) => ({ kind: "session", tab: { id, label: id, repo: "r", status: "idle", createdAt: 1, ...tabFacts(over, null) } });
+  const all = [tab("a", { origin: { kind: "fanout" }, firstPrompt: "Tidy the changelog" }), tab("b", {})];
+  const ids = (q) => filterStrip(all, q, (s) => s).map((x) => x.tab.id);
+  assert.deepEqual(ids("fan-out"), ["a"]);
+  assert.deepEqual(ids("changelog"), ["a"]);
 });

@@ -18,7 +18,7 @@ import { demoHealthIndex } from "./healthindex.ts";
 import { findSession, screenLines, sessions } from "./desk.ts";
 import { NOT_IN_DEMO, notInDemo } from "./verdict.ts";
 import { demoGitTree } from "./gitstubs.ts";
-import { demoAgentCount, demoOutages } from "./machine.ts";
+import { demoAgentCount, demoDictateModels, demoOutages } from "./machine.ts";
 import type { DemoModel } from "./model.ts";
 import type { DemoHttpRequest, DemoHttpResponse } from "./types.ts";
 
@@ -307,12 +307,27 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
 
   // The reach guard's outage log: two plausible outages, so This desktop shows its section as a Mac would.
   if (path === "/api/host/outages" && method === "GET") return json(demoOutages(now));
+  // Who used the local models: the demo desktop has no runner, so nobody did.
+  if (path === "/api/localusage/callers" && method === "GET") return json({ available: false, reason: "The demo desktop runs no local model." });
   // The agent-count record: three weeks of plausible readings, so the graph steps back as on a real desktop.
   if (path === "/api/host/agentcount" && method === "GET") {
     const to = Math.min(Number(q.to) || now, now);
     const from = Number(q.from) || to - 3_600_000;
     return from < to ? json(demoAgentCount(from, to, now)) : json({ ok: false, error: "from must be before to" }, 400);
   }
+
+  // The dictation model: a choice holds for this run. A download is refused in words.
+  if (path === "/api/host/dictate/models" && method === "GET") return json(demoDictateModels(m.dictateModel ?? null));
+  if (path === "/api/host/dictate/models" && method === "POST") {
+    const id = (req.body as { model?: unknown } | undefined)?.model ?? null;
+    if (id !== null && !demoDictateModels(null).options.some((o) => o.installed && o.id === id)) {
+      return json({ ok: false, error: "That model is not on this desktop. Download it first." }, 409);
+    }
+    m.dictateModel = id as string | null;
+    return json(demoDictateModels(m.dictateModel));
+  }
+  if (path === "/api/host/dictate/setup" && method === "GET") return json({ state: "idle" });
+  if (path === "/api/host/dictate/setup" && method === "POST") return json({ ok: false, error: notInDemo("download the model") }, 409);
 
   if (path === "/api/storage/transport" && method === "GET") {
     return json(m.storage?.transport ?? { at: now, repos: [], total: { count: 0, bytes: 0 }, partial: false });

@@ -12,6 +12,7 @@ import {
   sourceToScreen, visibleRect, zoomAt,
   centreOn, isPanButton, overviewDrag, overviewGrab, overviewPoint, overviewRect, overviewSize, OVERVIEW_MAX,
 } from "./view.ts";
+import { askedAgainWords } from "./words.ts";
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≈ ${b}`);
 const nearPt = (a, b, e = 1e-6) => { near(a.x, b.x, e); near(a.y, b.y, e); };
@@ -244,4 +245,10 @@ test("the streaming crop is kept while the screen stays inside it at about the s
   assert.ok(!cropStillServes(sent, growCrop(zoomedIn, 0.25), zoomedIn), "a zoom re-aims at the new size");
   assert.ok(!cropStillServes(null, sent, pannedA));
   assert.ok(!cropStillServes(sent, null, null), "back to fit drops the crop");
+});
+
+test("R-ui-149: asking the desktop again says when nothing changed, or that it could not ask", () => {
+  assert.equal(askedAgainWords("no grant", "no grant", true, "14:05"), "asked at 14:05 — still the same");
+  assert.equal(askedAgainWords("no grant", true, true, "14:05"), null);
+  assert.match(askedAgainWords("no grant", "no grant", false, "14:05"), /no connection/);
 });

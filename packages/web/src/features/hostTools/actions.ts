@@ -6,7 +6,7 @@
 import { useEffect } from "react";
 import { openSettingsAt } from "../../settingsFocus";
 import { api } from "../../api";
-import { disablePush, enablePush, pushStatus, resyncShellPush } from "../../push";
+import { disablePush, enablePush, pushStatus, resyncShellPush, resyncWebPush } from "../../push";
 import { disableShellLink, enableShellLink, shellLinkStatus, shellLinkSupported } from "../../shellLink";
 import { core } from "../../sdk";
 import { push, pushSilent, shellLink } from "./store";
@@ -135,6 +135,7 @@ export function bootHostTools(): () => void {
   let alive = true;
   void pushStatus().then((p) => { if (alive) push.set(p); });
   // A shell with its own push re-hands its token to the desktop in use (a no-op elsewhere).
+  void resyncWebPush();
   void resyncShellPush().then((why) => { if (alive) pushSilent.set(why); });
   return () => { alive = false; };
 }

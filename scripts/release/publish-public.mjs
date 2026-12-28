@@ -35,7 +35,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   applyAccept, buildContext, hitText, checkLinks, classify, dirsOf, extractChangelogSection, groupPaths, hitToken, hostedName, parseAccept,
-  isTargetGit, parseAllowlist, publicSuppressions, rewriteHostedLinks, scanPath, scanText, stripSessionIds, topDir,
+  isTargetGit, parseAllowlist, publicAllowlist, publicSuppressions, rewriteHostedLinks, scanPath, scanText, stripSessionIds, topDir,
 } from "./public-lib.mjs";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -201,6 +201,9 @@ try {
     suppressionsDropped = s.dropped;
     writeFileSync(supp, s.text);
   }
+  // The allow-list's own copy: without the blocks that name what is left out (publicAllowlist).
+  const allowCopy = join(snapDir, "deploy/public-allowlist.txt");
+  if (existsSync(allowCopy)) writeFileSync(allowCopy, publicAllowlist(readFileSync(allowCopy, "utf8")));
 
   // 3. scans over the snapshot
   const emails = [

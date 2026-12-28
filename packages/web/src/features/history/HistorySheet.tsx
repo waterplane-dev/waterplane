@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { scopedTitle } from "../../sheetScope";
 import { TITLE } from "../../sheetNames";
-import { Copy, CornerUpLeft, ListTodo, MessageSquare, Pin, Slash } from "lucide-react";
+import { CornerUpLeft, ListTodo, MessageSquare, Pin, Slash } from "lucide-react";
 import type { HistoryEntry } from "@waterplane/shared";
 import { SheetHead } from "../../Sheet";
 import { ago } from "../../format";
 import { Empty } from "../../Empty";
-import { Button, RowSub, Hint, Tag } from "../../kit";
-import { copyText } from "../../api";
-import { showToast } from "../../toast";
+import { Button, RowSub, Hint, Tag, CopyButton } from "../../kit";
 
 interface Props {
   title: string;
@@ -67,7 +65,7 @@ export function HistorySheet({ title, entries, pinnedEntryId, onClose, onResend,
                 <RowSub>{ago(e.sentAt)}</RowSub>
                 <span className="hist-actions">
                   <Button className={pinned ? "active" : undefined} title={pinned ? "unpin from overview" : "pin as overview label"} onClick={() => onPin(pinned ? null : e.id)}><Pin size={14} fill={pinned ? "currentColor" : "none"} /></Button>
-                  <Button title="copy prompt" onClick={() => void copyText(e.text).then((ok) => showToast(ok ? "prompt copied" : "the clipboard refused it here — press and hold the words to select them"))}><Copy size={14} /></Button>
+                  <CopyButton title="copy prompt" text={e.text} icon={14} />
                   <Button title="re-send" onClick={() => onResend(e.text)}><CornerUpLeft size={14} /></Button>
                 </span>
               </div>

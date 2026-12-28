@@ -11,30 +11,34 @@
  * bar counts it as out of view, like a terminal row that scrolled off.
  *
  * An ordered list's numbers are the browser's, not the text's, so they are put
- * back on ("4. …") — that number is what the answer sheet keys an item by.
+ * back on ("4. …", `blockText`) — that number is what the answer sheet keys an
+ * item by.
+ *
+ * An extension may add a line to the menu and a key to the bar
+ * (`ReaderActionDef`). It gets the picked blocks as places in the turn's own
+ * text (`readerAnchors.ts`), taken when the block was ticked, so one the reader
+ * re-rendered away since is still handed over.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { track } from "../../usage";
+import { showToast } from "../../toast";
+import type { ReaderPick } from "../../sdk/types.ts";
+import { readerActions } from "../extensionPoints.ts";
 import { bindLongPress, PickBar, PickMenu, type MenuAt } from "./pickUi";
+import { blockText, pickAt, pickList } from "./readerAnchors";
 
 /** What counts as one line in the reader (`Markdown.tsx`'s block classes). */
 const BLOCKS = ".tr-body .tr-p, .tr-body .tr-list > li, .tr-body .tr-h, .tr-body .tr-quote, .tr-body .tr-code";
 const MARK = "tpick";
 
-interface Pick { el: HTMLElement; text: string }
-
-function blockText(el: HTMLElement): string {
-  const t = el.innerText.trim();
-  const ol = el.tagName === "LI" ? el.parentElement : null;
-  if (ol?.tagName !== "OL") return t;
-  const start = Number((ol as HTMLOListElement).start) || 1;
-  return `${start + [...ol.children].indexOf(el)}. ${t}`;
-}
+/** `at`: the same block as a place in an answer, null for one that is not in an answer's text. */
+interface Pick { el: HTMLElement; text: string; at: ReaderPick | null }
+const pickOf = (el: HTMLElement): Pick => ({ el, text: blockText(el), at: pickAt(el) });
 
 /** `shown`: whether the reader is mounted — the ref is filled only then, and
  *  the listeners are bound to that element, so they rebind when it comes back. */
 export function useReaderPick(wrapRef: RefObject<HTMLDivElement | null>, sessionId: string, shown: boolean): { chrome: ReactNode } {
-  const [menu, setMenu] = useState<(MenuAt & { el: HTMLElement | null }) | null>(null);
+  const [menu, setMenu] = useState<(MenuAt & { el: HTMLElement | null; at: ReaderPick | null }) | null>(null);
   const [picking, setPicking] = useState(false);
   const [picks, setPicks] = useState<Pick[]>([]);
   const pickingRef = useRef(false);
@@ -47,14 +51,23 @@ export function useReaderPick(wrapRef: RefObject<HTMLDivElement | null>, session
   // Another session, or the reader going away: its blocks are not on screen.
   useEffect(() => { setMenu(null); stop(); }, [sessionId, shown, stop]);
 
+  // The reader keeps still under a person who is choosing (`useReaderMark.ts`).
+  const choosing = picking || !!menu;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !choosing) return;
+    el.dataset.choosing = "1";
+    return () => { delete el.dataset.choosing; };
+  }, [wrapRef, choosing]);
+
   // Long-press to open the menu (not while picking — a tap already picks).
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     return bindLongPress(el, (x, y, target) => {
       if (pickingRef.current) return;
-      const block = target instanceof Element ? target.closest<HTMLElement>(BLOCKS) : null;
-      setMenu({ x, y, el: block });
+      const el = target instanceof Element ? target : null;
+      setMenu({ x, y, el: el?.closest<HTMLElement>(BLOCKS) ?? null, at: pickAt(el) });
     });
   }, [wrapRef, shown]);
 
@@ -70,7 +83,7 @@ export function useReaderPick(wrapRef: RefObject<HTMLDivElement | null>, session
       setPicks((ps) => {
         if (ps.some((p) => p.el === block)) { delete block.dataset[MARK]; return ps.filter((p) => p.el !== block); }
         block.dataset[MARK] = "1";
-        return [...ps, { el: block, text: blockText(block) }];
+        return [...ps, pickOf(block)];
       });
     };
     el.addEventListener("click", onClick, true);
@@ -83,7 +96,7 @@ export function useReaderPick(wrapRef: RefObject<HTMLDivElement | null>, session
     window.getSelection()?.removeAllRanges();
     setMenu(null);
     if (block) block.dataset[MARK] = "1";
-    setPicks(block ? [{ el: block, text: blockText(block) }] : []);
+    setPicks(block ? [pickOf(block)] : []);
     setPicking(true);
   };
 
@@ -95,10 +108,32 @@ export function useReaderPick(wrapRef: RefObject<HTMLDivElement | null>, session
   };
   const off = picks.filter((p) => !p.el.isConnected).length;
 
+  // What extensions add: to the menu only over an answer's block, to the bar always, where a tap says what it could not use.
+  const from = menu?.at ?? null;
+  const menuExtra = from ? readerActions().map((a) => ({
+    ...a, label: a.menuLabel,
+    run: () => {
+      track(`action:readpick.ext.${a.key}.from`);
+      window.getSelection()?.removeAllRanges();
+      setMenu(null);
+      a.run({ sessionId, picks: [from], from: true });
+    },
+  })) : [];
+  const barExtra = picking ? readerActions().map((a) => ({
+    ...a, label: a.barLabel,
+    run: () => {
+      const chosen = pickList(picks.map((p) => p.at));
+      if (!chosen.length) { showToast("none of these is from an answer: pick lines the agent wrote"); return; }
+      track(`action:readpick.ext.${a.key}`);
+      stop();
+      a.run({ sessionId, picks: chosen, from: false });
+    },
+  })) : [];
+
   return {
     chrome: <>
-      {menu && <PickMenu at={menu} onPick={() => startPicking(menu.el)} onCancel={closeMenu} />}
-      {picking && <PickBar count={picks.length} off={off} hint="tap paragraphs or list items to pick them" lines={lines} onStop={stop} />}
+      {menu && <PickMenu at={menu} onPick={() => startPicking(menu.el)} onCancel={closeMenu} extra={menuExtra} />}
+      {picking && <PickBar count={picks.length} off={off} hint="tap paragraphs or list items to pick them" lines={lines} onStop={stop} extra={barExtra} />}
     </>,
   };
 }

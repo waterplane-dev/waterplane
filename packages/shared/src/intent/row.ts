@@ -381,6 +381,8 @@ export interface Intent {
   origin?: string;
   /** Ties a fan-out's children to their parent sweep. */
   groupId?: string;
+  /** A sweep's parent row: open no lead session for this run. Absent = open one. */
+  noLead?: boolean;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { dateTimeText } from "../../dateFmt";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { scopedTitle } from "../../sheetScope";
 import { TITLE } from "../../sheetNames";
 import { AlertTriangle, Bot, ChevronRight, Check, CircleSlash, Hourglass, Layers, LogIn, MessageSquare, PencilLine, Puzzle, RefreshCw, Send, SquareTerminal, TextCursorInput, Trash2, User, Wallet, WifiOff } from "lucide-react";
@@ -22,7 +22,8 @@ interface Props {
   filterSessionId?: string | null;
   sessionTitle?: string;
   onClose: () => void;
-  onRefresh: () => void;
+  /** False when the desktop could not be asked. */
+  onRefresh: () => boolean;
   onClear: () => void;
   /** Open the session an entry was sent to — the "go look at it yourself" link. */
   onOpenSession: (sessionId: string) => void;
@@ -87,6 +88,27 @@ function clock(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+/** An ask the link swallowed stops turning after this. */
+const ANSWER_MS = 10_000;
+const CHECKED_MS = 2500;
+
+/** Turns until the list is answered, then shows a check: an answer with nothing new looks like no answer. */
+function RefreshButton({ entries, onRefresh }: { entries: SentCommand[]; onRefresh: () => boolean }) {
+  const [asked, setAsked] = useState<SentCommand[] | null>(null);
+  const answered = asked !== null && asked !== entries;
+  useEffect(() => {
+    if (!asked) return;
+    const t = setTimeout(() => setAsked(null), answered ? CHECKED_MS : ANSWER_MS);
+    return () => clearTimeout(t);
+  }, [asked, answered]);
+  const title = !asked ? "refresh" : answered ? "checked" : "checking…";
+  return (
+    <Button title={title} aria-label={title} onClick={() => { if (onRefresh()) setAsked(entries); }}>
+      {answered ? <Check size={16} /> : <RefreshCw size={16} className={asked ? "spin" : undefined} />}
+    </Button>
+  );
+}
+
 /**
  * **What was sent into my sessions, and when.**
  *
@@ -127,7 +149,7 @@ export function SentLogSheet({ entries, loss, onOpenStorage, filterSessionId, se
             a long session name pushed refresh and clear straight off the right
             edge of the phone. */}
         <span className="head-acts tight">
-          <Button onClick={onRefresh} title="refresh"><RefreshCw size={16} /></Button>
+          <RefreshButton entries={entries} onRefresh={onRefresh} />
           {/* Absent, not dimmed, on an empty log: there is nothing for it to clear, and the
               header carries no count either (a "0" over "Nothing sent yet." says it twice). */}
           {entries.length > 0 && (

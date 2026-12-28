@@ -572,8 +572,28 @@ export function parseDockerDf(out: string): number | null {
 
 const DOCKER_KEY = "docker-unused";
 
+export const DOCKER_ELSEWHERE = "Docker points at another machine, so its images are not listed here.";
+
+/** A socket or pipe, or tcp/http to this machine. No scheme reads as tcp, and no host as localhost, as the CLI reads them. */
+const HERE_RE = /^(?:(?:unix|npipe):\/\/.*|(?:(?:tcp|http):\/\/)?(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])?(?::\d+)?(?:\/.*)?)$/i;
+
+/**
+ * Whether the CLI would act on another machine's Docker, where a prune deletes that server's images.
+ * DOCKER_HOST wins; else `context inspect` answers for DOCKER_CONTEXT or the current context. An
+ * endpoint that cannot be read (a CLI without `context`) is taken as local, so nobody loses the row.
+ */
+export async function dockerElsewhere(bin: string): Promise<boolean> {
+  let at = process.env.DOCKER_HOST?.trim();
+  if (!at) {
+    const res = await run(bin, ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], { timeoutMs: 15_000 });
+    at = res.code === 0 ? res.stdout.trim() : "";
+  }
+  return !!at && !HERE_RE.test(at);
+}
+
 export async function resolveDocker(r: Roots): Promise<{ list: Candidate[]; note: string | null }> {
   if (!r.dockerBin) return { list: [], note: null };
+  if (await dockerElsewhere(r.dockerBin)) return { list: [], note: DOCKER_ELSEWHERE };
   const res = await run(r.dockerBin, ["system", "df", "--format", "{{json .}}"], { timeoutMs: 30_000 });
   if (res.code !== 0) {
     const last = res.stderr.trim().split("\n").at(-1) ?? "";

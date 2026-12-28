@@ -31,7 +31,7 @@ export function TypePanel({ ctl, onClose }: { ctl: DesktopController; onClose():
   const send = (ret: boolean) => {
     if (sec.on) {
       if (!sec.value) { core().say.toast("Type the password first — or fill it from a stored login."); return; }
-      if (!ctl.typeText(sec.value, ret)) return; // the controller said why; the value stays for another try
+      if (!ctl.typeText(sec.value, ret, true)) return; // the controller said why; the value stays for another try
       clearSecret();
       setShown(false);
       core().say.toast(sentReceipt(ret));

@@ -139,7 +139,10 @@ export function phoneChecks(pkg: string, label: string, ph: PhoneHalf, row?: App
     : { id: "access", half: "phone", state: "no", label: "install access",
         text: `This phone has not allowed ${BRAND.displayName} to install apps (Settings › install unknown apps).` });
 
-  out.push(ph.allow.includes(pkg)
+  out.push(row?.tapOnly
+    ? { id: "switch", half: "phone", state: "warn", label: "install by itself",
+        text: "Not for this app: an extension hands it over, and each version waits until you tap install." }
+    : ph.allow.includes(pkg)
     ? { id: "switch", half: "phone", state: "ok", label: "install by itself", text: "On for this app on this phone." }
     : { id: "switch", half: "phone", state: "no", label: "install by itself",
         text: "Install by itself is off for this app, so each new build waits until you tap install." });

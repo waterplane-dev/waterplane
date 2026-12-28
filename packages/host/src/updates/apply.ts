@@ -8,6 +8,9 @@
  * switched versions (`cli/selfupdate.ts` ran with `noRestart`; THIS file restarts, under the
  * supervisor rule shared with `routes/apihost.ts`).
  *
+ * On a desktop that waits before new versions (`wait.ts`) the checker says what may be taken: the version that
+ * has waited, or with `early` exactly the one the person was shown. Anything else is refused, never swapped.
+ *
  * Plugins are cloned into `<plugins>/.incoming-<rand>` (a dot-dir the loader skips, held inside the
  * plugins dir by `contained`), validated there, and only then renamed to `<plugins>/<id>`.
  * Zero dependencies only: no `npm ci` anywhere in this feature.
@@ -18,6 +21,7 @@ import { dirname, join, resolve } from "node:path";
 import { BRAND, newerVersion } from "@waterplane/shared";
 import type { UpdatesRestart, UpdatesTarget } from "@waterplane/shared";
 import { applyInProcess, currentMode } from "../cli/selfupdate.js";
+import type { WantedVersion } from "../cli/selfupdate.js";
 import { contained } from "../paths.js";
 import type { PluginRegistry } from "../plugins/pluginregistry.js";
 import { readPluginDir } from "../plugins/pluginloader.js";
@@ -29,6 +33,7 @@ import { repoLabel } from "./remote.js";
 import { canRestartSelf, restartSelf } from "./restart.js";
 import { checkoutUpdate, npmUpdate } from "./selfother.js";
 import type { Restarter } from "./restart.js";
+import type { Seen } from "./wait.js";
 
 export interface ApplyResult { ok: boolean; message: string; restart: UpdatesRestart }
 
@@ -38,7 +43,7 @@ export interface ApplyDeps {
   /** `<config dir>/plugins`. */
   pluginsDir: string;
   plugins: Pick<PluginRegistry, "entries" | "byId" | "loadOne">;
-  checker: Pick<UpdatesChecker, "status" | "setLastResult" | "setLastApply" | "refresh"> & Partial<Pick<UpdatesChecker, "selfCaughtUp">>;
+  checker: Pick<UpdatesChecker, "status" | "setLastResult" | "setLastApply" | "refresh" | "hearDate" | "selfTake" | "pluginTake" | "selfMoved">;
   git?: Git;
   restart?: Restarter;
   /** Whether `restart` would really restart (default: a supervisor runs this daemon). */
@@ -46,7 +51,7 @@ export interface ApplyDeps {
   /** `cli/selfupdate.ts`'s update/rollback in this process (injected in tests). */
   selfApply?: typeof applyInProcess;
   /** The npm and checkout buttons (`selfother.ts`), and where this install lives; injected in tests. */
-  other?: { root?: () => string; npm?: typeof npmUpdate; checkout?: (root: string) => ReturnType<typeof checkoutUpdate> };
+  other?: { root?: () => string; npm?: typeof npmUpdate; checkout?: (root: string, to?: string) => ReturnType<typeof checkoutUpdate> };
 }
 
 const fail = (message: string, restart: UpdatesRestart = "none"): ApplyResult => ({ ok: false, message, restart });
@@ -93,8 +98,8 @@ export class UpdateApplier {
     try {
       switch (target?.kind) {
         case "plugin-install": result = await this.install(target.repo, target.url, target.commit); break;
-        case "plugin-update": result = await this.updatePlugin(target.id); break;
-        case "self": result = await this.self("update"); break;
+        case "plugin-update": result = await this.updatePlugin(target.id, earlyOf(target)); break;
+        case "self": result = await this.self("update", earlyOf(target)); break;
         case "self-rollback": result = await this.self("rollback"); break;
         case "restart": result = this.restartDesktop(); break;
         default: result = fail("This device asked for an update this desktop does not know.");
@@ -121,21 +126,24 @@ export class UpdateApplier {
 
   // ── waterplane itself ─────────────────────────────────────────────────
 
-  private async self(what: "update" | "rollback"): Promise<ApplyResult> {
+  private async self(what: "update" | "rollback", early?: string): Promise<ApplyResult> {
     const info = this.d.checker.status().self;
     if (!info.canApply) {
       return fail(`${info.why ?? "This install cannot update itself."}${info.command ? ` Run: ${info.command}` : ""}`);
     }
-    if (info.mode === "npm" || info.mode === "checkout") {
-      if (what === "rollback") return fail(`A ${info.mode === "npm" ? "npm" : "git checkout"} install has no roll back here.${info.caveat ? ` ${info.caveat}` : ""}`);
-      return this.selfOther(info.mode, info.latest);
-    }
+    const other = info.mode === "npm" || info.mode === "checkout" ? info.mode : null;
+    if (other && what === "rollback") return fail(`A ${other === "npm" ? "npm" : "git checkout"} install has no roll back here.${info.caveat ? ` ${info.caveat}` : ""}`);
+    if (what === "update" && !early) await this.d.checker.hearDate();
+    const take = what === "update" ? this.d.checker.selfTake(early) : null;
+    if (typeof take === "string") return fail(take);
+    if (other) return this.selfOther(other, take, info.latest);
+    const want: WantedVersion | undefined = take ? { version: take.id, ...(take.digest ? { digest: take.digest } : {}) } : undefined;
     const logs: string[] = [], errors: string[] = [];
     const run = this.d.selfApply ?? applyInProcess;
     const auto = this.supervised();
     // A rollback also restores the older state: in-process that only happens in the shutdown path of a
     // SUPERVISED restart (`deferRestore`); unsupervised, applyInProcess refuses it in words.
-    const r = await run(what, { log: (m) => logs.push(m), error: (m) => errors.push(m) }, undefined, { deferRestore: auto });
+    const r = await run(what, { log: (m) => logs.push(m), error: (m) => errors.push(m) }, undefined, { deferRestore: auto, ...(want ? { want } : {}) });
     const warn = r.warning ? ` ${r.warning}` : "";
     const stateNotRestored = logs.concat(errors).some((l) => l.includes("NOT restored"));
     if (r.code !== 0 || stateNotRestored) {
@@ -158,17 +166,18 @@ export class UpdateApplier {
     return { ok: true, message, restart: auto ? "restarting" : "manual" };
   }
 
-  /** The npm / checkout button: run it, write the receipt, restart only when something changed and it all built. */
-  private async selfOther(mode: "npm" | "checkout", latest: string | undefined): Promise<ApplyResult> {
+  /** The npm / checkout button: run it, write the receipt, restart only when something changed and it all built. `take` = exactly that version or commit; null = the newest. */
+  private async selfOther(mode: "npm" | "checkout", take: Pick<Seen, "id" | "digest"> | null, latest: string | undefined): Promise<ApplyResult> {
     const root = (this.d.other?.root ?? (() => currentMode().root))();
     let r;
     if (mode === "npm") {
-      if (!latest) return fail("No newer version is known yet. Check for updates first.");
-      r = await (this.d.other?.npm ?? npmUpdate)(root, latest);
+      const version = take?.id ?? latest;
+      if (!version) return fail("No newer version is known yet. Check for updates first.");
+      r = await (this.d.other?.npm ?? npmUpdate)(root, version, undefined, take?.digest);
     } else {
-      r = await (this.d.other?.checkout ?? ((dir: string) => checkoutUpdate(dir)))(root);
+      r = await (this.d.other?.checkout ?? ((dir: string, to?: string) => checkoutUpdate(dir, undefined, undefined, undefined, to)))(root, take?.id);
+      await this.d.checker.selfMoved();
     }
-    if (mode === "checkout" && (r.changed || r.ok)) this.d.checker.selfCaughtUp?.();
     if (!r.ok || !r.changed) {
       this.d.checker.setLastResult({ ok: r.ok, message: r.message });
       if (r.ok) this.d.checker.refresh();
@@ -260,7 +269,7 @@ export class UpdateApplier {
 
   // ── plugin update ─────────────────────────────────────────────────────
 
-  private async updatePlugin(id: string): Promise<ApplyResult> {
+  private async updatePlugin(id: string, early?: string): Promise<ApplyResult> {
     const entry = typeof id === "string" ? this.d.plugins.byId(id) : null;
     if (!entry || entry.builtin) return fail(`No plugin "${String(id)}" is installed.`);
     const name = entry.manifest.name;
@@ -277,6 +286,9 @@ export class UpdateApplier {
     const row = this.d.checker.status().catalog.find((c) => c.installed?.id === id);
     if (row?.latest && row.problems.length) return fail(`${name} cannot be updated from here: ${row.problems.join("; ")}. Nothing was changed.`);
     if (row?.latest && row.repo.toLowerCase() !== repoLabel(rec.url).toLowerCase()) return fail(`${name} was installed from ${rec.url}, not ${row.repo}, so it is not updated from that list. Nothing was changed.`);
+    if (!early) await this.d.checker.hearDate();
+    const held = this.d.checker.pluginTake(name, row, early);
+    if (held) return fail(`${held} Nothing was changed.`);
     let want: Resolved;
     if (row?.latest) want = { kind: row.latest.kind, ref: row.latest.ref };
     else {
@@ -320,6 +332,9 @@ export class UpdateApplier {
     return { ok: true, message: `Updated ${name} to ${want.ref}. Restart the desktop to run it.`, restart: this.supervised() ? "offer" : "manual" };
   }
 }
+
+/** The wire's `early`, from a client this host does not control. */
+const earlyOf = (t: { early?: unknown }): string | undefined => (typeof t.early === "string" && t.early ? t.early : undefined);
 
 /** Does the cloned commit start with the (7 to 40 hex) commit a person was shown? A malformed pin never matches. */
 function commitMatches(shown: string, commit: string | undefined): boolean {

@@ -60,6 +60,7 @@ export const RESCUE_WHY = {
   neverOpened: "Typed for a session that never opened.",
   replaced: "A draft that was about to be replaced by new words.",
   dictation: "A dictation that could not reach the box it was said for.",
+  cleared: "Not sent yet when the storage of the phone's app was about to be cleared.",
 } as const;
 
 /** The receipt, saying where the words went. */

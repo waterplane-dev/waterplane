@@ -28,7 +28,7 @@ const SURFACE = [
   "IntentKind:type", "IntentPayload:type", "IntentRequeue:type", "IntentResult:type",
   "IntentSettlement:type", "IntentTarget:type", "IntentTrigger:type", "IntentVerdict:type",
   "Lifecycle:type", "LocalSlotFacts:type", "MANUAL_HOLD_TEXT:value", "ON_TIME_MS:value", "ORIGIN_AGENT:value",
-  "ORIGIN_FANOUT_FOLLOWUP:value", "ORIGIN_FANOUT_RUN:value", "ORIGIN_FANOUT_TARGET:value", "ORIGIN_PEER_PREFIX:value",
+  "ORIGIN_FANOUT_FOLLOWUP:value", "ORIGIN_FANOUT_LEAD:value", "ORIGIN_FANOUT_NOTE:value", "ORIGIN_FANOUT_RUN:value", "ORIGIN_FANOUT_TARGET:value", "ORIGIN_PEER_PREFIX:value",
   "ORIGIN_SCHEDULE_BUILD:value", "ORIGIN_SCHEDULE_PREFIX:value", "ORIGIN_SCHEDULE_SWEEP:value", "ORIGIN_SCHEDULE_WORK:value", "REQUEUE_KEEP:value",
   "RESET_MATCH_MS:value", "autoSlotsBusy:value", "autoSlotsWaitText:value", "budgetAfterResetOf:value", "budgetLeftoverOf:value", "budgetPassAt:value", "budgetPassOf:value",
   "budgetWaived:value", "budgetWaiverPeriod:value", "budgetWaiverUntil:value", "busyIntentGroups:value", "cleanBudgetWaiver:value", "intentSerialHolders:value",

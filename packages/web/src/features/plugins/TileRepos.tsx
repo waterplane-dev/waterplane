@@ -7,17 +7,39 @@
  * its folder) so it can be taken off. Absent unless the plugin is running and has a tile.
  */
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Loader, X } from "lucide-react";
 import { isCodeRepo, repoShown } from "@waterplane/shared";
 import type { PluginView } from "@waterplane/shared";
 import { Button } from "../../kit";
 import { useCore } from "../../sdk";
 import { SetPick, SetWarn } from "../../SettingsKit";
 import { setTileRepo } from "./tileActions";
+import { unanswered } from "./logic";
+
+/** Switches kept by the desktop: `waiting` holds each tapped one until the pushed state shows it, or a refusal drops it. */
+export function useAskedSwitches(isOn: (key: string) => boolean): {
+  waiting: Readonly<Record<string, boolean>>;
+  ask(key: string, want: boolean, send: () => Promise<string | null>): Promise<string | null>;
+} {
+  const [asked, setAsked] = useState<Record<string, boolean>>({});
+  const waiting = unanswered(asked, isOn);
+  // Forget an answered one, so a later change from another phone is not read as still waiting.
+  if (Object.keys(waiting).length !== Object.keys(asked).length) setAsked(waiting);
+  return {
+    waiting,
+    async ask(key, want, send) {
+      setAsked((a) => ({ ...a, [key]: want }));
+      const why = await send();
+      if (why) setAsked(({ [key]: _refused, ...rest }) => rest);
+      return why;
+    },
+  };
+}
 
 export function TileRepos({ p }: { p: PluginView }) {
   const core = useCore();
   const [said, setSaid] = useState<string | null>(null);
+  const { waiting, ask } = useAskedSwitches((path) => !!p.tile?.repos?.includes(path));
   if (p.state !== "active" || !p.tile) return null;
   const id = p.manifest.id;
   const kept = p.tile.repos ?? [];
@@ -28,15 +50,21 @@ export function TileRepos({ p }: { p: PluginView }) {
     return r ? repoShown(r) : path.split("/").filter(Boolean).pop() ?? path;
   };
   const rest = mains.filter((r) => !kept.includes(r.worktreePath));
-  const flip = async (path: string, v: boolean) => setSaid(await setTileRepo(id, path, v));
+  const flip = async (path: string, v: boolean) => {
+    if (path in waiting) return;
+    setSaid(await ask(path, v, () => setTileRepo(id, path, v)));
+  };
   return (
     <>
       <div className="tile-repos">
         <span className="tile-repos-lead">{kept.length === 0 ? "On no repo card yet." : "On the cards of:"}</span>
         {kept.map((path) => (
           <Button key={path} title={`take the tile off ${nameOf(path)}'s card`} onClick={() => void flip(path, false)}>
-            {nameOf(path)} <X size={12} />
+            {nameOf(path)} {path in waiting ? <><Loader size={14} className="spin" /> removing…</> : <X size={12} />}
           </Button>
+        ))}
+        {Object.keys(waiting).filter((path) => waiting[path]).map((path) => (
+          <span key={path} className="tile-repos-lead"><Loader size={14} className="spin" /> adding {nameOf(path)}…</span>
         ))}
       </div>
       {rest.length > 0 && (

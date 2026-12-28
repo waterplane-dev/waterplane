@@ -169,7 +169,7 @@ export default tseslint.config(
   },
   // The same 900-line cap on the source the TypeScript block cannot see: an
   // extension's host/shared/cli halves and the repo's own tools. Uncapped,
-  // `vault/host/index.mts` grew to 4,450 lines in twelve days and had to be cut
+  // one extension's `host/index.mts` grew to 4,450 lines in twelve days and had to be cut
   // by hand (2026-10-18). Tests are left out, and so is `scripts/` — its
   // `claude-stub-tui.mjs` is a test double. `tools/healthreadings.mjs`'s
   // `inCapScope` mirrors these globs; change both together.
@@ -262,9 +262,9 @@ export default tseslint.config(
   },
   // ws.ts owns the socket and the health probe behind the watchdog reload.
   { files: ["packages/web/src/ws.ts"], rules: { "local/no-second-socket": "off" } },
-  // The one copy path IS the write; the vault's two files copy SECRETS, where scrubTickets could
-  // alter a password and shownlogin reads the clipboard back and clears it.
-  { files: ["packages/web/src/webapi/webapiClipboard.ts", "packages/extensions/vault/web/Shown.tsx", "packages/extensions/vault/web/shownlogin.ts"], rules: { "local/one-copy-path": "off" } },
+  // The one copy path IS the write. A file that copies a secret, which scrubTickets could alter, says
+  // so itself in an eslint-disable with the reason.
+  { files: ["packages/web/src/webapi/webapiClipboard.ts"], rules: { "local/one-copy-path": "off" } },
   { files: STORAGE_FACADE, rules: { "local/no-raw-storage": "off" } },
   // `backendCaps.ts` IS the resolution — `hasCap`/`capReason` are where absent
   // becomes "inherit what used to imply it". It reads the fields computed

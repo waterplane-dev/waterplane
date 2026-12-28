@@ -26,7 +26,8 @@ transcript/tvParts.tsx            `Collapse`, `ToolRow`
 ```
 
 **A hook in a region component is forbidden**: a child's effects run before its parent's, so moving a
-hook down reorders effects. The model `m` is `{...props, ...liveReading, ...state}`.
+hook down reorders effects. `useReaderMark` (`core/session/`, an extension's mark on one block) is called last in
+`useTranscriptView`, after every effect that was here before it. The model `m` is `{...props, ...liveReading, ...state}`.
 
 ## Layout
 

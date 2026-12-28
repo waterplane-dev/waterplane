@@ -13,7 +13,7 @@
  * nothing but the icon and the tap.
  */
 import { CloudDownload, Download, Loader2, Smartphone } from "lucide-react";
-import { downloadStatus, downloadTap } from "./download";
+import { downloadStatus, downloadTap, useSaving } from "./download";
 import { pulls, type LocalPull, type PullRecord } from "./pull";
 import { useEffect, useState } from "react";
 import { track } from "./usage";
@@ -55,7 +55,8 @@ export function DownloadButton({ target, rec, onStart, compact, className, track
   const own = useDownloadRecord(rec === undefined ? target : null);
   const record = rec ?? own;
   const st = downloadStatus(record);
-  const icon = st.phase === "downloading" ? <Loader2 size={16} className="spin" />
+  const saving = useSaving(record?.item.id);
+  const icon = saving || st.phase === "downloading" ? <Loader2 size={16} className="spin" />
     : st.phase === "queued" ? <CloudDownload size={16} />
       : st.phase === "have" || st.phase === "saved" ? <Smartphone size={16} />
         : <Download size={16} />;
@@ -71,7 +72,7 @@ export function DownloadButton({ target, rec, onStart, compact, className, track
         downloadTap(target, record);
       }}
     >
-      {icon}{compact ? null : <> {st.label}</>}
+      {icon}{compact ? null : <> {saving ? "saving…" : st.label}</>}
     </Button>
   );
   return explain ? (

@@ -253,7 +253,7 @@ export function intentRow(i: Intent, input: ActivityInput, run: FanoutRun | null
         ? { done: run.targets.filter((t) => t.status === "done").length, total: run.targets.length, label: "repos" }
         : null,
     targets: run
-      ? run.targets.map((t) => ({
+      ? [...(run.lead ? [{ ...run.lead, title: "Lead session", dir: "" }] : []), ...run.targets].map((t) => ({
           label: t.title || baseName(t.dir),
           sessionId: t.sessionId,
           state: FANOUT_TARGET_STATE[t.status] ?? "queued",

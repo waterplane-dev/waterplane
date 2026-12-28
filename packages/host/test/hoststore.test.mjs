@@ -250,3 +250,22 @@ test("token statistics: the shard directory and the pre-shard file are one row, 
   assert.equal(rowOf(rep, "rollback").bytes, 17);
   assert.equal(rowOf(rep, "tokenstats").count, 2);
 });
+
+test("tile history, agent counts and the CLI smoke files are live state; tile pictures are in the total", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hoststore-new-"));
+  const store = join(dir, BRAND.stateDirName);
+  mkdirSync(join(store, "tile-history", "sim"), { recursive: true });
+  mkdirSync(join(store, "agent-count"), { recursive: true });
+  writeFileSync(join(store, "tile-history", ".floors.json"), "x".repeat(3));
+  writeFileSync(join(store, "tile-history", "sim", "a.png"), "x".repeat(100));
+  writeFileSync(join(store, "tile-history", "sim", "index.json"), "x".repeat(20));
+  writeFileSync(join(store, "agent-count", "2026-12-24.jsonl"), "x".repeat(5));
+  writeFileSync(join(store, "clismoke.json"), "x".repeat(7));
+  writeFileSync(join(store, "clismoke-report.json"), "x".repeat(9));
+  const rep = hostStoreReport(dir);
+  assert.equal(rowOf(rep, "unknown").count, 0);
+  assert.equal(rowOf(rep, "live").count, 6);
+  assert.equal(rowOf(rep, "live").bytes, 144);
+  clearHostStore(dir, "rollback", Date.now() + 1_000);
+  assert.ok(existsSync(join(store, "tile-history", "sim", "a.png")));
+});

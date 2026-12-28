@@ -7,9 +7,9 @@
  * The probe is re-asked when the view is opened and on every reconnect (`welcome`). While it has
  * never answered, the view counts as available — the view itself then says what the desktop says.
  */
-import { core, createStore, desktopScreenshot, desktopScreenshotToClipboard, extStorage, featureSheetId, pluginClient } from "@waterplane/sdk";
+import { core, createStore, desktopScreenshot, desktopScreenshotToClipboard, extStorage, featureSheetId, pluginClient, useStore } from "@waterplane/sdk";
 import { PLUGIN_ID, type DesktopMethods } from "../shared/wire.mts";
-import { cleanDraft } from "./keys.ts";
+import { cleanDraft, keyWords, type KeyWords } from "./keys.ts";
 import { cleanFavs, type Fav } from "./favs.ts";
 import { cleanChoice, type QualityChoice } from "./quality.ts";
 import { CLIP_SHOT_BUSY, SHOT_BUSY, SHOT_NO_REPO, SHOT_OFFLINE, clipShotReceipt, entryAvailability, shotReceipt, type ProbeState } from "./words.ts";
@@ -30,6 +30,12 @@ export function refreshProbe(): Promise<void> {
     probe.set(res.ok ? { k: "ok", r: res.result, at: Date.now() } : { k: "failed", error: res.error, at: Date.now() });
   }).finally(() => { inflight = null; });
   return inflight;
+}
+
+/** The watched desktop's own names for its keys. */
+export function useKeyWords(): KeyWords {
+  const p = useStore(probe);
+  return keyWords(p.k === "ok" ? p.r.os : undefined);
 }
 
 /** For `available()`: the cached answer, never a call. */

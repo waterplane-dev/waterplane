@@ -1,4 +1,4 @@
-/* 09-strips.css: NetPulse, LocalRt, session tabs (.stab), repo colours, sys stat, attach strip, file browser. */
+/* 09-strips.css: NetPulse, LocalRt, session tabs (.stab), repo colours, sys stat, attach strip. */
 /* ── Permanent connection strip (NetPulse) ─────────────────────────────
    Fixed to the top of the viewport, above every sheet and overlay, and NOT
    pointer-events:none — unlike `.net-activity` this one is tappable (it opens
@@ -159,6 +159,24 @@
 .localrt-bar .lrt-agents-warn { color: var(--warn); font-weight: var(--fw-semibold); }
 .localrt-bar .lrt-agents-alarm { color: var(--dead); font-weight: var(--fw-bold); }
 .localrt-bar.lrt-agents-only .lrt-agents { margin-left: 0; }
+/* Free disk space, drawn only while it is under the person's limit, so it is amber by being there. */
+.localrt-bar .lrt-disk { display: flex; align-items: center; gap: var(--sp-4); white-space: nowrap; flex: 0 0 auto; color: var(--warn); }
+.localrt-bar .lrt-disk.stale { color: var(--muted); }
+.localrt-bar .lrt-disk svg { flex: 0 0 auto; }
+/* On a narrow phone the word and some of the gaps give way to it; the hourglass and every number stay. */
+@media (max-width: 430px) {
+  .localrt-bar:has(.lrt-disk) { gap: var(--sp-4); }
+  .localrt-bar:has(.lrt-disk) .lrt-agents-word { display: none; }
+}
+/* No graph rather than a stub of one, and the model's bytes before its icon. */
+@media (max-width: 375px) {
+  .localrt-bar:has(.lrt-disk) .lrt-graph, .localrt-bar:has(.lrt-disk) .lrt-models > svg { display: none; }
+}
+/* With a model leading there is no room for its graph too: the name still shortens, the bytes it holds never do. */
+@media (max-width: 519px) {
+  .localrt-bar .lrt-disk-word { display: none; }
+  .localrt-bar.lrt-has-model:has(.lrt-disk) .lrt-graph { display: none; }
+}
 /* The open-tabs button, here while the tab strip is off (the phone default):
    far right, the same Layers + count as the strip's own button. */
 .localrt-bar .lrt-tabs { display: flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto; white-space: nowrap;
@@ -172,8 +190,11 @@
 /* Each reading is its own tap target, so each gets its own touch slop — the gap
    between them IS the separation at this height, and a segment with no padding
    is an 11 px line to hit with a thumb. */
-.localrt-bar .lrt-models, .localrt-bar .lrt-graph, .localrt-bar .lrt-cpu, .localrt-bar .lrt-mem, .localrt-bar .lrt-gpu { padding: var(--sp-4) var(--sp-2); margin: -4px 0; border-radius: var(--r-4); }
-.localrt-bar .lrt-graph { display: flex; align-items: center; flex: 0 0 auto; }
+.localrt-bar .lrt-models, .localrt-bar .lrt-graph, .localrt-bar .lrt-cpu, .localrt-bar .lrt-mem, .localrt-bar .lrt-gpu, .localrt-bar .lrt-disk { padding: var(--sp-4) var(--sp-2); margin: -4px 0; border-radius: var(--r-4); }
+/* The graph is what gives way when the numbers need the room: cut at its old (left) end, never a number cut or the
+   tab button pushed off the edge. */
+.localrt-bar .lrt-graph { display: flex; align-items: center; justify-content: flex-end; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.localrt-bar.lrt-has-model .lrt-graph { flex-shrink: 0; } /* there the model's name gives way */
 .localrt-bar [role="button"]:active { background: var(--hover); }
 
 /* ── Session tabs (SessionTabsBar) ─────────────────────────────────────
@@ -422,11 +443,11 @@
    One row per resident model. A grid rather than a table: the eviction time is
    ABSENT for a model the runner said nothing about, and an empty table cell
    reads as a value that failed to load. */
-.lrt-verdict { margin: var(--sp-12) var(--sp-16) 0; font-size: calc(var(--fs-13) * var(--ui-font, 1)); line-height: var(--lh-14); color: var(--fg); }
+.lrt-verdict { margin: var(--sp-12) var(--gutter) 0; font-size: calc(var(--fs-13) * var(--ui-font, 1)); line-height: var(--lh-14); color: var(--fg); }
 .lrt-verdict.stale { color: var(--muted); }
 /* A resident model is the hero of the desktop sheet: the one section with the
    accent edge, so it reads first without being the loudest block. */
-.set-group.lrt-hero { border-left: 3px solid var(--accent); }
+.set-group.lrt-hero { border-left: 3px solid var(--accent); padding-left: calc(var(--gutter) - 3px); }
 /* The agents section (AgentsSection.tsx): each row is a door into its session. */
 .lrt-agent-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .lrt-agent-row .lrt-agent-go { color: var(--muted); align-self: center; }
@@ -439,6 +460,12 @@
   padding: var(--sp-8) var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--well);
 }
 .lrt-row .lrt-name { flex: 1 1 auto; min-width: 0; color: var(--fg); overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: var(--sp-6); }
+/* A door keeps its chevron on the first line, however long the title is. The
+   floor is what makes a long reading beside it wrap instead: without one the
+   title shrank to a letter a line. */
+.lrt-agent-row .lrt-name { flex: 1 1 0; min-width: 60%; }
+/* Who used a model stands under that model's own card. */
+.lrt-callers { margin-left: var(--sp-14); }
 .lrt-row .lrt-size { color: var(--fg); font-variant-numeric: tabular-nums; }
 .lrt-row .lrt-vram, .lrt-row .lrt-evict {
   color: var(--muted); font-size: calc(var(--fs-11) * var(--ui-font, 1));
@@ -572,79 +599,3 @@ button.attach-thumb.tap:active { opacity: .7; }
   background: none; border: 0; border-radius: var(--r-6); color: var(--muted); padding: 0;
 }
 .attach-x:active { background: var(--well); color: var(--fg); }
-
-/* ── File browser (FilesSheet) ──────────────────────────────────────── */
-/* Breadcrumb: horizontally scrollable on purpose — a deep path must never
-   wrap and push the list down a row on every tap. */
-.crumbs {
-  display: flex; align-items: center; gap: var(--sp-2);
-  padding: var(--sp-6) var(--sp-10); border-bottom: 1px solid var(--line);
-  overflow-x: auto; white-space: nowrap; scrollbar-width: none;
-}
-.crumbs::-webkit-scrollbar { display: none; }
-.crumb {
-  flex: 0 0 auto; background: none; border: 0; color: var(--muted);
-  font: inherit; font-size: calc(var(--fs-12) * var(--ui-font, 1)); padding: var(--sp-4) var(--sp-6); border-radius: var(--r-6);
-}
-.crumb + .crumb::before { content: "/"; color: var(--line); margin-right: var(--sp-6); }
-.crumb.here { color: var(--fg); }
-
-.row-ico { flex: 0 0 auto; display: inline-flex; align-items: center; color: var(--muted); }
-.row.dim .row-title, .row.dim .row-sub { opacity: .5; }
-
-/* Viewer and editor share the box so toggling between them doesn't reflow the
-   sheet — a jump on every Edit tap reads as the file having changed. */
-.code-view, .code-edit {
-  flex: 1; margin: 0; min-height: 0; width: 100%;
-  padding: var(--sp-8); background: var(--well); color: var(--fg);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14);
-  border: 0; overflow: auto;
-}
-.code-view { white-space: pre; }
-/* No wrap here either: wrapped source lines make a phone edit land on the
-   wrong line more often than they save a horizontal scroll. */
-.code-edit { white-space: pre; overflow-wrap: normal; resize: none; }
-/* FilesSheet's rendered/source toggle, riding the size line. */
-.form-hint .key.md-toggle { min-width: 0; padding: var(--sp-2) var(--sp-8); margin-left: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
-
-/* The combined-image preview (CollageSheet). It takes the height the sheet is
-   not using — this is the only control in there that answers "is that the
-   arrangement I want", and a fixed-height box wastes the half of a phone screen
-   that makes the answer obvious. `contain` so a 1:8 ribbon and a 4:3 grid are
-   both shown whole rather than one of them being cropped into looking fine. */
-.collage-prev {
-  flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center;
-  margin: var(--sp-4) var(--sp-10); padding: var(--sp-6); overflow: hidden;
-  background: var(--well); border: 1px solid var(--line); border-radius: var(--r-10);
-}
-.collage-prev img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-6); }
-/* A re-render in flight keeps the OLD image visible, dimmed: blanking it made
-   every tap of the arrangement picker flash an empty box. */
-.collage-prev img.dim { opacity: .45; }
-
-/* Every byte is out and the host has not answered yet — a full bar that is
-   still working. Pulsing, because a solid 100% reads as finished. */
-.upload-bar-fill.waiting { animation: upWait 1.1s ease-in-out infinite; }
-@keyframes upWait { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-
-/* The order strip (CollageSheet). Horizontal scroll rather than wrap: the
-   panels are a SEQUENCE, and a strip that wraps to a second line stops looking
-   like one. Each chip carries its own two arrows — a drag inside a sheet that
-   also scrolls is the gesture phones get wrong. */
-.collage-strip {
-  display: flex; gap: var(--sp-8); padding: var(--sp-6) var(--sp-10); overflow-x: auto;
-  -webkit-overflow-scrolling: touch; scrollbar-width: none;
-}
-.collage-strip::-webkit-scrollbar { display: none; }
-.collage-chip { position: relative; flex: 0 0 auto; width: 74px; }
-.collage-chip img {
-  display: block; width: 74px; height: 74px; object-fit: cover;
-  background: var(--well); border: 1px solid var(--line); border-radius: var(--r-8);
-}
-.collage-chip-n {
-  position: absolute; top: 3px; left: 3px; min-width: 18px; padding: 1px var(--sp-6);
-  font-size: calc(var(--fs-11) * var(--ui-font, 1)); font-weight: var(--fw-bold); text-align: center; color: var(--on-media);
-  background: var(--scrim-label); border-radius: var(--r-6);
-}
-.collage-chip-acts { display: flex; gap: var(--sp-4); margin-top: var(--sp-4); }
-.collage-chip-acts .key { flex: 1; min-width: 0; min-height: 32px; padding: var(--sp-4); }

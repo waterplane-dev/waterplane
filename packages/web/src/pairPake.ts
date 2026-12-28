@@ -147,7 +147,7 @@ export function readSealedReply(v: unknown): PakeSealedReply | null {
 
 /**
  * One pairing attempt, up to the point the page acts: store a seal, redeem, ask, or stop. Sends no
- * `Authorization` (`bearerFor` skips these routes): `box.presented` is how an old token travels.
+ * `Authorization` (`bearerFor` skips these routes): `box.retire` names the old sign-in this one takes the place of.
  */
 export async function pairStep(t: PairTarget, plain: boolean, box: PakeBoxBody, route: PakeRoute): Promise<PairNext> {
   let phone: Awaited<ReturnType<typeof pakePhoneStart>>;
@@ -193,6 +193,12 @@ const hex = (b: Uint8Array): string => Array.from(b, (c) => c.toString(16).padSt
 /** What the mark holds, or null on a phone with no WebCrypto, which can never run PAKE anyway. */
 export async function codeMark(code: string): Promise<string | null> {
   try { return hex(await sha256(new TextEncoder().encode(code))); } catch { return null; }
+}
+
+/** What a pairing seals for the desktop: this phone's name, and the hash of the sign-in it ends (`PakeBoxBody`). */
+export async function pairBox(deviceName: string, old: string | null): Promise<PakeBoxBody> {
+  const retire = old ? await codeMark(old) : null;
+  return { deviceName, ...(retire ? { retire } : {}) };
 }
 
 type SentMark = { mark: string; at: number };

@@ -93,6 +93,10 @@ export interface ApiCtx {
   /** …and `backlog.add`, for the agent's backlog add (`addClientBacklogItem`,
    *  the same path the socket's `backlog.add` takes). */
   backlog: BacklogManager;
+  /** A fan-out's lead reads and steers its run (`agentfanout.ts`)… */
+  fanout?: import("../fanout.js").FanoutManager;
+  /** …and each box it answers is a row here, like a plugin's. */
+  decision?: (row: import("@waterplane/shared").DecisionLogEntry) => void;
   containRepoDir(dir: unknown): Promise<string | null>;
   /** The peer ledger + the trusted-path rule (`peers/routes.ts`): `/api/peers*` and `/api/peer/*`. */
   peers?: PeerStore;

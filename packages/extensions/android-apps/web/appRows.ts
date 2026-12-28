@@ -8,7 +8,7 @@
  * allow-list with nothing downloaded is a row too — that is the whole reason the Apps screen exists.
  */
 import { BRAND } from "@waterplane/shared";
-import { stateText, isPlayBuild, isPlaySelf, PLAY_INTRO_TEXT, isApkRow, repeatedVersionText, autoInstallText } from "@waterplane/shared";
+import { stateText, isPlayBuild, isPlaySelf, PLAY_INTRO_TEXT, isApkRow, repeatedVersionText, autoInstallText, tapOnlyRow } from "@waterplane/shared";
 import type { InstallCaps, InstallRow, InstallState } from "@waterplane/shared";
 import type { InstallSources } from "@waterplane/sdk";
 
@@ -33,12 +33,13 @@ export interface InstallBuild extends InstallRow {
 /** A download record, as far as the apps list reads one — structural, so this
  *  pure module needs no import of `pull.ts`. */
 export interface BuildSource {
-  item: { id: string; name: string; repoName?: string; mtime?: number };
+  item: { id: string; name: string; repoName?: string; mtime?: number; /** Only a file an extension handed over has one. */ src?: string };
   state: string;
   evicted?: boolean;
   pkg?: string;
   pkgLabel?: string;
   pkgVersion?: string;
+  pkgAsks?: boolean;
   install?: InstallState;
   installError?: string;
   installSnoozedUntil?: number;
@@ -68,6 +69,7 @@ export function buildsOf(records: readonly BuildSource[]): InstallBuild[] {
     updatedAt: r.updatedAt,
     repo: r.item.repoName || undefined,
     mtime: r.item.mtime,
+    tapOnly: tapOnlyRow(r),
   }));
 }
 
@@ -90,6 +92,8 @@ export interface AppRow {
    *  phone or in the log ever said, never guessed. */
   repo?: string;
   allowed: boolean;
+  /** Handed over by an extension, or an app that asks every time: it has no switch (`InstallRow.tapOnly`). */
+  tapOnly?: boolean;
   /** The newest build of it still on this phone, where there is one. */
   buildId?: string;
   version?: string;
@@ -138,14 +142,15 @@ export function appRows(
   const push = (pkg: string, build?: InstallBuild) => {
     if (seen.has(pkg)) return;
     seen.add(pkg);
-    const allowed = allow.includes(pkg);
     const any = build ?? seenBuild.get(pkg);
+    const allowed = allow.includes(pkg) && !any?.tapOnly;
     const logged = known.filter((k) => k.pkg === pkg);
     out.push({
       pkg,
       label: any?.pkgLabel || logged.find((k) => k.label)?.label || pkg,
       repo: build?.repo || any?.repo || logged.find((k) => k.repo)?.repo || undefined,
       allowed,
+      ...(any?.tapOnly ? { tapOnly: true } : {}),
       buildId: build?.id,
       version: build?.pkgVersion || undefined,
       install: build?.install,

@@ -8,7 +8,7 @@ import { CONTEXT_CLOCK, backendsWhy, backendsWords, passedWords, seenWords } fro
 import type { BillingProfile, Finding, NotChecked, PassedCheck } from "@waterplane/shared";
 import { api } from "../../api";
 import { core } from "../../sdk";
-import { Button, ConfirmButton, Explain, Hint, useRemoteResource } from "../../kit";
+import { Button, ConfirmButton, Explain, Hint, useBusy, useRemoteResource } from "../../kit";
 import { agentVerb, fixConfirmWords, fixNeedsConfirm, fixVerb, setupRows } from "../../setupRemedy";
 import { doorOffered, evidenceLabel, savingLine, writePlanWords } from "./setupCheckWords";
 import { LastAskLink } from "../../LastAskLink";
@@ -37,11 +37,12 @@ export function FindingCard({ f, ctx }: { f: Finding; ctx: RowCtx }) {
   const evidence = evidenceDoorOf(f);
   const door = evidence && doorOffered(evidence, permissionsDoorOn()) ? evidence : null;
 
-  async function doWaive() {
+  const [busy, run] = useBusy();
+  const doWaive = () => run(async () => {
     const r = await waive(f.id, true, ctx.repoId, undefined, f.waive.via);
     if (r.ok) ctx.reload(); else setNote(r.error);
-  }
-  async function doFix(fixId: string) {
+  }, "waive");
+  const doFix = (fixId: string) => run(async () => {
     // A machine finding's fix is the desktop's own (`/api/host/setup/fix`), never a repo's.
     if (fixRoute(f.scope) === "host") {
       const h = await runHostFix(fixId);
@@ -51,10 +52,10 @@ export function FindingCard({ f, ctx }: { f: Finding; ctx: RowCtx }) {
     if (!ctx.repoId) { setNote("Pick a repo first: a fix changes one repo's files."); return; }
     const r = await runFix(ctx.repoId, fixId, ctx.confirmFor(fixId));
     if (r.ok) { setNote(r.notes.join(" ") || "Done."); ctx.reload(); } else setNote(r.error);
-  }
+  }, "fix");
 
   const doorButton = door ? <Button title={`open ${evidenceLabel(door)}, where this is measured`} onClick={() => openEvidence(door, ctx.repoId)}><ExternalLink size={12} /> {evidenceLabel(door)}</Button> : null;
-  const waiveButton = f.waive.via !== "none" ? <Button title="set this aside; it stays listed under waived and can be taken back" onClick={doWaive}>waive</Button> : null;
+  const waiveButton = f.waive.via !== "none" ? <Button title="set this aside; it stays listed under waived and can be taken back" onClick={doWaive}>{busy === "waive" ? "waiving…" : "waive"}</Button> : null;
 
   return (
     <div className="sc-card" data-finding={f.id}>
@@ -65,7 +66,7 @@ export function FindingCard({ f, ctx }: { f: Finding; ctx: RowCtx }) {
       {be && <div className="sc-sub">{be} <Explain of="which agents this check read">{why}</Explain></div>}
       {f.remedy.kind === "write" && ctx.repoId
         ? <WriteControl repoId={ctx.repoId} target={f.remedy.target} done={ctx.reload} setNote={setNote} lead={doorButton} trail={waiveButton} />
-        : <div className="sc-acts">{doorButton}<RemedyControl f={f} ctx={ctx} setNote={setNote} doFix={doFix} />{waiveButton}</div>}
+        : <div className="sc-acts">{doorButton}<RemedyControl f={f} ctx={ctx} setNote={setNote} doFix={doFix} fixing={busy === "fix"} />{waiveButton}</div>}
       {(f.remedy.kind === "agent" || f.remedy.kind === "seed") && <LastAskLink askKey={findingAskKey(f, ctx.repoId)} />}
       {note && <Hint>{note}</Hint>}
     </div>
@@ -103,7 +104,7 @@ function WeightClocks({ repoId }: { repoId: string }) {
   );
 }
 
-function RemedyControl({ f, ctx, setNote, doFix }: { f: Finding; ctx: RowCtx; setNote: (s: string | null) => void; doFix: (id: string) => Promise<void> }) {
+function RemedyControl({ f, ctx, setNote, doFix, fixing }: { f: Finding; ctx: RowCtx; setNote: (s: string | null) => void; doFix: (id: string) => Promise<void>; fixing: boolean }) {
   const r = f.remedy;
   switch (r.kind) {
     case "seed":
@@ -112,8 +113,8 @@ function RemedyControl({ f, ctx, setNote, doFix }: { f: Finding; ctx: RowCtx; se
       return <Button title="opens the Send sheet with the words for the agent; nothing is sent" onClick={() => { const a = agentRemedy(f, ctx.repoId); setNote(a.ok ? null : a.why); }}>{agentVerb(r.checkId, setupRows())}</Button>;
     case "fix":
       return fixNeedsConfirm(r.fixId)
-        ? <ConfirmButton confirm={<><Wrench size={12} /> {fixConfirmWords(r.fixId) ?? "apply the fix"}</>} onConfirm={() => void doFix(r.fixId)}><Wrench size={12} /> {fixVerb(r.fixId)}</ConfirmButton>
-        : <Button title="the desktop applies this patch" onClick={() => void doFix(r.fixId)}><Wrench size={12} /> {fixVerb(r.fixId)}</Button>;
+        ? <ConfirmButton confirm={<><Wrench size={12} /> {fixConfirmWords(r.fixId) ?? "apply the fix"}</>} onConfirm={() => void doFix(r.fixId)}><Wrench size={12} /> {fixing ? "fixing…" : fixVerb(r.fixId)}</ConfirmButton>
+        : <Button title="the desktop applies this patch" onClick={() => void doFix(r.fixId)}><Wrench size={12} /> {fixing ? "fixing…" : fixVerb(r.fixId)}</Button>;
     case "write":
       return <Hint>Pick a repo to write into its {r.target}.</Hint>;
     case "door":
@@ -161,12 +162,13 @@ export function Fold({ head, open, children }: { head: string; open?: boolean; c
   );
 }
 
-export function PassedRows({ rows, onTakeBack }: { rows: PassedCheck[]; onTakeBack?: (p: PassedCheck) => void }) {
+export function PassedRows({ rows, onTakeBack }: { rows: PassedCheck[]; onTakeBack?: (p: PassedCheck) => unknown }) {
+  const [busy, run] = useBusy();
   const labels = backendLabels(core().world.backends);
   return <>{rows.map((p) => (
     <div key={p.id} className="sc-chk">
       <div>{passedWords(p, labels)}</div>
-      {onTakeBack && p.waived !== undefined && <div className="sc-acts"><Button title="list it as a finding again" onClick={() => onTakeBack(p)}>take back</Button></div>}
+      {onTakeBack && p.waived !== undefined && <div className="sc-acts"><Button title="list it as a finding again" onClick={() => void run(async () => onTakeBack(p), p.id)}>{busy === p.id ? "taking back…" : "take back"}</Button></div>}
     </div>
   ))}</>;
 }

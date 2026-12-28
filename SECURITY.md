@@ -201,7 +201,8 @@ constant time. Tokens survive a host restart. No token is valid while no passwor
 (`packages/host/src/pair.ts`.) `POST /api/pair/mint` sits behind the normal gate and answers only a peer `auth.canManage` allows
 (loopback, tailnet), never a LAN token. The 8-character code
 lives 10 minutes and is kept in memory only as its sha256, so a restart invalidates every outstanding
-one. At most 5 are live. The first successful `POST /api/pair/redeem` spends it. That is the one
+one. So does a new or removed password, and the Tailscale gate going on: a code made while the desktop
+was open to the tailnet does not work once it is locked. At most 5 are live. The first successful `POST /api/pair/redeem` spends it. That is the one
 pre-auth route that can mint a device token, and it is rate-limited per remote IP (5, then one per
 10 s), but only after the socket check below: a redeem on a socket the code may not cross has already
 burned the code by then and is refused. Redeem mints a token only while a password is set; with none,
@@ -230,6 +231,12 @@ reply (token, `hostId`, TLS pin, update key, LAN identity), and the seal authent
   pairing only*; it still redeems over the tailnet. So a device on the Wi-Fi can stop an encrypted
   pairing (as dropping packets does) but cannot burn a code meant for the tailnet.
 - The desktop refuses with no password set.
+- **What a pairing hands over goes by proof, not by what a desktop says.** A desktop states its id and its Wi-Fi
+  address itself, so it can state another one's. A sign-in given at a saved desktop's Wi-Fi address lands on that
+  entry with no question only if the reply holds the LAN secret this phone has for it. Another secret under the same
+  id is a different desktop, and with none to compare the person is asked. The sign-in a re-pair ends is named by its
+  hash, because a box opens for whoever made the code, and that need not be the desktop the sign-in is for. It ends
+  when the new one is first used, so a no on the phone or a reply lost on the way signs nobody out.
 - **A code never crosses a socket nobody verified and lives.** On a socket that is not loopback, the
   tailnet, `tailscale serve`, TLS at the browser certificate's name or TLS on a person's own CA-issued
   leaf (`WATERPLANE_TLS_CERT`; the self-signed leaf, which only the app can check, does not count),
@@ -243,7 +250,9 @@ reply (token, `hostId`, TLS pin, update key, LAN identity), and the seal authent
 
 **Residuals:** a person who accepts the question shown for an older desktop spends that code and token
 in the clear (the app cannot tell an old desktop from someone blocking encrypted pairing). A relay can
-fill the miss count and stop pairing. Whether every camera app opens the waterplane link is
+fill the miss count and stop pairing. An app from before 2026-12-26 sends the old sign-in itself, sealed to whoever
+made the code; a desktop from before then does not know the hash, so the old sign-in stays in its Paired devices until a
+person ends it there. Whether every camera app opens the waterplane link is
 unverified; the typed code runs the same protocol. The first APK install over the network is
 unprotected.
 
@@ -283,10 +292,10 @@ after the allowlist), the `/api/auth/token` and `/api/auth/pin` handlers' own sc
 WebSocket `auth.set`, `auth.clear` and `auth.gateTailscale` ops (`routes/system.ts`, by the socket's
 device row). `packages/host/test/passiveroutes.test.mjs` fails on any `/api/(auth|pair|devices|lan|peers|peer)`
 route literal in the host that nobody has classified for a passive device. A plugin call from a passive
-device carries `scope: "passive"` (`PluginCaller`, plugin API 2.9), and the vault refuses every method
-to it, unlocked or not (`gatedHandle` in its `host/viewgate.mts`). A plugin's pushes skip a passive
+device carries `scope: "passive"` (`PluginCaller`, plugin API 2.9), so a plugin that holds credentials
+can refuse every method to it, unlocked or not. A plugin's pushes skip a passive
 device's sockets (`pushToFullDevices`, `server/plugins.ts`), and a file a plugin offers
-(`/api/plugin-file/`, the vault's export) is in `passiveNeverAllows`. Pairing never hands a passive device the LAN identity either (`redeemPair` in `pair.ts`,
+(`/api/plugin-file/`) is in `passiveNeverAllows`. Pairing never hands a passive device the LAN identity either (`redeemPair` in `pair.ts`,
 the sealed reply in `pairpake.ts`), and the phone keeps none from a passive pairing (`storeSealed`). A
 passive caller who knows the PASSWORD can still log in like any browser; the PIN model does not cover
 that.
@@ -295,15 +304,12 @@ that.
 unlocked passive device holds the WebSocket and may `session.create` (a shell, or a claude session in
 bypass mode), and nothing refuses it that. A command typed there runs as the desktop user and reaches
 the host from loopback, where no token is asked and no device row exists, so `passiveNeverAllows`
-never fires: it can `POST /api/pair/mint`, `POST /api/host/root`, read `/api/lan/identity`, or ask
-the vault's local socket through `wp-secret`, which releases without a tap wherever an armed lease,
-window or standing grant matches the request. **Treat a PIN unlock as code execution on the desktop
+never fires: it can `POST /api/pair/mint`, `POST /api/host/root`, read `/api/lan/identity`, or use
+anything else on the desktop that answers a local program without a tap. **Treat a PIN unlock as code execution on the desktop
 that does not end with the 30 minutes:** the relock closes the phone's sockets, not the sessions it
 started, and a pairing code minted from one of them is a permanent full token. The list above is what an unlocked kid's phone cannot do through waterplane's own
 interface; it is not a sandbox. Gating session ops for a passive row would end the unlock's purpose
 (the owner using full waterplane on that phone), so the PIN, and who knows it, is the boundary.
-
-The vault's approving devices are Android phones (a Keystore key opened by a fingerprint) and, on Windows, browser passkeys (Windows Hello or a security key); a vault holds up to four. A browser on the desktop's own computer is weaker than a phone, and a passkey that can sync is refused. What each can and cannot stop is in the [vault README](packages/extensions/vault/README.md#more-than-one-phone). Browser passkeys and second phones have not been tried on real hardware.
 
 ### Browser origins
 
@@ -376,6 +382,11 @@ Loopback alone is not enough, because behind `tailscale serve` every tailnet req
 127.0.0.1. A loopback request whose `Host` names anything but this machine's loopback is treated as
 proxied. A reverse proxy that forwards neither a proxy header nor the client `Host` is treated as
 local, so front the daemon only with one that sets `X-Forwarded-For`.
+
+What is sent to these routes holds prompts, so it never goes through an outgoing proxy: every `curl` the
+daemon writes for a session passes `--noproxy '*'` (curl hands a request for 127.0.0.1 to `http_proxy` too).
+With a proxy in the daemon's environment, the daemon and its sessions also get `127.0.0.1` and `localhost`
+added to `NO_PROXY`, which keeps a local model's prompts on this machine.
 
 `/api/agent/intents`, `/api/agent/backlog`, `/api/agent/followup` and `/api/agent/exposure[/triage]`
 are for an agent in a driven repo (posting work for later, `agentintents.ts`; reading or marking a
@@ -613,20 +624,33 @@ key shipped to every desktop is no key. The manifest carries `signed` (hostId, b
 list with hashes) and `sig`.
 
 A phone learns the desktop's public key from `welcome` only when the delivering socket's address was
-protected, so a relay cannot hand it one. Once a phone holds a key, an update is refused and nothing is
-written if it is unsigned, badly signed, for another desktop, or older than the last one taken (`gen`,
-which rises when the served build id changes, so a real revert still works). The check runs in the page
-(which works on any shipped APK) and again natively on an APK that has it. The native check also asks in
-its own dialog the first time it sees a desktop's key, a changed key, or a restored desktop; page code
-cannot tap it. A new key (a wiped state dir) or a lower `gen` (a restored one) waits for that answer.
+protected, so a relay cannot hand it one. A passive (kids') phone opens no socket: a current app there reads
+the key beside the manifest, over a protected route too.
 
-**What it does not do.** A signature proves the bundle came from the desktop you paired, never that its
-code is good. **A hostile desktop can still ship anything**, and a paired host stays fully trusted (see
-Out of scope). An APK without the native check has the page's check only, so page code that is already
-compromised can still persist a bundle there. A passive (kids') phone opens no socket, so it never
-learns a key and takes updates unchecked, over a protected route or not at all. A desktop that cannot
-read or write its key file serves the bundle unsigned (logged once); a phone that holds a key then
-refuses it and says to update or repair the desktop.
+**A current app takes no update until the person allowed a desktop**, in a native dialog that page code
+cannot tap. It names the saved desktop and its address, and says what a yes means: code from an allowed
+desktop can read the sign-ins of every desktop saved in the app. The first one takes a tap. Every further
+one, and a changed key, takes the phone's fingerprint or screen lock, and is refused on a phone with
+neither. A no is kept with the saved desktop until that is removed, whatever key or id it offers; only the
+button in Settings › app version asks again. An Allow is taken back there, and that desktop's running code
+ends with it. The name and the address in the question are the ones the page has saved.
+
+**A desktop is allowed by the key it was allowed with, never by the id it states.** An id and a public key can
+be read off any desktop in reach. Greeting under another id than the saved one is refused. One that states an
+allowed desktop's id, with or without that one's public key, is not asked about and not shown as allowed, and
+can only pass on what that desktop signed.
+
+An update is refused and nothing is written if it is unsigned, badly signed, for another desktop, or older
+than the last one taken (`gen`, which rises when the served build id changes, so a real revert still
+works). The check runs in the page and again natively, there also at every launch.
+
+**What it does not do.** A signature proves the bundle came from a desktop you allowed, never that its
+code is good. **An allowed desktop can ship anything**, and a paired host stays fully trusted (see
+Out of scope). A desktop you removed or replaced while its key was kept stays allowed until you end that
+in Settings › app version. An older app is weaker: while no desktop is allowed it takes unsigned updates,
+on a passive phone for good, and one without the native check has the page's check only, so page code that
+is already compromised can persist a bundle there. A desktop that cannot read or write its key file serves
+the bundle unsigned (logged once); the phone refuses it and says so.
 
 ### Read ticket
 
@@ -653,19 +677,53 @@ history.
 
 ### Live desktop
 
-(`packages/extensions/desktop`; macOS, and Windows with the host in WSL; experimental.) Watching is a
+(`packages/extensions/desktop`; macOS, Linux with GNOME, and Windows with the host in WSL; experimental.) Watching is a
 stream on the same device-token socket and widens no gate. **Control is arbitrary input on the
 desktop** (clicks and keys reach every app, password managers and a logged-in terminal included), so
 it carries the same trust as the PTY and is a separate setting, **off by default**. It is gated on the
 host, not only on the phone: with it off, `stream.input` is dropped before it reaches the helper; with
-it on, a Mac still needs the macOS Accessibility grant. Windows asks no app for a grant, so there the
-host's switch is the only gate. A peer token never reaches a stream (`/api/peer/*` only), and no job,
+it on, a Mac still needs the macOS Accessibility grant. Windows and GNOME ask no app for a grant, so
+there the host's switch is the only gate. A peer token never reaches a stream (`/api/peer/*` only), and no job,
 schedule or peer desktop opens one.
 
 The helper `wp-desktop` runs as the desktop user, and capture runs only while a view is open. On a Mac
 it is signed with a stable identifier and holds only the Screen Recording and Accessibility grants a
 person gave it there (it asks macOS only when a person taps Fix on a setup row), and macOS shows its
-own recording indicator throughout. Windows shows no such indicator.
+own recording indicator throughout. GNOME shows one too, and whoever is at the machine can end the
+view with it; the phone then says so, drops the picture, and opens the view again only on a tap. Windows shows no such indicator.
+
+**On Linux the phone can unlock the desktop's lock screen**, with control on and by a second tap; the
+desktop's log keeps it. The machine's own screen is then open to whoever stands at it. This lifts no
+boundary: any program that runs as the desktop user can call `loginctl
+unlock-session`, and a session on the phone is such a program. A lock screen there keeps out a person
+at the keyboard, not the software that already runs as you.
+
+### Read aloud
+
+(`packages/extensions/read-aloud`; beta, on until it is switched off.) Nothing is downloaded or sent before a tap. One tap downloads a speech program (Kyutai's
+Pocket TTS, 8 MB), its model and a voice from GitHub and Hugging Face. Each file is pinned by size and sha256 in
+`shared/voices.mts` and checked before it is kept; one that does not match is deleted and never run. The program runs
+as the desktop user, once per sentence, with the text on its standard input, four variables of environment and no
+argument that came from a phone. A speech server or a local model can be chosen instead: only on a loopback address,
+a redirect is refused, and waterplane's own port is refused.
+
+What is read is turned into sound on the desktop. **A summary or a rewording is a model call**, and the answer's
+text goes to whoever writes it. By default that is the assistant the session runs on: a session on a local model or a
+custom endpoint is summed up by its own model there, and one whose assistant cannot be asked a question outside the
+session is not summed up at all until a person chooses. A Claude session, or any session when a person chose it so, goes
+to the model the desktop asks by itself. That is Claude, through the desktop's Claude login, unless
+`WATERPLANE_SIDECAR_SUMMARY` names another server, which may be a remote one. The phone shows who writes, where the text
+goes and that it is an extra call before the first one, and the desktop sends nothing to anybody the person was not told
+about. The yes is kept per desktop and per destination. Where Claude Code is set up for an API key, another cloud or
+another address, the phone says that instead of the login; a gateway on a loopback address is said to pass the text on.
+A call to another server carries none of the daemon's own `ANTHROPIC_*` settings or provider switches. A local model is
+asked on a loopback address only, but Ollama also lists models it passes on to its own servers. The desktop therefore asks
+the model server, before every summary, where that model runs (`remote_host` in Ollama's `/api/show`), whatever the model
+is called. The phone names the place, and a yes to a model on the desktop does not cover it. A server on another machine
+is not asked; the phone says that it may pass the text on. When a model server on the
+desktop does not answer, nothing is sent. A server that is not Ollama cannot say where its models run: a model a person
+chose on one is taken to run on the desktop. A local choice that fails, or a saved choice of the writer that cannot be
+read, is an error, never a call to another model. The answer is handed to the model marked as data, with no tools. Neither the words nor the sound are written to a log or kept on the desktop.
 
 ### Consent is the phone's, checked on the host
 
@@ -741,9 +799,8 @@ guard, and for a plugin loaded from outside this repo `api.env` returns only the
 declares (the in-repo extensions under `packages/extensions/` are part of the host and read its own
 knobs directly). **Those are guards against mistakes, not a sandbox:** a plugin's host module shares
 the daemon's heap and `process.env`, and can import `fs` or `child_process` itself. So an installed
-plugin can read every env value the daemon has, any file you can, and the vault key while the daemon
-holds it during an approval, with every value that approval decrypts
-(`packages/extensions/vault/docs/ARCHITECTURE.md` §13). Install only plugins you would run as
+plugin can read every env value the daemon has, any file you can, and any key or secret another plugin
+holds in memory while it is in use. Install only plugins you would run as
 yourself. Nothing on the network can install, load or reload a plugin.
 
 ### Peer tokens (paired desktops)

@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.22.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.28.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -24,8 +24,8 @@ process with the daemon's trust — the daemon already spawns `claude`, so a
 plugin crosses no boundary the daemon has not. The API keeps the core's rules
 (the answer gate, containment, metering) from being skipped by accident; it is
 not a sandbox. A host module shares the daemon's heap and `process.env` and can
-import any Node module, so it can read what the daemon holds, including the
-vault key during an approval (SECURITY.md, "Plugins").
+import any Node module, so it can read what the daemon holds, including a
+key another plugin has in use (SECURITY.md, "Plugins").
 
 Not to be confused with what makes a REPO aware of the product (the core's own
 skill, handed to every spawned `claude`): that is the daemon telling a
@@ -83,6 +83,8 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`pluginValues`](#pluginvalues) — function
 - [`PluginCaller`](#plugincaller) — interface
 - [`PluginAskModelRequest`](#pluginaskmodelrequest) — interface
+- [`PluginLocalModel`](#pluginlocalmodel) — interface
+- [`PluginModelInfo`](#pluginmodelinfo) — type
 - [`PluginAskModelAnswer`](#pluginaskmodelanswer) — type
 - [`AnswerSuggestion`](#answersuggestion) — interface
 - [`PluginBadge`](#pluginbadge) — interface
@@ -121,6 +123,18 @@ shape for both, so moving an extension out of the repo is a folder move.
 - [`HandToAgentResult`](#handtoagentresult) — type
 - [`HostPluginModule`](#hostpluginmodule) — interface
 - [`handleAll`](#handleall) — function
+- [`PluginWorkTurn`](#pluginworkturn) — interface
+- [`PluginWorkCommit`](#pluginworkcommit) — interface
+- [`PluginWorkNote`](#pluginworknote) — interface
+- [`PluginWorkConversation`](#pluginworkconversation) — interface
+- [`PluginRepoWork`](#pluginrepowork) — interface
+- [`PluginSessionNow`](#pluginsessionnow) — interface
+- [`PluginLastAnswer`](#pluginlastanswer) — interface
+- [`PluginWriteRequest`](#pluginwriterequest) — interface
+- [`PLUGIN_WRITE_MAX_INPUT`](#plugin_write_max_input) — const
+- [`PLUGIN_WRITE_MAX_OUTPUT`](#plugin_write_max_output) — const
+- [`PluginWriteAnswer`](#pluginwriteanswer) — type
+- [`PluginWorkApi`](#pluginworkapi) — interface
 - [`PLUGIN_THERMAL_TIMEOUT_MS`](#plugin_thermal_timeout_ms) — const
 - [`PluginThermalReading`](#pluginthermalreading) — type
 - [`PluginThermalReader`](#pluginthermalreader) — interface
@@ -229,10 +243,10 @@ narrowed per desktop by a host probe; a non-string is refused, an unknown name i
 waiting; scoped to the calling plugin's own tags. 2.5 plugins load as-is.
 **2.7** (additive): `HostPluginApi.notifyDoneExcept(keep)` — a plugin's start settles the notices a
 previous run left behind, keeping the tags still live; scoped to its own items. 2.6 plugins load as-is.
-**2.8** (additive): `HostPluginApi.revokeDevice(id)` — an IN-REPO extension revokes one paired device's token
-(the vault's `wp-secret devices rm`); an external plugin's call throws. 2.7 plugins load as-is.
+**2.8** (additive): `HostPluginApi.revokeDevice(id)` — an IN-REPO extension revokes one paired device's token;
+an external plugin's call throws. 2.7 plugins load as-is.
 **2.9** (additive): `PluginCaller.scope` — `"passive"` when the calling device is a passive (kids')
-row, so a plugin can refuse an unlocked kid's phone (the vault does). 2.8 plugins load as-is.
+row, so a plugin can refuse an unlocked kid's phone. 2.8 plugins load as-is.
 **2.10** (additive): `setupFix`'s third argument, `newProject` — the fix is offered as a checkbox when
 a person creates a project. 2.9 plugins load as-is.
 **2.11** (additive): `HostPluginApi.optIn` — a plugin answers whether one of core's opt-in offers is
@@ -271,9 +285,27 @@ a picture shows, kept with it and sent along when a person annotates it. A 2.20 
 **2.22** (additive): `HostPluginApi.askModel` — a plugin's cheap one-shot completion: one toolless call
 on the host's summary model, metered as the plugin, refused in a sentence (halt, route, account, timeout).
 A plugin calling it declares 2.22, so an older host refuses it in words. 2.21 plugins load as-is.
+**2.23** (additive): `PluginFileOfferOpts.keep` — an offered file stays until the plugin withdraws it (the
+phone said it has it) or its TTL, instead of going with its last byte. A 2.22 host ignores it and says
+"fetched" as before, so a 2.22 plugin may carry it without declaring 2.23. 2.22 plugins load as-is.
+**2.24** (additive): `PluginAskModelRequest.local` — the question goes to a model server on this desktop
+(loopback only) instead of the host's summary model, and `HostPluginApi.modelInfo` — who that summary model
+is, so a plugin can say where a person's words go. A 2.23 host would ignore `local` and ask its own model,
+so a plugin using either declares 2.24. 2.23 plugins load as-is.
+**2.25** (additive): `PluginAskModelRequest.sessionId` and `modelInfo(sessionId)` — the assistant a session runs
+on answers, so an answer written by a local model is not sent to another company to be summed up. A 2.24 host
+would ignore both and ask its own model, so a plugin using either declares 2.25. 2.24 plugins load as-is.
+**2.26** (additive): `PluginWorkApi` — what an IN-REPO extension may read of the work on this desktop
+(`recentWork`, `sessionsNow`, `lastAnswer`), a long text written by Claude (`write`, `writerInfo`) and a call to
+another in-repo extension (`callPlugin`). An external plugin's call of any of them throws. A 2.25 host has none
+of them, so an extension using one declares 2.26. 2.25 plugins load as-is.
+**2.27** (additive): `PluginRepoWork.conversations` — the name and the checkout of each conversation behind `turns`,
+for a way back to it. A 2.26 host sends none, so an extension using it declares 2.27. 2.26 plugins load as-is.
+**2.28** (additive): `PluginWriteRequest.onText` — a text handed over while it is written, for a person who waits. A 2.27
+host never calls it, so an extension using it declares 2.28. 2.27 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.22.0";
+export const PLUGIN_API_VERSION = "2.28.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -674,7 +706,7 @@ export interface PluginView { … }
 | `status` | `status?: PluginStatus \| null` | One line the plugin sets about itself ("no GEMINI_API_KEY — set it via the secret sheet"). |
 | `env` | `env?: Record<string, boolean>` | Declared env names → set or not. |
 | `auto` | `auto?: { state: "on" \| "off"; why: string; }` | An `autoOn` extension's default as this desktop decided it — present ONLY while the person has made no choice (absent = their switch decides, or no probe applies). `why` is the sentence shown under the switch. |
-| `privacy` | `privacy?: "private"` | Set by the host ONLY for an in-repo builtin whose own `ship.json` says `"ship": false` — an extension the public snapshot leaves out (like the vault). Absent = not private. |
+| `privacy` | `privacy?: "private"` | Set by the host ONLY for an in-repo builtin whose own `ship.json` says `"ship": false` — an extension the public snapshot leaves out. Absent = not private. |
 | `builtin` | `builtin?: true` | An in-repo extension that ships with the product (loaded from the bundle, not installed by the person). Absent = an outside plugin. |
 | `fixed` | `fixed?: true` | A builtin that cannot be switched off (not `optional`, and started). Listed so the plugin manager shows every plugin; every older reader of the list skips these rows. Absent = switchable. |
 | `tile` | `tile?: PluginTileView` | Present while this plugin is running and has registered a main-view tile (`api.tile`, since 2.13). |
@@ -757,6 +789,49 @@ export interface PluginAskModelRequest { … }
 | `system` | `system: string` |  |
 | `prompt` | `prompt: string` |  |
 | `maxChars` | `maxChars?: number` |  |
+| `local` | `local?: PluginLocalModel` | (since 2.24) Ask this model on THIS desktop instead of the host's own: an OpenAI-compatible server on a loopback address. Any other address is refused, and it never falls back to the host's model. |
+| `sessionId` | `sessionId?: string` | (since 2.25) Ask the assistant this session runs on, through its own server and login, instead of the host's model. One that cannot answer a single question is a refusal; it never falls back to another. Not with `local`. |
+
+## PluginLocalModel
+
+*interface*
+
+A model server on this desktop (2.24). `baseURL` as OpenAI's clients take it: `http://127.0.0.1:11434/v1`.
+
+```ts
+export interface PluginLocalModel { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `baseURL` | `baseURL: string` |  |
+| `model` | `model: string` |  |
+
+## PluginModelInfo
+
+*type*
+
+Who answers `HostPluginApi.askModel` when no `local` is named (2.24). `claude`: Claude Code as this desktop has it set
+ up. `goes` (2.25) says when that is not its Claude login: `key`, to Anthropic on an API key, paid per use; `elsewhere`,
+ to another cloud or address. `server`: the model server this desktop's settings, or the session asked about (2.25),
+ name instead; `origin` need not be this desktop, and `passesOn` (2.25) says that it is but may only be a gateway to a
+ service that is not. `none`: neither, and `why` is the sentence.
+
+```ts
+export type PluginModelInfo = {
+    by: "claude";
+    model: string;
+    goes?: "key" | "elsewhere";
+} | {
+    by: "server";
+    model: string;
+    origin: string;
+    passesOn?: true;
+} | {
+    by: "none";
+    why: string;
+};
+```
 
 ## PluginAskModelAnswer
 
@@ -960,7 +1035,7 @@ export type PluginSessionMatch = PluginSession & {
 *interface*
 
 ```ts
-export interface HostPluginApi { … }
+export interface HostPluginApi extends PluginWorkApi { … }
 ```
 
 | member | signature | notes |
@@ -997,6 +1072,7 @@ export interface HostPluginApi { … }
 | `decision` | `decision(row: Omit<DecisionLogEntry, "id" \| "ts" \| "source" \| "plugin" \| "sessionTitle"> & { sessionTitle?: string; }): void` | Append a decision-log row (`source`/`plugin` are filled in). |
 | `meter` | `meter(call: { service: string; model: string; inTok: number; outTok: number; }): void` | Record a paid model call, so it shows in the phone's usage numbers. |
 | `askModel` | `askModel(req: PluginAskModelRequest): Promise<PluginAskModelAnswer>` | (since 2.22) A plugin's cheap one-shot completion: one toolless call on the host's summary model (the tab-name call's engine and flags, routed by the same knob), run in a neutral folder so no project's instructions ride along. The answer comes back trimmed and capped at `maxChars` (default 4000, at most 16000), never reflowed, so a JSON answer still parses. Never rejects: a halted desktop, a refused route, an account block, a timeout or an empty answer is `ok:false` with a sentence a person can read. Metered as this plugin (`kind: "plugin:<id>"`). Decides nothing: what the answer means, and whether anything happens, is the plugin's. |
+| `modelInfo` | `modelInfo(sessionId?: string): PluginModelInfo` | (since 2.24) Who `askModel` asks when the request names no `local` model, for a plugin that tells a person where their words go. Reads this desktop's settings, asks nobody and spends nothing. `sessionId` (since 2.25): who answers a question that names this session. |
 | `notify` | `notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; tag?: string; }): void` | `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. |
 | `notifyDone` | `notifyDone(tag: string): void` | (since 2.6) The thing a `notify({tag})` was about is settled (a card approved, denied or expired): every still-waiting attention item THIS plugin filed under that tag stops counting as waiting (`handled: {by:"resolved"}`, kept in the feed). Only this plugin's own tags: another plugin's item or a core one is never reached. An unknown or already-settled tag is a silent no-op. |
 | `notifyDoneExcept` | `notifyDoneExcept(keep: readonly string[]): void` | (since 2.7) Every still-waiting attention item THIS plugin filed, EXCEPT those under one of the `keep` tags, stops counting as waiting — for a plugin whose start finds notices a previous run left behind (its cards were in memory and died with that run). Name every tag that is still live in `keep`; an item filed without a tag is under the host's default tag (the session id, or `all`). Another plugin's item or a core one is never reached. |
@@ -1462,6 +1538,195 @@ export function handleAll<M extends PluginMethods>(api: Pick<HostPluginApi, "han
     [K in keyof M & string]: (args: M[K]["args"], caller: PluginCaller) => M[K]["result"] | Promise<M[K]["result"]>;
 }): () => void;
 ```
+
+## PluginWorkTurn
+
+*interface*
+
+One finished turn: what was asked and the agent's final words.
+
+```ts
+export interface PluginWorkTurn { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `sessionId` | `readonly sessionId: string` | The CONVERSATION's id (Claude Code's own, its log's name), not a live session's: `lastAnswer` does not take it. |
+| `at` | `readonly at: number` | When the turn's last words were written. |
+| `ask` | `readonly ask: string` | What opened the turn, without system reminders. Words a person added while it worked follow after a blank line. Empty when the log does not say any more. |
+| `byPerson` | `readonly byPerson: boolean` | False: a background task or another agent opened it. True also for a prompt the daemon typed for an agent (a posted follow-up): the log cannot tell those apart. |
+| `answer` | `readonly answer: string` | The text after the turn's last tool call. |
+
+## PluginWorkCommit
+
+*interface*
+
+```ts
+export interface PluginWorkCommit { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `sha` | `readonly sha: string` |  |
+| `at` | `readonly at: number` |  |
+| `subject` | `readonly subject: string` |  |
+| `body` | `readonly body: string` |  |
+
+## PluginWorkNote
+
+*interface*
+
+A decision record or plan written or changed in the span (`docs/decisions`, `docs/adr`, `docs/architecture`).
+
+```ts
+export interface PluginWorkNote { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `path` | `readonly path: string` |  |
+| `text` | `readonly text: string` |  |
+
+## PluginWorkConversation
+
+*interface*
+
+One conversation with a finished turn in the span, for a way back to it (since 2.27).
+
+```ts
+export interface PluginWorkConversation { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `id` | `readonly id: string` | As `PluginWorkTurn.sessionId`. |
+| `title` | `readonly title: string` | The session's tab name where this desktop still knows one, else its first prompt in one line. Empty: neither. |
+| `dir` | `readonly dir: string \| null` | The checkout whose archive has it (`RepoTarget.worktreePath`); null when it ran in a subfolder or in a worktree removed since, which no archive lists. |
+
+## PluginRepoWork
+
+*interface*
+
+```ts
+export interface PluginRepoWork { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `repoId` | `readonly repoId: string` |  |
+| `name` | `readonly name: string` |  |
+| `dir` | `readonly dir: string` |  |
+| `turns` | `readonly turns: readonly PluginWorkTurn[]` | Oldest first, worktrees of the repo included. |
+| `conversations` | `readonly conversations: readonly PluginWorkConversation[]` | The conversations of `turns`, each once, in the order they first come up. |
+| `commits` | `readonly commits: readonly PluginWorkCommit[]` | Newest first, merges left out. |
+| `notes` | `readonly notes: readonly PluginWorkNote[]` |  |
+
+## PluginSessionNow
+
+*interface*
+
+What a live session is doing, for something that lists sessions away from the screen.
+
+```ts
+export interface PluginSessionNow { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `id` | `readonly id: string` |  |
+| `title` | `readonly title: string` |  |
+| `repoDir` | `readonly repoDir: string` | The checkout it runs in, a worktree's own path for a worktree (`cwd` everywhere else). |
+| `repoName` | `readonly repoName: string` |  |
+| `state` | `readonly state: "working" \| "asks" \| "done"` | `asks`: a box is open, or its last turn ended on a question (`box` null: a question in prose, or a box this host cannot read). `done`: it waits for the next prompt. `working` also while the desktop holds it and will carry it on by itself (a limit's reset, a retry, a sign-in). |
+| `since` | `readonly since: number \| null` | When it came to that state, as far as known. |
+| `box` | `readonly box: { readonly question: string; readonly options: readonly { readonly index: number; readonly label: string; }[]; readonly fingerprint: string; readonly multi: boolean; readonly personOnly: boolean; } \| null` | The open choice box. `fingerprint` is what a `session.input` frame names in `expectPrompt`. `personOnly`: a permission, a plan or a trust question, or one core's answer gate would refuse. |
+
+## PluginLastAnswer
+
+*interface*
+
+The newest finished turn of a session, block by block, as the reader has it.
+
+```ts
+export interface PluginLastAnswer { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `turnId` | `readonly turnId: string` |  |
+| `at` | `readonly at: number` |  |
+| `ask` | `readonly ask: string` |  |
+| `blocks` | `readonly blocks: readonly ({ readonly type: "text"; readonly text: string; } \| { readonly type: "other"; })[]` |  |
+
+## PluginWriteRequest
+
+*interface*
+
+A long piece of writing by a careful model. The caller tells the person who writes and what it costs BEFORE it asks.
+
+```ts
+export interface PluginWriteRequest { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `system` | `readonly system: string` |  |
+| `prompt` | `readonly prompt: string` | Up to `PLUGIN_WRITE_MAX_INPUT` characters. |
+| `writer` | `readonly writer: "best" \| "cheaper"` |  |
+| `signal` | `readonly signal?: AbortSignal` |  |
+| `onText` | `readonly onText?: (soFar: string) => void` | Since 2.28. An answer a person is waiting for: called with the whole text so far each time more of it was written. The call still resolves with the finished text. Such calls are counted apart from the others: one at a time, 40 an hour, a minute and a half at most. A failed call may have handed over words before it failed. |
+
+## PLUGIN_WRITE_MAX_INPUT
+
+*const*
+
+```ts
+export const PLUGIN_WRITE_MAX_INPUT = 600000;
+```
+
+## PLUGIN_WRITE_MAX_OUTPUT
+
+*const*
+
+```ts
+export const PLUGIN_WRITE_MAX_OUTPUT = 80000;
+```
+
+## PluginWriteAnswer
+
+*type*
+
+`usd`: list price as the CLI reported it, null when it did not.
+
+```ts
+export type PluginWriteAnswer = {
+    readonly ok: true;
+    readonly text: string;
+    readonly ms: number;
+    readonly model: string;
+    readonly usd: number | null;
+} | {
+    readonly ok: false;
+    readonly why: string;
+};
+```
+
+## PluginWorkApi
+
+*interface*
+
+```ts
+export interface PluginWorkApi { … }
+```
+
+| member | signature | notes |
+|---|---|---|
+| `recentWork` | `recentWork(q: { from: number; to?: number; repoIds?: readonly string[]; }): Promise<PluginRepoWork[]>` | Finished turns, commits and decision records per project since `from`. Only projects with any. `repoIds`: a worktree's id names its project too. A general-purpose folder comes with its turns only. Bounded: it never blocks the daemon's loop for long (seconds of waiting are normal), and a log it cannot read is skipped. |
+| `sessionsNow` | `sessionsNow(): PluginSessionNow[]` | The live sessions, shells and companions left out. Those that ask first, then done, then working; newest first. |
+| `lastAnswer` | `lastAnswer(sessionId: string): Promise<PluginLastAnswer \| null>` | Null: no such session, or it has not finished a turn yet. |
+| `write` | `write(req: PluginWriteRequest): Promise<PluginWriteAnswer>` | One toolless model call for a long text (several minutes at most). One at a time per plugin, 6 an hour (with `onText`: see there). Refused in a sentence, never thrown: a halted desktop, a limit, too long, a timeout. Metered as the plugin. |
+| `writerInfo` | `writerInfo(writer: "best" \| "cheaper"): { readonly model: string; readonly goes: string; } \| { readonly why: string; }` | Who `write` asks, for the words said before a paid tap. `model`: the name the CLI is given (`opus`). `goes`: a whole sentence saying where the words go. |
+| `callPlugin` | `callPlugin(pluginId: string, method: string, args: unknown): Promise<PluginCallResult>` | Call a method of another in-repo extension on this desktop. No device stands behind it. Up to 10 minutes; the answer is JSON of at most 512 KB, as for a phone. |
 
 ## PLUGIN_THERMAL_TIMEOUT_MS
 

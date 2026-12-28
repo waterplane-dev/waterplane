@@ -170,6 +170,12 @@ export async function walk<T>(d: DeriveIn, fact: FactName, ask: (p: Provider) =>
  *  `TRUST_PROMPT_RE` (pinned equal by `delivertrust.test.mjs`). Asked of EVERY backend's screen,
  *  whatever it declares: Gemini's and Copilot's trust questions use the same words. */
 const CLAUDE_TRUST_WORDS = /trustthisfolder|createdoroneyoutrust|doyoutrust/;
+/** The WIDER question (2.1.358, `fixtures/permmode/trust-repo-box.txt`): a session whose folder lies
+ *  inside a repo nobody trusted yet is asked for the whole repository above it. Never answered here:
+ *  what the person opened is the folder, and a Yes would trust more than that. Matched on the box's
+ *  two rows, so a conversation that mentions the words is not a box. */
+export const asksRepoTrust = (screen: string): boolean => /noexit.*yesitrustthisrepository/.test(screen.toLowerCase().replace(/[^a-z]/g, ""));
+export const REPO_TRUST_REFUSAL = "claude is asking whether to trust the whole repository this folder is in — answer it on the phone or in the terminal, then send again";
 
 /** What delivery and auto-fire may do about a folder-trust question on this backend's screen. */
 export interface TrustRule {
@@ -180,6 +186,8 @@ export interface TrustRule {
   /** Does this SQUASHED screen show a trust question: claude's words, or the backend's own
    *  `delivery.trustPromptRe`? */
   asks(squashed: string): boolean;
+  /** Why the box on this screen is the person's to answer, or null when delivery answers it. */
+  refuses(screen: string): string | null;
   /** The refusal when `autoAccept` is false: nothing typed, the person answers it. */
   readonly refusal: string;
 }
@@ -192,11 +200,14 @@ export function trustRule(d: Pick<BackendDescriptor, "delivery" | "label"> | nul
   const own = d?.delivery?.trustPromptRe ?? null;
   const re = own && (own.global || own.sticky) ? new RegExp(own.source, own.flags.replace(/[gy]/g, "")) : own;
   const who = d?.label || "this CLI";
+  const autoAccept = d?.delivery?.autoAcceptsTrust === true;
+  const refusal = `${who} is asking whether to trust this folder — answer it on the phone or in the terminal`;
   return {
-    autoAccept: d?.delivery?.autoAcceptsTrust === true,
+    autoAccept,
     who,
-    asks: (s) => CLAUDE_TRUST_WORDS.test(s) || (re ? re.test(s) : false),
-    refusal: `${who} is asking whether to trust this folder — answer it on the phone or in the terminal`,
+    asks: (s) => CLAUDE_TRUST_WORDS.test(s) || asksRepoTrust(s) || (re ? re.test(s) : false),
+    refusal,
+    refuses: (s) => (!autoAccept ? refusal : asksRepoTrust(s) ? REPO_TRUST_REFUSAL : null),
   };
 }
 

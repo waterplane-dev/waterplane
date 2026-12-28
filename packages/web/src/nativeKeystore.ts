@@ -79,7 +79,7 @@ export interface PromptText {
   machineEnvelope?: string | null;
 }
 
-/** The shell's own reading of a machine report (`ShellMachineCheck.java`). Drawn natively in every sheet. */
+/** The shell's own reading of a machine report (`ShellMachineCheck`, Java and Swift). Android also draws it in every sheet. */
 export interface MachineVerdict {
   word: "unpinned" | "noneGiven" | "malformed" | "badSignature" | "replay" | "stale" | "changed" | "unchanged" | "partial" | "otherMachine";
   /** The sentence the fingerprint sheet shows. */
@@ -110,7 +110,7 @@ export interface MachinePinStatus {
 }
 
 /** Said once, quietly, beside the machine line on a shell without the native check. */
-export const MACHINE_CHECK_UPDATE_APP = "Update the app to have the fingerprint prompt confirm the machine check.";
+export const MACHINE_CHECK_UPDATE_APP = "Update the app to have it check the machine report.";
 
 /** The first signed bytes an approval line rests on (`ApprovalLineDef.attestation`: the
  *  latest relayed envelope), so no approver can forget to hand it in. */
@@ -138,13 +138,15 @@ export function bindMachineEnvelope(source: () => string | null): void {
  */
 export function withMachineEnvelope<T extends PromptText>(o: T, p: { machineStatus?: unknown } | null): T {
   if (!p || typeof p.machineStatus !== "function") return o;
-  if (machineSource === firstAttestation && approvalLines().length === 0 && typeof o.machineEnvelope !== "string") return o;
   if (typeof o.machineEnvelope === "string" && o.machineEnvelope) return o;
   let env: string | null = null;
   try {
+    // Inside the try: the registry behind `approvalLines()` throws until `App` has rendered, and the sealed
+    // sign-ins' card is drawn INSTEAD of `App`. A throw here would refuse that unlock on every cold start.
+    if (machineSource === firstAttestation && approvalLines().length === 0 && typeof o.machineEnvelope !== "string") return o;
     const e = machineSource();
     env = typeof e === "string" && e ? e : null;
-  } catch { /* a throwing source is no report: the shell says so */ }
+  } catch { /* no source to ask, or a throwing one, is no report: the shell says so, and the prompt still opens */ }
   return { ...o, machineEnvelope: env };
 }
 
@@ -182,6 +184,8 @@ type Plugin = {
   machineStatus?(): Promise<MachinePinStatus>;
   machineVerify?(o: { machineEnvelope: string | null }): Promise<MachineVerdict>;
   machinePin?(o: { spki: string; machineEnvelope: string }): Promise<{ pinned: boolean; fingerprint: string; unchanged: boolean }>;
+  /** Absent on a shell from before pins could be removed. */
+  machineUnpin?(o: { hostId: string }): Promise<{ removed: boolean; pinned: boolean }>;
 };
 
 let nounsAsked = false;
@@ -334,6 +338,14 @@ export const nativeKeystore = {
     return sealedCall(async (p) => {
       if (!p.machinePin) throw UNAVAILABLE;
       return p.machinePin({ spki: o.spki, machineEnvelope: o.machineEnvelope });
+    });
+  },
+  /** ASK the shell to remove ONE machine's pinned key: its own sheet, behind the phone's PIN. `removed`:
+   *  that machine had a key and it is gone; `pinned`: another machine still has one. */
+  machineUnpin(hostId: string): Promise<{ removed: boolean; pinned: boolean }> {
+    return sealedCall(async (p) => {
+      if (!p.machineUnpin) throw UNAVAILABLE;
+      return p.machineUnpin({ hostId });
     });
   },
 };

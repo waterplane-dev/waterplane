@@ -35,6 +35,10 @@ storage).
   one-time note (`bootReachNote` in `logic.ts`): after the link was down a minute or more, or on app open,
   it waits 45 s for the guard to write the gap, reads once and toasts the newest outage not yet named
   (`LS.reachNoted`, per desktop); a sleep is never named.
+- **Who used a local model** (R-local-models-007): `LocalCallers.tsx` draws the rows under a model's card on *This desktop*
+  (`GET /api/localusage/callers`). The card's count and the rows are one cut (shared `localCallersOf`); a live session opens in
+  its tab, an ended one in the archive's reader, and a row that opens nothing says why. A kept copy never says "connected now"
+  (`callersAsRead`); an older host's 404 falls back to the count its reading carries.
 - `ToolSheets.tsx` — the eight wirings.
 - Sheets: `storage`, `repocolor`, `archive` persisted (as `PERSISTED_OVERLAYS` says); the rest not.
 - Track ids: `overlay:nethealth`, `overlay:localrt`, `overlay:storage`, `overlay:sweep`,

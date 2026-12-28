@@ -13,7 +13,8 @@ import assert from "node:assert/strict";
 
 const { calSpecs, calCosts, createBudgetCalibrator, SESSION_WINDOW_MS, WEEK_WINDOW_MS } = await import("../dist/sessionbudget.js");
 const { BudgetSlice } = await import("../dist/sessions/budgetwatch.js");
-const { budgetEscBlocker, budgetEscScreenBlocker } = await import("../dist/server/sessionEvents.js");
+const { budgetEscBlocker } = await import("../dist/server/sessionEvents.js");
+const { budgetEscScreenBlocker } = await import("../dist/sourceverbs.js");
 
 const H = 3_600_000;
 const NOW = Date.now();

@@ -9,7 +9,7 @@ import { deviceModel, deviceName } from "./deviceInfo";
 import { pairRoutes, tokenWithheld } from "./hostUrl";
 import { lanRouteNow } from "./lanLink";
 import { pinSealed } from "./pairNative";
-import { PAIR_CODE_SENT_PLAIN, PAIR_NOT_RECORDED, PAIR_NOT_SENT, codeMark, codeWentPlain, markCodePlain, pairStep, pairUnreachable, redeemProblem } from "./pairPake";
+import { PAIR_CODE_SENT_PLAIN, PAIR_NOT_RECORDED, PAIR_NOT_SENT, codeMark, codeWentPlain, markCodePlain, pairBox, pairStep, pairUnreachable, redeemProblem } from "./pairPake";
 import {
   PAIR_SEALED_KEPT, fieldsFromPaste, heldTokenFor, pairAddressOf, pairLinkSentence, pairTargetOf, pairedNoRoute, readRedeemReply, sealedAsk, storeRedeemed, storeSealed,
   type PairFields, type StoreResult,
@@ -35,7 +35,9 @@ import { SetNote, SetLine } from "./SettingsKit";
 /** Paired, with no way to the desktop from here: what the receipt says, and `go`, the rest of the tap. */
 export interface PairNoRoute { host: SavedHost; sentence: string; go: () => void }
 
-export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
+export function PairForm({ mode, initial, fromLink, onDone, onNoRoute, typedOnly }: {
+  /** This app is not the one a scanned QR opens (`alone/`): only typing gets a code in. */
+  typedOnly?: boolean;
   mode: "first" | "add";
   initial?: PairTarget | null;
   /** The fields came from a `<scheme>://pair` link, not the person. */
@@ -80,7 +82,7 @@ export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
     setProblem(null);
     try {
       // Sealed and not opened this run: the old sign-in for this desktop is in the blob, and the
-      // host can only retire its ledger row if it is sent. The rewrap after the redeem needs the
+      // host can only end its ledger row if its hash is sent. The rewrap after the redeem needs the
       // blob open as well, so this is the one sheet, asked first.
       if (sealedMode() && !heldTokens()) {
         const why = await unlockSignIns();
@@ -94,8 +96,8 @@ export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
       const mark = await codeMark(target.code);
       if (mark && codeWentPlain(kv, mark, Date.now())) { setProblem(PAIR_CODE_SENT_PLAIN); return; }
       const name = pickDeviceName(deviceName(), deviceModel());
-      const presented = heldTokenFor(kv, target.base, true);
-      const next = await pairStep(target, plainForCode, { deviceName: name, ...(presented ? { presented } : {}) }, { start: api.pair.pakeStart, finish: api.pair.pakeFinish });
+      const box = await pairBox(name, heldTokenFor(kv, target.base, true));
+      const next = await pairStep(target, plainForCode, box, { start: api.pair.pakeStart, finish: api.pair.pakeFinish });
       if (next.kind === "stop") { setProblem(next.why); return; }
       if (next.kind === "ask" && !(await askConfirm(next.ask))) { setProblem(PAIR_NOT_SENT); return; }
       let r: StoreResult;
@@ -105,7 +107,7 @@ export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
         if (ask && !(await askConfirm(ask))) { setProblem(PAIR_SEALED_KEPT); return; }
         r = storeSealed(kv, next.reply, target);
         if (r.ok) {
-          await pinSealed(r.host, next.reply);
+          await pinSealed(kv, r.host, next.reply);
           await resyncShellLink();
         }
         note = next.reply.note;
@@ -204,8 +206,8 @@ export function PairForm({ mode, initial, fromLink, onDone, onNoRoute }: {
         </SetNote>
       )}
       <ol className="pair-steps">
-        <li>On the desktop, run <code>{BRAND.slug} pair</code>: it prints the address and a code. Or open Settings › <b>pair another phone</b> on the desktop's web page or a phone already paired: it shows a QR.</li>
-        <li>Type the address and code below, or scan the QR with this device's camera app (this app has no scanner). It opens this app, or a page with <b>Open in app</b>.</li>
+        {typedOnly ? <><li>On the desktop, run <code>{BRAND.slug} pair</code>: it prints the address and a code.</li><li>Type both below. The QR beside them opens the main app, not this one.</li></> : <><li>On the desktop, run <code>{BRAND.slug} pair</code>: it prints the address and a code. Or open Settings › <b>pair another phone</b> on the desktop's web page or a phone already paired: it shows a QR.</li>
+        <li>Type the address and code below, or scan the QR with this device's camera app (this app has no scanner). It opens this app, or a page with <b>Open in app</b>.</li></>}
       </ol>
       <input
         className="auth-input"

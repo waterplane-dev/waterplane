@@ -328,3 +328,274 @@ require("fs").writeFileSync(stem + ".json", JSON.stringify({ result: { language:
   assert.equal(once.text, "Hvað það", "no list from the phone: auto is trusted as before");
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["auto"]);
 });
+
+// ── Which model, and who decides (R-voice-input-006's choice half) ──────────
+//
+// env > a person's choice > the automatic rule, on both engines. The store is a
+// fresh state dir per test, so no test reads another's choice.
+
+import { rmSync, symlinkSync } from "node:fs";
+import { DictateChoiceStore, dictateChoiceStore, installDictateChoice } from "../dist/dictatechoice.js";
+import { chooseDictateModel, dictateModels, startDictateSetup } from "../dist/dictatesetup.js";
+import { DICTATE_ROUTES } from "../dist/routes/apidictate.js";
+import { dictateStatusLive } from "../dist/dictate.js";
+
+const TURBO = "ggml-large-v3-turbo.bin";
+const Q5 = "ggml-large-v3-turbo-q5_0.bin";
+
+/** A state dir with nothing chosen, installed as the daemon does at boot. */
+function freshChoice(choice = {}) {
+  const root = mkdtempSync(join(tmpdir(), "waterplane-dictate-choice-"));
+  installDictateChoice(root);
+  for (const [engine, id] of Object.entries(choice)) dictateChoiceStore().set(engine, id);
+  return root;
+}
+
+/** An executable whisper-cli that logs the model file it was handed. */
+function fakeCli() {
+  const dir = mkdtempSync(join(tmpdir(), "wp-modelcli-"));
+  const bin = join(dir, "whisper-cli"), log = join(dir, "models.log");
+  writeFileSync(log, "");
+  writeFileSync(bin, `#!/usr/bin/env node
+const a = process.argv.slice(2), fs = require("fs");
+fs.appendFileSync(${JSON.stringify(log)}, require("path").basename(a[a.indexOf("-m") + 1]) + "\\n");
+fs.writeFileSync(a[a.indexOf("-of") + 1] + ".json", JSON.stringify({ transcription: [{ text: " from the cli" }] }));
+`);
+  chmodSync(bin, 0o755);
+  return { bin, used: () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
+}
+
+/** A whisperd that has `names`, as the real one lists them, and answers 404 for any other model. */
+function whisperdWith(names) {
+  const alias = { "large-v3-turbo": ["turbo"], "large-v3-turbo-q8_0": ["turbo-q8"] };
+  return fakeWhisperd((url) => {
+    if (url.pathname === "/health") return [200, { ok: true }];
+    if (url.pathname === "/v1/models") {
+      return [200, { models: names.map((m, i) => ({ model: m, aliases: alias[m] ?? [], file: `/srv/models/ggml-${m}.bin`, bytes: 1000 + i })) }];
+    }
+    const asked = url.searchParams.get("model");
+    const hit = names.find((m) => m === asked || alias[m]?.includes(asked));
+    return hit ? [200, { text: "heard", model_file: `ggml-${hit}.bin` }] : [404, { error: "unknown_model" }];
+  });
+}
+const clips = (d) => d.seen.filter((c) => c.path === "/v1/transcribe").map((c) => c.query.model);
+const cliEnv = (cli, files, more = {}) => ({ ...NO_CLI, WATERPLANE_WHISPER_BIN: cli.bin, WATERPLANE_WHISPERD_URL: "off", XDG_DATA_HOME: models(files), ...more });
+
+test("whisper-cli: the env setting beats the choice, the choice beats the automatic rule", async () => {
+  const cli = fakeCli();
+  freshChoice();
+  const env = cliEnv(cli, [TURBO, Q5, "ggml-base.bin"]);
+  await withEnvAsync(env, () => transcribe(wav()));
+  assert.equal((await withEnvAsync(env, () => chooseDictateModel("ggml-base.bin"))).ok, true);
+  await withEnvAsync(env, () => transcribe(wav()));
+  const named = join(env.XDG_DATA_HOME, "waterplane", "models", Q5);
+  await withEnvAsync({ ...env, WATERPLANE_WHISPER_MODEL: named }, () => transcribe(wav()));
+  assert.deepEqual(cli.used(), [TURBO, "ggml-base.bin", Q5]);
+  assert.equal(withEnv(env, dictateStatus).model, "ggml-base.bin", "the synchronous status names it too");
+});
+
+test("whisperd: the env setting beats the choice, the choice beats the automatic rule", async () => {
+  const d = await whisperdWith(["base", "large-v3-turbo", "small"]);
+  try {
+    freshChoice();
+    const env = { ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url };
+    await withEnvAsync(env, () => transcribe(wav()));
+    const r = await withEnvAsync(env, () => chooseDictateModel("small"));
+    assert.equal(r.models.chosen, "small");
+    await withEnvAsync(env, () => transcribe(wav()));
+    assert.equal((await withEnvAsync(env, dictateStatusLive)).model, "whisperd:small");
+    await withEnvAsync({ ...env, WATERPLANE_WHISPERD_MODEL: "base" }, () => transcribe(wav()));
+    assert.deepEqual(clips(d), ["turbo", "small", "base"]);
+  } finally { await d.close(); }
+});
+
+test("the whisper-cli list is what is in the folder plus what can be downloaded, and says which one is automatic", async () => {
+  freshChoice();
+  const env = cliEnv(fakeCli(), [TURBO, "ggml-base.bin", "notes.txt", "ggml-x.bin.part"]);
+  symlinkSync(join(env.XDG_DATA_HOME, "nowhere"), join(env.XDG_DATA_HOME, "waterplane", "models", "ggml-dangling.bin"));
+  const m = await withEnvAsync(env, dictateModels);
+  assert.equal(m.engine, "whisper-cli");
+  assert.deepEqual([m.chosen, m.automatic, m.pinned], [null, true, null]);
+  assert.deepEqual(m.options.map((o) => [o.id, o.label, o.bytes, o.installed]), [
+    ["ggml-base.bin", "base", 1, true],
+    ["turbo", "turbo", 1, true],
+    ["turbo-q8", "turbo-q8", 874188075, false],
+    ["small", "small", 487601967, false],
+  ]);
+  assert.deepEqual(m.options.filter((o) => o.autoPick).map((o) => o.id), ["turbo"]);
+});
+
+test("the whisperd list is what it reports, all of it installed, and an odd row is dropped or left without a size", async () => {
+  freshChoice();
+  const d = await fakeWhisperd((url) => (url.pathname === "/v1/models"
+    ? [200, { models: [{ model: "large-v3-turbo", aliases: ["turbo"], file: `/m/${TURBO}`, bytes: 5 }, { model: "odd", bytes: "big" }, { nope: 1 }, null] }]
+    : [200, { ok: true }]));
+  try {
+    const m = await withEnvAsync({ ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url }, dictateModels);
+    assert.equal(m.engine, "whisperd");
+    assert.deepEqual(m.options.map((o) => [o.id, o.label, o.bytes, o.installed]), [["large-v3-turbo", "turbo", 5, true], ["odd", "odd", null, true]]);
+    assert.deepEqual(m.options.map((o) => o.autoPick), [true, false]);
+    assert.match(m.options[0].note, /Full-precision/);
+    assert.equal(m.options[1].note, "");
+  } finally { await d.close(); }
+});
+
+test("a chosen file that is gone falls back to the automatic rule, never to a refusal, and is good again when it is back", async () => {
+  const cli = fakeCli();
+  freshChoice();
+  const env = cliEnv(cli, [TURBO, "ggml-base.bin"]);
+  const base = join(env.XDG_DATA_HOME, "waterplane", "models", "ggml-base.bin");
+  await withEnvAsync(env, () => chooseDictateModel("ggml-base.bin"));
+  rmSync(base);
+  assert.equal((await withEnvAsync(env, () => transcribe(wav()))).text, "from the cli");
+  const gone = await withEnvAsync(env, dictateModels);
+  assert.deepEqual([gone.chosen, gone.automatic], [null, true]);
+  writeFileSync(base, "x");
+  assert.equal((await withEnvAsync(env, dictateModels)).chosen, "ggml-base.bin");
+  await withEnvAsync(env, () => transcribe(wav()));
+  assert.deepEqual(cli.used(), [TURBO, "ggml-base.bin"]);
+});
+
+test("a model whisperd no longer has: the automatic one reads the clip", async () => {
+  freshChoice({ whisperd: "small" });
+  const d = await whisperdWith(["large-v3-turbo"]);
+  try {
+    const env = { ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url };
+    const r = await withEnvAsync(env, () => transcribe(wav()));
+    assert.equal(r.text, "heard");
+    assert.deepEqual(clips(d), ["small", "turbo"]);
+    const m = await withEnvAsync(env, dictateModels);
+    assert.deepEqual([m.chosen, m.automatic], [null, true]);
+    assert.equal((await withEnvAsync(env, dictateStatusLive)).model, "whisperd:turbo");
+  } finally { await d.close(); }
+});
+
+test("a model named by the env is taken as said: whisperd is not asked again for another one", async () => {
+  freshChoice({ whisperd: "large-v3-turbo" });
+  const d = await whisperdWith(["large-v3-turbo"]);
+  try {
+    await withEnvAsync({ ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url, WATERPLANE_WHISPERD_MODEL: "small" }, () => transcribe(wav()));
+    assert.deepEqual(clips(d), ["small"]);
+  } finally { await d.close(); }
+});
+
+test("an id is matched against the list: a path, a file name's neighbour or no id at all changes nothing", async () => {
+  freshChoice();
+  const env = cliEnv(fakeCli(), [TURBO, "ggml-base.bin"]);
+  writeFileSync(join(env.XDG_DATA_HOME, "ggml-outside.bin"), "x");
+  for (const bad of ["../../ggml-outside.bin", "../ggml-base.bin", "a/b", "..", "", join(env.XDG_DATA_HOME, "ggml-outside.bin"), TURBO, undefined, 7, ["turbo"], {}]) {
+    const r = await withEnvAsync(env, () => chooseDictateModel(bad));
+    assert.equal(r.ok, false, String(bad));
+    assert.match(r.error, /Choose one from the list/);
+  }
+  assert.equal(dictateChoiceStore().get("whisper-cli"), null);
+});
+
+test("a model that is not on the desktop is downloaded first, and a download is not a choice", async () => {
+  freshChoice();
+  const env = cliEnv(fakeCli(), [TURBO]);
+  const r = await withEnvAsync(env, () => chooseDictateModel("small"));
+  assert.deepEqual(r, { ok: false, error: "small is not on this desktop. Download it first." });
+  assert.equal(dictateChoiceStore().get("whisper-cli"), null);
+});
+
+test("while the env decides, the sentence names it, a choice is refused with it, and so is a download that would not be used", async () => {
+  freshChoice({ "whisper-cli": "ggml-base.bin" });
+  const env = cliEnv(fakeCli(), [TURBO, "ggml-base.bin"]);
+  const named = { ...env, WATERPLANE_WHISPER_MODEL: join(env.XDG_DATA_HOME, "waterplane", "models", TURBO) };
+  const m = await withEnvAsync(named, dictateModels);
+  assert.match(m.pinned, /^WATERPLANE_WHISPER_MODEL is set on this desktop, so dictation uses ggml-large-v3-turbo\.bin\./);
+  assert.deepEqual([m.chosen, m.automatic], [null, false]);
+  for (const v of ["turbo", null]) assert.deepEqual(await withEnvAsync(named, () => chooseDictateModel(v)), { ok: false, error: m.pinned });
+  assert.equal(dictateChoiceStore().get("whisper-cli"), "ggml-base.bin", "the choice is kept for when the setting goes");
+  const dl = withEnv(named, () => startDictateSetup("small"));
+  assert.equal(dl.ok, false);
+  assert.match(dl.error, /WATERPLANE_WHISPER_MODEL/);
+
+  const d = await whisperdWith(["small"]);
+  try {
+    const w = await withEnvAsync({ ...NO_CLI, WATERPLANE_WHISPERD_URL: d.url, WATERPLANE_WHISPERD_MODEL: "small" }, dictateModels);
+    assert.match(w.pinned, /WATERPLANE_WHISPERD_MODEL is set .* uses small\./);
+  } finally { await d.close(); }
+});
+
+test("with whisperd down, or running with no model, the list is whisper-cli's and each engine keeps its own choice", async () => {
+  freshChoice({ whisperd: "small", "whisper-cli": "ggml-base.bin" });
+  const env = cliEnv(fakeCli(), [TURBO, "ggml-base.bin"]);
+  const empty = await whisperdWith([]);
+  const some = await whisperdWith(["large-v3-turbo", "small"]);
+  try {
+    for (const url of ["http://127.0.0.1:9", empty.url]) {
+      const m = await withEnvAsync({ ...env, WATERPLANE_WHISPERD_URL: url }, dictateModels);
+      assert.deepEqual([m.engine, m.chosen], ["whisper-cli", "ggml-base.bin"], url);
+      assert.equal((await withEnvAsync({ ...env, WATERPLANE_WHISPERD_URL: url }, dictateStatusLive)).model, "ggml-base.bin");
+    }
+    const up = await withEnvAsync({ ...env, WATERPLANE_WHISPERD_URL: some.url }, () => chooseDictateModel(null));
+    assert.deepEqual([up.models.engine, up.models.chosen, up.models.automatic], ["whisperd", null, true]);
+    assert.equal(dictateChoiceStore().get("whisper-cli"), "ggml-base.bin", "back to automatic on one engine only");
+  } finally { await empty.close(); await some.close(); }
+});
+
+test("a whisperd that answers dictation but lists nothing is said, not drawn as whisper-cli's list", async () => {
+  const d = await fakeWhisperd((url) => (url.pathname === "/health" ? [200, { ok: true }] : [404, { error: "no such route" }]));
+  try {
+    const m = await withEnvAsync(cliEnv(fakeCli(), [TURBO], { WATERPLANE_WHISPERD_URL: d.url }), dictateModels);
+    assert.match(m.error, /does not list its models/);
+  } finally { await d.close(); }
+});
+
+test("the choice survives a restart, a damaged file is no choice, and one that cannot be saved changes nothing", async () => {
+  const root = freshChoice({ whisperd: "small" });
+  assert.equal(new DictateChoiceStore(root).get("whisperd"), "small");
+  assert.equal(new DictateChoiceStore(root).get("whisper-cli"), null);
+  const file = readdirSync(root, { recursive: true }).find((f) => String(f).endsWith("dictate-models.json"));
+  writeFileSync(join(root, file), JSON.stringify({ whisperd: 7, whisperCli: "turbo", other: "x" }));
+  const odd = new DictateChoiceStore(root);
+  assert.deepEqual([odd.get("whisperd"), odd.get("whisper-cli")], [null, "turbo"]);
+  installDictateChoice(root);
+  rmSync(join(root, file)); mkdirSync(join(root, file)); // a folder in the file's place: the rename cannot land
+  const r = await withEnvAsync(cliEnv(fakeCli(), [TURBO, "ggml-base.bin"]), () => chooseDictateModel("ggml-base.bin"));
+  assert.equal(r.ok, false);
+  assert.match(r.error, /could not be saved/);
+  assert.equal(dictateChoiceStore().get("whisper-cli"), "turbo");
+});
+
+test("the routes: a list, a choice and the way back at 200; a refusal in words at 409", async () => {
+  const server = createServer((req, res) => {
+    const r = DICTATE_ROUTES.find((e) => e.method === req.method && e.pattern === req.url);
+    void Promise.resolve(r.handler({ req, res, url: new URL(req.url, "http://x") })).catch((e) => { res.writeHead(500); res.end(String(e)); });
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const call = async (method, body) => {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/host/dictate/models`, { method, ...(body === undefined ? {} : { body }) });
+    return [r.status, await r.json()];
+  };
+  try {
+    freshChoice();
+    await withEnvAsync(cliEnv(fakeCli(), [TURBO, "ggml-base.bin"]), async () => {
+      const [s, list] = await call("GET");
+      assert.deepEqual([s, list.engine, list.chosen, list.options.length], [200, "whisper-cli", null, 4]);
+      const [ps, after] = await call("POST", JSON.stringify({ model: "ggml-base.bin" }));
+      assert.deepEqual([ps, after.chosen, after.automatic], [200, "ggml-base.bin", false]);
+      assert.deepEqual((await call("GET"))[1], after, "the POST answers what the next GET reads");
+      for (const bad of ["{", "null", "{}", JSON.stringify({ model: "../x" })]) {
+        const [bs, b] = await call("POST", bad);
+        assert.equal(bs, 409, bad);
+        assert.deepEqual([b.ok, typeof b.error], [false, "string"]);
+      }
+      const [ns, back] = await call("POST", JSON.stringify({ model: null }));
+      assert.deepEqual([ns, back.chosen, back.automatic], [200, null, true]);
+    });
+    await withEnvAsync({ ...NO_CLI, WATERPLANE_WHISPERD_URL: "off" }, async () => {
+      const [s, b] = await call("GET");
+      assert.equal(s, 409);
+      assert.match(b.error, /not on this desktop's PATH/);
+      assert.equal((await call("POST", JSON.stringify({ model: null })))[0], 409);
+    });
+    await withEnvAsync({ ...NO_CLI, WATERPLANE_DICTATE: "0" }, async () => {
+      const [s, b] = await call("GET");
+      assert.equal(s, 409);
+      assert.match(b.error, /WATERPLANE_DICTATE=0/);
+    });
+  } finally { await new Promise((ok) => server.close(ok)); }
+});

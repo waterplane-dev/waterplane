@@ -182,6 +182,8 @@ export * from "./wire/sysstat.js";
 export * from "./localrt.js";
 export * from "./wire/localusage.js";
 export * from "./localusage.js";
+export * from "./wire/localcallers.js";
+export * from "./localcallers.js";
 export * from "./reachguard.js";
 export * from "./agentcount.js";
 

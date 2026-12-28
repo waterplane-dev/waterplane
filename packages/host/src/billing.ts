@@ -52,6 +52,23 @@ export function apiKeyHelperIn(dir: string): boolean {
   return false;
 }
 
+/**
+ * Where a headless `claude -p --setting-sources user` of this daemon goes when it is not the Claude login: `key` =
+ * Anthropic on an API key, `elsewhere` = another cloud or address. The user settings' own `env` block counts, as the CLI
+ * applies it. For telling a person before their words are sent, so a doubt is said as `elsewhere`, never as the login.
+ */
+export function claudeCallGoes(env: NodeJS.ProcessEnv, dir: string): "key" | "elsewhere" | undefined {
+  let set: NodeJS.ProcessEnv = {};
+  try {
+    const own = (JSON.parse(readFileSync(join(dir, "settings.json"), "utf8")) as { env?: unknown }).env;
+    if (own && typeof own === "object") set = own as NodeJS.ProcessEnv;
+  } catch { /* absent or unparsable: the CLI reads nothing from it either */ }
+  const all = Object.fromEntries(Object.entries({ ...env, ...set }).map(([k, v]) => [k, v === undefined ? undefined : String(v)]));
+  const { apiKeyEnv, cloudEnv } = envFacts(all), base = all.ANTHROPIC_BASE_URL?.trim();
+  if (cloudEnv || (base && !(URL.canParse(base) && new URL(base).hostname === "api.anthropic.com"))) return "elsewhere";
+  return apiKeyEnv || apiKeyHelperIn(dir) ? "key" : undefined;
+}
+
 export interface BillingDeps {
   /** `claude auth status` stdout+stderr, or null when it could not be run / timed out. */
   authStatus: () => Promise<string | null>;

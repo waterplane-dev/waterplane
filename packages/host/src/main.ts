@@ -46,10 +46,10 @@ import { createBillingWire } from "./server/billingwire.js";
 import { backendInfos, claudeBackend, primeBackendModels } from "./backends/index.js";
 import { initThumbs } from "./thumbs.js";
 import { dispatch } from "./routes/index.js";
-import { installChecklistStores } from "./setupprefs.js"; import { installRepoNames } from "./reponames.js"; import { AskRulesStore, setAskRulesStore } from "./askrules.js";
+import { installChecklistStores } from "./setupprefs.js"; import { installRepoNames } from "./reponames.js"; import { installDictateChoice } from "./dictatechoice.js"; import { AskRulesStore, setAskRulesStore } from "./askrules.js";
 import { installSessionModels } from "./localrt.js";
 import { setSessionPanes } from "./sysstat.js";
-import { startLocalUsage } from "./localusage.js";
+import { startLocalRecords } from "./localcallers.js";
 import { createClients } from "./server/clients.js";
 import { createDeliveries } from "./server/deliveries.js";
 import type { ServerCtxDraft } from "./server/ctx.js"; import { assertCtxComplete } from "./server/ctxseal.js";
@@ -107,15 +107,15 @@ setAskRulesStore(new AskRulesStore(ROOT)); const sessions = new SessionManager(R
 setSessionPanes(() => sessions.ourPanes()); // CPU per session in the desktop sheet (`sysstat.ts`)
 ctx.sessions = sessions;
 // Live sessions per resident model (`localrt.ts`'s `installSessionModels`, a closure called
-// fresh on every sample), and the runner's own ledger (`localusage.ts`).
+// fresh on every sample), and what the runner did and for whom (`localusage.ts`, `localcallers.ts`).
 installSessionModels(() => sessions.list().map((s) => s.model));
-if (!DOCTOR) startLocalUsage(ROOT);
+if (!DOCTOR) startLocalRecords(ROOT, sessions);
 const push = new PushManager(ROOT);
 ctx.push = push;
 /** Which notification kinds are wanted at all — checked before the feed entry
  *  AND before the push, since muting only the display still buzzes the phone. */
 const notifyPrefs = new NotifyPrefsStore(ROOT);
-const auth = new AuthManager(ROOT); push.bindDevices(auth.devices);
+const auth = new AuthManager(ROOT); push.bindDevices(auth.devices, (id) => auth.passive.restricted(auth.devices.get(id)));
 ctx.notifyPrefs = notifyPrefs; ctx.auth = auth; ctx.peers = createPeerStore(hostSecretDir()); setPeerServe(createPeerServe(ctx));
 /** Runs the repo setup checklist on its own, so a repo that was cloned on the
  *  desktop and driven from the phone gets inspected before its first inbox photo
@@ -131,7 +131,7 @@ ctx.setupWatch = setupWatch;
  *  a daemon. */
 installChecklistStores(ROOT);
 /** The names a person gave repos to be shown as (`reponames.ts`): display only, before the first scan. */
-installRepoNames(ROOT);
+installRepoNames(ROOT); installDictateChoice(ROOT); // the dictation model a person chose (`dictatechoice.ts`)
 
 /** Who is connected and how anything reaches them — sockets, `send`/`broadcast`,
  *  auth re-evaluation, the watched set, the notification feed and `notify()`.

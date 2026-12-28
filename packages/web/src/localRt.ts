@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { LS, lsGet, lsJson, lsSet, lsSetJson } from "./storage.ts";
-import { BRAND, envName, type ClientMessage, type HostMessage, type LoadedModel, type LocalRuntimeSample } from "@waterplane/shared";
+import { LS, lsDel, lsGet, lsJson, lsSet, lsSetJson } from "./storage.ts";
+import { BRAND, envName, type ClientMessage, type DiskVolume, type HostMessage, type LoadedModel, type LocalRuntimeSample } from "@waterplane/shared";
 export { modelBaseName } from "@waterplane/shared";
 import type { LinkStatus } from "./link.ts";
 import { showToast } from "./toast.ts";
+import { createStore, useStore } from "./sdk/store.ts";
 
 /**
  * **The local model runner, as one store.**
@@ -289,6 +290,52 @@ export function memTight(s: LocalRuntimeSample): boolean {
     && m?.swapTotalBytes != null && m.swapTotalBytes > 0 && m.swapUsedBytes != null
     && m.swapUsedBytes / m.swapTotalBytes > 0.8;
 }
+
+// ── Free disk space, shown only under the person's limit ────────────────────
+
+/** Under this many GB free the strip shows the disk; `0` is off. */
+export const DISK_MARK_DEFAULT_GB = 20;
+/** The steps Settings moves through; `0` (off) sits past the top. */
+export const DISK_MARK_STEPS = [5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200] as const;
+
+/** The limit off its stored string. Unset or garbage is the default, never "off". */
+export function cleanDiskMark(raw: string | null): number {
+  const n = raw === null || raw.trim() === "" ? NaN : Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= 9999 ? n : DISK_MARK_DEFAULT_GB;
+}
+
+/** Is this volume under the limit? The ONE rule: the strip shows by it, the sheet explains by it. */
+export function underDiskMark(v: DiskVolume, markGb: number): boolean {
+  return markGb > 0 && v.totalBytes > 0 && v.availBytes < markGb * 2 ** 30;
+}
+
+/**
+ * The volume the strip shows, or null for "nothing to show". Only volumes that hold something of
+ * ours (home, the repos, the state folder): a full backup drive or a mounted installer image is not
+ * this desktop running out of room. The least free of them wins. A host that sends no disk reading
+ * is null, never a 0-byte disk.
+ */
+export function diskToShow(s: LocalRuntimeSample | null, markGb: number): DiskVolume | null {
+  let low: DiskVolume | null = null;
+  for (const v of s?.sys?.disks?.volumes ?? []) {
+    if (v.holds.length > 0 && underDiskMark(v, markGb) && (!low || v.availBytes < low.availBytes)) low = v;
+  }
+  return low;
+}
+
+const diskMark = createStore(cleanDiskMark(lsGet(LS.diskMarkGb)));
+
+/** The one writer. The default is never written back: the key is removed. */
+export function saveDiskMark(gb: number): void {
+  const clean = cleanDiskMark(String(gb));
+  if (clean === DISK_MARK_DEFAULT_GB) lsDel(LS.diskMarkGb); else lsSet(LS.diskMarkGb, String(clean));
+  diskMark.set(clean);
+}
+
+/** Another device's copy landed (`useSettingsAdoption`). */
+export function adoptDiskMark(): void { diskMark.set(cleanDiskMark(lsGet(LS.diskMarkGb))); }
+
+export const useDiskMark = (): number => useStore(diskMark);
 
 /**
  * The machine in one sentence — the sheet's verdict when no model is loaded,
@@ -796,6 +843,11 @@ function pump(): void {
   emit();
 }
 
+/** Models whose eject is on its way: the row says so until it goes, or the desktop refuses. */
+export const ejecting = createStore<readonly string[]>([]);
+const EJECT_MS = 30_000;
+const endEject = (name: string) => ejecting.set((l) => l.filter((n) => n !== name));
+
 /**
  * Unload one resident model now, from the sheet's eject button.
  *
@@ -812,7 +864,8 @@ export function evictLocalModel(name: string): void {
     return;
   }
   src.send({ t: "localrt.evict", name });
-  showToast(`ejecting ${name}…`);
+  ejecting.set((l) => [...l.filter((n) => n !== name), name]);
+  setTimeout(() => endEject(name), EJECT_MS);
 }
 
 /**
@@ -830,9 +883,11 @@ export function startLocalRtWatch(source: LocalRtSource): void {
   source.on((msg) => {
     if (msg.t === "localrt.sample") {
       noteLocalRtSample(msg.sample, msg.disabled === true);
+      for (const n of ejecting.get()) if (!isResident(msg.sample.models ?? [], n)) endEject(n);
       return;
     }
     if (msg.t === "localrt.evict") {
+      if (!msg.ok) endEject(msg.name);
       showToast(msg.ok ? `${msg.name} ejected` : `could not eject ${msg.name}${msg.error ? ` — ${msg.error}` : ""}`);
       return;
     }

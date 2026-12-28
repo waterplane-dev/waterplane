@@ -4,14 +4,14 @@
  * `wp-desktop serve` per open view (`session.mts`). `index.mts` hands it the plugin API's pieces;
  * the tests hand it fakes (a fake helper is just another executable path).
  *
- * Refusals, in words: neither macOS nor Windows-through-WSL (R-desktop-008), a helper that cannot be built or is still being
+ * Refusals, in words: no macOS, Linux or Windows-through-WSL (R-desktop-008), a helper that cannot be built or is still being
  * built, a third view while two are still opening, a helper that cannot be started. A third view
  * while two are OPEN is not refused: the oldest one ends with cause `replaced`.
  */
 import type { PluginScreenStill, PluginStreamHandlers, PluginStreamSub, StreamEndCause } from "@waterplane/shared";
-import type { DesktopParams } from "../shared/wire.mjs";
-import { HelperBin, type Runner } from "./helperbin.mjs";
-import { BUILDING, MAX_OVERVIEW_STREAMS, MAX_STREAMS, NOT_MAC, REPLACED, TOO_MANY, osOf, type DesktopOs } from "./knobs.mjs";
+import type { DesktopMethods, DesktopParams } from "../shared/wire.mjs";
+import { HelperBin, runFile, type Runner } from "./helperbin.mjs";
+import { BUILDING, MAX_OVERVIEW_STREAMS, MAX_STREAMS, NOT_HERE, REPLACED, STOPPED_THERE, TOO_MANY, UNLOCK_LINUX_ONLY, UNLOCK_NEEDS_CONTROL, osOf, type DesktopOs } from "./knobs.mjs";
 import { Prober } from "./probe.mjs";
 import { HelperSession } from "./session.mjs";
 import { takeStill } from "./still.mjs";
@@ -47,6 +47,9 @@ export interface Desktop {
   overview: PluginStreamHandlers;
   /** One JPEG of the whole main display, or why not (`still.mts`). */
   still(): Promise<PluginScreenStill>;
+  /** A person's tap on *unlock*: lift the Linux desktop's lock screen, or the sentence why not. The
+   *  machine's own screen opens too, so it needs the control switch, and the log keeps it. */
+  unlock(): Promise<DesktopMethods["unlock"]["result"]>;
   /** The control setting moved: every open view hears it, and the log says it once. */
   controlChanged(on: boolean): void;
   /** Every helper stopped (the plugin is switched off or the daemon stops). */
@@ -71,15 +74,16 @@ export function createDesktop(d: DesktopDeps): Desktop {
 
   /** Source pixels per point for these params, off the last probe: the chosen display, else the main
    *  one. Null when no probe has said — never 1 by default, which was a 2× scroll on a Retina display
-   *  — and when no probe ever answered one is started, so the next scroll knows (a session open
-   *  means a built helper). A probe that answered without a scale is not asked again per scroll. */
+   *  — and when no probe ever named a display (none answered yet, or a Linux desktop was locked or
+   *  signed out then) one is started, so the next scroll knows (a session open means a built helper).
+   *  A probe that named one without a scale is not asked again per scroll. */
   const scale = (p: DesktopParams): number | null => {
     const cached = prober.cached();
     const ds = cached?.displays ?? [];
     const want = p.source.kind === "display" && p.source.id !== undefined ? ds.find((x) => x.id === (p.source as { id?: number }).id) : undefined;
     const s = (want ?? ds.find((x) => x.main) ?? ds[0])?.scale;
     if (typeof s === "number" && s > 0) return s;
-    if (!cached) void prober.probe().catch(() => { /* the setup rows and the view say what a failed probe means */ });
+    if (!ds.length) void prober.probe().catch(() => { /* the setup rows and the view say what a failed probe means */ });
     return null;
   };
 
@@ -95,9 +99,34 @@ export function createDesktop(d: DesktopDeps): Desktop {
     const sessions = new Map<string, HelperSession>();
     let reserved = 0;
     const live = (): number => [...sessions.values()].filter((s) => !s.isClosing).length;
+    const session = (sub: PluginStreamSub, params: unknown, path: string): HelperSession => {
+      const s = new HelperSession(sub, params, {
+        bin: path, args, log: d.log, control: d.control, scale, drops: os === "linux", now: d.now, termMs: d.termMs, killMs: d.killMs, tickMs: d.tickMs,
+        gone: (x) => { if (sessions.get(x.sub.key) === x) sessions.delete(x.sub.key); },
+      });
+      sessions.set(sub.key, s);
+      return s;
+    };
+    /** What a phone has not heard: somebody at the desktop ended its view while its link was down. A phone that
+     *  hears it closes the view at once; this one opens it again by itself. So the next open is told that
+     *  instead of being shown the screen, and only the person's tap goes on from there. */
+    let left: Record<string, unknown> | null = null;
+    const unheard = (): Record<string, unknown> | null => {
+      const s = [...sessions.values()].find((x) => !x.isClosing && x.endedThere); // its socket is dead, and nobody has noticed yet
+      const said = s?.endedThere ?? left;
+      left = null;
+      if (s) { s.sub.end(STOPPED_THERE); s.close(); }
+      return said;
+    };
     const handlers: PluginStreamHandlers = {
       async open(sub: PluginStreamSub, params: unknown) {
-        if (os === null) return NOT_MAC;
+        if (os === null) return NOT_HERE;
+        const ended = unheard();
+        if (ended) {
+          d.log(`${tag} open id=${sub.key}: told that the last view was ended at the desktop`);
+          session(sub, params, "").tell(ended);
+          return undefined;
+        }
         if (live() + reserved >= cap) {
           // The cap is hit: the OLDEST open view goes, never the newest. A tunnel that dropped leaves
           // subs on sockets nobody has noticed are dead yet (ping 20 s × 2), and refusing the person
@@ -113,11 +142,7 @@ export function createDesktop(d: DesktopDeps): Desktop {
         try {
           const ready = await waitReady();
           if (!ready.ok) return ready.reason;
-          s = new HelperSession(sub, params, {
-            bin: ready.path, args, log: d.log, control: d.control, scale, now: d.now, termMs: d.termMs, killMs: d.killMs, tickMs: d.tickMs,
-            gone: (x) => { if (sessions.get(x.sub.key) === x) sessions.delete(x.sub.key); },
-          });
-          sessions.set(sub.key, s);
+          s = session(sub, params, ready.path);
         } finally {
           reserved--;
         }
@@ -134,6 +159,7 @@ export function createDesktop(d: DesktopDeps): Desktop {
         const s = sessions.get(sub.key);
         if (!s) return;
         d.log(`${tag} close id=${sub.key} cause=${cause} after ${(s.ageMs / 1000).toFixed(1)} s, ${(sub.sentBytes / 1e6).toFixed(2)} MB sent`);
+        if (cause === "socket" && s.endedThere) left = s.endedThere;
         s.close();
       },
     };
@@ -146,7 +172,21 @@ export function createDesktop(d: DesktopDeps): Desktop {
 
   return {
     bin, prober, handlers: views.handlers, overview: over.handlers,
-    still: async () => (os === null ? { note: NOT_MAC } : takeStill({ bin, args })),
+    still: async () => (os === null ? { note: NOT_HERE } : takeStill({ bin, args })),
+    async unlock() {
+      if (os !== "linux") return { ok: false, note: UNLOCK_LINUX_ONLY };
+      if (!d.control()) return { ok: false, note: UNLOCK_NEEDS_CONTROL };
+      if (d.synthetic) return { ok: false, note: "The test pattern is never locked." };
+      const ready = await waitReady();
+      if (!ready.ok) return { ok: false, note: ready.reason };
+      if (!d.control()) return { ok: false, note: UNLOCK_NEEDS_CONTROL }; // switched off while the helper was being built
+      const r = await (d.run ?? runFile)(ready.path, ["unlock"], 8000);
+      let said: { ok?: unknown; reason?: unknown } = {};
+      try { said = JSON.parse(r.stdout) as typeof said; } catch { /* said below */ }
+      const ok = said?.ok === true;
+      d.log(ok ? "the desktop was unlocked from the phone" : `unlock from the phone failed: ${String(said?.reason ?? r.stderr.trim().split("\n").at(-1) ?? "")}`);
+      return ok ? { ok } : { ok, note: typeof said?.reason === "string" ? said.reason : "The desktop did not unlock." };
+    },
     controlChanged(on) {
       d.log(on ? "control enabled: clicks and keys from the phone now reach this desktop" : "control disabled: the phone can only watch this desktop");
       for (const s of views.sessions.values()) s.controlChanged();

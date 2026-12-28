@@ -14,6 +14,7 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 const { deliverPrompt } = await import("../dist/deliver.js");
 const { trustRule } = await import("../dist/backends/derive.js");
@@ -22,6 +23,7 @@ const { registerBackend, unregisterBackend } = await import("../dist/backends/re
 const { pluginDescriptor } = await import("../dist/plugins/pluginapi.js");
 const { autoFireBlocker } = await import("../dist/sessions/drive.js");
 const { claudeBackend } = await import("../dist/backends/claude.js");
+const { detectPrompt } = await import("../dist/prompt.js");
 
 /** Gemini's own trust box, as measured (`screenq.mjs` in the plugin), and its include-dirs twin. */
 const GEMINI_TRUST = [
@@ -128,6 +130,20 @@ test("claude: its own numbered trust box is still answered by delivery (keys fir
   assert.equal(sessions.state.writes[0], "1\r", "today's keys, unchanged");
   assert.ok(sessions.state.writes.includes(TEXT), "the delivery went on to type the words");
   assert.notEqual(r.detail ?? "", trustRule(claudeBackend).refusal);
+});
+
+test("claude asking about the whole REPOSITORY above the folder: retry in words, nothing typed, no auto-fire", async () => {
+  const box = readFileSync(new URL("./fixtures/permmode/trust-repo-box.txt", import.meta.url), "utf8");
+  const sessions = fakeSessions({ screen: box });
+  const r = await deliver(sessions);
+  assert.equal(r.result, "retry");
+  assert.match(r.detail ?? "", /trust the whole repository/);
+  assert.deepEqual(sessions.state.writes, [], "a Yes would trust more than the folder the person opened");
+  assert.equal(trustRule(claudeBackend).asks("doesitasktrustthisrepository?yes"), false, "prose that names the box is not the box");
+  const prompt = detectPrompt(box);
+  assert.equal(prompt?.kind, "trust", "the phone still gets its buttons");
+  const s = { info: { id: "s1", running: true, prompt }, hooksActive: true, turnActive: false, backend: claudeBackend };
+  assert.match(autoFireBlocker({ sessions: new Map([["s1", s]]) }, "s1", 1000) ?? "", /whole repository/);
 });
 
 test("auto-fire: another CLI's trust box blocks in words; claude's does not", () => {

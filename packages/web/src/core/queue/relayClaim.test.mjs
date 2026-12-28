@@ -371,6 +371,21 @@ test("edit and discard report a refusal to the caller; a relayed row the host re
   });
 });
 
+test("a rescue moves a waiting row to the repo's backlog marked and held, and never one the relay may have sent", async () => {
+  const { verbFns } = await import("./verbs.ts");
+  await withRelay({ rows: [row("a"), row("p")] }, async (h, owner) => {
+    owner.calls[0].resolve({ receipts: [], written: [{ ackId: "a", firstSentAt: T0 - 1000 }] });
+    await settle();
+    const said = [], v = verbFns({ ...h.c, showToast: (t) => said.push(t), sessions: [], setCompose() {}, repoForCwd: () => null });
+    const to = { sessionId: "/r/shop", cwd: "/r/shop", mode: "backlog", rescued: { why: "why", at: 1 } };
+    assert.equal(v.retargetQueued("a", to), false); assert.ok(h.entry("a"), "a second copy would run the words twice");
+    said.length = 0;
+    assert.equal(v.retargetQueued("p", to), true); assert.deepEqual(said, [], "whoever moves many says it once");
+    const [moved] = h.c.outboxRef.current.filter((e) => e.text === "words of p");
+    assert.deepEqual([moved.mode, moved.hold, moved.rescued?.why, moved.cwd, moved.ackId === "p"], ["backlog", true, "why", "/r/shop", false]);
+  });
+});
+
 test("a Send sheet opened on a queue row refuses only once the desktop confirmed that row", async () => {
   const { seedRowGone, noteReceiptRemoval } = await import("../../relayedRow.ts");
   const rows = [{ ackId: "X" }, { ackId: "Y" }];

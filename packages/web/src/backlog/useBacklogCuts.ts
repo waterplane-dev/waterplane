@@ -10,6 +10,8 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { BacklogItem } from "@waterplane/shared";
 import { searchBacklog } from "../backlogFilter/rowSearch";
+import { nameQueued, queuedRequeueIds } from "../backlogFilter/queuedOps";
+import { useQueueEntries } from "../sdk/hooks.ts";
 import { repoBranchLabel, sessionPickLabel, withShownName } from "@waterplane/shared";
 import {
   assessableInCut, backlogCounts, clockGroups, focusRunWords, hasBacklogFilter, hiddenByArchive, matchesBacklogFilter,
@@ -362,7 +364,9 @@ export function useBacklogCuts(
    * durable and the host refuses it on any row that is not still failed, so
    * this is the one bulk mutation that is safe to queue from a dead tunnel.
    */
-  const bulkRunAgainIds = filter.status === "failed" ? runAgainIds(cut, liveSessionIds) : [];
+  const outbox = useQueueEntries();
+  const requeued = queuedRequeueIds(outbox);
+  const bulkRunAgainIds = filter.status === "failed" ? runAgainIds(cut, liveSessionIds).filter((id) => !requeued.has(id)) : [];
   /** …and how many of those name a live session. The note above the button says
    *  where the words will land, and over a mixed cut that is two clauses, not
    *  one — the same partition, counted rather than guessed. */
@@ -411,6 +415,7 @@ export function useBacklogCuts(
    *  rows rather than the cut, because a pass running on rows the current
    *  filter hides is still a pass this repo has in flight. */
   const namingHere = inRepo.some((it) => namingIds.has(it.id));
+  const namingQueued = nameQueued(outbox, repoDir);
   return {
     slotSessions,
     assessWhyNot,
@@ -456,6 +461,8 @@ export function useBacklogCuts(
     assessIds,
     nameIds,
     namingHere,
+    namingQueued,
+    requeued,
     slotCheckList,
     slotAskOff,
   };

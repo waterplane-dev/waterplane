@@ -290,9 +290,8 @@ desktop can issue a certificate for one name of your choice, and the laptop trus
 The phone app needs none of this and its pin does not change. When the host runs in WSL, type the
 commands in the Windows terminal; `--out` then takes a folder on a drive, such as `C:\Users\you`.
 
-**Not tried yet:** no real Windows browser has been through these steps. Windows Hello and the vault's
-part in a browser come with the vault's laptop support, if at all; the steps below only get the page
-open over HTTPS.
+**Not tried yet:** no real Windows browser has been through these steps. They only get the page open over
+HTTPS.
 
 **The cheaper way: an SSH tunnel.** Run `ssh -L 8770:127.0.0.1:8770 <desktop>` on the laptop and open
 `http://localhost:8770`. `localhost` counts as a secure context, so no certificate and no name are
@@ -414,14 +413,17 @@ npm run restart      # builds, then restarts the host (the service if installed,
   reinstalls them on Windows, which costs a few minutes.
 - **Update the folder the host runs from.** Two checkouts on one desktop (an old clone, a peer
   folder) means two hosts that want the same port; updating one while the other answers changes
-  nothing the phone sees. Settings → Tools → updates shows the command with a `cd` into the folder
+  nothing the phone sees. Settings → Updates shows the command with a `cd` into the folder
   the running host is from — copy that line, or tap **in shell**.
 - **Check it took:** the updates screen shows the new version once the phone reconnects. On
   Windows, `npm run restart` refuses when the port is answered by another install's host, names
   that host's folder and gives the steps to stop it — it never reports the old host as "up".
-- **Or tap Update** in Settings → Tools → updates. A checkout or npm install shows the command it
+- **Or tap Update** in Settings → Updates. A checkout or npm install shows the command it
   runs beside the button.
 - **Sessions survive it.** They run inside tmux; the phone reconnects and carries on.
+- **To let new versions settle first,** switch on "wait 7 days before new versions" in Settings → Updates.
+  This desktop is then offered a version only after it has known it for a week; the row says until when,
+  and lets you take it sooner.
 - **The phone updates itself.** The new UI is served by the host; the web app and the Android app
   pick it up on their next launch. A new APK is needed only when the native shell changed:
   `git diff --stat ORIG_HEAD -- packages/app/android` after the pull lists it if so.

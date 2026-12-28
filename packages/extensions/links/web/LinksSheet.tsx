@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleDashed, CircleX, KeyRound, Link2, Pencil, Pin, PinOff, Plus, SlidersHorizontal } from "lucide-react";
 import { useConnStatus, useCore, useStore } from "@waterplane/sdk";
-import { CountChips, Explain, FilterBar, SearchBox, StaleHead, ago, useNow, Button, Hint, RowSub } from "@waterplane/kit";
+import { CountChips, Explain, FilterBar, SearchBox, StaleHead, ago, useNow, useOfflineGate, Button, Hint, RowSub } from "@waterplane/kit";
 import { LINK_ENVS, isHttpUrl, type FoundLink, type LinkEnv, type PinnedView } from "../shared/wire.mts";
 import {
   GROUP_BYS, HEALTHS, WHERES, cutBoth, discoveryLine, facetsOn, foundCut, groupByWord, groupRows, groupTally, healthWord,
@@ -196,9 +196,10 @@ export function LinksSheet() {
   useNow(10_000);
   useEffect(() => { if (status === "open") void lookOnOpen(); }, [status]);
 
+  const gate = useOfflineGate({ reads: true });
   const head = (
-    <StaleHead title={<><Link2 size={16} /> links</>} onClose={closeLinks} onRefresh={() => void lookOnOpen(true)}
-      refreshTitle={v.res?.ok && v.res.result.signIn ? "look again on this desktop" : "look again, cloud included"} at={v.res?.ok ? v.at : null} />
+    <><StaleHead title={<><Link2 size={16} /> links</>} onClose={closeLinks} onRefresh={gate.guard("look again", () => void lookOnOpen(true))}
+      refreshTitle={v.res?.ok && v.res.result.signIn ? "look again on this desktop" : "look again, cloud included"} at={v.res?.ok ? v.at : null} />{v.res && gate.note && <div style={{ padding: "0 var(--gutter)" }}>{gate.note}</div>}</>
   );
   if (!v.res) return <div className="sheet">{head}<div className="empty">{status === "open" ? "Asking the desktop…" : "No connection — the desktop can't be asked from here."}</div></div>;
   if (!v.res.ok) return <div className="sheet">{head}<div className="empty">The desktop did not answer: {v.res.error}</div></div>;

@@ -75,7 +75,11 @@ const procs = [];
 let emuStarted = false;
 async function cleanup() {
   for (const p of procs) { try { p.kill("SIGKILL"); } catch { /* gone */ } }
-  if (emuStarted && !keep) { adb(["emu", "kill"], 8000); }
+  if (emuStarted && !keep) {
+    adb(["emu", "kill"], 8000);
+    // It answers for some seconds more: a run started meanwhile takes the dying one for its own.
+    for (let i = 0; i < 60 && adb(["get-state"], 5000) === "device"; i++) await sleep(500);
+  }
   say(emuStarted && !keep ? `cleanup: emulator ${SERIAL} killed, scratch host stopped` : "cleanup: scratch host stopped (emulator left running: --keep)");
 }
 process.on("SIGINT", () => { void cleanup().then(() => process.exit(2)); });
@@ -91,7 +95,8 @@ const sh = (cmd, timeout) => adb(["shell", cmd], timeout);
 
 async function bootEmulator() {
   if (spawnSync(ADB, ["-s", SERIAL, "get-state"], { encoding: "utf8" }).stdout.trim() !== "device") {
-    const p = spawn(EMU, ["-avd", AVD, "-port", String(EMU_PORT), "-no-window", "-no-audio", "-no-snapshot-save", "-no-boot-anim", "-netdelay", "none", "-netspeed", "full"], { stdio: "ignore", detached: true });
+    // `-read-only`: beside another run of the same AVD, and what a run sets (a screen lock) is gone with it.
+    const p = spawn(EMU, ["-avd", AVD, "-port", String(EMU_PORT), "-read-only", "-no-window", "-no-audio", "-no-snapshot-save", "-no-boot-anim", "-netdelay", "none", "-netspeed", "full"], { stdio: "ignore", detached: true });
     p.unref();
     emuStarted = true;
   }
@@ -101,6 +106,9 @@ async function bootEmulator() {
     await sleep(2000);
   }
   if (sh("getprop sys.boot_completed", 5000).trim() !== "1") throw new Error("emulator did not boot");
+  // Some seconds after a boot Android applies its theme colour (the `assets paths` change, bit 31) and builds every open
+  // app anew. An app started before that loses its page: twice the pairing form was gone, back at the welcome screen.
+  if (emuStarted) await until(() => /configuration_changed\(\s*\d+\): -2147483648/.test(sh("logcat -b events -d", 15_000)), 30_000, 1000);
   await sleep(3000);
   say(`emulator ${SERIAL}: API ${sh("getprop ro.build.version.sdk")} ${sh("getprop ro.product.model")}`);
   const wv = sh("dumpsys webviewupdate | grep -i 'Current WebView package'");
@@ -254,6 +262,8 @@ async function item1_pair() {
   await sleep(3000);
   raw("first screen:\n" + (await bodyText()));
   check(n, (await evSafe("return typeof window.Capacitor.Plugins.ShellTls")) === "object", "the shell under test has ShellTls");
+  await tap("connect my computer");  // the welcome screen stands before the form
+  await sleep(600);
   await tap("pair with code");
   await sleep(600);
   const addr = `${lan}:${H.port}`;
@@ -285,7 +295,7 @@ async function item1_pair() {
   check(n, !!r?.hostId, "row holds the desktop's hostId");
   const want = spkiOfPem(JSON.parse(readFileSync(keyFile(), "utf8")).cert);
   check(n, r?.tls?.spki === want && r?.tls?.port === H.tlsPort, "row holds the TLS pin (the leaf's SPKI) and port", JSON.stringify(r?.tls));
-  check(n, typeof r?.updateKey?.key === "string" && r.updateKey.key.length > 40, "row holds the update key");
+  check(n, !!r && !r.updateKey, "row holds no update key: nobody has allowed the desktop yet", JSON.stringify(r?.updateKey));
   const pins = await plugin("Tls", "list");
   check(n, pins?.pins?.some((p) => p.hostId === r?.id && p.spki === want), "the shell holds the pin under the row id", JSON.stringify(pins));
   return true;
@@ -319,7 +329,9 @@ function relayStart() {
   const cert = JSON.parse(readFileSync(keyFile(), "utf8"));
   const fwd = (route) => (req, res) => {
     const tlsRoute = route === "tls";
-    R.log.push({ route, method: req.method, path: req.url, auth: !!req.headers.authorization, at: Date.now() });
+    const entry = { route, method: req.method, path: req.url, auth: !!req.headers.authorization, at: Date.now(), open: true, status: 0, ms: 0, err: "" };
+    R.log.push(entry);
+    res.on("close", () => { entry.open = false; entry.ms = Date.now() - entry.at; entry.status = res.statusCode; if (!res.writableFinished) entry.err ||= "the phone hung up"; });
     const headers = { ...req.headers, host: `${lan}:${tlsRoute ? H.tlsPort : H.port}` };
     delete headers["accept-encoding"]; // the host brotli-compresses a manifest for a WebView, and a compressed body is one this relay can neither read nor forge
     const mk = tlsRoute ? httpsRequest : httpRequest;
@@ -351,7 +363,7 @@ function relayStart() {
         res.end(body);
       });
     });
-    up.on("error", () => { try { res.writeHead(502); res.end(); } catch { /* gone */ } });
+    up.on("error", (e) => { entry.err = `relay to host: ${e.code || e.message}`; try { res.writeHead(502); res.end(); } catch { /* gone */ } });
     req.pipe(up);
   };
   const upgrade = (route) => (req, sock, head) => {
@@ -395,21 +407,31 @@ const relayStop = () => new Promise((res) => {
   setTimeout(res, 3000);
 });
 const since = (t) => R.log.filter((r) => r.at >= t);
+/** What went over the relay lately, each with its answer and how long it took: whose fault a missing answer was. */
+const lately = (ms = 90_000) => since(Date.now() - ms).map((r) => `${new Date(r.at).toISOString().slice(14, 23)} ${r.route} ${r.path.split("?")[0]} ${r.open ? "no answer yet" : `${r.status} ${r.ms} ms`}${r.err ? ` (${r.err})` : ""}`).join("\n");
 
 // ── the native dialog (AlertDialog is page-proof: drive it from outside, with uiautomator) ──
 function uiDump() {
   sh("uiautomator dump /sdcard/wp-ui.xml", 20_000);
   return sh("cat /sdcard/wp-ui.xml", 10_000);
 }
+/** Every text on screen. The dump quotes a value that holds a `"` with `'`. */
+const uiTexts = (x) => [...x.matchAll(/text=(?:"([^"]+)"|'([^']+)')/g)].map((m) => m[1] ?? m[2]).join(" | ");
 function dialogButtons() {
   const x = uiDump();
   const btn = (id) => {
     const m = x.match(new RegExp(`resource-id="android:id/${id}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`)) || x.match(new RegExp(`bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"[^>]*?resource-id="android:id/${id}"`));
     return m ? [Math.round((+m[1] + +m[3]) / 2), Math.round((+m[2] + +m[4]) / 2)] : null;
   };
-  return { yes: btn("button1"), no: btn("button2"), text: [...x.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).join(" | ") };
+  return { yes: btn("button1"), no: btn("button2"), text: uiTexts(x) };
 }
 const tapXY = ([x, y]) => sh(`input tap ${x} ${y}`);
+/** A question's yes. The shell ignores a tap in the first moment a question is up (`DIALOG_TAP_GUARD_MS`), so not at once. */
+const sayYes = async (d) => {
+  await sleep(1500);
+  tapXY(d.yes);
+  return until(() => !dialogButtons().yes, 6000, 700);
+};
 // localStorage is flushed when the activity pauses, not on write: a force-stop straight after a patch loses it.
 const blockSleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const restartApp = () => { sh("input keyevent KEYCODE_HOME"); blockSleep(2500); sh(`am force-stop ${PKG}`); launch(); };
@@ -441,6 +463,9 @@ async function main() {
   await setPassword();
   check(0, await hostSays(/listening https:/), "scratch host: TLS listener up");
   say("install: " + adb(["install", "-r", APK], 120_000).split("\n").pop());
+  // The install blocks this process past the host's 5 s keep-alive: one turn of the loop, so the next request
+  // does not go out on a connection the host has closed (ECONNRESET).
+  await sleep(300);
   await item1_pair();
   if (!ctx.row) return;
   const origKey = readFileSync(keyFile(), "utf8");
@@ -450,27 +475,92 @@ async function main() {
   say(`relay: plain :${R.plain} tls :${R.tls}`);
   await patchRow({ base: `http://${lan}:${R.plain}`, tls: { port: R.tls, spki: ctx.row.tls.spki } });
 
+  // R-apk-031, on the real shell: who may update the app.
+  // Reading the screen (`uiautomator dump`) stops the app's page for 2 s and more, so a request under way can pass its own
+  // 20 s limit and the app says "the host did not answer": 3 of 22 presses of "allow this desktop", and none of 6 with the
+  // screen left alone (answered in 0.07 s). So the page's requests are let through first.
+  const pageQuiet = () => until(() => !since(Date.now() - 2000).length && !since(Date.now() - 20_000).some((r) => r.open), 12_000, 200);
+  const asks = async (ms) => { await pageQuiet(); let d = null; await until(async () => { d = dialogButtons(); return d.yes && d.no; }, ms, 1500); return d?.yes ? d : null; };
+  const pins = async () => (await infoNow())?.updateKeys ?? [];
+  const rowNow = async () => Object.values(await savedRows()).flatMap((v) => { try { return JSON.parse(v); } catch { return []; } }).find((h) => h?.id === ctx.row.id);
+  const openAppVersion = async () => {
+    await evSafe(`[...document.querySelectorAll('button[aria-label="settings"]')].find((b)=>b.offsetParent)?.click();return 1`);
+    await sleep(1500);
+    await evSafe(`document.querySelector('section[data-group="connection"] button.set-fold[aria-expanded=false]')?.click();return 1`);
+  };
   await step(6, "native key dialog", async () => {
     const n = 6;
     restartApp();
     await pageTarget(40_000);
-    let d = null;
-    await until(async () => { d = dialogButtons(); return d.yes && d.no; }, 40_000, 1500);
+    let d = await asks(40_000);
     raw("dialog: " + JSON.stringify(d));
-    if (!d?.yes) return fail(n, "the native dialog for a new update key appears", "no AlertDialog found; " + (d?.text || "").slice(0, 200));
-    pass(n, "the native dialog for a new update key appears: " + (d.text || "").slice(0, 120));
+    if (!d) return fail(n, "the native dialog for a new update key appears", "no AlertDialog found");
+    check(n, d.text.includes("Let this desktop update the app?") && d.text.includes(`${lan}:${R.plain}`), "the shell asks by itself and names the desktop's address", d.text.slice(0, 200));
+
+    const id = "f1f1f1f1f1f1f1f1";
+    const bare = await evSafe(`const U=window.Capacitor.Plugins.ShellUpdate;const id=${JSON.stringify(id)};await U.beginBundle({id});await U.writeFile({id,path:'index.html',dataBase64:btoa('<html></html>')});try{await U.finishBundle({id});return 'ACCEPTED'}catch(e){return e.code||String(e)}`);
+    check(n, bare === "PIN_FIRST", "with nothing allowed yet, the shell refuses an unsigned bundle", String(bare));
+
+    sh("input keyevent KEYCODE_BACK");
+    await sleep(2500);
+    check(n, (await pins()).length === 0 && !(await rowNow())?.updateNo, "Back allows nothing and is no answer", JSON.stringify(await rowNow()));
+    restartApp();
+    await pageTarget(40_000);
+    d = await asks(40_000);
+    if (!d) return fail(n, "put off, it comes back at the next start", "no AlertDialog found");
     tapXY(d.no);
     await sleep(2500);
     const alive = sh(`pidof ${PKG}`).trim() !== "" && (await evSafe("return document.body.innerText.length")) > 0;
-    const info = await infoNow();
-    check(n, alive && (info?.updateKeys?.length ?? 0) === 0, "declining it leaves the app running and the key unpinned", JSON.stringify(info?.updateKeys));
+    check(n, alive && (await pins()).length === 0 && (await rowNow())?.updateNo === true, "a no leaves the app running, allows nothing and is kept", JSON.stringify(await rowNow()));
     restartApp();
     await pageTarget(40_000);
-    d = null;
-    await until(async () => { d = dialogButtons(); return d.yes && d.no; }, 40_000, 1500);
-    if (d?.yes) { tapXY(d.yes); await sleep(2500); }
-    const info2 = await infoNow();
-    check(n, (info2?.updateKeys?.length ?? 0) === 1, "accepting it pins the desktop's update key in the shell", JSON.stringify(info2?.updateKeys));
+    await connected(40_000);
+    check(n, !(await asks(15_000)), "a no is not asked again at the next start");
+
+    await openAppVersion();
+    const line = await until(async () => /You chose not to let .* update the app/.exec(await bodyText())?.[0], 15_000);
+    check(n, !!line, "Settings › app version says so", String(line));
+    const tapped = await tap("^\\s*allow this desktop\\s*$");
+    d = await asks(60_000);  // the page reads the desktop's manifest first
+    if (!d) {
+      raw("over the relay:\n" + lately());
+      return fail(n, "its button asks again", `tapped ${tapped}; ${JSON.stringify(await statusSafe())}`);
+    }
+    tapXY(d.yes);
+    await sleep(2500);
+    const kept = await rowNow();
+    check(n, (await pins()).length === 1 && !kept?.updateNo && kept?.updateKey?.key === (await pins())[0]?.key, "a yes there allows it, ends the no, and only then the row holds the key", JSON.stringify([await pins(), kept]));
+    check(n, !!(await until(async () => /Updates come from .*, which you allowed/.test(await bodyText()), 15_000)), "and the screen says that too");
+
+    // A second desktop takes the phone's owner. The emulator has no screen lock until one is set here.
+    const second = { hostId: "sec0nd01", name: "Second", key: generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ type: "spki", format: "der" }).toString("base64"), address: "10.9.8.7:8770" };
+    const askSecond = () => evSafe(`window.__second=null;window.Capacitor.Plugins.ShellUpdate.pinUpdateKey(${JSON.stringify(second)}).then((r)=>{window.__second=r},(e)=>{window.__second={code:e.code}});return 1`);
+    const answered = () => until(() => evSafe("return window.__second"), 20_000, 700);
+    await askSecond();
+    const bareLock = await answered();
+    check(n, bareLock?.code === "NO_SCREEN_LOCK", "with no screen lock on the phone, a second desktop is refused before any question", JSON.stringify(bareLock));
+    raw("set-pin: " + sh("locksettings set-pin 4711"));
+    try {
+      await askSecond();
+      d = await asks(20_000);
+      check(n, !!d && d.text.includes("10.9.8.7:8770"), "with one, the shell asks and names the second desktop's address", d?.text?.slice(0, 200) ?? "no AlertDialog found");
+      if (d) {
+        tapXY(d.yes);
+        await sleep(3000);
+        raw("owner sheet: " + uiTexts(uiDump()));
+        check(n, (await evSafe("return window.__second")) === null && (await pins()).length === 1, "a tap alone allows nothing: the phone wants its screen lock", JSON.stringify(await pins()));
+        sh("input text 4711");
+        sh("input keyevent KEYCODE_ENTER");
+        const got = await answered();
+        check(n, got?.pinned === true && (await pins()).length === 2, "the right PIN allows it", JSON.stringify(got));
+        await evSafe(`window.Capacitor.Plugins.ShellUpdate.forgetUpdateKey({hostId:${JSON.stringify(second.hostId)},name:'Second'});return 1`);
+        d = await asks(20_000);
+        if (d) { await sayYes(d); await sleep(1500); }
+        check(n, (await pins()).length === 1, "and it can be taken back", JSON.stringify(await pins()));
+      }
+    } finally {
+      raw("clear pin: " + sh("locksettings clear --old 4711"));
+    }
   });
 
   await step(2, "route", async () => {
@@ -688,6 +778,19 @@ async function main() {
       if (!repointed) skip(n, "f. launch check catches a persisted unverified directory", "setServerBasePath from page code did not take effect: " + String(title).slice(0, 100));
       else check(n, !/forged-repoint/.test(t3) && !String(after?.staged).includes(FORGED) && /not signed by a desktop this phone trusts/.test(after?.badReason ?? "") && !!okOpen, "f. a persisted unverified directory is dropped at the next cold start and the app opens", JSON.stringify({ staged: after?.staged, builtIn: after?.builtIn, badReason: after?.badReason }));
       say("f. launch check: " + JSON.stringify({ staged: after?.staged, builtIn: after?.builtIn, badReason: after?.badReason }));
+
+      // g. an Allow taken back in Settings ends that desktop's code while it runs, not only at the next start (R-apk-031)
+      const id3 = await serve("three");
+      if (!await genuine(id3, "three", "g. a newer bundle again")) return;
+      await openAppVersion();
+      const tapped = await tap("^\\s*stop allowing it\\s*$");
+      const q = await asks(20_000);
+      if (!q) return fail(n, "g. taking an Allow back asks first", `tapped ${tapped}; ${JSON.stringify(await statusSafe())}`);
+      check(n, !!(await sayYes(q)), "g. taking an Allow back is asked first, and a yes closes the question", q.text.slice(0, 200));
+      const left = await until(async () => (await infoNow())?.builtIn === true, 20_000, 1000);
+      check(n, !!left && !(await runs("three")), "g. the app leaves that desktop's code at once, for the build inside it", JSON.stringify(await infoNow())?.slice(0, 300));
+      check(n, (await pins()).length === 0 && (await rowNow())?.updateNo === true, "g. nothing is allowed any more, and it is kept as a no", JSON.stringify(await rowNow()));
+      check(n, !!(await connected(40_000)) && !(await asks(8_000)), "g. the build inside the app connects, and nobody is asked again");
     } finally {
       R.mode = "pass";
       R.snap = null;
@@ -829,7 +932,7 @@ async function main() {
     await evSafe("location.reload(); return true");
     await sleep(4000);
     await pageTarget(40_000);
-    { let d = null; await until(async () => { d = dialogButtons(); return d.yes && d.no; }, 12_000, 1500); if (d?.yes) { raw("update-key dialog on reload: accepted"); tapXY(d.yes); await sleep(2500); } }
+    { let d = null; await until(async () => { d = dialogButtons(); return d.yes && d.no; }, 12_000, 1500); if (d?.yes) { raw("update-key dialog on reload: accepted"); await sayYes(d); await sleep(1500); } }
     await connected();
     const person = personInput({ sh, ev: evSafe, until, sleep, raw, stubLog: () => join(H.root, "stub.log") });
     await person.tap('button[title^="new session in e2erepo" i]');
@@ -1055,7 +1158,7 @@ async function main() {
   skip(11, "old-APK degrade (no ShellTls)", "an older shell sits on the AVD but loads its own old built-in page, not this tree's; no older debug build was made");
 }
 
-main().catch((e) => { say(`FAIL: harness: ${e.stack || e}`); failed = true; }).finally(async () => {
+main().catch((e) => { say(`FAIL: harness: ${e.stack || e}${e.cause ? `\n  cause: ${e.cause.message || e.cause}` : ""}`); failed = true; }).finally(async () => {
   say("\n── summary ──");
   for (const r of results) say(`${r.kind} [${r.n}] ${r.label}${r.why ? ` (${r.why})` : ""}`);
   await relayStop();

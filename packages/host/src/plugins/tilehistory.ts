@@ -21,6 +21,8 @@
  * one simulator) is its own timeline: both are measured against that choice's picture before, never another
  * simulator's, and a picture equal to it but for re-encoding (`sameScreen`) only moves its `lastSeenAt`.
  *
+ * `<root>/.floors.json` records when each deleted tile was deleted (`floors`), so a restart keeps it.
+ *
  * Not a slot: one instance, owned by the `PluginRegistry`. Every disk failure is logged and skipped —
  * a history that could not be written never fails a reading.
  */
@@ -31,7 +33,7 @@ import {
   BRAND, PLUGIN_ID_RE, PLUGIN_TILE_HISTORY_ENTRY_RE, PLUGIN_TILE_HISTORY_MAX_AGE_MS, PLUGIN_TILE_HISTORY_MAX_BYTES,
   PLUGIN_TILE_HISTORY_MAX_ENTRIES, type PluginTileAbout, type PluginTileHistoryEntry,
 } from "@waterplane/shared";
-import { isAtomicTmpLeftover, readJsonGuarded, writeBytesAtomic, writeJsonAtomic } from "../jsonstore.js";
+import { isAtomicTmpLeftover, isPlainObject, readJsonGuarded, writeBytesAtomic, writeJsonAtomic } from "../jsonstore.js";
 import { frameMime } from "./plugintile.js";
 import { NOVEL_WARM_MS, NoveltyTable, changeBetween, sameScreen, thumbOf, type Thumb } from "./tilediff.js";
 
@@ -58,6 +60,8 @@ export interface TileFrameIn { mime: Mime; bytes: Uint8Array; capturedAt: number
 
 export interface TileHistoryLimits { maxEntries: number; maxBytes: number; maxAgeMs: number }
 
+/** Beside the tile dirs, never inside one: deleting a tile removes its whole dir. */
+const FLOORS_FILE = ".floors.json";
 const HASH_RE = /^[0-9a-f]{64}$/;
 const FILE_RE = /^([0-9a-f]{64})\.(png|jpg)$/;
 /** `capturedAt` must make a 10–16 digit id. */
@@ -105,6 +109,7 @@ export class TileHistory {
   /**
    * A tombstone per tile deleted with `remove()`: the plugin's `history()` is asked only for frames after
    * it, so a plugin that keeps its own ring (ciqkit's broker) cannot hand the deleted pictures back.
+   * On disk too (`FLOORS_FILE`): the delete must still hold after a restart.
    */
   private readonly floors = new Map<string, number>();
   private readonly limits: TileHistoryLimits;
@@ -123,6 +128,8 @@ export class TileHistory {
       maxBytes: limits.maxBytes ?? PLUGIN_TILE_HISTORY_MAX_BYTES,
       maxAgeMs: limits.maxAgeMs ?? PLUGIN_TILE_HISTORY_MAX_AGE_MS,
     };
+    const kept = readJsonGuarded<Record<string, unknown>>(join(root, FLOORS_FILE), {}, isPlainObject);
+    for (const [id, at] of Object.entries(kept)) if (Number.isSafeInteger(at)) this.floors.set(id, at as number);
   }
 
   /** The tile's dir, or null for an id that is not a safe path segment. */
@@ -433,6 +440,10 @@ export class TileHistory {
     this.dropNovelty(pluginId);
     if (!dir) return;
     this.floors.set(pluginId, this.now());
+    try {
+      mkdirSync(this.root, { recursive: true });
+      writeJsonAtomic(join(this.root, FLOORS_FILE), Object.fromEntries(this.floors), { mode: 0o600 });
+    } catch (e) { console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`); }
     try { rmSync(dir, { recursive: true, force: true }); } catch (e) { console.warn(`${tag} ${pluginId}: ${(e as Error)?.message ?? e}`); }
   }
 
@@ -445,6 +456,8 @@ export class TileHistory {
     let names: string[];
     try { names = readdirSync(this.root); } catch { return; }
     for (const n of names) {
+      // The delete floors, and a corrupt copy `readJsonGuarded` moved aside.
+      if (n.startsWith(FLOORS_FILE)) continue;
       if (!PLUGIN_ID_RE.test(n) || !keep.has(n)) {
         this.cache.delete(n);
         this.dropNovelty(n);

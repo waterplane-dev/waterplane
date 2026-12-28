@@ -113,6 +113,17 @@ public class ShellUpdatePinsTest {
         return Collections.singletonList(new Pin(HOST, myKey, gen));
     }
 
+    /** The stored list after a yes from somebody the phone knows as its owner. */
+    private static String allow(String store, String hostId, String key) {
+        String next = ShellUpdatePins.accept(store, hostId, key, ShellUpdatePins.ask(store, hostId, key), true);
+        assertNotNull(next);
+        return next;
+    }
+
+    private static List<Pin> andTheirs(List<Pin> pins) {
+        return ShellUpdatePins.parse(allow(ShellUpdatePins.serialize(pins), OTHER_HOST, theirKey));
+    }
+
     private void assertAdmitRefused(String code, List<Pin> pins, String id, String signed, String sig, File dir) {
         try {
             ShellUpdatePins.admit(pins, id, signed, sig, dir);
@@ -124,49 +135,78 @@ public class ShellUpdatePinsTest {
 
     // ── the store ────────────────────────────────────────────────────────
     @Test
-    public void theFirstPinAsksAndTheSameKeyDoesNot() {
-        List<Pin> none = Collections.emptyList();
-        assertEquals(Ask.FIRST_KEY, ShellUpdatePins.ask(none, HOST, myKey));
-        assertEquals(Ask.ALREADY_PINNED, ShellUpdatePins.ask(ShellUpdatePins.accept(none, HOST, myKey), HOST, myKey));
+    public void theFirstDesktopAsksAndTheSameKeyDoesNot() {
+        for (String never : new String[] { null, "" }) {
+            assertEquals(Ask.FIRST_DESKTOP, ShellUpdatePins.ask(never, HOST, myKey));
+            String store = ShellUpdatePins.accept(never, HOST, myKey, Ask.FIRST_DESKTOP, false);
+            assertEquals("the first one takes a tap", Ask.ALREADY_PINNED, ShellUpdatePins.ask(store, HOST, myKey));
+        }
+        assertFalse(Ask.FIRST_DESKTOP.owner);
     }
 
+    // R-apk-031
     @Test
-    public void aDifferentKeyForTheHostIsAChange() {
-        assertEquals(Ask.KEY_CHANGED, ShellUpdatePins.ask(pinned(3), HOST, theirKey));
-        assertEquals(Ask.FIRST_KEY, ShellUpdatePins.ask(pinned(3), OTHER_HOST, theirKey));
+    public void everyFurtherYesTakesTheOwnerNotOnlyATap() {
+        String store = allow("", HOST, myKey);
+        assertEquals(Ask.ANOTHER_DESKTOP, ShellUpdatePins.ask(store, OTHER_HOST, theirKey));
+        assertEquals(Ask.KEY_CHANGED, ShellUpdatePins.ask(store, HOST, theirKey));
+        assertTrue(Ask.ANOTHER_DESKTOP.owner);
+        assertTrue(Ask.KEY_CHANGED.owner);
+        assertNull("another desktop", ShellUpdatePins.accept(store, OTHER_HOST, theirKey, Ask.ANOTHER_DESKTOP, false));
+        assertNull("a changed key", ShellUpdatePins.accept(store, HOST, theirKey, Ask.KEY_CHANGED, false));
+        assertEquals(2, ShellUpdatePins.parse(allow(store, OTHER_HOST, theirKey)).size());
+    }
+
+    /** Page code picks the moment: a question put while nobody was allowed is answered after somebody was. */
+    @Test
+    public void aYesCountsOnlyForTheQuestionItWasSaidTo() {
+        String store = allow("", HOST, myKey);
+        assertNull(ShellUpdatePins.accept(store, OTHER_HOST, theirKey, Ask.FIRST_DESKTOP, false));
+        assertNull(ShellUpdatePins.accept(store, OTHER_HOST, theirKey, Ask.FIRST_DESKTOP, true));
+        assertNull("the key it would replace was never mentioned",
+                ShellUpdatePins.accept(store, HOST, theirKey, Ask.ANOTHER_DESKTOP, true));
+    }
+
+    /** Otherwise page code forgets the one key there is, and the next Allow needs a tap only. */
+    @Test
+    public void forgettingTheLastDesktopDoesNotMakeTheNextOneTheFirst() {
+        String emptied = ShellUpdatePins.serialize(ShellUpdatePins.forget(pinned(3), HOST));
+        assertTrue(ShellUpdatePins.parse(emptied).isEmpty());
+        assertEquals(Ask.ANOTHER_DESKTOP, ShellUpdatePins.ask(emptied, HOST, myKey));
+        assertNull(ShellUpdatePins.accept(emptied, HOST, myKey, Ask.ANOTHER_DESKTOP, false));
+        assertNotNull(ShellUpdatePins.accept(emptied, HOST, myKey, Ask.ANOTHER_DESKTOP, true));
     }
 
     @Test
     public void acceptingAChangedKeyReplacesTheRowAndResetsGen() {
-        List<Pin> after = ShellUpdatePins.accept(pinned(9), HOST, theirKey);
+        List<Pin> after = ShellUpdatePins.parse(allow(ShellUpdatePins.serialize(pinned(9)), HOST, theirKey));
         assertEquals(1, after.size());
         assertEquals(theirKey, after.get(0).key);
         assertEquals(0, after.get(0).gen);
     }
 
     @Test
-    public void acceptingTheSameKeyKeepsGen() {
-        List<Pin> rows = pinned(9);
-        assertSame(rows, ShellUpdatePins.accept(rows, HOST, myKey));
+    public void acceptingTheSameKeyKeepsGenAndNeedsNobody() {
+        String store = ShellUpdatePins.serialize(pinned(9));
+        assertSame(store, ShellUpdatePins.accept(store, HOST, myKey, Ask.ALREADY_PINNED, false));
     }
 
     @Test
     public void forgettingTouchesOnlyThatHost() {
-        List<Pin> two = ShellUpdatePins.accept(pinned(4), OTHER_HOST, theirKey);
-        List<Pin> left = ShellUpdatePins.forget(two, HOST);
+        List<Pin> left = ShellUpdatePins.forget(andTheirs(pinned(4)), HOST);
         assertEquals(1, left.size());
         assertEquals(OTHER_HOST, left.get(0).hostId);
     }
 
     @Test
     public void forgetThenPinIsTheWayBackForARestoredDesktop() {
-        List<Pin> rows = ShellUpdatePins.accept(ShellUpdatePins.forget(pinned(50), HOST), HOST, myKey);
-        assertEquals(0, ShellUpdatePins.highWater(rows, HOST));
+        String forgotten = ShellUpdatePins.serialize(ShellUpdatePins.forget(pinned(50), HOST));
+        assertEquals(0, ShellUpdatePins.highWater(ShellUpdatePins.parse(allow(forgotten, HOST, myKey)), HOST));
     }
 
     @Test
     public void theStoreRoundTrips() {
-        List<Pin> rows = ShellUpdatePins.accept(pinned(12), OTHER_HOST, theirKey);
+        List<Pin> rows = andTheirs(pinned(12));
         List<Pin> back = ShellUpdatePins.parse(ShellUpdatePins.serialize(rows));
         assertEquals(2, back.size());
         assertEquals(HOST, back.get(0).hostId);
@@ -192,15 +232,19 @@ public class ShellUpdatePinsTest {
             String s = signed(HOST, ID, 1);
             assertAdmitRefused(ShellBundleVerify.NOT_PINNED, rows, ID, s, sig(mine, s), bundle());
             assertFalse(ShellUpdatePins.servable(rows, ID, new Stored(s, sig(mine, s)), bundle()));
-            // A person's yes repairs it.
-            assertEquals(1, ShellUpdatePins.accept(rows, HOST, myKey).size());
+            // The owner's yes repairs it, and nothing says it was the first desktop here.
+            assertEquals(bad, Ask.ANOTHER_DESKTOP, ShellUpdatePins.ask(bad, HOST, myKey));
+            assertEquals(1, ShellUpdatePins.parse(allow(bad, HOST, myKey)).size());
         }
     }
 
     // ── finishBundle ─────────────────────────────────────────────────────
+    // R-apk-031
     @Test
-    public void noPinAndNoSignedIsTodaysBehaviour() throws Exception {
-        assertNull(ShellUpdatePins.admit(Collections.emptyList(), ID, null, null, bundle()));
+    public void nothingAllowedYetSoAnUnsignedBundleIsRefused() throws Exception {
+        assertAdmitRefused(ShellBundleVerify.PIN_FIRST, Collections.emptyList(), ID, null, null, bundle());
+        List<Pin> forgotten = ShellUpdatePins.parse(ShellUpdatePins.serialize(ShellUpdatePins.forget(pinned(3), HOST)));
+        assertAdmitRefused(ShellBundleVerify.PIN_FIRST, forgotten, ID, null, null, bundle());
     }
 
     @Test
@@ -235,20 +279,26 @@ public class ShellUpdatePinsTest {
 
     @Test
     public void onePinnedDesktopCannotSignForAnother() throws Exception {
-        List<Pin> rows = ShellUpdatePins.accept(pinned(0), OTHER_HOST, theirKey);
+        List<Pin> rows = andTheirs(pinned(0));
         String s = signed(HOST, ID, 1);   // claims HOST, signed with OTHER_HOST's key
         assertAdmitRefused(ShellBundleVerify.BAD_SIGNATURE, rows, ID, s, sig(theirs, s), bundle());
     }
 
+    // R-apk-031
     @Test
-    public void aBundleFromAnUnpinnedDesktopIsRefused() throws Exception {
+    public void aDesktopNobodyAllowedNeverRunsCodeAlsoAfterARestart() throws Exception {
         String s = signed(OTHER_HOST, ID, 1);
-        assertAdmitRefused(ShellBundleVerify.NOT_PINNED, pinned(0), ID, s, sig(theirs, s), bundle());
+        Stored kept = new Stored(s, sig(theirs, s));
+        for (List<Pin> rows : Arrays.asList(pinned(0), ShellUpdatePins.parse(ShellUpdatePins.serialize(pinned(0))))) {
+            assertAdmitRefused(ShellBundleVerify.NOT_PINNED, rows, ID, s, sig(theirs, s), bundle());
+            assertRecheckRefused(ShellBundleVerify.NOT_PINNED, rows, kept);
+            assertFalse(ShellUpdatePins.servable(rows, ID, kept, bundle()));
+        }
     }
 
     @Test
     public void anyPinnedDesktopsBundlePassesNotOnlyTheFirst() throws Exception {
-        List<Pin> rows = ShellUpdatePins.accept(pinned(0), OTHER_HOST, theirKey);
+        List<Pin> rows = andTheirs(pinned(0));
         String s = signed(OTHER_HOST, ID, 1);
         assertEquals(OTHER_HOST, ShellUpdatePins.admit(rows, ID, s, sig(theirs, s), bundle()).hostId);
     }
@@ -288,25 +338,44 @@ public class ShellUpdatePinsTest {
 
     @Test
     public void theHighWaterOnlyRises() {
-        assertEquals(8, ShellUpdatePins.highWater(ShellUpdatePins.raise(pinned(5), HOST, 8), HOST));
-        assertEquals(5, ShellUpdatePins.highWater(ShellUpdatePins.raise(pinned(5), HOST, 3), HOST));
+        assertEquals(8, ShellUpdatePins.highWater(raised(pinned(5), HOST, 8), HOST));
+        assertEquals(5, ShellUpdatePins.highWater(raised(pinned(5), HOST, 3), HOST));
+    }
+
+    private static List<Pin> raised(List<Pin> pins, String hostId, long gen) {
+        return ShellUpdatePins.raise(pins, pins, hostId, gen);
+    }
+
+    /** The person answers "allow the new key" while a bundle under the old one is being finished. */
+    @Test
+    public void anOldKeysMarkNeverLandsOnTheNewKey() {
+        List<Pin> now = Collections.singletonList(new Pin(HOST, theirKey, 0));
+        assertEquals(0, ShellUpdatePins.highWater(ShellUpdatePins.raise(now, pinned(5), HOST, 8), HOST));
     }
 
     @Test
     public void theHighWaterIsPerDesktop() {
-        List<Pin> rows = ShellUpdatePins.accept(pinned(5), OTHER_HOST, theirKey);
-        rows = ShellUpdatePins.raise(rows, OTHER_HOST, 9);
+        List<Pin> rows = raised(andTheirs(pinned(5)), OTHER_HOST, 9);
         assertEquals(5, ShellUpdatePins.highWater(rows, HOST));
         assertEquals(9, ShellUpdatePins.highWater(rows, OTHER_HOST));
     }
 
     @Test
     public void aRaisedMarkSurvivesTheStore() {
-        List<Pin> rows = ShellUpdatePins.raise(pinned(1), HOST, 40);
+        List<Pin> rows = raised(pinned(1), HOST, 40);
         assertEquals(40, ShellUpdatePins.highWater(ShellUpdatePins.parse(ShellUpdatePins.serialize(rows)), HOST));
     }
 
     // ── stage and applyNow ───────────────────────────────────────────────
+    private void assertRecheckRefused(String code, List<Pin> pins, Stored stored) throws Exception {
+        try {
+            ShellUpdatePins.recheck(pins, ID, stored, bundle());
+            fail("expected " + code);
+        } catch (Refused e) {
+            assertEquals(code, e.code);
+        }
+    }
+
     @Test
     public void recheckPassesWhatFinishKept() throws Exception {
         String s = signed(HOST, ID, 2);
@@ -314,29 +383,22 @@ public class ShellUpdatePinsTest {
     }
 
     @Test
-    public void aDirectoryWithNoVerifiedManifestIsRefusedWhileAnyPinExists() throws Exception {
-        try {
-            ShellUpdatePins.recheck(pinned(0), ID, null, bundle());
-            fail("refused");
-        } catch (Refused e) {
-            assertEquals(ShellBundleVerify.NOT_VERIFIED, e.code);
-        }
+    public void aDirectoryWithNoVerifiedManifestIsRefused() throws Exception {
+        assertRecheckRefused(ShellBundleVerify.NOT_VERIFIED, pinned(0), null);
     }
 
+    // R-apk-031: a bundle taken unsigned by an older app, or under a desktop since forgotten.
     @Test
-    public void noPinMeansNothingToRecheck() throws Exception {
-        ShellUpdatePins.recheck(Collections.emptyList(), ID, null, bundle());
+    public void withNothingAllowedNothingStoredIsStaged() throws Exception {
+        String s = signed(HOST, ID, 2);
+        assertRecheckRefused(ShellBundleVerify.PIN_FIRST, Collections.emptyList(), null);
+        assertRecheckRefused(ShellBundleVerify.PIN_FIRST, Collections.emptyList(), new Stored(s, sig(mine, s)));
     }
 
     @Test
     public void recheckRefusesABuildOlderThanTheMark() throws Exception {
         String s = signed(HOST, ID, 2);
-        try {
-            ShellUpdatePins.recheck(pinned(3), ID, new Stored(s, sig(mine, s)), bundle());
-            fail("refused");
-        } catch (Refused e) {
-            assertEquals(ShellBundleVerify.ROLLBACK, e.code);
-        }
+        assertRecheckRefused(ShellBundleVerify.ROLLBACK, pinned(3), new Stored(s, sig(mine, s)));
     }
 
     @Test
@@ -359,9 +421,12 @@ public class ShellUpdatePinsTest {
         assertTrue(ShellUpdatePins.servable(pinned(9), ID, new Stored(s, sig(mine, s)), bundle()));
     }
 
+    // R-apk-031
     @Test
-    public void aLaunchWithNoPinKeepsWhatItHas() throws Exception {
-        assertTrue(ShellUpdatePins.servable(Collections.emptyList(), ID, null, bundle()));
+    public void aLaunchWithNothingAllowedServesNoStoredBundle() throws Exception {
+        String s = signed(HOST, ID, 2);
+        assertFalse(ShellUpdatePins.servable(Collections.emptyList(), ID, null, bundle()));
+        assertFalse(ShellUpdatePins.servable(Collections.emptyList(), ID, new Stored(s, sig(mine, s)), bundle()));
     }
 
     @Test
@@ -370,7 +435,7 @@ public class ShellUpdatePinsTest {
         String good = sig(mine, s);
         assertFalse("no manifest", ShellUpdatePins.servable(pinned(0), ID, null, bundle()));
         assertFalse("key changed", ShellUpdatePins.servable(
-                ShellUpdatePins.accept(pinned(0), HOST, theirKey), ID, new Stored(s, good), bundle()));
+                ShellUpdatePins.parse(allow(ShellUpdatePins.serialize(pinned(0)), HOST, theirKey)), ID, new Stored(s, good), bundle()));
         assertFalse("garbage", ShellUpdatePins.servable(pinned(0), ID, new Stored("@", "@"), bundle()));
         assertFalse("gone", ShellUpdatePins.servable(pinned(0), ID, new Stored(s, good), new File(tmp.getRoot(), "nope")));
         File same = bundle();
@@ -401,38 +466,82 @@ public class ShellUpdatePinsTest {
 
     // ── what the dialogs say ─────────────────────────────────────────────
     @Test
-    public void aNameCannotFakeALineOfTheDialog() {
-        assertEquals("Studio", ShellUpdatePins.safeName("Stu\ndio", HOST));
-        assertEquals("evil", ShellUpdatePins.safeName("‮evil ", HOST));
-        assertEquals(HOST, ShellUpdatePins.safeName("\n\t ", HOST));
+    public void aNameCannotFakeALineOfTheDialog() throws Exception {
+        for (Object row : (List<?>) sharedWords().get("names")) {
+            String sent = (String) ((List<?>) row).get(0), printed = (String) ((List<?>) row).get(1);
+            assertEquals(printed.isEmpty() ? HOST : printed, ShellUpdatePins.safeName(sent, HOST));
+        }
         assertEquals(HOST, ShellUpdatePins.safeName(null, HOST));
-        char[] long_ = new char[500];
+    }
+
+    @Test
+    public void anAddressIsPrintedOnlyAsAnAddress() {
+        for (String good : new String[] { "100.64.0.9:8770", "mac.tail1.ts.net", "[fd7a:115c:a1e0::1]:8770", "my_pc:8770" }) {
+            assertEquals(good, ShellUpdatePins.safeAddress(good));
+        }
+        char[] long_ = new char[261];
         Arrays.fill(long_, 'x');
-        assertEquals(60, ShellUpdatePins.safeName(new String(long_), HOST).length());
+        for (String bad : new String[] { null, "", "a b", "100.64.0.9\n\nKey fingerprint:", "\u202e9.0.46.001", "http://x/", new String(long_) }) {
+            assertEquals("", ShellUpdatePins.safeAddress(bad));
+        }
     }
 
+    // R-apk-031
     @Test
-    public void theDialogNamesTheDesktopAndTheFingerprintAndWhatItMeans() {
+    public void everyQuestionSaysWhoWhereAndWhatItGivesAway() {
         String print = ShellBundleVerify.grouped(ShellBundleVerify.fingerprint(myKey));
-        String first = ShellUpdatePins.pinWords(Ask.FIRST_KEY, "Studio", myKey)[1];
-        assertTrue(first.contains("Studio"));
-        assertTrue(first.contains(print));
-        assertTrue(first.contains("this desktop will be able to update this app"));
-        String[] changed = ShellUpdatePins.pinWords(Ask.KEY_CHANGED, "Studio", myKey);
-        assertTrue(changed[0].contains("changed"));
-        assertTrue(changed[1].contains(print));
+        for (Ask ask : new Ask[] { Ask.FIRST_DESKTOP, Ask.ANOTHER_DESKTOP, Ask.KEY_CHANGED }) {
+            String[] w = ShellUpdatePins.pinWords(ask, "Studio", "100.64.0.9:8770", myKey);
+            assertTrue(ask.name(), w[1].startsWith("\"Studio\"\nAddress: 100.64.0.9:8770\n"));
+            assertTrue(ask.name(), w[1].endsWith("fingerprint:\n" + print));
+            assertTrue(ask.name(), w[1].contains("can read the sign-ins of every desktop saved in this app"));
+            assertTrue(ask.name(), w[1].contains("the app will not ask again"));
+            String unknown = ShellUpdatePins.pinWords(ask, "Studio", "", myKey)[1];
+            assertTrue(ask.name(), unknown.startsWith("\"Studio\"\nAddress: not given\n"));
+        }
+    }
+
+    /** One file for both shells: {@code tools/iosupdateverify.test.mjs} compares the Swift with it. */
+    private java.util.Map<?, ?> sharedWords() throws Exception {
+        try (java.io.InputStream in = getClass().getClassLoader().getResourceAsStream("update-ask-words.json")) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) bytes.write(buf, 0, n);
+            return (java.util.Map<?, ?>) ShellBundleVerify.readJson(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+        }
     }
 
     @Test
-    public void forgettingTheLastKeySaysWhatThatLoosens() {
-        assertFalse(ShellUpdatePins.forgetWords("Studio", false)[1].contains("unsigned"));
-        assertTrue(ShellUpdatePins.forgetWords("Studio", true)[1].contains("unsigned"));
+    public void theWordsAreTheOnesTheIphoneSays() throws Exception {
+        java.util.Map<?, ?> f = sharedWords();
+        String name = (String) f.get("name"), address = (String) f.get("address"), key = (String) f.get("key");
+        assertEquals(f.get("first"), Arrays.asList(ShellUpdatePins.pinWords(Ask.FIRST_DESKTOP, name, address, key)));
+        assertEquals(f.get("another"), Arrays.asList(ShellUpdatePins.pinWords(Ask.ANOTHER_DESKTOP, name, address, key)));
+        assertEquals(f.get("changed"), Arrays.asList(ShellUpdatePins.pinWords(Ask.KEY_CHANGED, name, address, key)));
+        assertEquals(f.get("forget"), Arrays.asList(ShellUpdatePins.forgetWords(name, false)));
+        assertEquals(f.get("forgetLast"), Arrays.asList(ShellUpdatePins.forgetWords(name, true)));
+    }
+
+    @Test
+    public void theOwnersSheetNamesTheSameDesktop() {
+        for (Ask ask : new Ask[] { Ask.ANOTHER_DESKTOP, Ask.KEY_CHANGED }) {
+            String[] w = ShellUpdatePins.ownerWords(ask, "Studio", "100.64.0.9:8770");
+            assertEquals("Studio", w[1]);
+            assertEquals("100.64.0.9:8770", w[2]);
+        }
+    }
+
+    @Test
+    public void forgettingTheLastKeySaysThatUpdatesStop() {
+        assertFalse(ShellUpdatePins.forgetWords("Studio", false)[1].contains("takes no updates"));
+        assertTrue(ShellUpdatePins.forgetWords("Studio", true)[1].contains("takes no updates until you allow one again"));
+        assertFalse(ShellUpdatePins.forgetWords("Studio", true)[1].contains("unsigned"));
     }
 
     @Test
     public void rowsAreNotSharedWithTheCaller() {
         List<Pin> mineRows = new ArrayList<>(pinned(1));
-        List<Pin> out = ShellUpdatePins.raise(mineRows, HOST, 2);
+        List<Pin> out = raised(mineRows, HOST, 2);
         assertEquals(1, mineRows.get(0).gen);
         assertEquals(2, out.get(0).gen);
     }

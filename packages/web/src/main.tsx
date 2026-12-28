@@ -8,9 +8,11 @@ import { lsDel } from "./storage";
 import { createRoot } from "react-dom/client";
 import { installUiScale } from "./uiScale";
 import { App } from "./App";
+import { firstScreens } from "./core/extensionPoints";
 import { NetPulseBar } from "./NetPulseBar";
 import { LocalRtBar } from "./LocalRtBar";
 import { SessionTabsBar } from "./SessionTabsBar";
+import { DockBar } from "./core/DockBar";
 import { startLocalRtWatch } from "./localRt";
 import { startNetStalls } from "./link/linkStalls";
 import { HintLayer } from "./HintLayer";
@@ -318,6 +320,8 @@ function Root() {
       <ToastLayer />
       {/* The pair form asks before an unprotected code leaves; with nowhere to draw the question, pairing hung on it. */}
       <ConfirmHost />
+      {/* A long press on a button explains it here too (`installHints` listens on every screen). */}
+      <HintLayer />
       {/* A re-pair is no way past the lock; the very first pairing has nothing to lock. */}
       {hostConfigured() && <AppLockGate />}
       <HostSetup
@@ -328,6 +332,7 @@ function Root() {
         pairFromLink={!!pairLink}
         onDone={() => setSetup(!hostConfigured())}
         onCancel={hostConfigured() ? () => setSetup(false) : undefined}
+        firstScreens={firstScreens({ paired: hostConfigured(), passive: cachedPassive() })}
       />
       </>
     );
@@ -383,6 +388,9 @@ function Root() {
           screen has to know it exists in order to stay clear of it. Off by
           default; what it draws and how many fit is `sessionTabs.ts`. */}
       <SessionTabsBar />
+      {/* What an extension keeps at the top of every screen (a player): under the
+          strips above, which do not come and go. Nothing when none is shown. */}
+      <DockBar />
       {/* Beside `App`, not inside it, for the reason the strip above is: `App`
           returns early from a dozen places, one per sheet, and a card rendered
           in only two of those branches is worse than none — a `confirm` hint

@@ -1,7 +1,7 @@
 // PluginView.privacy: set only for an in-repo builtin whose own ship.json says "ship": false.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -41,9 +41,12 @@ test("ship:true, missing or unparseable ship.json is not private", async () => {
   }
 });
 test("isPrivateExtension reads the real extensions", () => {
-  // The vault is left out of the public snapshot; there only the public half can be checked.
-  const vault = new URL("../../extensions/vault/", import.meta.url).pathname;
-  if (existsSync(vault)) assert.equal(isPrivateExtension(vault), true);
+  // The private ones are left out of the public snapshot; there only the public half can be checked.
+  const dir = new URL("../../extensions/", import.meta.url).pathname;
+  for (const id of readdirSync(dir)) {
+    const f = join(dir, id, "ship.json");
+    if (existsSync(f)) assert.equal(isPrivateExtension(join(dir, id)), JSON.parse(readFileSync(f, "utf8")).ship === false, id);
+  }
   assert.equal(isPrivateExtension(new URL("../../extensions/ocr/", import.meta.url).pathname), false);
 });
 

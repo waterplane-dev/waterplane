@@ -38,6 +38,20 @@ test("an offered file is served under its token and deleted once delivered, sayi
   assert.equal(books.get("demo", token), null);
 });
 
+test("keep (2.23): every byte went out and the file stays for a second try; the plugin's withdraw ends it", () => {
+  const { data, file } = fixture();
+  const books = new PluginFiles(), gone = [];
+  const o = books.offer("demo", "demo", data, file, { name: "backup.kdbx", keep: true, onGone: (w) => gone.push(w) });
+  const token = o.path.split("/").pop();
+  books.get("demo", token).delivered();
+  assert.equal(existsSync(file), true, "bytes that left the desktop are not a file on the phone");
+  assert.ok(books.get("demo", token), "the second try is served");
+  assert.deepEqual(gone, []);
+  o.withdraw();
+  assert.equal(existsSync(file), false);
+  assert.deepEqual(gone, ["withdrawn"]);
+});
+
 test("refused in words: outside dataDir, a symlink, a path for a name", () => {
   const { root, data, file } = fixture();
   const books = new PluginFiles();

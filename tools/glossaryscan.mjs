@@ -1,8 +1,8 @@
 /**
  * The visible-string scanner behind a glossary guard, parameterised by its word list: JSX text and
  * string/template literals of TS/TSX sources (imports, class names, ids, comparisons, `<code>` and the
- * like skipped), and Markdown prose outside fences and inline backticks. Copied from
- * `tools/vaultglossary.test.mjs` for `tools/appglossary.test.mjs`; the vault guard can move onto it.
+ * like skipped), and Markdown prose outside fences and inline backticks. Used by
+ * `tools/appglossary.test.mjs`.
  *
  * `makeGlossary({ banned, exceptions })`: `banned` maps a word (regex source, whole word,
  * case-insensitive unless listed in `caseSensitive`) to what to say instead; `exceptions` are phrase
@@ -32,7 +32,7 @@ export function makeGlossary({ banned, exceptions = [], caseSensitive = [] }) {
 
 const SKIP_ATTR = /^(className|id|key|testid|href|src|type|style|role|name|htmlFor|to|path|d|viewBox|fill|stroke|target|rel|inputMode|autoComplete|pattern|accept|tone|variant|size|kind|icon|as|ref|data-.*|aria-(labelledby|describedby|controls|live|current|haspopup)|on[A-Z].*)$/;
 const SKIP_CALLEES = /^(cx|clsx|classNames|querySelector(All)?|getElementById|addEventListener|removeEventListener|require|import|setItem|getItem|removeItem|fetch|useState|createContext|icon|testId|testid|log|error|warn|info|debug|assert|String|Symbol|RegExp)$/;
-const ONE_TOKEN = /^[a-z][\w.:/-]*$/; // = a lowercase start, then letters, digits and _ . : / - (the vault copy's nested form, unrolled)
+const ONE_TOKEN = /^[a-z][\w.:/-]*$/; // = a lowercase start, then letters, digits and _ . : / - (a nested form, unrolled)
 
 function isIdentifierish(s) {
   const t = s.trim();

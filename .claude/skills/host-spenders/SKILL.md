@@ -9,7 +9,7 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
 
 - `review.ts` — `check` / `validate` / `nextStep` / `continueWork`: verbs on work that has SETTLED.
   Verdicts in a sidecar keyed by intent id. A chosen next step POSTS its own intent.
-- `sidecar.ts` + `sidecarroute.ts` + `sidecarclaude.ts` + `sidecartrust.ts` + `sidecaropenai.ts` + `sidecartasks.ts` + `sidecarname.ts` + `sidecarprobe.ts` — (`sidecar.ts` is the facade over `sidecar/`: routing, the claude engine and its flags, the folder-trust refusal, the local engine, summary, naming+commit) the ONE place an UNATTENDED completion is bought: engines `claude-p` (today's
+- `sidecar.ts` + `sidecarroute.ts` + `sidecarclaude.ts` + `sidecartrust.ts` + `sidecaropenai.ts` + `sidecartasks.ts` + `sidecarname.ts` + `sidecarprobe.ts` + `sidecarstream.ts` — (`sidecar.ts` is the facade over `sidecar/`: routing, the claude engine and its flags, the folder-trust refusal, the local engine, summary, naming+commit) the ONE place an UNATTENDED completion is bought: engines `claude-p` (today's
   headless call, moved verbatim — envelope, timeouts and `detectHeadlessLimit` unchanged) and
   `openai-compat` (one toolless POST to a local `{baseURL}/chat/completions`). Per-task routing via
   `WATERPLANE_SIDECAR_SUMMARY`/`_ASSESS`/`_REVIEW`/`_NAME`/`_COMMIT`/`_EXPLAIN` (+ `_TIMEOUT_MS` 120000,
@@ -35,7 +35,12 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   `usage.ts` (`host-ledgers`) is no sidecar but IS an unattended `claude` in a PTY: same halt gate,
   never started under `--doctor`.
   `packages/host/test/sidecar.test.mjs`, `scripts/e2e-sidecar.mjs`.
-- `pluginask.ts` (`plugins/`) — `api.askModel` (plugin API 2.22): a plugin's one toolless call through `runCompletionTask` (`runSummaryTask`'s knob and flags + `--thinking disabled`; answer trimmed and capped, never `tidy()`'d; every failure a SENTENCE). Halt and bad input refused BEFORE spending, cwd a private temp folder (never a repo), metered `plugin:<id>`, words never logged, never rejects. `pluginaskmodel.test.mjs`.
+- `sidecarlocal.ts` (`sidecar/`) — a question for a model on THIS desktop with a person waiting (`askModel({ local })`,
+  plugin API 2.24): loopback only and never a fallback, so the words stay here; every failure a SENTENCE, a cut-off
+  answer included; Ollama over `/api/chat` with a window sized to the question (its own default can be many GB) and
+  a loaded model's window kept. Same halt gate and `localSwapGuard`. `sidecarlocal.test.mjs`.
+- `pluginask.ts` (`plugins/`) — `api.askModel` (plugin API 2.22; `modelInfo` says who answers, 2.24): a plugin's one toolless call through `runCompletionTask` (`runSummaryTask`'s knob and flags + `--thinking disabled`; answer trimmed and capped, never `tidy()`'d; every failure a SENTENCE). Halt and bad input refused BEFORE spending, cwd a private temp folder (never a repo), metered `plugin:<id>`, words never logged, never rejects. `pluginaskmodel.test.mjs`.
+  Its long sibling (`pluginwrite.ts`) — `api.write`/`writerInfo` (plugin API 2.26, in-repo extensions only): one LONG text through `runCompletionTask`'s `long` variant (same flags, 6 min, `signal` kills the group, `usd` off the envelope). **Always Claude**: a summary route naming another engine is REFUSED in words (`writeRefusal`), never followed. `best` = `WATERPLANE_WRITER_MODEL`, else opus; one at a time per plugin, 6 started an hour. With `onText` (2.28, a person waits: `sidecar/sidecarstream.ts` reads the text as it is written) 90 s, its own lane and 40 an hour. `pluginwrite.test.mjs`.
 - `probe.ts` (+ `sidecar/sidecarprobe.ts`, the seam half) — **the lookup probe** (R-metrics-071): a seeded
   draw of the repo's committed `.waterplane-shared/probe.json`, asked of THIS desktop's setup in a detached scratch
   worktree under the tmpdir (pool file deleted from it, removed after; ours only, swept by prefix,

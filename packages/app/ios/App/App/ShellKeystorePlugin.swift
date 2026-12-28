@@ -3,6 +3,7 @@ import Capacitor
 import CryptoKit
 import LocalAuthentication
 import Security
+import UIKit
 
 /**
  * `ShellKeystore` on iOS — the same contract as the Android plugin
@@ -21,6 +22,10 @@ import Security
  *     .remove({alias})                               → {}
  *     .lockStatus()                                  → {hardware, enrolled, screenLock, biometry, credential}
  *     .authenticate({title?, subtitle?, description?, allowCredential?}) → {method}
+ *     .machineStatus()                               → {pinned, pins, highestCounter}
+ *     .machineVerify({machineEnvelope})              → {word, line, counter, ageSeconds, changes, checksFailed}
+ *     .machinePin({spki, machineEnvelope})           → {pinned, fingerprint, unchanged}
+ *     .machineUnpin({hostId})                        → {removed, pinned}
  * </pre>
  *
  * **The key, and why it is not a Keychain AES key.** The Secure Enclave holds
@@ -90,6 +95,10 @@ import Security
  * which one passed, so `method` is `unknown` unless only biometrics were
  * offered. `lockStatus` is the fresh no-sheet reading beside it.
  *
+ * **`proveOwner` is the same check for native code**, with native words:
+ * `ShellUpdatePlugin` asks it before one more desktop may update the app. No
+ * plugin method reaches it.
+ *
  * `biometry` (`faceID`/`touchID`/`opticID`/`none`) and `credential`
  * (`passcode`) are extra fields Android does not send: what this phone calls its
  * sensor and its lock secret, so the page can word its sentences for it.
@@ -113,6 +122,10 @@ public class ShellKeystorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "wrap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "unwrap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authenticate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "machineStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "machineVerify", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "machinePin", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "machineUnpin", returnType: CAPPluginReturnPromise),
     ]
 
     // The code words — the contract with web/src/nativeKeystore.ts.
@@ -142,7 +155,8 @@ public class ShellKeystorePlugin: CAPPlugin, CAPBridgedPlugin {
      * UserDefaults do not. Android's Keystore goes with the app's data, and the
      * web relies on that as its reset. So the first launch of an install (no
      * marker in UserDefaults) drops every key of this service: a key nobody
-     * knows about must not answer `has` or `exists`.
+     * knows about must not answer `has` or `exists`. The pinned watcher keys go
+     * the same way, as Android's preferences do.
      */
     override public func load() {
         let marker = "waterplane.keystore.installed"
@@ -150,6 +164,7 @@ public class ShellKeystorePlugin: CAPPlugin, CAPBridgedPlugin {
             SecItemDelete([kSecClass as String: kSecClassGenericPassword,
                            kSecAttrService as String: service,
                            kSecAttrSynchronizable as String: kCFBooleanFalse as Any] as CFDictionary)
+            SecItemDelete(pinsQuery() as CFDictionary)
             UserDefaults.standard.set(true, forKey: marker)
         }
     }
@@ -444,6 +459,253 @@ public class ShellKeystorePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["method": allowCredential ? "unknown" : "biometric"])
             } else {
                 self.fail(call, Self.refusalFor(error))
+            }
+        }
+    }
+
+    // MARK: The owner, for another plugin
+
+    /** Is there a passcode, so that the phone can tell its owner from anybody else holding it? */
+    func canProveOwner() -> Bool { lockReady() == nil }
+
+    /**
+     * One system sheet: face, finger or passcode. `then` runs once, on the main thread: true only
+     * after the phone said it is its owner; false for a cancel, a lockout, no passcode, or another
+     * sheet already showing.
+     */
+    func proveOwner(_ reason: String, _ then: @escaping (Bool) -> Void) {
+        let answer: (Bool) -> Void = { ok in DispatchQueue.main.async { then(ok) } }
+        guard canProveOwner(), claimPrompt() else { answer(false); return }
+        let ctx = LAContext()
+        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+            self.releasePrompt()
+            ctx.invalidate()
+            answer(ok)
+        }
+    }
+
+    // MARK: The machine watcher's report (ShellMachineCheck)
+
+    /** Held over every read-change-write of the pin store. */
+    private let pinsLock = NSLock()
+
+    private var now: Int64 { Int64(Date().timeIntervalSince1970) }
+
+    /** The whole pin store is one Keychain item, this device only. */
+    private func pinsQuery() -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "dev.waterplane.app") + ".machine",
+            kSecAttrAccount as String: "pins",
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
+        ]
+    }
+
+    /** No item is an empty store; an unreadable one is an error, never "nothing pinned". */
+    private func readPins() throws -> ShellMachineCheck.Pins {
+        var q = pinsQuery()
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        let st = SecItemCopyMatching(q as CFDictionary, &out)
+        if st == errSecItemNotFound { return [:] }
+        guard st == errSecSuccess, let data = out as? Data,
+              let pins = try? JSONDecoder().decode(ShellMachineCheck.Pins.self, from: data) else {
+            throw Refusal(Self.failed, "could not read the pinned keys (\(st))")
+        }
+        return pins
+    }
+
+    private func writePins(_ pins: ShellMachineCheck.Pins) throws {
+        let data = try JSONEncoder().encode(pins)
+        var st = SecItemUpdate(pinsQuery() as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if st == errSecItemNotFound {
+            var add = pinsQuery()
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            add[kSecValueData as String] = data
+            st = SecItemAdd(add as CFDictionary, nil)
+        }
+        if st != errSecSuccess { throw Refusal(Self.failed, "could not store the pinned keys (\(st))") }
+    }
+
+    /** Run `body` on the store under the lock; a failure rejects the call and answers nil. */
+    private func withPins<T>(_ call: CAPPluginCall, _ body: (inout ShellMachineCheck.Pins) throws -> T) -> T? {
+        pinsLock.lock(); defer { pinsLock.unlock() }
+        do {
+            var pins = try readPins()
+            return try body(&pins)
+        } catch let r as Refusal {
+            fail(call, r)
+        } catch {
+            fail(call, Refusal(Self.failed, "could not use the pinned keys: \(error.localizedDescription)"))
+        }
+        return nil
+    }
+
+    /** Which watcher keys are pinned (one per machine), and the highest counter seen for each. No sheet. */
+    @objc func machineStatus(_ call: CAPPluginCall) {
+        guard let pins = withPins(call, { $0 }) else { return }
+        var list: [[String: Any]] = []
+        var highest: Int64 = 0
+        for k in pins.keys.sorted() where k.hasPrefix("spki.") {
+            let id = String(k.dropFirst("spki.".count))
+            guard let fp = pins["fp." + id] else { continue }
+            let counter = pins["counter." + id].flatMap { Int64($0) } ?? 0
+            highest = max(highest, counter)
+            list.append([
+                "hostId": id,
+                "hostName": pins["name." + id] ?? "",
+                "fingerprint": fp,
+                "fingerprintGrouped": ShellMachineCheck.grouped(fp),
+                "highestCounter": counter,
+                "replacedAt": pins["replaced." + id].flatMap { Int64($0) } ?? 0,
+            ])
+        }
+        call.resolve(["pinned": !list.isEmpty, "pins": list, "highestCounter": highest])
+    }
+
+    /** The native verdict on `machineEnvelope` (null or absent: none given). No sheet. */
+    @objc func machineVerify(_ call: CAPPluginCall) {
+        let envelope = call.getString("machineEnvelope")
+        let time = now
+        guard let v = withPins(call, { pins -> ShellMachineCheck.Verdict in
+            let r = ShellMachineCheck.verify(envelope, pins: &pins, now: time)
+            // A counter that could not be stored does not change what this report says.
+            if r.changed { try? self.writePins(pins) }
+            return r.verdict
+        }) else { return }
+        call.resolve([
+            "word": v.word,
+            "line": v.line,
+            "counter": v.counter,
+            "ageSeconds": v.ageSeconds,
+            "changes": v.changes,
+            "checksFailed": v.checksFailed,
+        ])
+    }
+
+    /**
+     * Pin (or replace) the watcher key of ONE machine, as on Android: the page can
+     * only ask. The prompt's every word is written natively and shows the machine
+     * and the key's fingerprint; then the device owner authenticates. A
+     * replacement, another machine's key, or a pin soon after a removal asks for
+     * the passcode itself.
+     */
+    @objc func machinePin(_ call: CAPPluginCall) {
+        guard let spki = call.getString("spki"), ShellMachineCheck.publicKey(spki) != nil else {
+            fail(call, Refusal(Self.badInput, "spki is not a base64 P-256 public key (SPKI DER)"))
+            return
+        }
+        let envelope = call.getString("machineEnvelope")
+        let time = now
+        guard let planned = withPins(call, { pins -> ShellMachineCheck.PinPlan? in
+            let plan = ShellMachineCheck.pinPlan(spki: spki, envelope: envelope, pins: pins, now: time)
+            if let p = plan, p.unchanged, ShellMachineCheck.raiseCounter(p, pins: &pins) { try self.writePins(pins) }
+            return plan
+        }) else { return }
+        guard let plan = planned else {
+            fail(call, Refusal(Self.badInput, "machineEnvelope is not a report signed by that key"))
+            return
+        }
+        if plan.unchanged {
+            call.resolve(["pinned": true, "fingerprint": plan.fingerprint, "unchanged": true])
+            return
+        }
+        confirmAsOwner(call, title: ShellMachineCheck.pinTitle(replacing: plan.current != nil, another: plan.another),
+                       message: ShellMachineCheck.pinDescription(plan), passcodeOnly: plan.passcodeOnly) {
+            let time = self.now
+            guard self.withPins(call, { pins -> Bool in
+                ShellMachineCheck.applyPin(plan, pins: &pins, now: time)
+                try self.writePins(pins)
+                return true
+            }) != nil else { return }
+            call.resolve(["pinned": true, "fingerprint": plan.fingerprint, "unchanged": false])
+        }
+    }
+
+    /** Remove ONE machine's pinned key: a native prompt and the passcode, like replacing it. */
+    @objc func machineUnpin(_ call: CAPPluginCall) {
+        guard let hid = call.getString("hostId"), !hid.isEmpty else {
+            fail(call, Refusal(Self.badInput, "hostId is required"))
+            return
+        }
+        guard let pins = withPins(call, { $0 }) else { return }
+        guard let fp = pins["fp." + hid] else {
+            call.resolve(["removed": false, "pinned": ShellMachineCheck.anyPin(pins)])
+            return
+        }
+        confirmAsOwner(call, title: ShellMachineCheck.unpinTitle,
+                       message: ShellMachineCheck.unpinDescription(fp, pins["name." + hid] ?? ""), passcodeOnly: true) {
+            let time = self.now
+            guard let left = self.withPins(call, { pins -> Bool in
+                ShellMachineCheck.applyUnpin(hid, pins: &pins, now: time)
+                try self.writePins(pins)
+                return ShellMachineCheck.anyPin(pins)
+            }) else { return }
+            call.resolve(["removed": true, "pinned": left])
+        }
+    }
+
+    /**
+     * A native alert with the whole text, then the device owner's authentication.
+     * The alert is not decoration: Face ID shows no reason line, so the
+     * fingerprint to compare must be on screen before it. `passcodeOnly` is the
+     * passcode itself (an access control of `.devicePasscode`), which no face or
+     * finger opens. `then` runs only after both.
+     */
+    private func confirmAsOwner(_ call: CAPPluginCall, title: String, message: String, passcodeOnly: Bool,
+                                then: @escaping () -> Void) {
+        if let r = lockReady() { fail(call, r); return }
+        guard claimPrompt() else {
+            fail(call, Refusal(Self.busy, "another sheet is already showing"))
+            return
+        }
+        DispatchQueue.main.async {
+            var top = self.bridge?.viewController
+            while let next = top?.presentedViewController { top = next }
+            // A screen on its way out shows nothing, and nothing would then release the claim.
+            guard let host = top, !host.isBeingDismissed, host.viewIfLoaded?.window != nil else {
+                self.releasePrompt()
+                self.fail(call, Refusal(Self.failed, "no screen to show the prompt on, try again"))
+                return
+            }
+            var settled = false
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+                if settled { return }
+                settled = true
+                self.releasePrompt()
+                self.fail(call, Refusal(Self.cancelled, "the sheet was dismissed"))
+            })
+            alert.addAction(UIAlertAction(title: "Continue", style: .default) { _ in
+                if settled { return }
+                settled = true
+                let ctx = LAContext()
+                let done: (Bool, Error?) -> Void = { ok, error in
+                    defer { self.releasePrompt(); ctx.invalidate() }
+                    if ok { then() } else { self.fail(call, Self.refusalFor(error)) }
+                }
+                guard passcodeOnly else {
+                    ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: title, reply: done)
+                    return
+                }
+                var err: Unmanaged<CFError>?
+                guard let access = SecAccessControlCreateWithFlags(
+                    nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .devicePasscode, &err) else {
+                    done(false, err?.takeRetainedValue())
+                    return
+                }
+                ctx.evaluateAccessControl(access, operation: .useItem, localizedReason: title, reply: done)
+            })
+            host.present(alert, animated: true)
+            // UIKit refuses a presentation, or drops an alert with the screen under it, without a word.
+            Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { timer in
+                if !settled, alert.presentingViewController != nil { return }
+                timer.invalidate()
+                if settled { return }
+                settled = true
+                self.releasePrompt()
+                self.fail(call, Refusal(Self.failed, "the prompt could not be shown, try again"))
             }
         }
     }

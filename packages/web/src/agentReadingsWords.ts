@@ -337,7 +337,6 @@ export const SHARE_NAME_ASK = "The name the others will see beside your figures 
 export const SHARE_NO_POINTS = "Nothing to export yet: this repo's sessions are still being read.";
 export const SHARE_IMPORT_ASK = "Paste a block someone exported, or pick its file.";
 export const SHARE_KEPT = "Imported blocks are kept on this phone only; remove takes one away.";
-export const SHARE_COPIED = "Copied the setup block.";
 export const SHARE_COPY_REFUSED = "This browser did not let the block be copied. Select the text above and copy it by hand, or save it to the outbox.";
 
 /** The toast after the outbox write: the full path, as the transport rule asks. */

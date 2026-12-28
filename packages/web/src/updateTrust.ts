@@ -5,7 +5,7 @@
  * does the transfer. No DOM and no local-module value imports: the web unit-test
  * layer runs this file off the TypeScript directly.
  *
- * Four rules the shape comes from:
+ * Five rules the shape comes from:
  *
  *  - **Only what is inside `signed` counts.** The bytes verified are the bytes
  *    parsed, decoded once, so there is nothing to canonicalise and no second copy
@@ -18,12 +18,20 @@
  *  - **`gen` 0 is a pin, not a missing one.** A key is pinned at 0 and the first
  *    signed `gen` is 1, so nothing here tests `gen` for truth. `gen` comes down
  *    only through a person's answer (`updatePins.ts`).
- *  - **A signed manifest with no way to learn a key is today's behaviour.** A
- *    passive device opens no socket, so a welcome can never reach it, and
- *    "wait for the key" would be a lockout. Its route is protected or this code
- *    would not be running, which is everything the app had before keys existed.
+ *  - **A desktop is the one saved here, by id.** A list or an offer under another
+ *    id is refused and never asked about: asked, one desktop could come back as
+ *    somebody new after a no. What was set up again is paired again.
+ *  - **It is allowed by the key its own row holds, never by its id** (`allowedHere`).
+ *    A desktop states its id and its public key itself, and both can be read off any
+ *    desktop in reach. One that states another's may pass on what that one signed,
+ *    and is never asked about as that one with a new key.
+ *
+ * Shells differ, and the shell says which it is (`requiresPin`), never the platform.
+ * One that needs a key takes nothing until a person allowed a desktop. An older one
+ * takes an unsigned update while it holds no key, and a signed one on a passive
+ * device, which opens no socket and so can never learn a key from a welcome.
  */
-import { isHostId } from "@waterplane/shared";
+import { isHostId, type SavedHost } from "@waterplane/shared";
 
 /** One file of a bundle (`host/webbundle.ts`). */
 export interface BundleFile {
@@ -65,8 +73,8 @@ export interface GateFacts {
   /** The native pin store; null on an APK with no native verification. */
   shell: NativePin[] | null;
   offered: OfferedKey | null;
-  /** The shell takes no update until a key is pinned (`info().requiresPin`, the iOS shell): an
-   *  empty pin store is a refusal, not the legacy "open". */
+  /** The shell takes no update until a key is pinned (`info().requiresPin`): an empty pin store is
+   *  a refusal, not the older shells' "open". */
   requirePin?: boolean;
   /** A key can still reach this phone: there is a row to keep it on and a socket to bring it. */
   canLearn: boolean;
@@ -74,7 +82,7 @@ export interface GateFacts {
 }
 
 export type Refusal =
-  | "unsigned" | "unsigned-elsewhere" | "bad-signature" | "wrong-host" | "bad-manifest" | "rollback"
+  | "unsigned" | "unsigned-elsewhere" | "unsigned-first" | "bad-signature" | "wrong-host" | "id-taken" | "bad-manifest" | "rollback"
   | "wrong-build" | "bad-files" | "not-verified" | "no-pin" | "no-key" | "bad-key";
 
 /** What a person can answer. `pin`: allow this desktop. `key-changed`: allow its new key.
@@ -82,7 +90,7 @@ export type Refusal =
 export type TrustAsk = "pin" | "key-changed" | "restored";
 
 export type Gate =
-  /** No pin and no signature: an older desktop, taken on the route alone as it always was. */
+  /** No pin and no signature, on a shell that needs none: taken on the route alone, as it always was. */
   | { v: "open" }
   | { v: "good"; body: SignedBody; key: string }
   /** This key needs a person (or, on a shipped APK, only a first look). */
@@ -178,51 +186,62 @@ export async function signatureOk(
 
 const refuse = (why: Refusal, extra: { hostId?: string; key?: string } = {}): Gate => ({ v: "refuse", why, ...extra });
 
+/** Is this the desktop the person allowed? The shell keeps keys by desktop id; the row gets the key
+ *  only after a yes to a question about that row (`updatePins.ts`), so the two have to meet. */
+export function allowedHere(row: Pick<SavedHost, "hostId" | "updateKey"> | null, pins: readonly Pick<NativePin, "hostId" | "key">[] | null): boolean {
+  return !!row?.hostId && !!pins?.some((p) => p.hostId === row.hostId && p.key === row.updateKey?.key);
+}
+
+/** What the shell's question calls a desktop whose Allow no saved row is known to hold. */
+export const ALLOWED_BEFORE = "a desktop you allowed before";
+
+/** Does this desktop's Allow go with its row? Not one it only leans on, nor while the same desktop is
+ *  saved a second time and allowed there. */
+export function allowGoesWith(row: SavedHost, hosts: readonly SavedHost[], pins: readonly Pick<NativePin, "hostId" | "key">[] | null): boolean {
+  return allowedHere(row, pins) && !hosts.some((h) => h.id !== row.id && h.hostId === row.hostId && allowedHere(h, pins));
+}
+
 /**
  * The policy table, for a route already known to be protected (a plain route never gets here).
  * `pin` asks for a person, or on a shipped APK only a first look, and the caller then decides again.
  */
 export async function decide(f: GateFacts): Promise<Gate> {
   const want = f.rowHostId ?? f.offered?.hostId ?? null;
+  const offered = f.offered?.hostId === want ? f.offered : null;
   const nativeRow = want ? f.shell?.find((p) => p.hostId === want) : undefined;
-  const held = f.pin ?? (nativeRow ? { key: nativeRow.key, gen: nativeRow.gen } : null);
+  // Allowed for another desktop than this one: what that one signed passes, and nothing is asked.
+  const another = !!nativeRow && nativeRow.key !== f.pin?.key;
+  const held = nativeRow ?? f.pin;
 
   if (typeof f.signed !== "string" || !f.signed) {
     if (held) return refuse("unsigned");
     // The native gate is per phone, not per desktop: refused here it costs no download.
     if (f.shell?.length) return refuse("unsigned-elsewhere");
-    return f.requirePin ? refuse("no-key") : { v: "open" };
+    return f.requirePin ? refuse("unsigned-first") : { v: "open" };
   }
-  if (!held && !f.offered) {
+  if (!held && !offered) {
+    if (f.offered) return refuse("wrong-host");
     return f.canLearn || f.shell?.length || f.requirePin ? refuse("no-key") : { v: "open" };
   }
 
   const bytes = unbase64(f.signed);
   const body = bytes && readSigned(bytes);
   if (!bytes || !body) return refuse("bad-manifest");
-  const offered = f.offered;
-  const offerSigned = async () => !!offered && offered.key !== held?.key && offered.hostId === body.hostId
-    && await signatureOk(bytes, f.sig, offered.key, f.subtle);
+  if (want && body.hostId !== want) return refuse("wrong-host");
+  const pin = (key: string): Gate => ({ v: "pin", hostId: body.hostId, key, change: f.shell ? !!nativeRow : !!held });
 
-  if (!held) {
-    // Nothing is pinned yet, and a person is about to be shown this key: it has to be the one that
-    // signed what is on offer.
-    return await offerSigned() ? { v: "pin", hostId: body.hostId, key: offered!.key, change: false } : refuse("bad-signature");
+  if (!held || !await signatureOk(bytes, f.sig, held.key, f.subtle)) {
+    if (another) return refuse("id-taken");
+    // A person is about to be shown this key: it has to be the one that signed what is on offer.
+    for (const key of new Set([offered?.key, f.pin?.key])) {
+      if (key && key !== held?.key && await signatureOk(bytes, f.sig, key, f.subtle)) return pin(key);
+    }
+    return refuse("bad-signature");
   }
-  if (!await signatureOk(bytes, f.sig, held.key, f.subtle)) {
-    return await offerSigned() ? { v: "pin", hostId: body.hostId, key: offered!.key, change: true } : refuse("bad-signature");
-  }
-  if (want && body.hostId !== want) {
-    // Signed by the held key, under a new id: a desktop that lost its LAN identity and kept its key.
-    // Believed only with a protected welcome saying the same.
-    return offered?.hostId === body.hostId && offered.key === held.key
-      ? { v: "pin", hostId: body.hostId, key: held.key, change: true }
-      : refuse("wrong-host");
-  }
-  const sameKey = f.shell?.find((p) => p.hostId === body.hostId && p.key === held.key);
-  if (body.gen < Math.max(held.gen, sameKey?.gen ?? 0)) return refuse("rollback", { hostId: body.hostId, key: held.key });
-  // The row holds a key the native store does not, so `finishBundle` would refuse a whole bundle.
-  if (f.shell && !sameKey) return { v: "pin", hostId: body.hostId, key: held.key, change: false };
+  const mark = f.pin?.key === held.key ? Math.max(f.pin.gen, held.gen) : held.gen;
+  if (body.gen < mark) return another ? refuse("id-taken") : refuse("rollback", { hostId: body.hostId, key: held.key });
+  // Only the row holds this key, so `finishBundle` would refuse a whole bundle.
+  if (f.shell && !nativeRow) return pin(held.key);
   return { v: "good", body, key: held.key };
 }
 
@@ -256,23 +275,37 @@ const NOTHING_KEPT = "Nothing was kept, and the app keeps the build it has.";
 export const REFUSAL_WORDS: Record<Refusal, string> = {
   "unsigned": `This desktop sent its update with no signature, and this phone holds its key. ${NOTHING_TAKEN} A desktop on an older version does this, and so does one that cannot read its key file: its log says which.`,
   "unsigned-elsewhere": `This desktop sent its update with no signature, and this phone takes only signed updates since it allowed another desktop. ${NOTHING_TAKEN} A desktop on an older version does this, and so does one that cannot read its key file: its log says which.`,
+  "unsigned-first": `This desktop sent its update with no signature, and this app takes only signed ones. ${NOTHING_TAKEN} A desktop on an older version does this, and so does one that cannot read its key file: its log says which.`,
   "bad-signature": `This update's signature does not match the key this phone holds for this desktop. ${NOTHING_TAKEN}`,
-  "wrong-host": `This update names a different desktop than the one this phone is connected to. ${NOTHING_TAKEN}`,
+  "wrong-host": `This update comes from a desktop with another id than the one saved here. ${NOTHING_TAKEN} A desktop that was set up again does this, and so does another one pretending to be it. If you set it up again, pair it again with a code and choose "replace it".`,
+  "id-taken": `This desktop says it is another one you allowed, but this update is not signed with that one's key, or is older than one this phone already took. ${NOTHING_TAKEN} If they are the same desktop, switch to the other one, tap "stop allowing it" in Settings › app version, then come back and allow this one.`,
   "bad-manifest": `This update's signed list of files cannot be read. ${NOTHING_TAKEN}`,
-  "rollback": `This update is older than one this phone already took from this desktop. ${NOTHING_TAKEN} A desktop restored from a backup or rolled back does this, and so does an old update played again. If you did that to the desktop, tap "trust the restored desktop": you may be asked twice, to forget its key and then to allow it again.`,
+  "rollback": `This update is older than one this phone already took from this desktop. ${NOTHING_TAKEN} A desktop restored from a backup or rolled back does this, and so does an old update played again. If you did that to the desktop, tap "trust the restored desktop": you may be asked twice, to forget its key and then to allow it again. If you do not allow it again, the app goes back to the build inside it.`,
   "wrong-build": `The signature is for a different build than the one that arrived. ${NOTHING_KEPT}`,
   "bad-files": `The files that arrived do not match what the desktop signed. ${NOTHING_KEPT} The next check tries again.`,
   "not-verified": `This phone could not confirm that build's signature, so it was not taken. The next check downloads it again.`,
   "no-pin": `This phone holds no key for this desktop yet. ${NOTHING_KEPT} Tap "allow this desktop", and the update downloads again.`,
-  "no-key": `App updates wait for this desktop's key, which arrives with the next connection over the tailnet or an encrypted link. The app keeps the build it has.`,
+  "no-key": `App updates wait for this desktop's key, which arrives with the next connection over the tailnet or an encrypted link, or by pairing with a code. The app keeps the build it has.`,
   "bad-key": `The key this desktop offered is not a usable update key, so it was not kept. ${NOTHING_TAKEN}`,
 };
 
 /** What stands waiting on an answer a person has not given. */
 export const ASK_WORDS: Record<Exclude<TrustAsk, "restored">, string> = {
-  "pin": `App updates wait until you allow this desktop's key. The app keeps the build it has.`,
+  "pin": `App updates wait until you allow this desktop to send them. The app keeps the build it has.`,
   "key-changed": `This desktop now signs its updates with a different key. A reinstalled desktop does this, and so does one pretending to be it. App updates wait until you allow the new key, and the app keeps the build it has.`,
 };
+
+/** After the person's own no. Nothing asks again by itself, so each names the button that does. */
+export const DECLINED_WORDS: Record<Exclude<TrustAsk, "restored">, string> = {
+  "pin": `You chose not to let this desktop update the app, and the app does not ask again. "allow this desktop" changes that.`,
+  "key-changed": `You kept this desktop's old update key, so updates signed with its new one are not taken, and the app does not ask again. "allow the new key" changes that.`,
+};
+
+/** The code `ShellUpdatePlugin` rejects with where the phone cannot tell its owner from anybody else. */
+export const NATIVE_NO_SCREEN_LOCK = "NO_SCREEN_LOCK";
+
+export const NO_LOCK_WORDS =
+  "Allowing one more desktop to update the app takes your fingerprint or this phone's screen lock, and no screen lock is set. Set one in the phone's own settings, then try again here. The app keeps the build it has.";
 
 export const TRUST_BUTTON: Record<TrustAsk, string> = {
   "pin": "allow this desktop",
@@ -286,7 +319,7 @@ export function askOf(why: Refusal): TrustAsk | undefined {
 }
 
 /** The notice for a refusal the person did not ask for: one sentence, and where the rest is. */
-export const REFUSED_NOTICE = "An app update was refused. Settings › Connection › app version says why.";
+export const REFUSED_NOTICE = "An app update was refused. Settings › Desktops and connection › app version says why.";
 
 const NATIVE_CODES: Record<string, Refusal> = {
   UNSIGNED: "unsigned",

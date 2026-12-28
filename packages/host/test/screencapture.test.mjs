@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { captureDesktop, registerScreenCapture, screenshotProblem } = await import("../dist/host.js");
+const { captureDesktop, linuxScreenshot, registerScreenCapture, screenshotProblem } = await import("../dist/host.js");
 const WORK = mkdtempSync(join(tmpdir(), "wp-shot-"));
 after(() => rmSync(WORK, { recursive: true, force: true }));
 let n = 0;
@@ -49,6 +49,23 @@ test("macOS's refusal is said for a person, as the usual reason; anything else s
   assert.doesNotMatch(s, /Command failed/);
   assert.equal(screenshotProblem(new Error("disk full"), "darwin"), "disk full");
   assert.match(screenshotProblem(err, "linux"), /Command failed/);
+});
+
+test("Linux: a tool counts only when it left a picture; each has a time limit, and nothing empty is left behind", async () => {
+  const asked = [];
+  const run = (leaves) => async (bin, args, o) => {
+    asked.push(bin);
+    assert.ok(o.timeout > 0 && o.timeout <= 10_000, `${bin} may hang`);
+    const r = leaves[bin];
+    if (r === undefined) throw new Error("ENOENT");
+    if (r !== null) writeFileSync(args.at(-1), r);
+  };
+  const good = join(WORK, "good.png");
+  await linuxScreenshot(good, run({ "gnome-screenshot": null, scrot: "", import: "png" })); // exit 0 with no file, then an empty one
+  assert.deepEqual([asked, readFileSync(good, "utf8")], [["gnome-screenshot", "scrot", "import"], "png"]);
+  const none = join(WORK, "none.png");
+  await assert.rejects(linuxScreenshot(none, run({ scrot: "" })), /missing or could not see its screen/);
+  assert.equal(existsSync(none), false);
 });
 
 test("a bad or taken name, or no still(), is refused", () => {

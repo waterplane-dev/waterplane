@@ -41,6 +41,10 @@ import type { Intent } from "./row.js";
 export const ORIGIN_FANOUT_RUN = "fanout:run";
 export const ORIGIN_FANOUT_TARGET = "fanout";
 export const ORIGIN_FANOUT_FOLLOWUP = "fanout:fu:";
+/** The run's LEAD: one more session, opened beside the targets, that reads and steers them. */
+export const ORIGIN_FANOUT_LEAD = "fanout:lead";
+/** The host telling the lead that something changed in its run (`host/fanoutlead.ts`). */
+export const ORIGIN_FANOUT_NOTE = "fanout:note";
 
 /**
  * **An AGENT posted this row** — a `claude` working in one of this desktop's
@@ -184,6 +188,8 @@ export const isLaunchRow = (i: Intent): boolean => i.trigger.kind === "files";
 export const isFanoutRow = (i: Intent): boolean =>
   !!i.groupId && (i.origin === ORIGIN_FANOUT_TARGET
     || i.origin === ORIGIN_FANOUT_RUN
+    || i.origin === ORIGIN_FANOUT_LEAD
+    || i.origin === ORIGIN_FANOUT_NOTE
     || (i.origin?.startsWith(ORIGIN_FANOUT_FOLLOWUP) ?? false));
 
 /**

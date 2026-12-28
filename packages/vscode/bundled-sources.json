@@ -66,6 +66,7 @@
     "packages/extensions/token-stats/web/localSplit.ts",
     "packages/extensions/token-stats/web/overview.ts",
     "packages/extensions/token-stats/web/perRequest.ts",
+    "packages/extensions/token-stats/web/reread.ts",
     "packages/extensions/token-stats/web/sourceWords.ts",
     "packages/extensions/token-stats/web/span.ts",
     "packages/extensions/token-stats/web/tokenFocus.ts",
@@ -178,6 +179,7 @@
     "packages/web/src/repohealth.css",
     "packages/web/src/styles/00-tokens.css",
     "packages/web/src/styles/11-token-stats.css",
+    "packages/web/src/useNow.ts",
     "packages/web/src/useRemoteResource.ts",
     "packages/web/src/webapi/webapiStats.ts"
   ]

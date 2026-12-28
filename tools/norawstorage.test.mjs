@@ -45,7 +45,7 @@ test("what is not the global passes", () => {
 test("the repo config refuses it in web and exempts only the owners", async () => {
   const eslint = new ESLint();
   const on = async (f) => (await eslint.calculateConfigForFile(f)).rules?.["local/no-raw-storage"]?.[0];
-  for (const f of ["packages/web/src/ws.ts", "packages/web/src/outbox.ts", "packages/web/src/BootGuard.tsx", "packages/extensions/vault/web/index.ts"]) {
+  for (const f of ["packages/web/src/ws.ts", "packages/web/src/outbox.ts", "packages/web/src/BootGuard.tsx", "packages/extensions/links/web/index.ts"]) {
     assert.ok([2, "error"].includes(await on(f)), `${f} must have no-raw-storage on`);
   }
   for (const f of ["packages/web/src/storage.ts", "packages/web/src/settings.ts", "packages/web/src/demo/world.ts"]) {

@@ -33,7 +33,7 @@
  * is `SessionTabsBar.tsx`.
  */
 import { useEffect, useRef, useState } from "react";
-import { costChip, glueCompanions, repoLabel, repoShown, trimDefaultBranch, usageChip, type FollowUp, type SessionInfo, type SessionOrigin } from "@waterplane/shared";
+import { clipClosedText, costChip, glueCompanions, repoLabel, repoShown, trimDefaultBranch, usageChip, type FollowUp, type SessionInfo, type SessionOrigin } from "@waterplane/shared";
 // Type-only, so `node --test` running straight over this file never has to load
 // a `.tsx`: what a tab's state IS belongs to `sessionFacts.tsx` and may not be
 // a second opinion held here.
@@ -84,6 +84,26 @@ export interface SessionTab {
   contextLeft?: number;
   /** How it was opened (`SessionInfo.origin`); the row says so unless it was the default. */
   origin?: SessionOrigin;
+  /** A fan-out's session (R-tabs-022): the label beside its name, and what the run was asked, which is
+   *  what tells two runs in one list apart. */
+  fanout?: { tag: "fan-out" | "fan-out lead"; asked?: string };
+}
+
+/** What the host puts before a lead's name; the label beside it already says so. */
+const LEAD_PREFIX = /^Lead · /;
+/** A row's name in the list: a lead's without the word its label repeats. */
+export const rowLabel = (t: Pick<SessionTab, "label" | "fanout">): string => t.fanout?.tag === "fan-out lead" ? t.label.replace(LEAD_PREFIX, "") || t.label : t.label;
+
+/** The fan-out label of one session, or null. A repo's first prompt IS the run's instruction; the lead's
+ *  is its brief, so there the instruction is read off the row's own name. */
+export function fanoutTag(s: Partial<Pick<SessionInfo, "origin" | "firstPrompt">>): SessionTab["fanout"] | null {
+  const o = s.origin;
+  // A session reopened after the usage limit keeps the run's row id (`<run>#<n>`), and nothing else about the run.
+  const row = o?.kind === "resurrect" ? /^[0-9a-f-]{36}#(\d+|lead)$/.exec(o.itemId ?? "")?.[1] : undefined;
+  if (!o || (o.kind !== "fanout" && !row)) return null;
+  const lead = !!o.lead || row === "lead";
+  const asked = clipClosedText(lead ? o.itemLabel?.replace(LEAD_PREFIX, "") : s.firstPrompt, 44);
+  return { tag: lead ? "fan-out lead" : "fan-out", ...(asked ? { asked } : {}) };
 }
 
 /**
@@ -92,9 +112,10 @@ export interface SessionTab {
  * money where it could be priced and tokens otherwise (`SpendSparkline`).
  */
 export function tabFacts(
-  s: Partial<Pick<SessionInfo, "starred" | "followUp" | "contextSpark" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin">>,
+  s: Partial<Pick<SessionInfo, "starred" | "followUp" | "contextSpark" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin" | "firstPrompt">>,
   turns: number | null,
-): Pick<SessionTab, "starred" | "flagBy" | "turns" | "spent" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin"> {
+): Pick<SessionTab, "starred" | "flagBy" | "turns" | "spent" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin" | "fanout"> {
+  const fanout = fanoutTag(s);
   const spent = costChip(s.contextSpark?.costUsd) ?? usageChip(s.contextSpark?.usageTok);
   return {
     ...(s.running != null ? { running: s.running } : {}),
@@ -103,6 +124,7 @@ export function tabFacts(
     ...(s.model ? { model: s.model } : {}),
     ...(s.contextLeft != null ? { contextLeft: s.contextLeft } : {}),
     ...(s.origin ? { origin: s.origin } : {}),
+    ...(fanout ? { fanout } : {}),
     ...(s.starred ? { starred: true } : {}),
     ...(s.followUp ? { flagBy: s.followUp.by } : {}),
     ...(turns != null ? { turns } : {}),
@@ -531,7 +553,7 @@ export function filterStrip(all: readonly StripTab[], query: string, statusWord:
   return all.filter((x) => {
     const hay = (x.kind === "file"
       ? `${fileTabLabel(x.file.path)} ${x.file.repo} ${shownRepo(x.file.repo)} pinned file ${x.file.path}`
-      : `${x.tab.label} ${x.tab.repo} ${shownRepo(x.tab.repo)} ${statusWord(x.tab.status)} ${x.tab.id}`).toLowerCase();
+      : `${x.tab.label} ${x.tab.repo} ${shownRepo(x.tab.repo)} ${statusWord(x.tab.status)} ${x.tab.fanout ? `${x.tab.fanout.tag} ${x.tab.fanout.asked ?? ""}` : ""} ${x.tab.id}`).toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }

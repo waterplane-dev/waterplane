@@ -4,8 +4,8 @@
  *   POST /api/pair/pake/start  {sidP, ya}              PRE-auth, rate-limited per remote IP
  *   POST /api/pair/pake/finish {sidP, confirm, box}    the same
  *
- * No request header is read on either route: the phone's old token, if it has one, rides sealed as
- * `presented` in the `box`.
+ * No request header is read on either route: the phone's old sign-in, if it has one, is named by its
+ * hash in the sealed `box` (`retire`).
  *
  * **A session is one try.** It lives `PAKE_SESSION_TTL_MS`, at most `PAKE_MAX_SESSIONS` are held with
  * the oldest dropped, and the first `finish` deletes it before anything else is decided, so a
@@ -28,6 +28,7 @@ import {
   PakeFailure, pairCommit, pakeDecode, pakeEncode, pakeErrorText, pakeHostOffer, pakeOpenBox, pakeSeal, pakeShareOk, updateKeyFingerprint,
   type PairLinkFacts, type PakeError, type PakeFinishResponse, type PakeOffer, type PakeRefusal, type PakeSealedReply, type PakeStartResponse,
 } from "@waterplane/shared";
+import { hashToken } from "./deviceledger.js";
 import { lanIdentity } from "./lanid.js";
 import { lanTlsFacts, type LanTlsFacts } from "./lantls.js";
 import { updatePublicKey } from "./updatekey.js";
@@ -37,7 +38,7 @@ export const PAKE_SESSION_TTL_MS = 60_000;
 export const PAKE_MAX_SESSIONS = 16;
 /** Wrong confirms a code survives before it closes for PAKE. */
 export const PAKE_MISS_CAP = 10;
-/** The longest `box` opened, in base64 characters: a device name and a token fit many times over. */
+/** The longest `box` opened, in base64 characters: a device name and an old sign-in fit many times over. */
 const MAX_BOX_CHARS = 2048;
 
 const NO_PASSWORD = "This desktop has no password set, so it refuses encrypted pairing: there would be no token to give this phone. Set a password on the desktop, then show a new code.";
@@ -150,12 +151,13 @@ function readConfirms(body: Record<string, unknown>, n: number): Uint8Array[] | 
 }
 
 /** The box's words, or null when it does not open or is not ours. */
-async function openBox(offer: PakeHeld, raw: unknown): Promise<{ deviceName: unknown; presented: string | null } | null> {
+async function openBox(offer: PakeHeld, raw: unknown): Promise<{ deviceName: unknown; retire: string | null } | null> {
   if (typeof raw !== "string" || raw.length > MAX_BOX_CHARS) return null;
   const v = await pakeOpenBox(offer.kBox, offer.th, raw);
   if (!v || typeof v !== "object") return null;
-  const { deviceName, presented } = v as { deviceName?: unknown; presented?: unknown };
-  return { deviceName, presented: typeof presented === "string" ? presented : null };
+  // `presented`: the old sign-in itself, from a phone older than `retire`.
+  const { deviceName, retire, presented } = v as { deviceName?: unknown; retire?: unknown; presented?: unknown };
+  return { deviceName, retire: typeof retire === "string" ? retire : typeof presented === "string" ? hashToken(presented) : null };
 }
 
 /** What a sealed reply carries beside `redeemPair`'s answer. */
@@ -189,7 +191,7 @@ export async function pairLinkFacts(deps: Pick<PairDeps, "root" | "auth" | "tls"
   };
 }
 
-export type PakeRedeem = (hash: Buffer, deviceName: unknown, presented: string | null) => Promise<{ status: number; body: PairRedeemReply }>;
+export type PakeRedeem = (hash: Buffer, deviceName: unknown, retire: string | null) => Promise<{ status: number; body: PairRedeemReply }>;
 
 /** `finish`: at most one code spent, and the session gone whatever the outcome. */
 export async function pakeFinish(body: Record<string, unknown>, deps: PakeDeps, redeem: PakeRedeem): Promise<{ status: number; body: PakeFinishResponse }> {
@@ -209,7 +211,7 @@ export async function pakeFinish(body: Record<string, unknown>, deps: PakeDeps, 
   if (!words) return miss();
   // Before the spend: a desktop that cannot read its own identity must not eat the code.
   const facts = sealedFacts(deps);
-  const r = await redeem(hit.offer.hash, words.deviceName, words.presented);
+  const r = await redeem(hit.offer.hash, words.deviceName, words.retire);
   if (!r.body.ok) return { status: r.status, body: refusal(r.body.error, r.body.message) };
   // A passive pairing gets no LAN identity (`redeemPair` holds it back the same way); the facts were
   // still read first, so a desktop that cannot read its identity never spends the code.

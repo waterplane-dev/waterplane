@@ -10,6 +10,7 @@ import { Explain } from "../../Explain";
 import { Unavailable } from "../../Unavailable";
 import { RadioRows, Button, FilterBar, Hint, Tag } from "../../kit";
 import { useNow } from "../../useNow";
+import { SendLogin } from "./SendLogin";
 import { openSettingsAt } from "../../settingsFocus";
 import { BLOCK_GROUP_HEAD, BLOCK_WORD, blockedGroups } from "../../attention";
 import { continueAllLabel, continueAskNote, continueProgressNote, continueUnsureNote, signInHeadline, signInPlan, signInSplit } from "./logic";
@@ -353,11 +354,7 @@ export function BlockedSheet(p: Props) {
               <div className="approve-hint">
                 sends /login to {sign.target.title || "one of them"}, which prints the sign-in link here
               </div>
-              <div className="approve-opts">
-                <button className="approve-btn primary" onClick={() => { track("action:blocked.auth.login"); p.onSendLogin(sign.target); }}>
-                  <LogIn size={14} /> sign in (sends /login)
-                </button>
-              </div>
+              <SendLogin session={sign.target} onSend={() => { track("action:blocked.auth.login"); p.onSendLogin(sign.target); }} />
             </>}
             {(split.out.length + split.unsure.length) > 0 && sign.kind === "setup" && (
               <div className="approve-hint">

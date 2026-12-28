@@ -140,8 +140,8 @@ check(created.every((x) => x.ok) && created[0]?.sessionId && created[0].sessionI
 check(soloSessions.length === 1, `a re-sent session.create spawns exactly one session (saw ${soloSessions.length})`);
 
 // ── 2. fanout.run — the most expensive message to duplicate ──────────
-send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, cols: 80, rows: 24, ackId: "op-fan-1" });
-send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, cols: 80, rows: 24, ackId: "op-fan-1" });
+send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, lead: false, cols: 80, rows: 24, ackId: "op-fan-1" });
+send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, lead: false, cols: 80, rows: 24, ackId: "op-fan-1" });
 await waitFor(() => acksFor("op-fan-1").length >= 2, 20000);
 // …and once more well after it settled, so the PERSISTED verdict is exercised
 // too, not just the in-flight guard.
@@ -163,7 +163,7 @@ const settled = await waitFor(settledTargets, 100000);
 if (!settled) await diagnose("the fan-out never settled");
 check(settled,
   `both fan-out targets got a session and settled their delivery (${JSON.stringify(state.runs[0]?.targets?.map((t) => [t.status, !!t.sessionId]))})`);
-send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, cols: 80, rows: 24, ackId: "op-fan-1" });
+send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, lead: false, cols: 80, rows: 24, ackId: "op-fan-1" });
 await waitFor(() => acksFor("op-fan-1").length >= 3, 10000);
 await sleep(500);
 send({ t: "fanout.list" });
@@ -317,7 +317,7 @@ host = startHost();
 await waitForHost(PORT);
 await connect();
 const sessionsAfterBoot = state.sessions.size;
-send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, cols: 80, rows: 24, ackId: "op-fan-1" });
+send({ t: "fanout.run", dirs: [a.path, b.path], text: TEXT, lead: false, cols: 80, rows: 24, ackId: "op-fan-1" });
 await waitFor(() => acksFor("op-fan-1").length >= 1, 10000);
 await sleep(1500);
 send({ t: "fanout.list" });

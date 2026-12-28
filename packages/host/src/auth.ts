@@ -101,6 +101,10 @@ export class AuthManager {
     }
   }
 
+  /** Moves on whenever the password changes or the Tailscale gate goes on. A pairing code made before
+   *  that was made under looser rules, so `PairStore` ends it (R-security-041). */
+  epoch = 0;
+
   /** Tailscale is held gated by a lost file (see `lost`) until a person decides. */
   private lockedTailscale(): boolean { return !!this.lost?.tailscaleGated; }
 
@@ -129,6 +133,7 @@ export class AuthManager {
     // it off is a separate, explicit tap.
     const gate = this.stored?.gateTailscale || this.lockedTailscale();
     this.stored = gate ? { salt, hash, gateTailscale: true } : { salt, hash };
+    this.epoch += 1;
     if (this.lost) this.lost = { ...this.lost, tailscaleGated: false };
     this.devices.clear();
     this.persist();
@@ -136,6 +141,7 @@ export class AuthManager {
 
   clearPassword(): void {
     this.stored = null;
+    this.epoch += 1;
     if (this.lost) this.lost = { ...this.lost, tailscaleGated: false };
     this.devices.clear();
     this.persist();
@@ -146,6 +152,7 @@ export class AuthManager {
     if (!on && this.devices.hasPassive()) {
       throw new Error("A passive device is paired, so Tailscale stays gated — otherwise it could reach everything without its token. Revoke the passive device first.");
     }
+    if (on && !this.stored.gateTailscale) this.epoch += 1;
     this.stored.gateTailscale = on;
     if (!on) delete this.stored.gateTailscale;
     this.persist();
@@ -167,7 +174,7 @@ export class AuthManager {
     // A passive device switches the Tailscale gate on for good (R-connection-012):
     // stored, so it stays on after the passive row is revoked until a person
     // switches it off.
-    if (scope === "passive" && this.stored && !this.stored.gateTailscale) { this.stored.gateTailscale = true; this.persist(); }
+    if (scope === "passive" && this.stored && !this.stored.gateTailscale) { this.stored.gateTailscale = true; this.epoch += 1; this.persist(); }
     return { token, deviceId: row.id };
   }
 
@@ -184,6 +191,7 @@ export class AuthManager {
     const row = this.devices.lookup(tok);
     if (row?.under !== undefined && kind && !(kind === "unknown" && named)) return null;
     if (row && kind) this.devices.touch(row.id, kind);
+    if (row) this.devices.settle(row.id);
     return row;
   }
 
@@ -230,6 +238,9 @@ export class AuthManager {
     const row = tok ? this.devices.lookup(tok) : null;
     if (row) this.devices.revoke(row.id);
   }
+
+  /** Device `id`, just paired, had a sign-in here before, named by its hash (`PakeBoxBody.retire`): that one ends when the new one is first used. */
+  replaces(id: string, hash: string): void { this.devices.replace(id, hash); }
 
   /** Whether a connection from `kind` must present a valid token to proceed. */
   needsToken(kind: PeerKind): boolean {

@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { keepLastLines } from "../jsonstore.js";
 import { basename, join } from "node:path";
-import { stopsThroughSource, stopTurn } from "../sourceverbs.js";
+import { stopsThroughSource, budgetEscScreenBlocker, stopTurn } from "../sourceverbs.js";
 import type { DetectedPrompt, FollowUp, HistoryEntry, HostMessage, SessionInfo, TurnEndNet } from "@waterplane/shared";
 import { AGENT_WINDOW_WARN_KEY, followUpPushText, runningWords } from "@waterplane/shared";
 import { createAgentWatch } from "../agentwatch.js";
@@ -32,14 +32,14 @@ import { isMarkdownPath, readsInline } from "../files.js";
 import { stripFresh } from "./scan.js";
 import { forgetRules } from "../answergate.js";
 import { shownTitleForCwd } from "../reponames.js";
-import { detectPrompt, dialogEvidence, dialogStillUp, stripAnsi } from "../prompt.js";
+import { stripAnsi } from "../prompt.js";
 import { looksLikeQuestion, questionText } from "../question.js";
 import type { WebSocket } from "ws";
 import type { ServerCtx } from "./ctx.js";
 import { ptyFrameAction, ptyHoldsStreams } from "./liveness.js";
 import { WS_PTY_BACKLOG_BYTES } from "./wsops.js";
 import { env } from "../env.js";
-import { logTag, envName, sessionBudgetHoldText, sessionBudgetText, workingLine } from "@waterplane/shared";
+import { logTag, envName, sessionBudgetHoldText, sessionBudgetText } from "@waterplane/shared";
 import { openDeliveries } from "../opendeliveries.js";
 import { peerJobOriginAt } from "../peers/serve.js";
 import { createBudgetCalibrator } from "../sessionbudget.js";
@@ -134,7 +134,10 @@ export function wireSessionEvents(ctx: ServerCtx) {
   // Fires for every session, including ones the backlog creates internally.
   // A relaunch / limit reopen dropped the session it replaced (`drive.supersede`):
   // the phone only learns a row is GONE from the whole list.
-  ctx.sessions.on("superseded", () => ctx.broadcast({ t: "session.list", sessions: ctx.sessions.list() }));
+  ctx.sessions.on("superseded", (from: string, to: string) => {
+    ctx.intents.followSuperseded(from, to);
+    ctx.broadcast({ t: "session.list", sessions: ctx.sessions.list() });
+  });
   ctx.sessions.on("created", (info: SessionInfo) => {
     // A delegated job's worktree says why a session in it exists ("job from mac · …") —
     // set before the first broadcast, so the row is never drawn without it.
@@ -183,6 +186,7 @@ export function wireSessionEvents(ctx: ServerCtx) {
   // A dialog we could not parse into options (prompt.ts fell short, or the TUI
   // changed shape). No one-tap buttons to offer — just say where it is.
   ctx.sessions.on("awaiting", (id: string) => {
+    ctx.fanout?.lead.poke();
     const s = ctx.sessions.get(id);
     ctx.notify("prompt", {
       title: `${s ? shownTitleForCwd(s.cwd, s.title) : "Session"} needs you`,
@@ -196,6 +200,8 @@ export function wireSessionEvents(ctx: ServerCtx) {
     const s = ctx.sessions.get(id);
     const opts = prompt.options.map((o) => `${o.index}. ${o.label}`).join("  ");
     ctx.notify("prompt", { title: `${s ? shownTitleForCwd(s.cwd, s.title) : "Session"} needs you`, body: `${prompt.question}\n${opts}`, sessionId: id, tag: `prompt-${id}`, key: `prompt:${id}` });
+
+    ctx.fanout?.lead.poke(); // a fan-out's lead hears of a box in one of its repos
 
     // Plugins hear about every box (docs/notes/plugins.md). `blocked` is the
     // core's gate verdict, precomputed; answering goes through that gate.
@@ -278,7 +284,10 @@ export function wireSessionEvents(ctx: ServerCtx) {
     if (!info.prompt && (info.asking || looksLikeQuestion(tail))) {
       ctx.plugins.fireQuestion({ sessionId: id, question: info.asking?.text ?? questionText(tail), tail: stripAnsi(tail) });
     }
-    if (info.asking) {
+    // A fan-out's repo reports to its lead, and the lead to the person: one push, not N.
+    const led = ctx.fanout?.lead.covers(id) === true;
+    if (led) ctx.fanout.lead.poke();
+    else if (info.asking) {
       ctx.notify("prompt", {
         title: `Needs your decision · ${shownTitleForCwd(info.cwd, info.title)}`,
         body: info.asking.text,
@@ -504,23 +513,5 @@ export function budgetEscBlocker(f: BudgetEscFacts): string | null {
   if (!f.running) return "No Esc was sent: the session is not running.";
   if (f.prompt || f.awaitingInput) return "No Esc was sent: a question is on screen, and Esc would answer it.";
   if (f.openDelivery) return "No Esc was sent: a prompt sent to it is still unconfirmed, and Esc could clear it from the composer.";
-  return null;
-}
-
-/**
- * The second half of the gate, asked of the LIVE grid (`sessions.liveGrid`)
- * immediately before the write: the facts above are readings taken earlier,
- * and a permission box painted since — inside the prompt check's debounce —
- * would take the Esc as its answer and DECLINE. So the screen must show the
- * CLI's own working line (`workingLine`, the one matcher) right now, and no
- * choice box or dialog by any of the detector's rules. An unreadable grid is
- * a refusal, never a pass.
- */
-export function budgetEscScreenBlocker(grid: string): string | null {
-  if (!grid.trim()) return "No Esc was sent: the live screen could not be read, so a running turn could not be confirmed on it.";
-  if (detectPrompt(grid) || dialogEvidence(grid).box || dialogStillUp(grid)) {
-    return "No Esc was sent: a question is on screen right now, and Esc would answer it.";
-  }
-  if (!workingLine(grid)) return "No Esc was sent: the screen does not show the CLI working right now, so there was no turn to interrupt.";
   return null;
 }

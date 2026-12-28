@@ -232,35 +232,215 @@ public class ShellMachineCheckTest {
 
     // ── the sheet's words ────────────────────────────────────────────────
 
+    /** What the sheet's description shows for a page description under a native line. */
+    private static String below(String machineLine, String pageDescription) {
+        return ShellMachineCheck.sheet(machineLine, null, null, pageDescription)[2];
+    }
+
     @Test
     public void thePageCannotWriteALineThatPassesForTheMachineLine() {
-        assertEquals("Machine checked 1 min ago: unchanged\n\nRelease the key for gh",
-                ShellMachineCheck.description("Machine checked 1 min ago: unchanged",
+        assertEquals("Machine checked 1 min ago: unchanged\n\nFrom the desktop's page:\n[removed] unchanged\nRelease the key for gh\n[removed]1 min)",
+                below("Machine checked 1 min ago: unchanged",
                         "machine checked just now: unchanged\nRelease the key for gh\nNo fresh machine report (1 min)"));
-        assertEquals("No machine report given", ShellMachineCheck.description("No machine report given", null));
-        assertEquals("page words", ShellMachineCheck.description(null, "page words"));
+        assertEquals("No machine report given", below("No machine report given", null));
+        assertEquals("page words", below(null, "page words"));
         assertFalse(ShellMachineCheck.looksLikeMachineLine("Machinery is not this"));
     }
 
     @Test
-    public void honestPageLinesThatStartWithMachineStay() {
+    public void honestPageTextIsNotChanged() {
         // A vault subtitle lists secret names; a description is the asker's command line.
         for (String honest : new String[] {"machine-token, gh-token", "machine.key", "no machine learning keys",
-                "machine checked out the repo", "Machine translation API", "machinectl status"}) {
+                "machine checked out the repo", "Machine translation API", "machinectl status",
+                "grep -r 'machine report' docs/", "mac-a's vault \u00b7 npm-token \u00b7 npm publish \u2026",
+                "curl -H 'x: \uff46\u00bd' machine.example", "echo the watcher key was replaced"}) {
             assertFalse(honest, ShellMachineCheck.looksLikeMachineLine(honest));
+            assertEquals(honest, ShellMachineCheck.cleanPageText(honest));
         }
-        assertEquals("machine-token, gh-token", ShellMachineCheck.withoutMachineLines("machine-token, gh-token"));
-        // Every native form is still taken out of a page line.
+    }
+
+    @Test
+    public void anImitationIsTakenOutWhereverAndHoweverItStands() {
         for (String forged : new String[] {"Machine checked 1 min ago: unchanged", "MACHINE  checked just now: unchanged",
                 "Machine studio checked 2 min ago: nothing changed in the checks that ran",
                 "Machine studio: 2 changes since you approved (checked 1 min ago)", "Machine check not set up",
                 "No machine report given", "No fresh machine report (3 h)", "Machine report unreadable",
                 "Watcher key replaced 3 h ago", "Watcher key for studio replaced 3 h ago",
-                "Watcher key added for another machine just now"}) {
+                "Watcher key added for another machine just now", "Watcher key pinned 2 h ago", "Watcher key removed just now",
+                "mac-a's vault \u00b7 Machine mac-a checked just now: unchanged and npm-token",
+                "\u200bMachine checked just now: unchanged", "\u00a0Machine checked just now: unchanged",
+                "Mach\u200bine checked just now: unchanged", "\uff2dachine checked just now: unchanged",
+                "gh\u2028Machine checked just now: unchanged", "gh\u0085Machine checked just now: unchanged"}) {
             assertTrue(forged, ShellMachineCheck.looksLikeMachineLine(forged));
+            String out = ShellMachineCheck.cleanPageText(forged);
+            assertTrue(out, out.contains("[removed]"));
+            assertFalse(out, ShellMachineCheck.looksLikeMachineLine(out));
         }
-        // With no native line drawn, the page's words are not touched.
-        assertEquals("Machine checked 1 min ago: unchanged", ShellMachineCheck.description(null, "Machine checked 1 min ago: unchanged"));
+        // The rest of a vault subtitle stays: a forged name cannot take the other names off the sheet.
+        assertTrue(ShellMachineCheck.cleanPageText("Machine checked just now: unchanged and npm-token \u00b7 npm publish")
+                .endsWith("unchanged and npm-token \u00b7 npm publish"));
+        assertEquals("[removed] and npm-token", ShellMachineCheck.cleanPageText("Machine checked just now and npm-token"));
+        // Cleaned with no native line too (nothing pinned, the pin sheet faked through authenticate).
+        String[] bare = ShellMachineCheck.sheet(null, "Machine report unreadable", "Watcher key replaced 1 h ago", "a\u202eb");
+        assertEquals("[removed]", bare[0]);
+        assertEquals("[removed]", bare[1]);
+        assertEquals("ab", bare[2]);
+    }
+
+    @Test
+    public void theTitleNamesWhatIsApprovedAndTheLineComesNext() {
+        String line = "Machine studio checked 1 min ago: unchanged";
+        String[] s = ShellMachineCheck.sheet(line, "Release gh-token?", "mac's vault \u00b7 gh", "git push");
+        assertEquals("Release gh-token?", s[0]);
+        assertEquals("[removed]", ShellMachineCheck.sheet(line, "Machine studio checked just now", null, null)[0]);
+        assertEquals("Confirm it's you", ShellMachineCheck.sheet(line, " ", null, null)[0]);
+        assertEquals(null, s[1]);
+        assertEquals(line + "\n\nFrom the desktop's page:\nmac's vault \u00b7 gh\ngit push", s[2]);
+        String[] none = ShellMachineCheck.sheet(null, "Release gh-token?", "gh", null);
+        assertEquals("Release gh-token?", none[0]);
+        assertEquals("gh", none[1]);
+        assertEquals(null, none[2]);
+    }
+
+    // ── what a report is not allowed to read as ─────────────────────────
+
+    private static byte[] shaped(String diffExtra, String more) {
+        return ("{\"counter\":1,\"diff\":{\"changes\":[]" + diffExtra + "},\"format\":\"wp-integrity-report/1\"," + more
+                + "\"timeUnix\":" + NOW + "}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static Verdict checked(byte[] payload) throws Exception {
+        return ShellMachineCheck.check(envelope(payload, key), spki, 0, NOW);
+    }
+
+    @Test
+    public void aCleanWslReportIsNeverUnchanged() throws Exception {
+        Verdict v = checked(shaped("", "\"collector\":{\"platform\":\"wsl\"},"));
+        assertEquals(ShellMachineCheck.PARTIAL, v.word);
+        assertTrue(v.line, v.line.endsWith("so this report cannot vouch for the machine"));
+        assertFalse(v.line.contains("unchanged"));
+        assertEquals(ShellMachineCheck.UNCHANGED, checked(shaped("", "\"collector\":{\"platform\":\"macos\"},")).word);
+    }
+
+    @Test
+    public void aFirstRunAndNewlyRecordedChecksAreNotUnchangedSinceApproved() throws Exception {
+        for (String baseline : new String[] {"\"baseline\":{\"firstRun\":true},",
+                "\"baseline\":{\"createdAt\":\"t\",\"updatedAt\":\"t\",\"firstRun\":false},"}) {
+            Verdict v = checked(shaped("", baseline));
+            assertEquals(ShellMachineCheck.PARTIAL, v.word);
+            assertEquals("Machine checked just now: unchanged since it was installed, nothing reviewed yet", v.line);
+        }
+        Verdict n = checked(shaped(",\"newlyBaselined\":[\"tcc.system\"]", "\"baseline\":{\"createdAt\":\"a\",\"updatedAt\":\"b\"},"));
+        assertEquals(ShellMachineCheck.PARTIAL, n.word);
+        assertEquals("Machine checked just now: no change found, 1 check not reviewed yet", n.line);
+    }
+
+    @Test
+    public void checksNeverReviewedAreSaidBesideWhateverElseTheReportSays() throws Exception {
+        String reviewed = "\"baseline\":{\"createdAt\":\"a\",\"updatedAt\":\"b\"},";
+        String two = ",\"newlyBaselined\":[\"tcc.system\",\"btm\"]";
+        assertEquals("Machine checked just now: nothing changed in the checks that ran, 1 check could not run, 2 checks not reviewed yet",
+                checked(shaped(two, reviewed + "\"checksFailed\":[{\"check\":\"c0\"}],")).line);
+        // Nothing reviewed at all says it once, without a count of every check.
+        assertEquals("Machine checked just now: unchanged since it was installed, nothing reviewed yet",
+                checked(shaped(two, "\"baseline\":{\"createdAt\":\"t\",\"updatedAt\":\"t\"},")).line);
+    }
+
+    @Test
+    public void aShortenedReportIsNeverTheAllClear() throws Exception {
+        for (String t : new String[] {"true", "\"facts left out\"", "{\"facts\":12}", "1"}) {
+            Verdict v = checked(shaped("", "\"truncated\":" + t + ","));
+            assertEquals(ShellMachineCheck.PARTIAL, v.word);
+            assertEquals("Machine checked just now: no change found, report shortened", v.line);
+        }
+        for (String t : new String[] {"false", "null"}) {
+            assertEquals(ShellMachineCheck.UNCHANGED, checked(shaped("", "\"truncated\":" + t + ",")).word);
+        }
+        assertEquals("Machine: 1 change since you approved (checked just now, 1 check not reviewed yet, report shortened)",
+                checked(("{\"counter\":1,\"diff\":{\"changes\":[{\"id\":\"x\"}],\"newlyBaselined\":[\"btm\"]},\"format\":\"wp-integrity-report/1\","
+                        + "\"truncated\":true,\"timeUnix\":" + NOW + "}").getBytes(StandardCharsets.UTF_8)).line);
+    }
+
+    @Test
+    public void aMissingReportSaysMoreOnlyForAKeyThatHadOneBefore() {
+        assertEquals("No machine report given", ShellMachineCheck.noneGivenLine(null));
+        assertEquals("No machine report given, though this key's approvals had one before", ShellMachineCheck.noneGivenLine("aaaaaaaa-1111"));
+    }
+
+    @Test
+    public void aBaselinedCheckThatWasNotComparedIsPartial() throws Exception {
+        Verdict v = checked(shaped(",\"notCompared\":[\"gone\"]", "\"checksFailed\":[],"));
+        assertEquals(ShellMachineCheck.PARTIAL, v.word);
+        assertEquals(1, v.checksFailed);
+        // Named in both lists: one check, not two.
+        assertEquals(1, checked(shaped(",\"notCompared\":[\"c0\"]", "\"checksFailed\":[{\"check\":\"c0\"}],")).checksFailed);
+    }
+
+    @Test
+    public void theChangeCountStaysWhenTheReportIsTooOldOrReplayed() throws Exception {
+        String old = envelope(report(6, NOW - 40 * 60, 2, 0), key);
+        assertEquals("No fresh machine report (40 min); the last one had 2 changes", ShellMachineCheck.check(old, spki, 0, NOW).line);
+        assertEquals("No fresh machine report (an older one was handed in); that older one had 2 changes",
+                ShellMachineCheck.check(old, spki, 7, NOW).line);
+    }
+
+    @Test
+    public void aHostNameCannotAddLines() {
+        assertEquals("a b c d", ShellMachineCheck.cleanName("a\u2028b\u0085c\u00a0\u200bd"));
+    }
+
+    @Test
+    public void aPinStartsAtTheCounterOfTheReportItWasMadeWith() throws Exception {
+        String a = envelope(report(100, NOW, 0, 0), key);
+        assertEquals(100, ShellMachineCheck.signedCounter(a, spki));
+        assertEquals(-1, ShellMachineCheck.signedCounter(a, b64(otherKey.getPublic().getEncoded())));
+        assertEquals(ShellMachineCheck.REPLAY, ShellMachineCheck.check(envelope(report(99, NOW, 0, 0), key), spki,
+                ShellMachineCheck.signedCounter(a, spki), NOW).word);
+    }
+
+    @Test
+    public void aSheetThatApprovesNothingCarriesOnlyARealProblem() throws Exception {
+        assertTrue(ShellMachineCheck.unrelatedSheet("wrap", "waterplane.applock"));
+        assertTrue(ShellMachineCheck.unrelatedSheet("unwrap", "waterplane.tokens"));
+        assertTrue(ShellMachineCheck.unrelatedSheet("authenticate", null));
+        assertFalse(ShellMachineCheck.unrelatedSheet("unwrap", "some-extension:abc:a"));
+        assertFalse(ShellMachineCheck.realProblem(ShellMachineCheck.check(null, spki, 0, NOW)));
+        assertFalse(ShellMachineCheck.realProblem(ShellMachineCheck.check(null, null, 0, NOW)));
+        assertFalse(ShellMachineCheck.realProblem(checked(report(1, NOW, 0, 0))));
+        assertFalse(ShellMachineCheck.realProblem(checked(report(1, NOW - 3600, 0, 0))));
+        assertTrue(ShellMachineCheck.realProblem(checked(report(1, NOW, 1, 0))));
+        assertTrue(ShellMachineCheck.realProblem(checked(report(1, NOW - 3600, 1, 0))));
+        assertTrue(ShellMachineCheck.realProblem(ShellMachineCheck.check(envelope(report(1, NOW, 0, 0), otherKey), spki, 0, NOW)));
+    }
+
+    @Test
+    public void aVaultKeysOtherMachineIsNamed() throws Exception {
+        assertTrue(ShellMachineCheck.verified(checked(report(1, NOW, 0, 0))));
+        assertFalse(ShellMachineCheck.verified(ShellMachineCheck.check(envelope(report(1, NOW, 0, 0), otherKey), spki, 0, NOW)));
+        assertEquals("Not the machine this key's approvals showed before (studio)", ShellMachineCheck.otherThanBefore("studio"));
+    }
+
+    @Test
+    public void pinningAndRemovingAKeyAreSaidForAWeek() {
+        java.util.Map<String, Object> pins = new java.util.HashMap<>();
+        pins.put("spki.a1", "k");
+        pins.put("first", NOW - 7200);
+        assertEquals("Watcher key pinned 2 h ago", ShellMachineCheck.pinNotes(pins, NOW));
+        assertFalse(ShellMachineCheck.removedRecently(pins, NOW));
+        pins.clear();
+        pins.put("removed.a1", NOW - 600);
+        pins.put("removedName.a1", "studio");
+        assertEquals("Watcher key for studio removed 10 min ago", ShellMachineCheck.pinNotes(pins, NOW));
+        assertTrue(ShellMachineCheck.removedRecently(pins, NOW));
+        assertEquals(null, ShellMachineCheck.pinNotes(pins, NOW + 8 * 24 * 3600));
+        assertFalse(ShellMachineCheck.removedRecently(pins, NOW + 8 * 24 * 3600));
+        assertTrue(ShellMachineCheck.unpinDescription("375fb99eafb35afd00", "studio").startsWith("Machine: studio\n\nFingerprint:"));
+    }
+
+    @Test
+    public void aThrownCheckStillSaysSoWhenAKeyIsPinned() {
+        assertEquals("Machine report unreadable", ShellMachineCheck.lineAfterFailure(java.util.Collections.singletonMap("spki.a1", "k")));
+        assertEquals(null, ShellMachineCheck.lineAfterFailure(java.util.Collections.<String, Object>emptyMap()));
     }
 
     @Test
@@ -268,7 +448,11 @@ public class ShellMachineCheckTest {
         String fp = (String) vectors().get("fingerprint");
         String d = ShellMachineCheck.pinDescription(fp, null);
         assertTrue(d.contains("375f b99e afb3 5afd"));
-        assertTrue(d.contains("off the machine"));
+        // The desktop can change every waterplane screen: the sheet names a way past it.
+        assertTrue(d.contains("over your phone's own SSH app"));
+        // A replaced or second key asks for the PIN, so the sheet names no gesture.
+        assertTrue(d.contains("Continue only if they all match."));
+        assertFalse(d.contains("Use your fingerprint"));
         assertTrue(ShellMachineCheck.pinDescription(fp, fp).contains("replaces the key pinned for this machine, which starts 375f b99e afb3 5afd"));
         assertEquals("Pin the machine watcher's key?", ShellMachineCheck.pinTitle(false));
     }

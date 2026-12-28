@@ -5,11 +5,11 @@
  * the rows the phone draws. The phone never runs plugin code: every control
  * here is the app's own, drawn from a declaration.
  */
-import { BRAND, cleanPluginValue, pluginMaturity, updatesDue } from "@waterplane/shared";
+import { BRAND, cleanPluginValue, pluginMaturity, updatesDue, waitDays } from "@waterplane/shared";
 import { agoText } from "../../format.ts";
 import { LS, lsJson, lsSetJson } from "../../storage.ts";
 import type {
-  CatalogEntry, InstalledPlugin, SelfUpdateInfo, UpdateDue, UpdatesRestart, UpdatesStatus, UpdatesTarget,
+  CatalogEntry, InstalledPlugin, SelfUpdateInfo, UpdateDue, UpdateWaiting, UpdatesRestart, UpdatesStatus, UpdatesTarget,
   DecisionLogEntry, PluginActionDef, PluginBadge, PluginField, PluginToggleDef, PluginValue, PluginView, SessionInfo,
 } from "@waterplane/shared";
 
@@ -384,7 +384,10 @@ export function selfView(self: SelfUpdateInfo, status: UpdatesStatus | null): Se
   const due = !!d;
   const to = d && d.kind === "self" ? d.latest : null;
   return {
-    headline: to ? (self.mode === "checkout" ? `${self.current} · ${to}` : `${self.current} → ${to}`) : `${self.current} · up to date`,
+    // Something newer waits: neither an update nor "up to date"; `waitingView`'s line under it says what and until when.
+    // A checkout whose branch was not read (yet) claims nothing either.
+    headline: to ? (self.mode === "checkout" ? `${self.current} · ${to}` : `${self.current} → ${to}`)
+      : self.waiting || (self.mode === "checkout" && self.behind === undefined) ? self.current : `${self.current} · up to date`,
     notes: self.notes ? self.notes : null,
     showUpdate: self.canApply && due,
     showRollback: self.canApply && !!self.rollbackTo,
@@ -395,6 +398,20 @@ export function selfView(self: SelfUpdateInfo, status: UpdatesStatus | null): Se
     caveat: self.canApply && due ? self.caveat ?? null : null,
   };
 }
+
+// ── a version that waits (`UpdatesStatus.wait`) ──────────────────────────────
+
+/** `named` = it has a name of its own (a version, a tag); commits do not. `when` writes a moment the person's way. */
+export function waitingView(w: UpdateWaiting, o: { days: number; named: boolean; when: (ts: number) => string }): { line: string; button: string | null } {
+  const button = !w.id ? null : o.named ? `update to ${w.latest} now` : "update to the newest now";
+  if (w.readyAt === undefined) return { line: `${w.latest}: its ${waitDays(o.days)} start with the next check.`, button };
+  const ready = o.when(w.readyAt), next = w.nextAt === undefined ? null : o.when(w.nextAt);
+  if (next === null) return { line: `${w.latest}: waiting until ${ready}.`, button };
+  return { line: o.named ? `${w.latest}: waiting until ${ready}. The version before it is offered on ${next}.` : `${w.latest}: some are offered on ${next}, all of them on ${ready}.`, button };
+}
+
+/** What a confirm adds when the wait is skipped. */
+const skips = (days: number | undefined): string => (days ? ` It skips the ${waitDays(days)} a new version waits here, so a problem with it may not have been noticed yet.` : "");
 
 // ── confirms ─────────────────────────────────────────────────────────────────
 
@@ -416,19 +433,19 @@ export function installConfirm(o: { name: string; ref: string | null; commit?: s
   return `Install ${[o.name, o.ref].filter(Boolean).join(" ")}${c ? ` (commit ${c})` : ""} from ${w.from} on ${o.desktop}?${w.not} ${FULL_ACCESS}`;
 }
 
-export function updatePluginConfirm(o: { name: string; from: string | undefined; to: string; desktop: string; fromOrg?: boolean; url?: string }): string {
+export function updatePluginConfirm(o: { name: string; from: string | undefined; to: string; desktop: string; fromOrg?: boolean; url?: string; skipDays?: number }): string {
   const w = origin(o);
-  return `Update ${o.name}${o.from ? ` from ${o.from}` : ""} to ${o.to} from ${w.from} on ${o.desktop}?${w.not} ${FULL_ACCESS}`;
+  return `Update ${o.name}${o.from ? ` from ${o.from}` : ""} to ${o.to} from ${w.from} on ${o.desktop}?${w.not}${skips(o.skipDays)} ${FULL_ACCESS}`;
 }
 
 export function urlConfirm(o: { url: string; desktop: string }): string {
   return `Install the plugin at ${o.url} on ${o.desktop}? Not from ${ORG}. ${FULL_ACCESS}`;
 }
 
-export function selfConfirm(o: { desktop: string; current: string; to: string; mode?: SelfUpdateInfo["mode"] }): string {
-  if (o.mode === "checkout") return `Pull ${o.to} into ${o.desktop}'s checkout? It runs npm ci and a build (a few minutes), then the desktop restarts; sessions keep running.`;
+export function selfConfirm(o: { desktop: string; current: string; to: string; mode?: SelfUpdateInfo["mode"]; skipDays?: number }): string {
+  if (o.mode === "checkout") return `Pull ${o.to} into ${o.desktop}'s checkout?${skips(o.skipDays)} It runs npm ci and a build (a few minutes), then the desktop restarts; sessions keep running.`;
   const via = o.mode === "npm" ? " with npm" : "";
-  return `Update ${o.desktop} from ${o.current} to ${o.to}${via}? The desktop restarts; sessions keep running.`;
+  return `Update ${o.desktop} from ${o.current} to ${o.to}${via}?${skips(o.skipDays)} The desktop restarts; sessions keep running.`;
 }
 
 export function rollbackConfirm(o: { desktop: string; current: string; to: string; stateAt?: number }): string {
@@ -572,4 +589,9 @@ export function cacheLiveList(list: readonly Pick<PluginView, "manifest" | "enab
   if (prev && sameList(prev, slim)) return prev;
   lsSetJson(LS.pluginList, slim);
   return slim;
+}
+
+/** The switches asked of the desktop whose pushed state does not show the wanted value yet (R-ui-149). */
+export function unanswered(asked: Readonly<Record<string, boolean>>, isOn: (key: string) => boolean): Record<string, boolean> {
+  return Object.fromEntries(Object.entries(asked).filter(([key, want]) => isOn(key) !== want));
 }

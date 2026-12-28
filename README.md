@@ -68,8 +68,8 @@ Two more things I was not at ease with:
   vault makes the attacker's work harder, not impossible.
 - **Remote desktop to a Mac from a phone is miserable.** Every solution I tried was. It was
   surprisingly easy to let Claude build an alternative into waterplane that is actually usable from
-  a phone: the [live desktop view](packages/extensions/desktop/README.md), experimental, macOS and Windows,
-  off by default.
+  a phone: the [live desktop view](packages/extensions/desktop/README.md), experimental, macOS, Linux
+  (GNOME) and Windows, off by default.
 <!-- /site:why -->
 
 <!-- site:desk -->
@@ -256,6 +256,28 @@ and the marked-up image goes back into the prompt (it lands in `.claude/inbox/`)
 of text to point Claude at it.
 <!-- /site:outbox -->
 
+<!-- site:listen -->
+### Have the answer read to you
+
+<a href="https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4"><img src="docs/media/read-aloud.gif" width="270" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></a>
+
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), without sound.*
+
+Tap the headphones on an answer and your desktop reads it to you. A long answer starts as a short
+spoken summary: the main point first, then the question Claude asks you, word for word. Or hear it as
+it is written, or reworded for listening, from whichever paragraph you like. A strip at the top of
+every screen keeps pause and back in reach, and opening the microphone pauses the reading, so you
+can listen and then answer by voice.
+
+The voice is Kyutai's [Pocket TTS](https://github.com/kyutai-labs/pocket-tts), and it runs on your
+desktop: one tap downloads it (about 233 MB), with 19 voices to choose from, no account and no speech
+service. Kokoro, or another speech server on your desktop, can read instead. A summary is an extra model call.
+It goes to the assistant the session already runs on, which for a Claude session means Claude Haiku, or
+always to a model on your desktop if you choose one. Before the first one, the player says who writes
+it, where the text goes and what it costs, and sends nothing until you agree. Beta, English only. You
+can switch it off under Settings › Plugins.
+<!-- /site:listen -->
+
 <!-- site:limit -->
 ### When the usage limit hits, it carries on
 
@@ -351,7 +373,8 @@ each new APK of your app by itself.
 | --- | --- |
 | Drive | Every slash command (built in and your own `.claude/commands`), plan and trust prompts, `/btw`: it is the CLI. |
 | Drive | Push-to-talk dictation. The desktop transcribes it with whisper.cpp when installed (no audio leaves your machine); otherwise the phone's speech recogniser. |
-| Drive | Fork a session from any turn; fan out one prompt to several repos, a fresh session in each. |
+| Drive | Answers read out loud by a voice on your desktop (Pocket TTS or Kokoro): a short summary, as written, or reworded. Beta. |
+| Drive | Fork a session from any turn; fan out one prompt to several repos, a fresh session in each, plus one lead session that follows and steers them for you. |
 | Drive | Model, effort and permission mode per session. Approval-free modes ask for an explicit confirmation. |
 | Drive | Sessions on any repo, worktree or branch; sessions started in your own terminal are listed too. Every session runs inside tmux, so it survives a host restart or an update live. |
 | Away | Backlog items that fire when a session goes quiet, in one session or each in its own worktree. |

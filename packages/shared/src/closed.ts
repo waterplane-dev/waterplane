@@ -9,7 +9,7 @@
  */
 import type { ClosedSession, SessionOrigin, SessionOriginKind, ClosedBy } from "./wire/session.js";
 import type { Intent } from "./intent.js";
-import { ORIGIN_AGENT, ORIGIN_SCHEDULE_PREFIX, isFanoutRow } from "./intent.js";
+import { ORIGIN_AGENT, ORIGIN_FANOUT_LEAD, ORIGIN_SCHEDULE_PREFIX, isFanoutRow } from "./intent.js";
 import { itemHeadline } from "./naming.js";
 
 /** Longest string a closed row carries in any one field. */
@@ -40,6 +40,7 @@ export function sessionOriginOfIntent(i: Pick<Intent, "id" | "origin" | "trigger
     kind, itemId: i.id, ...(label ? { itemLabel: label } : {}),
     ...(i.startedBy === "hand" ? { byHand: true as const } : {}),
     ...(i.trigger?.kind === "after" ? { chained: true as const } : {}),
+    ...(i.origin === ORIGIN_FANOUT_LEAD ? { lead: true as const } : {}),
   };
 }
 

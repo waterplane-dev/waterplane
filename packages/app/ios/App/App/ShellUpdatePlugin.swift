@@ -27,12 +27,14 @@ import Capacitor
  *     .writeFile({id, path, dataBase64})
  *     .finishBundle({id, signed?, sig?})    → {path}
  *     .stage({id, force?})   .applyNow({id, force?})   .revertToBuiltIn()
- *     .pinUpdateKey({hostId, name, key})    → {pinned}      (native confirm only)
+ *     .pinUpdateKey({hostId, name, key, address?})
+ *                                           → {pinned:true} | {pinned:false, said:"no"|"later"}   (native confirm only)
  *     .forgetUpdateKey({hostId, name})      → {forgotten}   (native confirm only)
  * </pre>
  *
  * **Nothing the page says is taken on trust.** A desktop's right to update this app is
- * a key a person pinned in a native alert (700 ms tap guard), and a bundle counts only
+ * a key a person allowed in a native alert (700 ms tap guard); every one after the first
+ * ever, a changed key included, also takes the phone's owner. A bundle counts only
  * once its ECDSA P-256 signature, build id, `gen` and exact file set check out against
  * that pin. Verified at every door: `finishBundle` before the rename, `stage` and
  * `applyNow` again from the `signed`/`sig` kept beside the bundle, and at every launch
@@ -517,14 +519,25 @@ enum ShellUpdatePins {
     typealias Refused = ShellBundleVerify.Refused
 
     struct Pin: Equatable { let hostId: String; let key: String; let gen: Int64 }
-    enum Ask { case alreadyPinned, firstKey, keyChanged }
+    enum Ask {
+        case alreadyPinned, firstDesktop, anotherDesktop, keyChanged
+        /// The yes counts only with the phone's owner proven, by face, finger or passcode.
+        var owner: Bool { self == .anotherDesktop || self == .keyChanged }
+    }
     struct Stored { let signed: String; let sig: String }
 
     /// A store that exists but cannot be read stands for one row matching no desktop: no pin
     /// is empty, so nothing unsigned passes, and nothing verifies against it either.
     private static let UNREADABLE = ""
     static let unreadable = [Pin(hostId: UNREADABLE, key: UNREADABLE, gen: 0)]
-    private static let NAME_MAX = 60
+    /// One line of an alert, quotes included.
+    private static let NAME_MAX = 40
+    /// No script needs more on one letter, and a tower of them is drawn over the lines beside it.
+    private static let MARKS_MAX = 3
+    /// The alert puts the name in quotes, so the name has none of its own.
+    private static let DOUBLE_QUOTES = Set("\"\u{ab}\u{bb}\u{201c}\u{201d}\u{201e}\u{201f}\u{2033}\u{2036}\u{275d}\u{275e}\u{301d}\u{301e}\u{301f}\u{ff02}".unicodeScalars)
+    /// A full host name (253) and a port.
+    private static let ADDRESS_MAX = 260
 
     static func parse(_ json: String?) -> [Pin] {
         guard let json, !json.isEmpty else { return [] }
@@ -546,24 +559,37 @@ enum ShellUpdatePins {
 
     static func real(_ pins: [Pin]) -> [Pin] { pins.filter { $0.hostId != UNREADABLE } }
 
-    static func ask(_ pins: [Pin], _ hostId: String, _ key: String) -> Ask {
+    /// Over the stored text, not the rows: an emptied list has no rows either, and is not a
+    /// first time. Nil: no desktop was ever allowed here.
+    static func ask(_ store: String?, _ hostId: String, _ key: String) -> Ask {
         var host = false
-        for p in pins where p.hostId == hostId {
+        for p in parse(store) where p.hostId == hostId {
             if p.key == key { return .alreadyPinned }
             host = true
         }
-        return host ? .keyChanged : .firstKey
+        if host { return .keyChanged }
+        return (store ?? "").isEmpty ? .firstDesktop : .anotherDesktop
     }
 
-    static func accept(_ pins: [Pin], _ hostId: String, _ key: String) -> [Pin] {
-        if ask(pins, hostId, key) == .alreadyPinned { return pins }
-        return forget(real(pins), hostId) + [Pin(hostId: hostId, key: key, gen: 0)]
+    /// The text to store after a yes, or nil where that yes is not enough. Judged at the moment
+    /// of writing: page code picks when it asks, so a question put before another desktop was
+    /// allowed must not be the answer to the one that would be put now.
+    static func accept(_ store: String?, _ hostId: String, _ key: String, answered: Ask, owner: Bool) -> String? {
+        let now = ask(store, hostId, key)
+        if now == .alreadyPinned { return store }
+        guard now == answered, owner || !now.owner else { return nil }
+        return serialize(forget(real(parse(store)), hostId) + [Pin(hostId: hostId, key: key, gen: 0)])
     }
 
     static func forget(_ pins: [Pin], _ hostId: String) -> [Pin] { pins.filter { $0.hostId != hostId } }
 
-    static func raise(_ pins: [Pin], _ hostId: String, _ gen: Int64) -> [Pin] {
-        pins.map { $0.hostId == hostId && $0.gen < gen ? Pin(hostId: $0.hostId, key: $0.key, gen: gen) : $0 }
+    /// Never lowers. `judged`: the rows the bundle was verified against. A key allowed for that
+    /// desktop since then is not the one that signed it, and starts at its own 0.
+    static func raise(_ pins: [Pin], judged: [Pin], _ hostId: String, _ gen: Int64) -> [Pin] {
+        pins.map { p in
+            let lift = p.hostId == hostId && p.gen < gen && judged.contains { $0.hostId == hostId && $0.key == p.key }
+            return lift ? Pin(hostId: p.hostId, key: p.key, gen: gen) : p
+        }
     }
 
     static func highWater(_ pins: [Pin], _ hostId: String) -> Int64 {
@@ -571,27 +597,24 @@ enum ShellUpdatePins {
     }
 
     // ── the gate ─────────────────────────────────────────────────────────
-    /// `finishBundle`. Unlike Android there is no legacy acceptance: with no pin at all nothing is
-    /// taken, signed or not, until a desktop is paired and its key pinned. (The `nil` return of an
-    /// unsigned admit is therefore never produced here.)
-    static func admit(_ pins: [Pin], _ id: String, _ signed: String?, _ sig: String?, _ dir: URL) throws -> Manifest? {
-        if pins.isEmpty {
-            throw Refused(ShellBundleVerify.PIN_FIRST,
-                          "this phone takes no update until a desktop is paired and its key pinned: pair with the desktop first")
-        }
+    /// `finishBundle`. With no pin at all nothing is taken, signed or not, until a person
+    /// allowed a desktop to send updates.
+    static func admit(_ pins: [Pin], _ id: String, _ signed: String?, _ sig: String?, _ dir: URL) throws -> Manifest {
+        if pins.isEmpty { throw nobodyAllowed }
         guard let signed else {
             throw Refused(ShellBundleVerify.UNSIGNED,
-                          "this bundle is not signed and this phone only takes signed updates: update the desktop")
+                          "this bundle is not signed and this phone only takes signed updates")
         }
         return try verified(pins, id, signed, sig, dir, checkGen: true)
     }
 
+    private static var nobodyAllowed: Refused {
+        Refused(ShellBundleVerify.PIN_FIRST, "this phone takes no update until a desktop was allowed to send one")
+    }
+
     /// `stage` / `applyNow`: from what was kept beside the bundle.
     static func recheck(_ pins: [Pin], _ id: String, _ stored: Stored?, _ dir: URL) throws {
-        if pins.isEmpty {
-            throw Refused(ShellBundleVerify.PIN_FIRST,
-                          "this phone takes no update until a desktop is paired and its key pinned: pair with the desktop first")
-        }
+        if pins.isEmpty { throw nobodyAllowed }
         guard let stored else {
             throw Refused(ShellBundleVerify.NOT_VERIFIED,
                           "this phone has no verified signature for that bundle: it has to be downloaded again")
@@ -638,44 +661,84 @@ enum ShellUpdatePins {
     }
 
     // ── what the alerts say ──────────────────────────────────────────────
-    /// The page names the desktop; keep only printable text, at most 60 characters.
+    /// The desktop's name as an alert may print it: `ShellUpdatePins.java` says why, and
+    /// `update-ask-words.json` holds both to the same answers.
     static func safeName(_ name: String?, _ hostId: String) -> String {
         var out = String.UnicodeScalarView()
         var kept = 0
-        for c in (name ?? "").unicodeScalars where kept < NAME_MAX {
+        var marks = 0
+        for scalar in (name ?? "").unicodeScalars where kept < NAME_MAX {
+            var c = scalar
+            var mark = false
             switch c.properties.generalCategory {
             case .control, .format, .surrogate, .privateUse, .unassigned, .lineSeparator, .paragraphSeparator:
                 continue
-            default:
-                out.append(c)
-                kept += 1
+            case .spaceSeparator: c = " "
+            case .nonspacingMark, .enclosingMark: mark = true
+            default: break
             }
+            if DOUBLE_QUOTES.contains(c) { continue }
+            if c == " " && (out.last ?? " ") == " " { continue }
+            marks = mark ? marks + 1 : 0
+            if marks > MARKS_MAX { continue }
+            out.append(c)
+            kept += 1
         }
         let t = String(out).trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? hostId : t
     }
 
-    static func pinWords(_ ask: Ask, _ name: String, _ key: String) -> [String] {
+    /// The address the phone dials, or "" for text that is not one. Page code sends it like the
+    /// name, so it is only what an honest page adds: a desktop picks its own name and not where
+    /// the phone reaches it.
+    static func safeAddress(_ address: String?) -> String {
+        let s = Array((address ?? "").utf8)
+        let ok = s.count <= ADDRESS_MAX && s.allSatisfy { c in
+            (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
+                || c == 0x2d || c == 0x2e || c == 0x3a || c == 0x5b || c == 0x5d || c == 0x5f   // - . : [ ] _
+        }
+        return ok ? address ?? "" : ""
+    }
+
+    /// Title, message, yes, no: word for word `ShellUpdatePins.java`'s (`update-ask-words.json`
+    /// holds both to it). `address` is `safeAddress`'s.
+    static func pinWords(_ ask: Ask, _ name: String, _ address: String, _ key: String) -> [String] {
+        let who = "\"\(name)\"\nAddress: \(address.isEmpty ? "not given" : address)\n\n"
         let print = ShellBundleVerify.grouped(ShellBundleVerify.fingerprint(key) ?? "")
         if ask == .keyChanged {
             return ["This desktop's update key changed",
-                    "\"\(name)\" now signs its updates with a different key. A reinstalled desktop does this, "
+                    who + "It now signs its updates with a different key. A desktop that was set up again does this, "
                     + "and so does one pretending to be it.\n\n"
-                    + "If you allow it, this desktop will be able to update this app with the new key, "
-                    + "and the old key stops working.\n\n"
+                    + "If you allow the new key, the old one stops working, and what this desktop sends "
+                    + "can read the sign-ins of every desktop saved in this app.\n\n"
+                    + "If you keep the old key, the app will not ask again. You can still allow the new one "
+                    + "in Settings, under \"app version\".\n\n"
                     + "New key fingerprint:\n\(print)",
                     "Allow new key", "Keep old key"]
         }
         return ["Let this desktop update the app?",
-                "\"\(name)\": this desktop will be able to update this app, and what it sends will run "
-                + "here as the app.\n\nKey fingerprint:\n\(print)",
-                "Allow", "Not now"]
+                who + "A desktop that may update the app runs its own code in here, and that code can read the "
+                + "sign-ins of every desktop saved in this app.\n\n"
+                + (ask == .anotherDesktop
+                    ? "If another desktop already updates the app, this one does not need to.\n\n" : "")
+                + "If you say no, the app will not ask again. You can still allow it in Settings, "
+                + "under \"app version\".\n\n"
+                + "Key fingerprint:\n\(print)",
+                "Allow", "Don't allow"]
     }
 
+    /// The system sheet's one line, after the alert's yes. Face ID shows none: the alert said it all.
+    static func ownerReason(_ ask: Ask, _ name: String, _ address: String) -> String {
+        let desktop = address.isEmpty ? name : "\(name) (\(address))"
+        return ask == .keyChanged ? "allow the new update key of \(desktop)" : "let \(desktop) update this app"
+    }
+
+    /// `last`: no desktop stays that may update the app.
     static func forgetWords(_ name: String, last: Bool) -> [String] {
         ["Forget this desktop's update key?",
-         "\"\(name)\" will no longer be able to update this app."
-         + (last ? "\n\nIt is the last key here: updates stop until a desktop is paired and its key pinned again." : ""),
+         "\"\(name)\" will no longer be able to update this app. If the build running now came from it, "
+         + "the app restarts on the build inside it."
+         + (last ? "\n\nNo other desktop is allowed to, so the app takes no updates until you allow one again." : ""),
          "Forget", "Keep"]
     }
 
@@ -808,32 +871,47 @@ enum ShellUpdateBoot {
     // ── pins ─────────────────────────────────────────────────────────────
     static let pinLock = NSLock()
 
-    /// No file: no pins. A file that exists but cannot be read (before first unlock,
-    /// corrupt): `unreadable`, which refuses everything rather than allowing unsigned.
-    static func pins() -> [ShellUpdatePins.Pin] {
+    static func pins() -> [ShellUpdatePins.Pin] { ShellUpdatePins.parse(pinStore()) }
+
+    /// The pin store as text: `ShellUpdatePins.ask` tells an emptied one from none.
+    static func pinStore() -> String? {
         pinLock.lock(); defer { pinLock.unlock() }
-        return readPins()
+        return readPinStore()
     }
 
-    private static func readPins() -> [ShellUpdatePins.Pin] {
+    /// No file: nil, nobody was ever allowed. A file that exists but cannot be read (before
+    /// first unlock, corrupt, empty): text `parse` calls unreadable, which refuses everything.
+    private static func readPinStore() -> String? {
+        let unreadable = "unreadable"
         var st = stat()
-        if lstat(pinsFile.path, &st) != 0 { return errno == ENOENT ? [] : ShellUpdatePins.unreadable }
-        guard let data = try? Data(contentsOf: pinsFile), let text = String(data: data, encoding: .utf8) else {
-            return ShellUpdatePins.unreadable
-        }
-        let rows = ShellUpdatePins.parse(text)
-        return text.isEmpty ? ShellUpdatePins.unreadable : rows
+        if lstat(pinsFile.path, &st) != 0 { return errno == ENOENT ? nil : unreadable }
+        guard let data = try? Data(contentsOf: pinsFile), !data.isEmpty else { return unreadable }
+        return String(data: data, encoding: .utf8) ?? unreadable
     }
 
-    /// Read-modify-write under the lock; durable before it returns.
-    static func updatePins(_ change: ([ShellUpdatePins.Pin]) -> [ShellUpdatePins.Pin]) {
-        pinLock.lock(); defer { pinLock.unlock() }
-        let next = change(readPins())
+    /// Durable before it returns. True: it is on disk.
+    private static func writePinStore(_ text: String) -> Bool {
         do {
-            try ShellUpdateFiles.durableWrite(Data(ShellUpdatePins.serialize(next).utf8), to: pinsFile)
+            try ShellUpdateFiles.durableWrite(Data(text.utf8), to: pinsFile)
+            return true
         } catch {
             CAPLog.print("shell-update: could not save the update keys")
+            return false
         }
+    }
+
+    /// Read-modify-write under the lock.
+    static func updatePins(_ change: ([ShellUpdatePins.Pin]) -> [ShellUpdatePins.Pin]) {
+        pinLock.lock(); defer { pinLock.unlock() }
+        _ = writePinStore(ShellUpdatePins.serialize(change(ShellUpdatePins.parse(readPinStore()))))
+    }
+
+    /// Write a yes down, where `ShellUpdatePins.accept` finds it is enough for the store as it
+    /// is now. False: nothing was kept.
+    static func allow(_ hostId: String, _ key: String, answered: ShellUpdatePins.Ask, owner: Bool) -> Bool {
+        pinLock.lock(); defer { pinLock.unlock() }
+        guard let next = ShellUpdatePins.accept(readPinStore(), hostId, key, answered: answered, owner: owner) else { return false }
+        return writePinStore(next)
     }
 
     // ── the stored path ──────────────────────────────────────────────────
@@ -862,11 +940,9 @@ enum ShellUpdateBoot {
     /// Verify what Capacitor would serve for `path`. Anything unexpected is a no: the
     /// worst outcome is the bundle inside the app.
     static func servable(_ path: String) -> Bool {
-        let rows = pins()
-        if rows.isEmpty { return false }
         let id = idOf(path)
         guard ShellBundleVerify.goodBuildId(id) else { return false }
-        return ShellUpdatePins.servable(rows, id, ShellUpdatePins.readStored(manifestFile(id)), bundleDir(id))
+        return ShellUpdatePins.servable(pins(), id, ShellUpdatePins.readStored(manifestFile(id)), bundleDir(id))
     }
 
     /**
@@ -1001,9 +1077,14 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "forgetUpdateKey", returnType: CAPPluginReturnPromise),
     ]
 
-    /// A tap this soon after the alert is on screen cannot land on Allow: page code picks
-    /// the moment the alert opens and could put a button under the person's finger.
+    /// A tap this soon after the alert is on screen lands on neither button: page code picks
+    /// the moment the alert opens and could put a button under the person's finger, and it
+    /// keeps a refusal for good.
     private static let DIALOG_TAP_GUARD: TimeInterval = 0.7
+    /// From forgetting a desktop to leaving its code: time for the page to write the answer down.
+    private static let LEAVE_FORGOTTEN: TimeInterval = 1.5
+    /// `pinUpdateKey`'s refusal where the owner has to be proven and the phone has no passcode.
+    private static let NO_SCREEN_LOCK = "NO_SCREEN_LOCK"
     private static let BOOT_TICK: TimeInterval = 0.5
 
     /// Bumped per page load (main thread); `markHealthy` copies it into `healthyLoad`.
@@ -1012,6 +1093,8 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
     private var healthyLoad = -1
     /// The alert on screen, if any: one at a time, so a page cannot stack them. Main thread.
     private var asking: UIAlertController?
+    /// The owner is being asked for after an alert's yes: no other alert meanwhile. Main thread.
+    private var proving = false
 
     override public func load() {
         ShellUpdateBoot.ensureDirs()
@@ -1091,7 +1174,8 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
             "badBuild": ShellUpdateBoot.badBuild,
             "badReason": ShellUpdateBoot.badReason,
             "updateKeys": keys,
-            // iOS takes no update before a key is pinned (Android's legacy rule takes an unsigned one).
+            // No update before a desktop is allowed. A page reads its absence as an older Android
+            // shell, which takes an unsigned bundle while it holds no key.
             "requiresPin": true,
             // The shell's OWN version: the bundle updates over the air, the binary does not.
             "versionName": info["CFBundleShortVersionString"] as? String ?? "",
@@ -1147,10 +1231,11 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let signed = call.getString("signed")
         let sig = call.getString("sig")
-        let verified: ShellBundleVerify.Manifest?
+        let judged = ShellUpdateBoot.pins()
+        let verified: ShellBundleVerify.Manifest
         do {
-            verified = try ShellUpdatePins.admit(ShellUpdateBoot.pins(), id, signed, sig, part)
-            if verified != nil, let signed, let sig { try ShellUpdatePins.writeStored(kept, signed, sig) }
+            verified = try ShellUpdatePins.admit(judged, id, signed, sig, part)
+            if let signed, let sig { try ShellUpdatePins.writeStored(kept, signed, sig) }
         } catch let e as ShellBundleVerify.Refused {
             try? fm.removeItem(at: part)
             call.reject(e.words, e.code)
@@ -1160,7 +1245,6 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("cannot keep the bundle's signature", ShellBundleVerify.NOT_VERIFIED)
             return
         }
-        if verified == nil { try? fm.removeItem(at: kept) }   // an unsigned bundle replaces a signed one of this id
         try? fm.removeItem(at: dest)
         do {
             try fm.moveItem(at: part, to: dest)
@@ -1169,9 +1253,7 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("cannot finalise bundle")
             return
         }
-        if let m = verified {
-            ShellUpdateBoot.updatePins { ShellUpdatePins.raise($0, m.hostId, m.gen) }
-        }
+        ShellUpdateBoot.updatePins { ShellUpdatePins.raise($0, judged: judged, verified.hostId, verified.gen) }
         call.resolve(["path": dest.path])
     }
 
@@ -1220,26 +1302,59 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Back to the bundle inside the app: the manual twin of the boot watchdog.
     @objc func revertToBuiltIn(_ call: CAPPluginCall) {
+        call.resolve()
+        toBuiltIn()
+    }
+
+    private func toBuiltIn() {
         ShellUpdateBoot.setStoredPath(nil)
         ShellUpdateBoot.resetBootFails()
-        call.resolve()
         serve(ShellUpdateBoot.builtInPath)
     }
 
     // ── pins: only a person's tap writes these ───────────────────────────
+    /**
+     * Allow a desktop to update this app: keep its key. The first one ever takes a tap in the
+     * alert; each later one, a changed key included, also takes the phone's owner. Resolves
+     * `{pinned:true}`, or `{pinned:false, said}` with nothing stored: `said` is "no" only for a
+     * tap on the refusing button, an answer the page keeps for good, and "later" for the rest.
+     */
     @objc func pinUpdateKey(_ call: CAPPluginCall) {
         let hostId = call.getString("hostId")
         let key = call.getString("key")
         guard let hostId, let key, ShellBundleVerify.goodHostId(hostId), ShellBundleVerify.validKey(key) else {
             call.reject("that is not a desktop's update key", "BAD_KEY"); return
         }
-        let ask = ShellUpdatePins.ask(ShellUpdateBoot.pins(), hostId, key)
+        let ask = ShellUpdatePins.ask(ShellUpdateBoot.pinStore(), hostId, key)
         if ask == .alreadyPinned { call.resolve(["pinned": true]); return }
-        let name = ShellUpdatePins.safeName(call.getString("name"), hostId)
-        askPerson(ShellUpdatePins.pinWords(ask, name, key)) { yes in
-            if yes { ShellUpdateBoot.updatePins { ShellUpdatePins.accept($0, hostId, key) } }
-            call.resolve(["pinned": yes])
+        // The sheet, and its one busy latch, are the keystore plugin's.
+        let lock = ask.owner ? bridge?.plugin(withName: "ShellKeystore") as? ShellKeystorePlugin : nil
+        if ask.owner && !(lock?.canProveOwner() ?? false) {
+            call.reject("this phone has no passcode, and allowing one more desktop needs it", Self.NO_SCREEN_LOCK)
+            return
         }
+        let name = ShellUpdatePins.safeName(call.getString("name"), hostId)
+        let address = ShellUpdatePins.safeAddress(call.getString("address"))
+        let settle: (Bool) -> Void = { owner in
+            if ShellUpdateBoot.allow(hostId, key, answered: ask, owner: owner) {
+                call.resolve(["pinned": true])
+            } else {
+                Self.notPinned(call, .later)
+            }
+        }
+        askPerson(ShellUpdatePins.pinWords(ask, name, address, key)) { [weak self] said in
+            guard said == .yes else { Self.notPinned(call, said); return }
+            guard let lock else { settle(false); return }
+            self?.proving = true
+            lock.proveOwner(ShellUpdatePins.ownerReason(ask, name, address)) { owner in
+                self?.proving = false
+                if owner { settle(true) } else { Self.notPinned(call, .later) }
+            }
+        }
+    }
+
+    private static func notPinned(_ call: CAPPluginCall, _ said: Said) {
+        call.resolve(["pinned": false, "said": said == .no ? "no" : "later"])
     }
 
     @objc func forgetUpdateKey(_ call: CAPPluginCall) {
@@ -1249,45 +1364,71 @@ public class ShellUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
         let rows = ShellUpdateBoot.pins()
         if ShellUpdatePins.forget(rows, hostId).count == rows.count { call.resolve(["forgotten": true]); return }
         let name = ShellUpdatePins.safeName(call.getString("name"), hostId)
-        askPerson(ShellUpdatePins.forgetWords(name, last: rows.count == 1)) { yes in
-            if yes { ShellUpdateBoot.updatePins { ShellUpdatePins.forget($0, hostId) } }
-            call.resolve(["forgotten": yes])
+        askPerson(ShellUpdatePins.forgetWords(name, last: rows.count == 1)) { [weak self] said in
+            if said == .yes {
+                ShellUpdateBoot.updatePins { ShellUpdatePins.forget($0, hostId) }
+                self?.leaveForgotten()
+            }
+            call.resolve(["forgotten": said == .yes])
         }
     }
 
+    /// Back to the build inside the app where the launch check would now refuse the running one.
+    /// A question still open may allow the same desktop again, so this waits for its answer.
+    private func leaveForgotten() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.LEAVE_FORGOTTEN) { [weak self] in
+            guard let self else { return }
+            if self.asking != nil || self.proving { self.leaveForgotten(); return }
+            if let base = self.downloadedBase(), !ShellUpdateBoot.servable(base) { self.toBuiltIn() }
+        }
+    }
+
+    private enum Said { case yes, no, later }
+
     /**
-     * Put the question on screen. Answers exactly once: yes only from the Allow action,
-     * which is disabled until it has been on screen for 700 ms; no from the other action,
-     * from an alert that never made it on screen, from the app not being in front, or from
-     * another of these alerts already showing.
+     * Put the question on screen. Answers exactly once, on the main thread: yes and no only
+     * from their buttons, both disabled until the alert has been up for 700 ms; "later" from
+     * an alert that never made it on screen, from the app not being in front, or from another
+     * of these questions still open.
      *
      * @param words title, message, yes, no
      */
-    private func askPerson(_ words: [String], _ then: @escaping (Bool) -> Void) {
+    private func askPerson(_ words: [String], _ then: @escaping (Said) -> Void) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, UIApplication.shared.applicationState == .active, self.asking == nil,
-                  var top = self.bridge?.viewController else { then(false); return }
+            guard let self, UIApplication.shared.applicationState == .active, self.asking == nil, !self.proving,
+                  var top = self.bridge?.viewController else { then(.later); return }
             while let p = top.presentedViewController { top = p }
-            var said = false
+            var answered = false
             let alert = UIAlertController(title: words[0], message: words[1], preferredStyle: .alert)
-            let finish: (Bool) -> Void = { [weak self] yes in
-                guard !said else { return }
-                said = true
+            let finish: (Said) -> Void = { [weak self] said in
+                guard !answered else { return }
+                answered = true
                 self?.asking = nil
-                then(yes)
+                then(said)
             }
-            let allow = UIAlertAction(title: words[2], style: .default) { _ in finish(true) }
+            let allow = UIAlertAction(title: words[2], style: .default) { _ in finish(.yes) }
+            // Not `.cancel`: UIKit runs that one for Esc and VoiceOver's dismiss gesture too, and a no is kept.
+            let refuse = UIAlertAction(title: words[3], style: .default) { _ in finish(.no) }
             allow.isEnabled = false
-            alert.addAction(UIAlertAction(title: words[3], style: .cancel) { _ in finish(false) })
+            refuse.isEnabled = false
+            alert.addAction(refuse)
             alert.addAction(allow)
             self.asking = alert
             top.present(alert, animated: true) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + Self.DIALOG_TAP_GUARD) { allow.isEnabled = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.DIALOG_TAP_GUARD) {
+                    allow.isEnabled = true
+                    refuse.isEnabled = true
+                }
             }
-            // A presentation UIKit refused (another one mid-transition) never calls back.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                if !said && alert.presentingViewController == nil { finish(false) }
+            // UIKit tells nobody when it refused the alert (another one mid-transition) or closed it with
+            // the screen under it. Gone twice in a row, because a tap closes it just before its action runs.
+            func watch(_ gone: Int) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    if answered { return }
+                    if alert.presentingViewController != nil { watch(0) } else if gone == 0 { watch(1) } else { finish(.later) }
+                }
             }
+            watch(0)
         }
     }
 

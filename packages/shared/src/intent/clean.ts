@@ -211,6 +211,7 @@ export function cleanIntentRow(raw: unknown, now: number): Intent | null {
     followed: r.followed === true ? true : undefined,
     origin: str(r.origin).slice(0, 40) || undefined,
     groupId: str(r.groupId).slice(0, 64) || undefined,
+    noLead: r.noLead === true ? true : undefined,
   };
 }
 
@@ -532,7 +533,7 @@ export const INTENT_FIELD_WRITER = {
   headline: "post", headlineBy: "post", category: "post", categoryBy: "post",
   estimate: "post", value: "post", rescued: "post",
   cols: "post", rows: "post", budget: "post", replaceSessionId: "post",
-  origin: "post", groupId: "post",
+  origin: "post", groupId: "post", noLead: "post",
   // the host's
   pastBudget: "host", budgetPass: "host", leftoverOf: "host", handOrdered: "host",
   attempts: "host", state: "host", blockReason: "host", blockDetail: "host",

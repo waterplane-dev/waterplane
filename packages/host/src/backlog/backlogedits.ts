@@ -59,10 +59,10 @@ export function add(c: BacklogCore, text: string, repoDir: string, label?: strin
 
 /** Fire it now, whatever the ladder says — a person tapped it. Re-fires a
  *  settled item by returning it to the queue first. */
-export async function fire(c: BacklogCore, id: string): Promise<void> {
+export async function fire(c: BacklogCore, id: string): Promise<{ ok: boolean; reason?: string }> {
   const row = c.intents.get(id);
-  if (!row) return;
-  if (row.state === "starting" || row.state === "running") return;
+  if (!row) return { ok: false, reason: "that item is gone" };
+  if (row.state === "starting" || row.state === "running") return { ok: false, reason: "it is already running" };
   // `allowDone` because this button is the one place "run it again" is meant
   // about work that RAN — which is what `requeueFailed` refuses in words, and
   // what the bare `requeue()` now refuses too. The re-queue leaves a history
@@ -76,7 +76,7 @@ export async function fire(c: BacklogCore, id: string): Promise<void> {
   if (row.state === "done" || row.state === "failed" || row.state === "canceled") {
     c.intents.requeue(id, { allowDone: true, by: "run" });
   }
-  await c.intents.runNow(id);
+  return c.intents.runNow(id);
 }
 
 /** What `BacklogManager.update` may carry. */

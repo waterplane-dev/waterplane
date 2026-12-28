@@ -7,13 +7,16 @@
  * the grid slot — no randomness, so a repaint or a second watch never moves a reading. The first watch on a desk back-fills
  * the last two minutes so the line has a shape at once; a renewal sends only the slots since.
  */
-import { AGENT_STEPS, agentCountSteps, type AgentCountHistory, type AgentCountReading, type LocalRuntimeSample, type ReachOutageReport } from "@waterplane/shared";
+import { AGENT_STEPS, DICTATE_MODELS, agentCountSteps, type AgentCountHistory, type AgentCountReading, type DictateModels, type LocalRuntimeSample, type ReachOutageReport } from "@waterplane/shared";
 import type { Desk } from "./model.ts";
 
 const STEP_MS = 5_000;
 const BACKFILL = 24;
 const GB = 1024 ** 3;
 const MEM_TOTAL = 64 * GB;
+const CORES = 12;
+/** The demo Mac's one disk: 148 GB free, well over the strip's default limit, so the reading appears only once a visitor raises it. */
+const DISK = { name: "home", path: "/Users/demo", holds: ["home (~)", "repos (~/dev)"], totalBytes: 494 * GB, availBytes: 148 * GB };
 
 const sentUpTo = new WeakMap<Desk, number>();
 
@@ -29,6 +32,11 @@ export function machineSample(k: number): LocalRuntimeSample {
     memTotal: MEM_TOTAL,
     memFree: Math.round(avail),
     gpuPct: k % 7 === 0 ? 3 : 0,
+    sys: {
+      at: k * STEP_MS, uptimeSec: 6 * 86_400, cores: CORES,
+      loadavg: [cpu * CORES / 100, 0.24 * CORES, 0.22 * CORES],
+      disks: { at: k * STEP_MS, volumes: [DISK] },
+    },
   };
 }
 
@@ -40,6 +48,17 @@ export function machineSamples(desk: Desk, now: number): LocalRuntimeSample[] {
   const out: LocalRuntimeSample[] = [];
   for (let k = from; k <= last; k++) out.push(machineSample(k));
   return out;
+}
+
+/** The dictation models of the demo's desktop, as whisper-cli lists them: two on the desktop and the
+ *  largest one not there yet. `chosen` is what the visitor tapped in this run. */
+export function demoDictateModels(chosen: string | null): DictateModels {
+  const there = ["turbo-q8", "small"];
+  const options = DICTATE_MODELS.map((x) => ({
+    id: x.id, label: x.id, bytes: x.bytes, installed: there.includes(x.id),
+    autoPick: x.id === "turbo-q8", note: x.note,
+  })).sort((a, b) => Number(b.installed) - Number(a.installed));
+  return { engine: "whisper-cli", chosen, automatic: chosen === null, pinned: null, options };
 }
 
 /** The reach guard's log on the demo's Mac: a memory outage last night and a short internet drop this morning. */

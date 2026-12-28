@@ -75,7 +75,7 @@
 
 import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { cpus, homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { 
@@ -83,6 +83,7 @@ import {
   parseDictateTerms, wavFacts, whisperLang,
   type DictateAnswer, type DictateStatus, logTag, BRAND, envName } from "@waterplane/shared";
 import { pathHas } from "./claudebin.js";
+import { automaticCliFile, chosenCliFile, cliModelFiles, dictateChoice, WHISPERD_AUTOMATIC, whisperdOptions } from "./dictatechoice.js";
 import { env } from "./env.js";
 import { expandHome } from "./pathx.js";
 
@@ -100,25 +101,24 @@ export function binary(): string {
   return (env("WHISPER_BIN") || "").trim() || DEFAULT_BIN;
 }
 
+/** The model `WATERPLANE_WHISPER_MODEL` names, or null when it is not set. */
+export function cliPinned(): string | null {
+  return (env("WHISPER_MODEL") || "").trim() || null;
+}
+
 /** The model file, or null. An explicit `WATERPLANE_WHISPER_MODEL` is taken as said —
  *  including its absence, which is a misconfiguration worth naming rather than
- *  papering over with a scan that finds something else. */
+ *  papering over with a scan that finds something else. Without it: the model a
+ *  person chose while its file is there, else the automatic rule (`dictatechoice.ts`). */
 export function modelPath(): string | null {
-  const named = (env("WHISPER_MODEL") || "").trim();
+  const named = cliPinned();
   if (named) {
     const p = named.startsWith("~/") ? expandHome(named) : resolve(named);
     return existsSync(p) ? p : null;
   }
-  let names: string[];
-  try { names = readdirSync(modelDir()); } catch { return null; }
-  const ggml = names.filter((n) => n.startsWith("ggml-") && n.endsWith(".bin")).sort();
-  if (!ggml.length) return null;
-  // Prefer turbo, and the unquantized one of those: on a desktop the quality
-  // difference is free (both run in about a second) and this is the file a
-  // person dictating a paragraph of mixed German and English notices.
-  const turbo = ggml.filter((n) => n.includes("turbo"));
-  const pick = turbo.find((n) => !/q\d/.test(n)) || turbo[0] || ggml[0] || "";
-  return join(modelDir(), pick);
+  const files = cliModelFiles(modelDir());
+  const file = chosenCliFile(files) ?? automaticCliFile(files);
+  return file ? join(modelDir(), file) : null;
 }
 
 /** Where Homebrew puts binaries: a launchd daemon's PATH usually lacks both. */
@@ -172,7 +172,7 @@ export function dictateStatus(): DictateStatus {
   }
   const model = modelPath();
   if (!model) {
-    const named = (env("WHISPER_MODEL") || "").trim();
+    const named = cliPinned();
     return {
       available: false,
       reason: named
@@ -237,9 +237,20 @@ export function whisperdUrl(): string | null {
   return !v || /^(0|off|none|false|no)$/i.test(v) ? null : v.replace(/\/+$/, "");
 }
 
-/** The whisperd model a dictation asks for (`turbo`, `small`, …). */
+/** The model `WATERPLANE_WHISPERD_MODEL` names, or null when it is not set. */
+export function whisperdPinned(): string | null {
+  return (env("WHISPERD_MODEL") || "").trim() || null;
+}
+
+/** The whisperd model a dictation asks for (`turbo`, `small`, …): the host's setting,
+ *  else the one a person chose, else the automatic one. */
 export function whisperdModel(): string {
-  return (env("WHISPERD_MODEL") || "").trim() || "turbo";
+  return whisperdPinned() ?? dictateChoice("whisperd") ?? WHISPERD_AUTOMATIC;
+}
+
+/** Whether whisperd is running. */
+export async function whisperdUp(base: string): Promise<boolean> {
+  try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(500) })).ok; } catch { return false; }
 }
 
 /** Past this, a clip spans more than one whisper window (see the header). */
@@ -250,17 +261,15 @@ export function longClip(seconds: number): boolean { return seconds > LONG_CLIP_
  *  clip should go to `whisper-cli` instead (unreachable, busy, failing). */
 type DaemonAnswer = { text: string; model: string; noSpeech: boolean; language?: string; avgLogprob?: number } | { error: string };
 
-export async function viaWhisperd(
-  wav: Buffer, opts: { lang: string; prompt: string; seconds: number },
-): Promise<DaemonAnswer | null> {
-  const base = whisperdUrl();
-  if (!base) return null;
-  const q = new URLSearchParams({ model: whisperdModel(), lang: opts.lang });
+type ClipOpts = { lang: string; prompt: string; seconds: number };
+
+/** One clip to whisperd with one model; null when no answer came. */
+async function postClip(base: string, model: string, wav: Buffer, opts: ClipOpts): Promise<{ res: Response; body: any } | null> {
+  const q = new URLSearchParams({ model, lang: opts.lang });
   if (opts.prompt) q.set("prompt", opts.prompt);
   if (longClip(opts.seconds)) { q.set("timestamps", "1"); q.set("context", "0"); }
-  let res: Response;
   try {
-    res = await fetch(`${base}/v1/transcribe?${q}`, {
+    const res = await fetch(`${base}/v1/transcribe?${q}`, {
       method: "POST",
       body: wav,
       headers: { "content-type": "audio/wav" },
@@ -268,15 +277,28 @@ export async function viaWhisperd(
       // path it replaces.
       signal: AbortSignal.timeout(Math.round(20_000 + opts.seconds * 4_000)),
     });
+    return { res, body: await res.json().catch(() => null) };
   } catch {
-    return null; // not running, restarting, or too slow: the CLI answers.
+    return null;
   }
-  let body: any = null;
-  try { body = await res.json(); } catch { body = null; }
+}
+
+export async function viaWhisperd(wav: Buffer, opts: ClipOpts): Promise<DaemonAnswer | null> {
+  const base = whisperdUrl();
+  if (!base) return null;
+  let model = whisperdModel();
+  let said = await postClip(base, model, wav, opts);
+  // Chosen by a person and no longer on whisperd: the automatic model reads the clip.
+  if (said?.res.status === 404 && !whisperdPinned() && model !== WHISPERD_AUTOMATIC) {
+    model = WHISPERD_AUTOMATIC;
+    said = await postClip(base, model, wav, opts);
+  }
+  if (!said) return null; // not running, restarting, or too slow: the CLI answers.
+  const { res, body } = said;
   if (res.ok && body && typeof body.text === "string") {
     return {
       text: body.text,
-      model: typeof body.model_file === "string" ? body.model_file : `whisperd:${whisperdModel()}`,
+      model: typeof body.model_file === "string" ? body.model_file : `whisperd:${model}`,
       noSpeech: body.heard_no_speech === true,
       ...(typeof body.language === "string" && body.language ? { language: body.language } : {}),
       ...(typeof body.avg_logprob === "number" && Number.isFinite(body.avg_logprob) ? { avgLogprob: body.avg_logprob } : {}),
@@ -319,21 +341,19 @@ export async function keepDictation(wav: Buffer, answer: { text: string; ms: num
 }
 
 /**
- * Whether dictation can run, for the GET the phone asks before opening the
- * microphone: `dictateStatus()`, except that a running whisperd with no
- * `whisper-cli` model on disk is still a yes. Separate and async because the
- * health probe is a request, and `doctor.ts` needs the synchronous answer.
+ * Whether dictation can run and with which model, for the GET the phone asks before
+ * opening the microphone: a running whisperd answers first, as it does for a clip, so it
+ * is a yes even with no `whisper-cli` model on disk. Else `dictateStatus()`. Separate and
+ * async because asking whisperd is a request, and `dictateStatus()` stays synchronous.
  */
 export async function dictateStatusLive(): Promise<DictateStatus> {
   const s = dictateStatus();
-  if (s.available || env("DICTATE") === "0") return s;
   const base = whisperdUrl();
-  if (!base) return s;
-  try {
-    const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(500) });
-    if (r.ok) return { available: true, engine: "whisper.cpp", model: `whisperd:${whisperdModel()}` };
-  } catch { /* not running: the CLI's own reason stands */ }
-  return s;
+  if (env("DICTATE") === "0" || !base || !(await whisperdUp(base))) return s;
+  const listed = await whisperdOptions(base);
+  if (listed?.length === 0) return s; // running with no model: a clip goes to the CLI
+  const gone = !whisperdPinned() && listed !== null && !listed.some((o) => o.id === whisperdModel());
+  return { available: true, engine: "whisper.cpp", model: `whisperd:${gone ? WHISPERD_AUTOMATIC : whisperdModel()}` };
 }
 
 type CliText = { text: string; language?: string; avgLogprob?: number };

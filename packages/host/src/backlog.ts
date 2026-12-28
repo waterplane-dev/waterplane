@@ -155,7 +155,7 @@ export class BacklogManager {
   }
 
   /** Fire it now, whatever the ladder says — a person tapped it. */
-  fire(id: string): Promise<void> { return edits.fire(this.core, id); }
+  fire(id: string): Promise<{ ok: boolean; reason?: string }> { return edits.fire(this.core, id); }
 
   markDone(id: string): void { this.core.intents.markDone(id); }
   remove(id: string): void { this.core.intents.remove(id); this.core.reviews.drop(id); }

@@ -26,7 +26,7 @@ const onFanoutRun: RouteSpec<"fanout.run"> = {
     const { text, dirs, cols, rows, launch } = a.msg;
     // Each target's session is born with this budget (refused whole if garbage).
     const budget = cleanSessionBudget(a.msg.budget) ?? undefined;
-    return a.c.fanout.start(dirs, text, { launch, budget, flagWhenDone: a.msg.flagWhenDone === true, cols, rows }).then((r) => {
+    return a.c.fanout.start(dirs, text, { launch, budget, flagWhenDone: a.msg.flagWhenDone === true, noLead: a.msg.lead === false, cols, rows }).then((r) => {
       if ("error" in r) { a.c.send(a.ws, { t: "toast", text: `fan-out: ${r.error}` }); return { ok: false, reason: r.error }; }
       notePosted(r.id, [text], personOn(a.ws));
       return { ok: true, runId: r.id };
@@ -172,7 +172,9 @@ const onBacklogRemove: Route<"backlog.remove"> = (a) => {
 };
 
 const onBacklogFire: Route<"backlog.fire"> = (a) => {
-    void a.c.backlog.fire(a.msg.id);
+    void a.c.backlog.fire(a.msg.id).then((r) => {
+      if (!r.ok) a.c.send(a.ws, { t: "toast", text: `run now: ${r.reason}` });
+    });
 };
 
 const onBacklogDone: Route<"backlog.done"> = (a) => {

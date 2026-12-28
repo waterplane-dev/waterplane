@@ -44,6 +44,30 @@ export interface CatalogEntry {
   fromOrg: boolean;
   /** Refusals in words: no manifest, has dependencies, apiVersion too new, id clash. */
   problems: string[];
+  /** Installed by the manager, and `latest` has not waited long enough here (`UpdatesStatus.wait`): not an update yet. */
+  waiting?: UpdateWaiting;
+}
+
+/** The one length the switch offers: how many days a new version waits on a desktop that waits. */
+export const UPDATE_WAIT_DAYS = 7;
+
+/**
+ * A newer version this desktop holds back because it has not known it for `UpdatesStatus.wait.days`
+ * days. The days count from when THIS desktop first saw exactly that version (`host/updates/wait.ts`),
+ * never from a date the release or a commit gives itself. A person can take it anyway: the apply then
+ * names `id` back (`UpdatesTarget`'s `early`).
+ */
+export interface UpdateWaiting {
+  /** Exactly what an early install takes: the version, or the commit for a checkout or a plugin. Absent = the last check did not say, so there is nothing to name back yet. */
+  id?: string;
+  /** The same in words: "0.1.50", "3 new commits on origin/main", "v1.2.0". */
+  latest: string;
+  /** When this desktop first saw it (ms). Absent = known from an older check, so its days have not started. */
+  seenAt?: number;
+  /** When it stops waiting (ms). Absent with `seenAt`. */
+  readyAt?: number;
+  /** When an older one that waits too is offered (ms), if that is before `readyAt`. */
+  nextAt?: number;
 }
 
 export interface SelfUpdateInfo {
@@ -65,7 +89,10 @@ export interface SelfUpdateInfo {
   why?: string;
   /** What the npm/checkout button does NOT do that the tarball updater does (no signature check, no roll back). */
   caveat?: string;
-  /** A checkout only: commits on `upstream` not in HEAD, as of the last check; absent = not read. */
+  /**
+   * A checkout only: commits on `upstream` not in HEAD, as of the last check; absent = not read. On a
+   * desktop that waits, only the ones that have waited long enough; the rest are `waiting`.
+   */
   behind?: number;
   /** A checkout only: the branch it follows, e.g. `origin/main`. */
   upstream?: string;
@@ -75,6 +102,8 @@ export interface SelfUpdateInfo {
   rollbackStateAt?: number;
   /** Receipt of the last apply/rollback, verbatim, kept across a restart. */
   lastResult?: { ok: boolean; message: string; at: number };
+  /** A newer version than the one offered here, held back by `UpdatesStatus.wait`. `latest` is then the newest that has waited. */
+  waiting?: UpdateWaiting;
 }
 
 export interface UpdatesStatus {
@@ -89,13 +118,16 @@ export interface UpdatesStatus {
   nextCheckAt?: number;
   /** The last apply (install, update, self, restart), verbatim; absent = none yet. */
   lastApply?: UpdatesLastApply;
+  /** How many days a new version waits here before it is offered; 0 = no wait. Absent = an older host, which cannot wait. */
+  wait?: { days: number };
 }
 
 export type UpdatesTarget =
-  | { kind: "self" }
+  /** `early` = the `UpdateWaiting.id` the person was shown: take exactly that one before its days are over. */
+  | { kind: "self"; early?: string }
   | { kind: "self-rollback" }
   | { kind: "plugin-install"; repo?: string; url?: string; /** The commit the phone displayed; the install is refused when the clone is a different one. */ commit?: string }
-  | { kind: "plugin-update"; id: string }
+  | { kind: "plugin-update"; id: string; early?: string }
   /** Restart this desktop's host (after a plugin update). Refused in words when nothing would start it again. */
   | { kind: "restart" };
 
@@ -136,9 +168,12 @@ export function newerVersion(a: string, b: string): boolean {
   return false;
 }
 
-/** "3 new commits on origin/main": what stands where a version would for a checkout. */
-export function checkoutLatestWords(behind: number, upstream: string | undefined): string {
-  return `${behind} new commit${behind === 1 ? "" : "s"}${upstream ? ` on ${upstream}` : ""}`;
+/** "7 days", "1 day". */
+export const waitDays = (days: number): string => `${days} day${days === 1 ? "" : "s"}`;
+
+/** "3 new commits on origin/main": what stands where a version would for a checkout. "newer" = beyond the ones already on offer. */
+export function checkoutLatestWords(behind: number, upstream: string | undefined, word: "new" | "newer" = "new"): string {
+  return `${behind} ${word} commit${behind === 1 ? "" : "s"}${upstream ? ` on ${upstream}` : ""}`;
 }
 
 /**
@@ -148,6 +183,7 @@ export function checkoutLatestWords(behind: number, upstream: string | undefined
  *    checkout instead when its last check saw commits on its upstream (`behind` > 0);
  *  - plugin: manager-installed only (`local` is managed by the person), with a newer tag, or a
  *    branch whose head commit is known on both sides and differs.
+ * A version that still waits (`waiting`) is none: nothing nags for it, the row says it and takes it on a tap.
  */
 export function updatesDue(status: Pick<UpdatesStatus, "self" | "catalog"> | null | undefined): UpdateDue[] {
   const out: UpdateDue[] = [];
@@ -161,15 +197,17 @@ export function updatesDue(status: Pick<UpdatesStatus, "self" | "catalog"> | nul
   }
   for (const e of status.catalog) {
     const i = e.installed, l = e.latest;
-    if (!i || !l || i.source !== "manager" || e.problems.length > 0) continue;
-    let newer: boolean;
-    if (l.kind === "tag") {
-      const a = ver(i.ref), b = ver(l.ref);
-      newer = !!i.ref && l.ref !== i.ref && (a && b ? newerVersion(i.ref, l.ref) : true);
-    } else {
-      newer = !!l.commit && !!i.commit && l.commit !== i.commit;
-    }
-    if (newer) out.push({ kind: "plugin", id: i.id, repo: e.repo, from: i.ref, to: l.ref });
+    if (!i || !l || e.waiting || !pluginNewer(e)) continue;
+    out.push({ kind: "plugin", id: i.id, repo: e.repo, from: i.ref, to: l.ref });
   }
   return out;
+}
+
+/** Is the newest version of an installed plugin one the manager would move it to? The wait (`waiting`) is a separate question. */
+export function pluginNewer(e: Pick<CatalogEntry, "installed" | "latest" | "problems">): boolean {
+  const i = e.installed, l = e.latest;
+  if (!i || !l || i.source !== "manager" || e.problems.length > 0) return false;
+  if (l.kind === "branch") return !!l.commit && !!i.commit && l.commit !== i.commit;
+  const a = ver(i.ref), b = ver(l.ref);
+  return !!i.ref && l.ref !== i.ref && (a && b ? newerVersion(i.ref, l.ref) : true);
 }

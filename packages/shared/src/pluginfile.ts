@@ -10,6 +10,10 @@ export interface PluginFileOfferOpts {
   name: string;
   /** How long it may be fetched, ms (default PLUGIN_FILE_TTL_MS, at most PLUGIN_FILE_TTL_MAX_MS). */
   ttlMs?: number;
+  /** Since 2.23: the last byte going out does not end the offer. It leaves this desktop before it is on the phone, and a link that
+   *  drops there loses the file. The plugin ends it with `withdraw()` once the phone said it has the file; until then, or until
+   *  the TTL, a second try works. `onGone` then never says "fetched". */
+  keep?: boolean;
   /** Called once when the offer ends: fetched (its last byte went out), expired, or withdrawn. */
   onGone?: (why: "fetched" | "expired" | "withdrawn") => void;
 }

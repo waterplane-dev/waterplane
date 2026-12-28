@@ -70,14 +70,13 @@ interface Props {
   /** Draw it formatted (markdown, not switched to source). */
   rendered: boolean;
   files?: FileRefCtx;
-  onCopy: (text: string) => void;
   /** Hand the message to the chat. False = it did not go, keep everything. */
   onSend: (text: string) => boolean;
   /** Remarks were added or removed — the header's count. */
   onCount?: (n: number) => void;
 }
 
-export function FileReview({ repoId, path, body, rendered, files, onCopy, onSend, onCount }: Props) {
+export function FileReview({ repoId, path, body, rendered, files, onSend, onCount }: Props) {
   const lines = useMemo(() => body.split("\n"), [body]);
   const init = useRef<Stored | null>(null);
   init.current ??= readStored(repoId, path);
@@ -171,7 +170,7 @@ export function FileReview({ repoId, path, body, rendered, files, onCopy, onSend
 
       {rendered ? (
         <div className="viewer-doc-body rv-md" onClickCapture={onTapMd}>
-          <Markdown src={body} q="" onCopy={onCopy} files={files} lineTag={(a, b) => {
+          <Markdown src={body} q="" files={files} lineTag={(a, b) => {
             // The number sits on the block a remark STARTS in, as it sits on
             // its first line in the source view; the rest carry the bar.
             const starts = ordered.flatMap((r, i) => (r.from >= a && r.from <= b ? [i + 1] : []));

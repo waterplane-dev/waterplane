@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Brain, ScrollText, Terminal as TerminalIcon, Wrench } from "lucide-react";
 import type { TranscriptTurn } from "@waterplane/shared";
 import { Markdown } from "../Markdown";
+import { ANCHOR_LINES, textAnchor } from "../core/session/readerAnchors";
 import { blockText, matches } from "../transcriptUtil";
 import { track } from "../usage";
 import { rowsFor, toolTally } from "./tvRows";
@@ -13,7 +14,7 @@ import { Tag } from "../kit/Tag";
 
 /** One turn's blocks: prose, thinking, screen text, and the tool calls (folded in `fold` mode). */
 export function TvBlocks({ m, t }: { m: TvModel; t: TranscriptTurn }) {
-  const { toolsMode, openBlocks, q, toggleBlock, panelOpen, onShowCli, files, copy } = m;
+  const { toolsMode, openBlocks, q, toggleBlock, panelOpen, onShowCli, files } = m;
   const sumKey = `${t.id}:summary`;
   const sumOpen = !!t.compactSummary && (openBlocks.has(sumKey) || matches(t.compactSummary, q));
   return (
@@ -23,7 +24,7 @@ export function TvBlocks({ m, t }: { m: TvModel; t: TranscriptTurn }) {
       {t.compactSummary && (
         <Collapse open={sumOpen} onToggle={() => toggleBlock(sumKey)}
           head={<span className="tr-think-head"><ScrollText size={12} /> summary the model continues from</span>}>
-          <div className="tr-think"><Markdown src={t.compactSummary} q={q} onCopy={copy} files={files} /></div>
+          <div className="tr-think"><Markdown src={t.compactSummary} q={q} files={files} /></div>
         </Collapse>
       )}
       {rowsFor(t.blocks, toolsMode).map((row) => {
@@ -78,13 +79,13 @@ export function TvBlocks({ m, t }: { m: TvModel; t: TranscriptTurn }) {
             )}
           </Fragment>
         );
-        if (b.kind === "text") return <div className="tr-say" key={key}><Markdown src={b.text} q={q} onCopy={copy} files={files} /></div>;
+        if (b.kind === "text") return <div className="tr-say" {...textAnchor(t, row.i)} key={key}><Markdown src={b.text} q={q} files={files} {...ANCHOR_LINES} /></div>;
         if (b.kind === "thinking") {
           const open = openBlocks.has(key) || matches(b.text, q);
           return (
             <Collapse key={key} open={open} onToggle={() => toggleBlock(key)}
               head={<span className="tr-think-head"><Brain size={12} /> thinking</span>}>
-              <div className="tr-think"><Markdown src={b.text} q={q} onCopy={copy} files={files} /></div>
+              <div className="tr-think"><Markdown src={b.text} q={q} files={files} /></div>
             </Collapse>
           );
         }

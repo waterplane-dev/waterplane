@@ -113,6 +113,8 @@ export interface IntentDraft {
   origin?: string;
   /** Ties a sweep's children to the parent that made them. */
   groupId?: string;
+  /** See `Intent.noLead`. */
+  noLead?: boolean;
 }
 
 /**

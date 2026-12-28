@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Copy, ExternalLink, ClipboardPaste, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, Copy, ExternalLink, ClipboardPaste, ChevronDown, ChevronUp } from "lucide-react";
+import { useFlash } from "../../kit/tapState";
 
 /**
  * The link widget a sign-in card is made of — ONE component for the claude
@@ -29,10 +30,11 @@ export function LinkActions({ url, openLabel, onOpen, onCopy, openNote, code, on
   url: string;
   openLabel: string;
   onOpen: (url: string) => void;
-  onCopy: (url: string) => void;
+  /** Resolves true when it landed: the button says "copied" itself, a refusal is the caller's sentence. */
+  onCopy: (url: string) => Promise<boolean>;
   /** Instead of the open button: why this link is not offered to open. */
   openNote?: string;
-  code?: { label: string; onCopy: () => void };
+  code?: { label: string; onCopy: () => Promise<boolean> };
   onPasteCode?: () => void;
   children?: ReactNode;
 }) {
@@ -47,14 +49,8 @@ export function LinkActions({ url, openLabel, onOpen, onCopy, openNote, code, on
             <ExternalLink size={14} /> {openLabel}
           </button>
         )}
-        <button className="approve-btn" onClick={() => onCopy(url)}>
-          <Copy size={14} /> copy link
-        </button>
-        {code && (
-          <button className="approve-btn primary shell-code-btn" onClick={code.onCopy}>
-            <Copy size={14} /> {code.label}
-          </button>
-        )}
+        <CopyBtn label="copy link" copy={() => onCopy(url)} />
+        {code && <CopyBtn className="primary shell-code-btn" label={code.label} copy={code.onCopy} />}
         {onPasteCode && <PasteCodeButton onPasteCode={onPasteCode} />}
         <button className="approve-esc" onClick={() => setShowUrl((v) => !v)}>
           {showUrl ? <ChevronUp size={12} /> : <ChevronDown size={12} />} url
@@ -63,6 +59,15 @@ export function LinkActions({ url, openLabel, onOpen, onCopy, openNote, code, on
       {children}
       {showUrl && <div className="login-url mono">{url}</div>}
     </>
+  );
+}
+
+function CopyBtn({ label, copy, className }: { label: string; copy: () => Promise<boolean>; className?: string }) {
+  const [copied, flash] = useFlash();
+  return (
+    <button className={`approve-btn${className ? ` ${className}` : ""}`} onClick={() => void copy().then((ok) => { if (ok) flash(); })}>
+      {copied ? <><Check size={14} /> copied</> : <><Copy size={14} /> {label}</>}
+    </button>
   );
 }
 

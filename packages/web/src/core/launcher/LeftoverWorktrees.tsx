@@ -10,13 +10,14 @@
  * on the remove itself, so a stale reading cannot delete work.
  */
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { CircleCheck, TriangleAlert, Trash2 } from "lucide-react";
+import { CircleCheck, Loader, TriangleAlert, Trash2 } from "lucide-react";
 import type { RepoTarget, WorktreeLeftover } from "@waterplane/shared";
 import { api } from "../../api";
 import { ConfirmButton } from "../../Confirm";
 import { showToast } from "../../toast";
 import { track } from "../../usage";
 import { RowSub } from "../../kit/Row";
+import { useBusy } from "../../kit/tapState";
 
 type Reading = { state: "loading" } | { state: "error"; error: string } | { state: "ok"; v: WorktreeLeftover };
 
@@ -118,10 +119,12 @@ export function LeftoverLine({ r }: { r: Reading | undefined }) {
 
 /** The row menu's remove: offered only on a safe reading, otherwise the reason. */
 export function LeftoverRemove({ t, r, onChanged }: { t: RepoTarget; r: Reading | undefined; onChanged: () => void }) {
+  const [busy, run] = useBusy();
   if (!safe(r)) return null;
+  if (busy !== null) return <span className="more-act"><Loader size={16} className="spin" />removing…</span>;
   return (
     <ConfirmButton className="more-act" confirm="remove for good?"
-      onConfirm={() => { track("action:repo.worktree.remove"); void removeAll([t], onChanged); }}>
+      onConfirm={() => { track("action:repo.worktree.remove"); void run(() => removeAll([t], onChanged)); }}>
       <Trash2 size={16} />remove worktree
     </ConfirmButton>
   );

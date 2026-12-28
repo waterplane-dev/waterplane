@@ -179,11 +179,14 @@ ws.send(JSON.stringify({
 await waitFor(() => entry("sched-once"));
 check(!!entry("sched-once")?.nextAt, `the host arms it and reports nextAt (${entry("sched-once")?.nextAt})`);
 
-const fired = await waitFor(() => count(PROBE) >= 2, 25000);
+// Two repos and the run's lead, whose brief quotes the instruction (R-automation-080).
+const fired = await waitFor(() => count(PROBE) >= 3, 25000);
 await sleep(2500); // let a would-be second fire happen before counting
-check(fired && count(PROBE) === 2, `fired once per repo, exactly once (copies: ${count(PROBE)})`);
+check(fired && count(PROBE) === 3, `fired once per repo and once for the lead (copies: ${count(PROBE)})`);
 check(runs[0]?.targets.length === 2, `it went through the normal fan-out (${runs[0]?.targets.length} targets)`);
-check([...sessions.values()].map((s) => s.cwd).sort().join() === [a.path, b.path].sort().join(),
+const leadId = await waitFor(() => runs[0]?.lead?.sessionId, 25000) && runs[0].lead.sessionId; // named once its delivery is proven
+check(!!leadId && sessions.has(leadId), "a sweep nobody is watching gets its lead too");
+check([...sessions.values()].filter((s) => s.id !== leadId).map((s) => s.cwd).sort().join() === [a.path, b.path].sort().join(),
   "a fresh session per repo, in that repo's cwd");
 // A spent one-shot STAYS. `schedule.ts` deleted it — row, prompt text and all —
 // so an occurrence that never ran was indistinguishable afterwards from one

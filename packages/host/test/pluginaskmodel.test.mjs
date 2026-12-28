@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const { runCompletionTask } = await import("../dist/sidecar.js");
-const { askModelFor, ASK_MODEL_MAX_INPUT, ASK_MAX_IN_FLIGHT, ASK_MAX_PER_MINUTE, resetAskLimits } = await import("../dist/plugins/pluginask.js");
+const { askModelFor, ASK_MODEL_MAX_INPUT, ASK_MAX_IN_FLIGHT, ASK_MAX_PER_MINUTE, modelInfo, resetAskLimits, sessionModelInfo } = await import("../dist/plugins/pluginask.js");
 const { PluginRegistry } = await import("../dist/plugins/pluginregistry.js");
 const { PLUGIN_API_VERSION, PLUGIN_MANIFEST, HALT_REFUSAL } = await import("@waterplane/shared");
 
@@ -153,4 +153,64 @@ test("stdout that is no envelope, or an envelope without a string result, is a s
   const noResult = stubClaude("claude-noresult", JSON.stringify({ type: "result", usage: {} }));
   const c = await withBin(noResult, () => runCompletionTask(req()));
   assert.equal(c.ok, false); assert.match(c.why, /no usable answer/);
+});
+
+// ── the assistant a session runs on (2.25) ─────────────────────────────────
+
+test("a question that names a session goes to that session's own model, and to nobody where it cannot be asked", async () => {
+  resetAskLimits();
+  const keep = { ...process.env };
+  try {
+    Object.assign(process.env, { WATERPLANE_OLLAMA_URL: "http://127.0.0.1:11434", WATERPLANE_CLAUDE_ENDPOINT_URL: "https://llm.example.com/x", WATERPLANE_CLAUDE_ENDPOINT_KEY_FILE: "/k/key" });
+    delete process.env.WATERPLANE_SIDECAR_SUMMARY;
+    const rows = { c: { model: "opus" }, l: { backend: "claude-local", model: "gemma4:e4b" }, e: { backend: "claude-endpoint", model: "qwen3" }, bare: { backend: "claude-local" }, sh: { backend: "shell" }, gone: { backend: "was-a-plugin", model: "m" } };
+    const asked = [], metered = [];
+    const deps = { meter: (m) => metered.push(m), halted: () => null, cwd: () => BIN_DIR, session: (id) => rows[id] ?? null, complete: async (r) => { asked.push(r); return { ok: true, text: "Short.", engine: "claude-p", usage: { inTok: 1, outTok: 1, cacheRead: 0, cacheWrite: 0 } }; } };
+    const ask = (sessionId, extra = {}) => askModelFor("p", deps, { system: "s", prompt: "p", sessionId, ...extra });
+    assert.equal((await ask("c")).ok, true);
+    assert.deepEqual([asked[0].model, asked[0].local, asked[0].via], ["haiku", undefined, undefined], "a Claude session: the summary model, never the session's own large one");
+    await ask("l");
+    assert.deepEqual([asked[1].model, asked[1].local, asked[1].via], ["gemma4:e4b", { baseURL: "http://127.0.0.1:11434/v1", model: "gemma4:e4b" }, undefined]);
+    await ask("e");
+    assert.deepEqual([asked[2].model, asked[2].local, asked[2].via.env.ANTHROPIC_BASE_URL, asked[2].via.origin], ["qwen3", undefined, "https://llm.example.com/x", "https://llm.example.com"]);
+    assert.match(asked[2].via.settings, /apiKeyHelper.*cat '\/k\/key'/);
+    assert.deepEqual(metered.map((m) => [m.service, m.model]), [["claude", "haiku"], ["http://127.0.0.1:11434", "gemma4:e4b"], ["https://llm.example.com", "qwen3"]]);
+    for (const [id, words] of [["sh", /cannot be asked a question outside its session/], ["gone", /not on this desktop any more/], ["nope", /session is not on this desktop/], ["bare", /which local model/]]) {
+      const r = await ask(id); assert.equal(r.ok, false, id); assert.match(r.why, words);
+      assert.deepEqual(sessionModelInfo(rows[id] ?? null), { by: "none", why: r.why }, "said beforehand in the same words");
+    }
+    assert.match((await ask("c", { local: { baseURL: "http://127.0.0.1:1/v1", model: "m" } })).why, /not both/);
+    assert.equal(asked.length, 3, "a refusal asks nobody, Claude least of all");
+    assert.deepEqual([sessionModelInfo(rows.c), sessionModelInfo(rows.l), sessionModelInfo(rows.e)], [{ by: "claude", model: "haiku" }, { by: "server", model: "gemma4:e4b", origin: "http://127.0.0.1:11434" }, { by: "server", model: "qwen3", origin: "https://llm.example.com", passesOn: true }]);
+    process.env.WATERPLANE_OLLAMA_URL = "http://10.0.0.5:11434";
+    resetAskLimits(); await ask("l");
+    assert.deepEqual([asked[3].local, asked[3].via.env.ANTHROPIC_BASE_URL], [undefined, "http://10.0.0.5:11434"], "an Ollama on another machine is reached as its sessions reach it");
+  } finally { for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); }
+});
+
+test("a call through another server carries that server's environment and none of the person's own settings", async () => {
+  const bin = join(BIN_DIR, "claude-env");
+  writeFileSync(bin, `#!/bin/sh\ncat >/dev/null\nprintf '{"type":"result","result":"%s %s %s"}' "$ANTHROPIC_BASE_URL" "\${ANTHROPIC_API_KEY:-empty}$ANTHROPIC_CUSTOM_HEADERS$CLAUDE_CODE_USE_BEDROCK" "$(echo "$@" | grep -o 'setting-sources [a-z]*')"\n`);
+  chmodSync(bin, 0o755);
+  const via = { env: { ANTHROPIC_BASE_URL: "https://llm.example.com", ANTHROPIC_API_KEY: "" }, settings: '{"apiKeyHelper":"x"}', origin: "https://llm.example.com" };
+  const names = ["ANTHROPIC_API_KEY", "WATERPLANE_SIDECAR_SUMMARY", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK"], prev = names.map((k) => process.env[k]);
+  process.env.ANTHROPIC_API_KEY = "the-daemons-own"; process.env.ANTHROPIC_CUSTOM_HEADERS = "x-corp: secret"; process.env.CLAUDE_CODE_USE_BEDROCK = "1"; process.env.WATERPLANE_SIDECAR_SUMMARY = "nonsense";
+  try {
+    assert.equal((await withBin(bin, () => runCompletionTask(req({ via })))).text, "https://llm.example.com empty setting-sources project");
+    assert.equal((await withBin(bin, () => runCompletionTask(req()))).ok, false, "without it the summary route is asked, which refuses here");
+  } finally { names.forEach((k, i) => { if (prev[i] === undefined) delete process.env[k]; else process.env[k] = prev[i]; }); }
+});
+
+test("who writes is told as Claude's login only when it is that, and as this desktop only when the server is Ollama", async () => {
+  const { claudeCallGoes } = await import("../dist/billing.js");
+  const dir = tmp("wp-goes-"), of = (env, settings) => { writeFileSync(join(dir, "settings.json"), JSON.stringify(settings ?? {})); return claudeCallGoes(env, dir); };
+  assert.equal(of({}), undefined); assert.equal(of({ ANTHROPIC_BASE_URL: "https://api.anthropic.com" }), undefined);
+  assert.equal(of({ ANTHROPIC_API_KEY: "k" }), "key"); assert.equal(of({}, { apiKeyHelper: "x" }), "key"); assert.equal(of({}, { env: { ANTHROPIC_AUTH_TOKEN: "t" } }), "key");
+  for (const env of [{ CLAUDE_CODE_USE_BEDROCK: "1" }, { ANTHROPIC_BASE_URL: "https://gw.example.com", ANTHROPIC_API_KEY: "k" }, { ANTHROPIC_BASE_URL: "nonsense" }]) {
+    assert.equal(of(env), "elsewhere"); assert.equal(of({}, { env }), "elsewhere", "set in the user's settings, as the CLI reads it");
+  }
+  const at = (baseURL) => modelInfo({ engine: "openai-compat", baseURL, model: "m" });
+  assert.equal(at("http://127.0.0.1:4000/v1").passesOn, true, "may be a gateway");
+  for (const url of ["http://127.0.0.1:11434/v1", "http://localhost:11434/v1"]) assert.equal(at(url).passesOn, undefined);
+  assert.equal(at("http://10.0.0.5:4000/v1").passesOn, undefined, "its address says already that it is elsewhere");
 });

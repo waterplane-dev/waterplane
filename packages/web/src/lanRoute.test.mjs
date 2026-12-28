@@ -315,6 +315,13 @@ test("a welcome teaches only on a protected dial, and absent fields clear nothin
   assert.equal(welcomePinPlan({ ...row, hostId: "desk5678", tls: TLS }, { hostId: "desk5678" }, true), null, "a socket not bound yet leaves the pin");
 });
 
+// R-apk-031: "an update from another id is refused" means nothing if a greeting can move the id first.
+test("a welcome fills an id the row lacks and never replaces one, while the TLS pin still follows", () => {
+  const w = { hostId: "desk9999", tlsPort: 8771, tlsSpki: SPKI };
+  assert.equal(welcomePinPlan({ base: ROW.base, hostId: "desk5678" }, { hostId: "desk9999" }, true), null);
+  assert.deepEqual(welcomePinPlan({ base: ROW.base, hostId: "desk5678" }, w, true), { tls: TLS });
+});
+
 test("a re-keyed desktop's welcome replaces the pin; a bad value, tlsOff and a vouched proxy do not", () => {
   const other = "cd".repeat(32);
   const held = { base: ROW.base, tls: TLS };

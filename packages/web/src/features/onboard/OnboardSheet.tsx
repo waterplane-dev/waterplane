@@ -25,9 +25,11 @@ import {
 import { jobStore, startedHereStore, useOnboardJob } from "./store";
 import {
   INSTALL_SWITCH_OFF, answersFrom, artifactFile, checklist, consentRows, consentToSend, defaultPath, fixLabel, goBlocker,
-  initialTicks, plannedSteps, progressHead, questionsBlocker, suggestName, type CheckIcon, type CheckRow, type ConsentRow,
+  initialTicks, installLabel, plannedSteps, progressHead, questionsBlocker, suggestName, type CheckIcon, type CheckRow, type ConsentRow,
 } from "./logic";
 import { Button } from "../../kit";
+import { useDownloadRecord } from "../../DownloadButton";
+import { downloadStatus, downloadTap, useSaving } from "../../download";
 import { SetNote } from "../../SettingsKit";
 
 type Stage = "questions" | "consent" | "progress";
@@ -237,6 +239,19 @@ const ICONS: Record<CheckIcon, React.ReactNode> = {
   stopped: <OctagonAlert size={16} />,
 };
 
+/** The built APK's button: it reads the download's own record, so it says where the file has got to. */
+function InstallButton({ art }: { art: NonNullable<ReturnType<typeof artifactFile>> }) {
+  const rec = useDownloadRecord(art);
+  const saving = useSaving(rec?.item.id);
+  const st = downloadStatus(rec);
+  return (
+    <Button onClick={() => { if (rec) downloadTap(art, rec); else openArtifactOf(art, "android"); }}>
+      {saving || st.phase === "downloading" ? <Loader size={14} className="spin" /> : <Smartphone size={14} />}
+      {" "}{saving ? "saving…" : installLabel(art.name, st)}
+    </Button>
+  );
+}
+
 function Progress({ job, onAnother }: { job: OnboardJob; onAnother(): void }) {
   const now = useNow(1000);
   const rows = checklist(job, now);
@@ -294,9 +309,9 @@ function Progress({ job, onAnother }: { job: OnboardJob; onAnother(): void }) {
       {job.state === "done" && (
         <div className="set-group onb-done">
           {art && (
-            <Button onClick={() => openArtifactOf(art, job.answers.path)}>
-              {android ? <><Smartphone size={14} /> install {art.name}</> : <><AppWindow size={14} /> open the page</>}
-            </Button>
+            android ? <InstallButton art={art} /> : (
+              <Button onClick={() => openArtifactOf(art, job.answers.path)}><AppWindow size={14} /> open the page</Button>
+            )
           )}
           {switchOff && (
             <>

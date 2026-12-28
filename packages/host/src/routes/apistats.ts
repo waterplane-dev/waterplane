@@ -12,6 +12,7 @@ import { hostStoreDir } from "../hoststore.js";
 import { dismissStoreLoss } from "../jsonstore.js";
 import { BACKENDS, DEFAULT_BACKEND, backendInfos, derive, storeReaderFor } from "../backends/index.js";
 import { localUsageDoc } from "../localusage.js";
+import { localCallersDoc } from "../localcallers.js";
 import { cleanModel, readCompactSettings, writeCompactSettings } from "../compactsettings.js";
 import { invalidateSetupCheck } from "../setupcheck/store.js";
 import { localSliceLedger, modelOwner, readUserPrices, rememberCatalogues } from "../localledger.js";
@@ -68,6 +69,11 @@ export const STATS_ROUTES: readonly ApiEntry[] = [
   // switched off or not started is `available: false` with a sentence at 200.
   route("GET", "/api/localusage", ({ res }) => {
     json(res, localUsageDoc());
+    return true;
+  }),
+  // Which sessions and programs used it (`localcallers.ts`), for *This desktop* on the phone.
+  route("GET", "/api/localusage/callers", ({ res }) => {
+    json(res, localCallersDoc());
     return true;
   }),
 

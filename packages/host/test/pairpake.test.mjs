@@ -18,6 +18,7 @@ import { configureOrigins } from "../dist/origin.js";
 import { noteTlsServerName } from "../dist/net.js";
 import { PAKE_MAX_SESSIONS, PAKE_MISS_CAP, PAKE_SESSION_TTL_MS } from "../dist/pairpake.js";
 import { AuthManager } from "../dist/auth.js";
+import { hashToken } from "../dist/deviceledger.js";
 import { pairLines } from "../dist/cli/pair.js";
 
 const root = () => mkdtempSync(join(tmpdir(), "waterplane-pake-"));
@@ -350,25 +351,38 @@ test("a passive code keeps its scope over PAKE, and switches the gate on", async
   assert.ok(sealed.hostId, "the seal still names the desktop");
 });
 
-test("presented in the box retires the caller's own row and nobody else's", async () => {
-  const w = world();
-  const first = (await pair(w.deps, w.store.mint(null).code, { deviceName: "Pixel" })).sealed;
-  const other = (await pair(w.deps, w.store.mint(null).code, { deviceName: "Tablet" })).sealed;
-  const again = (await pair(w.deps, w.store.mint(null).code, { deviceName: "Pixel", presented: first.token })).sealed;
-  assert.ok(w.auth.checkToken(again.token));
-  assert.equal(w.auth.checkToken(first.token), false, "the old row is gone");
-  assert.ok(w.auth.checkToken(other.token), "another device is untouched");
-  assert.equal(w.auth.devices.list().length, 2);
-  await pair(w.deps, w.store.mint(null).code, { deviceName: "Pixel", presented: "not-a-token" });
-  assert.ok(w.auth.checkToken(again.token) && w.auth.checkToken(other.token), "junk retires nothing");
-});
+// R-connection-033. `retire` is what a phone sends now; `presented`, the sign-in itself, what an older one does.
+const OLD_SIGN_IN = { retire: (token) => ({ retire: hashToken(token) }), presented: (token) => ({ presented: token }) };
 
-test("a miss never retires what its box presented", async () => {
+for (const [field, box] of Object.entries(OLD_SIGN_IN)) {
+  test(`${field} in the box retires the caller's own row and nobody else's`, async () => {
+    const w = world();
+    const first = (await pair(w.deps, w.store.mint(null).code, { deviceName: "Pixel" })).sealed;
+    const other = (await pair(w.deps, w.store.mint(null).code, { deviceName: "Tablet" })).sealed;
+    const again = (await pair(w.deps, w.store.mint(null).code, { deviceName: "Pixel", ...box(first.token) })).sealed;
+    assert.ok(w.auth.checkToken(first.token), "handed out and not used: the person may still say no on the phone");
+    assert.ok(w.auth.checkToken(again.token));
+    assert.equal(w.auth.checkToken(first.token), false, "the new one was used: the old row is gone");
+    assert.ok(w.auth.checkToken(other.token), "another device is untouched");
+    assert.equal(w.auth.devices.list().length, 2);
+    for (const junk of ["not-a-token", "", 7, null, { a: 1 }, "f".repeat(64)]) await pair(w.deps, w.store.mint(null).code, { deviceName: "Pixel", [field]: junk });
+    assert.ok(w.auth.checkToken(again.token) && w.auth.checkToken(other.token), "junk retires nothing");
+  });
+
+  test(`a miss never retires what its box names (${field})`, async () => {
+    const w = world();
+    const first = (await pair(w.deps, w.store.mint(null).code)).sealed;
+    w.store.mint(null);
+    await pair(w.deps, "ZZZZZZZZ", { deviceName: "x", ...box(first.token) });
+    assert.ok(w.auth.checkToken(first.token));
+  });
+}
+
+test("a sign-in's hash ends it and lets nobody in", async () => {
   const w = world();
-  const first = (await pair(w.deps, w.store.mint(null).code)).sealed;
-  w.store.mint(null);
-  await pair(w.deps, "ZZZZZZZZ", { deviceName: "x", presented: first.token });
-  assert.ok(w.auth.checkToken(first.token));
+  const { token } = (await pair(w.deps, w.store.mint(null).code)).sealed;
+  assert.equal(w.auth.checkToken(hashToken(token)), false);
+  assert.ok(w.auth.checkToken(token));
 });
 
 test("no header is read on these routes: a Bearer retires nothing and buys nothing", async () => {
@@ -383,7 +397,7 @@ test("no header is read on these routes: a Bearer retires nothing and buys nothi
   const fRes = fakeRes();
   await handlePairPreAuth(fakeReq("/api/pair/pake/finish", "10.1.0.1", "POST", JSON.stringify(f.request), headers), fRes, "lan", w.deps);
   assert.equal(fRes.status, 200);
-  assert.ok(w.auth.checkToken(held.token), "a header never stands in for `presented`");
+  assert.ok(w.auth.checkToken(held.token), "a header never stands in for the box");
 });
 
 test("both routes answer POST only, and each is rate-limited per IP", async () => {
@@ -406,7 +420,7 @@ test("both routes answer POST only, and each is rate-limited per IP", async () =
 test("five boxes fit under the body cap", async () => {
   const w = world();
   for (let i = 0; i < 5; i++) w.store.mint(null);
-  const a = await open(w.deps, "ZZZZZZZZ", { deviceName: "x".repeat(100), presented: "t".repeat(200) });
+  const a = await open(w.deps, "ZZZZZZZZ", { deviceName: "x".repeat(100), retire: "f".repeat(64), presented: "t".repeat(200) });
   const res = fakeRes();
   await handlePairPreAuth(fakeReq("/api/pair/pake/finish", "10.1.0.4", "POST", JSON.stringify(a.request)), res, "lan", w.deps);
   assert.equal(res.status, 403, "read and refused as a miss, not cut off");

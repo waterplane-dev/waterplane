@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
-import { api, copyText } from "./api";
+import { api } from "./api";
 import { track } from "./usage";
 import { sideWords } from "./GitMediaDiff";
 import { splitDiff, type SplitCell } from "./diffSplit";
@@ -83,7 +83,7 @@ function WholeSide({ repoId, path, side, staged, zoomFont, rendered, onOpenPath 
     body = (
       <>
         <div className="viewer-doc-body">
-          <Markdown src={got.body} q="" onCopy={(text) => void copyText(text)} files={files} />
+          <Markdown src={got.body} q="" files={files} />
         </div>
         {got.truncated && <div className="gm-note">… cut here: the file is longer than the phone is sent</div>}
       </>

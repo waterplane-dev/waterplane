@@ -10,10 +10,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CONTROL_SETTING_PATH, CONTROL_SWITCH, PRESETS, TEXT_MAX, cleanDesktopInput } from "../shared/wire.mts";
 import { SETTING_GROUPS, SETTING_ROWS } from "../../../web/src/settingsIndex.ts";
-import { CHORD_DIGITS, ROW_KEYS, chordFromTyped, cleanDraft, keyboardEvent, pressKey,rowKeyEvent, textEvents, toggleMod } from "./keys.ts";
+import { CHORD_DIGITS, ROW_KEYS, chordFromTyped, cleanDraft, keyboardEvent, pressKey,rowKeyEvent, textEvents, toggleMod, untypeable } from "./keys.ts";
 import { DEFAULT_CHOICE, FORCED_JPEG_FPS, OVERVIEW_FPS, OVERVIEW_KBPS, cleanChoice, overviewParams, connectionType, fmtKbps, paramsFor, presetLine, startPreset } from "./quality.ts";
 import { addFrame, addInputs, addLatency, chipText, detailLines, latencyMs, newMeter, overCap, totalBytes } from "./stats.ts";
-import { ASK_ACCESS, GRANT_SCREEN, NOT_SERVING, REPLACED_LINE, TAKE_BACK, TURN_ON, availability, entryAvailability, controlBlock, controlSteps, stepsHead, noVideoSentence, partialSendLine, reopensBySelf, sentReceipt, shotReceipt, clipShotReceipt, CLIP_SHOT, CLIP_SHOT_TITLE, SHOT, SHOT_NO_REPO, SHOT_TITLE, streamLine, captureStopped, goneDisplay } from "./words.ts";
+import { ASK_ACCESS, ENDED_THERE, cannotType, runningNote, GRANT_SCREEN, NOT_SERVING, REPLACED_LINE, TAKE_BACK, TURN_ON, availability, entryAvailability, controlBlock, controlSteps, stepsHead, noVideoSentence, partialSendLine, reopensBySelf, sentReceipt, shotReceipt, clipShotReceipt, CLIP_SHOT, CLIP_SHOT_TITLE, SHOT, SHOT_NO_REPO, SHOT_TITLE, streamLine, captureStopped, goneDisplay } from "./words.ts";
 
 // ── keys ────────────────────────────────────────────────────────────────────
 
@@ -189,7 +189,7 @@ const probe = (r) => ({ k: "ok", at: 1, r: { available: true, screenRecording: t
 test("entryAvailability: a missing Screen Recording grant opens the view (its button asks); the rest stays a sentence", () => {
   assert.equal(entryAvailability(probe({ screenRecording: false })), true);
   assert.equal(entryAvailability({ k: "failed", error: "unknown plugin", at: 1 }), NOT_SERVING);
-  assert.match(entryAvailability(probe({ available: false })), /Mac/);
+  assert.match(entryAvailability(probe({ available: false })), /macOS, Linux with GNOME, or Windows/);
 });
 
 test("availability: unknown is available; a failed probe, a missing helper or permission is a sentence", () => {
@@ -197,7 +197,7 @@ test("availability: unknown is available; a failed probe, a missing helper or pe
   assert.equal(availability({ k: "failed", error: "unknown plugin", at: 1 }), NOT_SERVING);
   assert.equal(availability(probe({})), true);
   assert.equal(availability(probe({ available: false, reason: "Live desktop needs macOS for now" })), "Live desktop needs macOS for now");
-  assert.match(availability(probe({ available: false })), /Mac/);
+  assert.match(availability(probe({ available: false })), /macOS, Linux with GNOME, or Windows/);
   assert.equal(availability(probe({ screenRecording: false })), GRANT_SCREEN);
   assert.match(GRANT_SCREEN, /System Settings → Privacy & Security/);
   // Screen Recording unknown (null) is not a refusal: the view will say what the host answers.
@@ -284,6 +284,8 @@ test("the stream's own state, in words", () => {
   assert.match(REPLACED_LINE, new RegExp(`tap ${TAKE_BACK} `), "names the button as drawn");
   assert.equal(streamLine("ended", "x", true, "plugin"), "The live view ended: x.");
   assert.equal(reopensBySelf("replaced"), false, "two phones must not take the view from each other for ever");
+  assert.equal(reopensBySelf(ENDED_THERE), false, "whoever is at the desktop said no: a page coming back does not overrule that");
+  assert.equal(streamLine("ended", "The view was ended at the desktop itself.", true, ENDED_THERE), "The view was ended at the desktop itself.");
   for (const c of [undefined, "plugin", "error", "refused", "closed", "socket"]) assert.equal(reopensBySelf(c), true, String(c));
 });
 
@@ -365,4 +367,31 @@ test("Keep the whole desktop live: off by default; its stream is all of the view
   const j = overviewParams(DEFAULT_CHOICE, 1170, true);
   assert.equal(j.codec, "jpeg");
   assert.equal(j.fps, 1);
+});
+
+// ── a Linux desktop ─────────────────────────────────────────────────────────
+
+test("a text the desktop's layout cannot type is known before it is sent; a layout nobody named types anything", () => {
+  const keyboard = { name: "German", chars: "abcü€ " };
+  assert.deepEqual(untypeable("abc ü €\n\t", keyboard), [], "a line break and a tab are keys");
+  assert.deepEqual(untypeable("a漢b漢😀", keyboard), ["漢", "😀"], "each once, an emoji whole");
+  assert.deepEqual(untypeable("u\u0308", keyboard), [], "ü in two pieces is ü");
+  assert.deepEqual(untypeable("a漢", undefined), []);
+});
+
+test("the refusal names the characters, but never those of a password", () => {
+  assert.match(cannotType(["漢", "😀"], "German", false), /^Not sent: the desktop's German layout cannot type 漢 😀\. /);
+  assert.match(cannotType([..."123456789"], "German", false), / 8 …\. /);
+  assert.ok(!cannotType(["ñ"], "German", true).includes("ñ"));
+});
+
+test("what the desktop says about a running picture is shown; a missing grant has its own step", () => {
+  const st = (o) => ({ state: "running", control: { on: true }, ...o });
+  assert.equal(runningNote(st({ reason: "It sends stills." }), "linux"), "It sends stills.");
+  assert.equal(runningNote(st({}), "linux"), null);
+  assert.equal(runningNote(null, "linux"), null);
+  assert.equal(runningNote(st({ state: "error", reason: "x" }), "linux"), null, "an error is drawn over the picture");
+  for (const os of ["mac", "windows", undefined]) assert.equal(runningNote(st({ reason: "Accessibility…" }), os), null, String(os));
+  assert.equal(captureStopped("The desktop is locked.", true), "The desktop is locked.", "a lock is no failure");
+  assert.equal(captureStopped("The desktop is locked.", false), "The desktop's capture stopped: The desktop is locked.");
 });

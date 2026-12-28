@@ -21,9 +21,10 @@ const S = await import(`${D}/host/status.mjs`);
 const K = await import(`${D}/host/knobs.mjs`);
 const { HelperBin, helperIdentity } = await import(`${D}/host/helperbin.mjs`);
 const { Prober } = await import(`${D}/host/probe.mjs`);
-const { desktopRows, desktopFixes, MACOS_IS_ASKING, WINDOWS_ASKS_NOTHING, FIX_BUILD, FIX_SCREEN, FIX_ACCESSIBILITY } = await import(`${D}/host/setup.mjs`);
+const { desktopRows, desktopFixes, MACOS_IS_ASKING, FIX_BUILD, FIX_SCREEN, FIX_ACCESSIBILITY } = await import(`${D}/host/setup.mjs`);
 const { helperScroll } = await import(`${D}/host/session.mjs`);
 const { createDesktop, summary } = await import(`${D}/host/desktop.mjs`);
+const { activate, deactivate } = await import(`${D}/host/index.mjs`);
 const W = await import(`${D}/shared/wire.mjs`);
 
 const FAKE = fileURLToPath(new URL("./fake-helper.mjs", import.meta.url));
@@ -270,12 +271,12 @@ test("helper build: no swiftc is the xcode-select sentence, and not retried for 
 test("probe: off macOS in words; on macOS the helper's answer, cached", async () => {
   const bin = new HelperBin({ stateDir: WORK, sourceDir: null, prebuilt: FAKE, log: () => {} });
   const linux = new Prober({ platform: "linux", bin, noCapture: false, control: () => false });
-  assert.deepEqual(await linux.probe(), { available: false, reason: K.NOT_MAC, screenRecording: null, accessibility: null, controlEnabled: false, displays: [] });
+  assert.deepEqual(await linux.probe(), { available: false, reason: K.NOT_HERE, screenRecording: null, accessibility: null, controlEnabled: false, displays: [] });
   let runs = 0;
   const out = JSON.stringify({ screenRecording: false, accessibility: true, responsibleSelf: true, displays: [{ id: 4, width: 3840, height: 2160, scale: 2, main: true, bounds: {} }, { id: "x" }] });
   const p = new Prober({ platform: "darwin", bin, noCapture: true, control: () => true, run: async (_f, args) => { runs++; assert.deepEqual(args, ["probe", "--no-capture"]); return { code: 0, stdout: out, stderr: "" }; } });
   const a = await p.probe();
-  assert.deepEqual(a, { available: true, screenRecording: false, accessibility: true, controlEnabled: true, displays: [{ id: 4, width: 3840, height: 2160, scale: 2, main: true }] });
+  assert.deepEqual(a, { available: true, screenRecording: false, accessibility: true, controlEnabled: true, displays: [{ id: 4, width: 3840, height: 2160, scale: 2, main: true }], os: "mac" });
   await p.probe();
   assert.equal(runs, 1, "cached");
   const { parseProbe } = await import(`${D}/host/probe.mjs`);
@@ -375,7 +376,7 @@ function fakeHelper(name, env) {
   writeFileSync(bin, `#!/bin/sh\n${Object.entries({ ...env, FAKE_LOG: log }).map(([k, v]) => `${k}='${v}'`).join(" ")} exec "${process.execPath}" "${FAKE}" "$@"\n`);
   chmodSync(bin, 0o755);
   const lines = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { bin, lines };
+  return { bin, lines, stopFile: `${log}.stop` };
 }
 
 let subN = 0;
@@ -656,7 +657,7 @@ test("stream: a helper that exits on its own ends the view with a sentence", asy
 test("stream: refused off macOS, and when the helper cannot start", async () => {
   const h = fakeHelper("linux", {});
   const off = rig(h, { platform: "linux" });
-  assert.equal((await off.open({})).refusal, K.NOT_MAC);
+  assert.equal((await off.open({})).refusal, K.NOT_HERE);
   const missing = createDesktop({ platform: "darwin", stateDir: WORK, sourceDir: null, prebuilt: join(WORK, "no-such-helper"), synthetic: false, log: () => {}, control: () => false });
   const r = await missing.handlers.open(fakeSub(missing.handlers), {});
   assert.match(r, /no-such-helper.*not an executable file/);
@@ -683,7 +684,7 @@ test("still: a refused, dying, missing or unbuilt helper is a sentence, and noth
   const unbuilt = createDesktop(base);
   unbuilt.bin.build = () => { throw new Error("must not build"); };
   assert.match((await unbuilt.still()).note, /not built and current/);
-  assert.equal((await createDesktop({ ...base, platform: "linux", prebuilt: null }).still()).note, K.NOT_MAC);
+  assert.equal((await createDesktop({ ...base, platform: "linux", prebuilt: null }).still()).note, K.NOT_HERE);
 });
 
 test("still: a helper that dies says its last stderr line", async () => {
@@ -760,7 +761,7 @@ test("windows: a helper that cannot see the signed-in desktop is unavailable in 
   assert.equal(a.screenRecording, null, "null, so the phone draws no 'ask for Screen Recording' button");
   seen = true;
   const b = await p.probe();
-  assert.deepEqual(b, { available: true, screenRecording: true, accessibility: true, controlEnabled: false, displays: [{ id: 1, width: 2880, height: 1800, scale: 1.75, main: true }] });
+  assert.deepEqual(b, { available: true, screenRecording: true, accessibility: true, controlEnabled: false, displays: [{ id: 1, width: 2880, height: 1800, scale: 1.75, main: true }], os: "windows" });
 });
 
 test("windows: setup rows have no Accessibility or permission-owner row, and the ask fixes say there is nothing to ask", () => {
@@ -780,12 +781,12 @@ test("windows: setup rows have no Accessibility or permission-owner row, and the
   rows = desktopRows(deps);
   assert.equal(rows[1].status, "pass");
   const fixes = desktopFixes(deps);
-  assert.deepEqual(fixes[FIX_SCREEN](), { applied: false, note: WINDOWS_ASKS_NOTHING });
-  assert.deepEqual(fixes[FIX_ACCESSIBILITY](), { applied: false, note: WINDOWS_ASKS_NOTHING });
+  assert.deepEqual(fixes[FIX_SCREEN](), { applied: false, note: "Windows asks no permission to show the screen or to click and type: there is nothing to grant." });
+  assert.deepEqual(fixes[FIX_ACCESSIBILITY](), { applied: false, note: "Windows asks no permission to show the screen or to click and type: there is nothing to grant." });
   assert.deepEqual(opened, [], "and opens no pane");
 });
 
-test("windows: a stream opens on a WSL host (os windows) and is refused on plain Linux", async () => {
+test("windows: a stream opens on a WSL host (os windows) and is refused where no os was found", async () => {
   const h = fakeHelper("winflow", {});
   const win = rig(h, { platform: "linux", os: "windows" });
   const { sub, refusal } = await win.open({ codec: "h264" });
@@ -793,5 +794,225 @@ test("windows: a stream opens on a WSL host (os windows) and is refused on plain
   assert.ok(await until(() => sub.frames.length >= 2), "frames arrive");
   win.desk.stopAll();
   const lin = rig(h, { platform: "linux" });
-  assert.equal((await lin.open({})).refusal, K.NOT_MAC);
+  assert.equal((await lin.open({})).refusal, K.NOT_HERE);
+});
+
+// ── Linux ──────────────────────────────────────────────────────────────────
+
+const LINUX_PROBE = { screenRecording: true, accessibility: true, responsibleSelf: true, os: "Ubuntu 26.04.1 LTS", displays: [{ id: 0, width: 1920, height: 1080, scale: 1, main: true }], noWindows: "Whole displays only." };
+const linuxProber = (answer, control = () => false) => new Prober({
+  platform: "linux", os: "linux", noCapture: false, control, ttlMs: 0,
+  bin: new HelperBin({ stateDir: WORK, sourceDir: null, prebuilt: FAKE, log: () => {} }),
+  run: async (_f, args) => ({ code: 0, stdout: JSON.stringify(args[0] === "probe" ? answer() : { windows: [], reason: "GNOME names no windows." }), stderr: "" }),
+});
+
+test("linux: its own source and binary, no word about a minute or a grant, and missing bindings are their own sentence", async () => {
+  const src = K.helperSourceDir(undefined, K.HELPER.linux.dir);
+  assert.ok(src?.endsWith("/helper-linux"), String(src));
+  const logs = [];
+  const state = join(WORK, "linuxbuild");
+  let hash = "aaaa", now = 0;
+  const bin = new HelperBin({ stateDir: state, sourceDir: src, os: "linux", log: (m) => logs.push(m), now: () => now, run: async (_f, args) => {
+    if (args[1] === "--hash") return { code: 0, stdout: hash + "\n", stderr: "" };
+    mkdirSync(join(state, "bin"), { recursive: true });
+    writeFileSync(args[1], "x"); writeFileSync(args[1] + ".srchash", hash + "\n");
+    return { code: 0, stdout: "", stderr: "" };
+  } });
+  assert.ok(bin.path.endsWith("/bin/wp-desktop"));
+  assert.equal((await bin.ensure()).ok, true);
+  hash = "bbbb"; now += 20_000;
+  assert.equal((await bin.ensure()).ok, true);
+  assert.equal(bin.state().rebuiltAt, undefined, "no grants to lose");
+  assert.ok(!logs.some((l) => /grant|minute/.test(l)), logs.join("\n"));
+  const none = new HelperBin({ stateDir: join(WORK, "linuxnone"), sourceDir: src, os: "linux", log: () => {}, now: () => 0,
+    run: async (_f, args) => (args[1] === "--hash" ? { code: 0, stdout: "cccc", stderr: "" } : { code: 3, stdout: "", stderr: "no gi" }) });
+  assert.deepEqual(await none.ensure(), { ok: false, reason: K.NO_TOOLCHAIN_LINUX });
+});
+
+test("linux: the build hash moves with every source file (R-desktop-031)", () => {
+  const src = K.helperSourceDir(undefined, K.HELPER.linux.dir);
+  const copy = join(WORK, "helper-linux");
+  execFileSync("cp", ["-R", src, copy]);
+  const hash = () => execFileSync("/bin/bash", [join(copy, "build.sh"), "--hash"], { encoding: "utf8" }).trim();
+  const before = hash();
+  assert.match(before, /^[0-9a-f]{16}$/);
+  for (const f of ["gnome.py", "__main__.py"]) {
+    const was = hash();
+    writeFileSync(join(copy, "src", f), readFileSync(join(copy, "src", f), "utf8") + "\n# changed\n");
+    assert.notEqual(hash(), was, f);
+  }
+});
+
+test("linux: the first look waits for the helper instead of answering 'being built'; a desktop it cannot show is the helper's own sentence (R-desktop-031)", async () => {
+  const state = join(WORK, "linuxfirst");
+  const bin = new HelperBin({ stateDir: state, sourceDir: WORK, os: "linux", log: () => {}, run: async (_f, args) => {
+    if (args[1] === "--hash") return { code: 0, stdout: "dddd\n", stderr: "" };
+    await sleep(50);
+    mkdirSync(join(state, "bin"), { recursive: true });
+    writeFileSync(args[1], "x"); writeFileSync(args[1] + ".srchash", "dddd\n");
+    return { code: 0, stdout: "", stderr: "" };
+  } });
+  let answer = LINUX_PROBE;
+  const p = new Prober({ platform: "linux", os: "linux", bin, noCapture: false, control: () => true, ttlMs: 0, run: async () => ({ code: 0, stdout: JSON.stringify(answer), stderr: "" }) });
+  assert.deepEqual(await p.probe(), { available: true, screenRecording: true, accessibility: true, controlEnabled: true, displays: LINUX_PROBE.displays, os: "linux", noWindows: LINUX_PROBE.noWindows });
+  answer = { ...LINUX_PROBE, screenRecording: false, displays: [], reason: "This desktop (KDE) cannot be shown." };
+  const none = await p.probe();
+  assert.equal(none.available, false);
+  assert.equal(none.reason, "This desktop (KDE) cannot be shown.");
+  assert.equal(none.screenRecording, null, "null, so the phone draws no 'ask for Screen Recording' button");
+  // A host that starts at boot is asked before the sign-in, and the phone keeps the answer: the view has to open.
+  answer = { ...answer, reason: "Nobody is signed in to the desktop.", waits: true };
+  const early = await p.probe();
+  assert.deepEqual([early.available, early.screenRecording, early.reason], [true, null, undefined], "nobody signed in: the view opens, says so and waits");
+});
+
+test("linux: the test pattern needs nobody signed in", async () => {
+  const p = new Prober({ platform: "linux", os: "linux", noCapture: true, control: () => false, bin: new HelperBin({ stateDir: WORK, sourceDir: null, prebuilt: FAKE, log: () => {} }),
+    run: async () => ({ code: 0, stdout: JSON.stringify({ screenRecording: false, accessibility: true, displays: [], reason: "Not looked." }), stderr: "" }) });
+  assert.equal((await p.probe()).available, true);
+});
+
+test("linux: no window list is a sentence, not an empty list", async () => {
+  await assert.rejects(linuxProber(() => LINUX_PROBE).windows(), /^Error: GNOME names no windows\.$/);
+});
+
+test("linux: setup rows say what is missing for video and who has to sign in; nothing to ask for", () => {
+  let cached = { ...LINUX_PROBE, noVideo: "For video, run this on it: sudo apt install something" };
+  const prober = { cached: () => cached, refreshIfBuilt: async () => {}, forget() {} };
+  const opened = [];
+  const deps = { platform: "linux", os: "linux", bin: new HelperBin({ stateDir: WORK, sourceDir: null, prebuilt: FAKE, log: () => {} }), prober, control: () => true, openUrl: (u) => opened.push(u) };
+  const by = (id) => desktopRows(deps).find((r) => r.id === id);
+  assert.deepEqual(desktopRows(deps).map((r) => r.id), ["desktop-helper", "desktop-screen-recording", "desktop-video", "desktop-control"]);
+  assert.deepEqual([by("desktop-screen-recording").status, by("desktop-video").status, by("desktop-video").detail], ["pass", "warn", cached.noVideo]);
+  assert.ok(desktopRows(deps).every((r) => !/macOS|System Settings|Windows|administrator|\.exe/.test(r.detail)), "no other system's words");
+  cached = { ...LINUX_PROBE, screenRecording: false, reason: "Nobody is signed in." };
+  assert.deepEqual([by("desktop-screen-recording").status, by("desktop-screen-recording").detail, by("desktop-video").status], ["fail", "Nobody is signed in.", "pass"]);
+  let looked = 0;
+  prober.refreshIfBuilt = async () => { looked++; };
+  desktopRows(deps);
+  desktopRows({ ...deps, os: "windows" });
+  assert.equal(looked, 1, "read again at each look, or the rows stay empty until a phone opens the view");
+  const fixes = desktopFixes(deps);
+  for (const id of [FIX_SCREEN, FIX_ACCESSIBILITY]) assert.match(fixes[id]().note, /^GNOME asks no permission/);
+  assert.deepEqual(opened, [], "and opens no pane");
+});
+
+test("linux: the status carries the lock and the keyboard layout, checked; a helper that says neither changes nothing", () => {
+  const status = (helper) => S.desktopStatus({ helper, measuredFps: null, bitrateKbps: 800, control: true });
+  const keyboard = { name: "German", chars: "aäß" };
+  const locked = status({ state: "error", reason: "The desktop is locked.", locked: true, waits: true, noInput: true, accessibility: true, keyboard });
+  assert.deepEqual([locked.locked, locked.waits, locked.noInput, locked.keyboard, locked.control], [true, true, true, keyboard, { on: true }]);
+  const running = status({ state: "running", locked: true, waits: true, noInput: true, ended: true, run: "sudo x", notice: "Not all of it was typed." });
+  assert.deepEqual([running.locked, running.waits, running.noInput, running.ended], [undefined, undefined, undefined, undefined], "a running picture is none of them");
+  assert.deepEqual([running.notice, running.run], ["Not all of it was typed.", undefined], "a sentence about the keys stands alone; a command only beside its reason");
+  assert.equal(status({ state: "error", reason: "Ended there.", ended: true }).ended, true);
+  assert.equal(status({ state: "running", reason: "Stills.", run: "sudo x" }).run, "sudo x");
+  for (const bad of ["German", { name: 1, chars: "a" }, { name: "x" }, { name: "x", chars: "a".repeat(5000) }]) assert.equal("keyboard" in status({ state: "running", keyboard: bad }), false);
+  assert.deepEqual(Object.keys(status({ state: "running", accessibility: true })), ["state", "control", "bitrateKbps"]);
+});
+
+test("linux: unlock is a person's act: only there, only with control on, once per tap, and in the log (R-desktop-031)", async () => {
+  const logs = [], ran = [];
+  let answer = { ok: true }, control = false;
+  const make = (os) => createDesktop({ platform: "linux", os, stateDir: WORK, sourceDir: null, prebuilt: FAKE, synthetic: false, log: (m) => logs.push(m), control: () => control,
+    run: async (_f, args) => { ran.push(args.join(" ")); return { code: 0, stdout: JSON.stringify(answer) + "\n", stderr: "" }; } });
+  assert.deepEqual(await make("linux").unlock(), { ok: false, note: K.UNLOCK_NEEDS_CONTROL });
+  control = true;
+  for (const os of ["mac", "windows", null]) assert.deepEqual(await make(os).unlock(), { ok: false, note: K.UNLOCK_LINUX_ONLY });
+  assert.deepEqual(ran, [], "nothing ran for any of those");
+  assert.deepEqual(await make("linux").unlock(), { ok: true });
+  assert.deepEqual(ran, ["unlock"]);
+  answer = { ok: false, reason: "The desktop was asked to unlock and is still locked." };
+  assert.deepEqual(await make("linux").unlock(), { ok: false, note: answer.reason });
+  assert.deepEqual(logs, ["the desktop was unlocked from the phone", `unlock from the phone failed: ${answer.reason}`]);
+  // Switched off while the helper was still being built: the tap counts for nothing any more.
+  const late = make("linux");
+  late.bin.ensure = async () => { control = false; return { ok: true, path: FAKE }; };
+  assert.deepEqual(await late.unlock(), { ok: false, note: K.UNLOCK_NEEDS_CONTROL });
+  assert.equal(ran.length, 2, "and nothing ran");
+});
+
+test("linux: another extension cannot unlock the desktop, only a phone (R-desktop-031)", async () => {
+  const methods = new Map(), off = () => {};
+  const api = new Proxy({ stateDir: WORK, settings: () => ({ control: false }), log: () => {}, handle: (m, fn) => { methods.set(m, fn); return off; } }, { get: (o, k) => o[k] ?? (() => off) });
+  activate(api);
+  try {
+    assert.deepEqual(await methods.get("unlock")({}, { kind: "unknown", deviceId: null, deviceName: null }), { ok: false, note: K.UNLOCK_BY_HAND });
+    for (const kind of ["tailscale", "unknown"]) {
+      assert.notEqual((await methods.get("unlock")({}, { kind, deviceId: "d", deviceName: "phone" })).note, K.UNLOCK_BY_HAND, `a signed-in phone, ${kind}`);
+    }
+  } finally { deactivate(); }
+});
+
+test("linux: control switched off stops a text half-way; the helpers that hand it over in one piece hear nothing (R-desktop-031)", async () => {
+  for (const [os, platform, wanted] of [["linux", "linux", 1], ["windows", "linux", 0], [undefined, "darwin", 0]]) {
+    const h = fakeHelper(`drop-${os ?? "mac"}`, { FAKE_AX: "1" });
+    const { desk, open, setControl } = rig(h, { platform, os, control: true });
+    const { sub } = await open({});
+    assert.ok(await until(() => sub.statuses.length > 0));
+    const drops = () => h.lines().filter((l) => l.t === "drop").length;
+    setControl(false);
+    if (wanted) assert.ok(await until(() => drops() === wanted), String(os));
+    setControl(true);
+    await sleep(120);
+    assert.equal(drops(), wanted, `${os ?? "mac"}: once, and not for switching it on`);
+    sub.end("test over");
+    assert.ok(await until(() => desk.pids().length === 0));
+  }
+});
+
+test("linux: a view ended at the desktop while the phone's link was down comes back only by a tap (R-desktop-031)", async () => {
+  // The phone opens it again by itself, before or after the host has noticed that the old socket is dead.
+  for (const noticed of [true, false]) {
+    const h = fakeHelper(`ended-${noticed}`, { FAKE_MODE: "ended" });
+    const { desk, open } = rig(h, { platform: "linux", os: "linux" });
+    const helpers = () => h.lines().filter((l) => l.start).length;
+    const { sub } = await open({});
+    assert.ok(await until(() => sub.frames.length > 0));
+    writeFileSync(h.stopFile, "");
+    assert.ok(await until(() => sub.statuses.at(-1)?.ended === true));
+    if (noticed) desk.handlers.close(sub, "socket");
+    const again = await open({});
+    assert.equal(again.refusal, undefined);
+    assert.ok(await until(() => again.sub.statuses.at(-1)?.ended === true), "told, in place of a picture");
+    assert.equal(again.sub.statuses.at(-1).reason, K.STOPPED_THERE);
+    assert.deepEqual([again.sub.frames.length, helpers()], [0, 1], "nothing was recorded for it");
+    desk.handlers.close(again.sub, "closed"); // what a phone does on hearing it
+    rmSync(h.stopFile);
+    const tapped = await open({});
+    assert.ok(await until(() => tapped.sub.frames.length > 0), "the person's tap shows the desktop");
+    // A phone that heard it has closed the view: what opens next is a tap.
+    writeFileSync(h.stopFile, "");
+    assert.ok(await until(() => tapped.sub.statuses.at(-1)?.ended === true));
+    desk.handlers.close(tapped.sub, "closed");
+    rmSync(h.stopFile);
+    const next = await open({});
+    assert.ok(await until(() => next.sub.frames.length > 0), "nobody is told twice");
+    next.sub.end("test over");
+    assert.ok(await until(() => desk.pids().length === 0));
+  }
+});
+
+test("linux: a view opened on a locked desktop asks for the display's scale again, so scrolling works after the unlock", async () => {
+  const h = fakeHelper("latescale", { FAKE_AX: "1" });
+  const { desk, open } = rig(h, { platform: "linux", os: "linux", control: true });
+  const { sub } = await open({});
+  await until(() => sub.statuses.length > 0);
+  let asked = 0;
+  desk.prober.cached = () => ({ ...LINUX_PROBE, displays: asked ? LINUX_PROBE.displays : [] });
+  desk.prober.probe = async () => { asked++; };
+  for (let i = 0; i < 2; i++) desk.handlers.input(sub, { k: "scroll", x: 0.5, y: 0.5, dx: 0, dy: 100 });
+  assert.equal(asked, 1, "the first scroll asks, the second knows");
+  assert.ok(await until(() => h.lines().some((l) => l.ev?.k === "scroll")));
+  sub.end("test over");
+  assert.ok(await until(() => desk.pids().length === 0));
+});
+
+test("linux: a stream opens and shows frames; the same machine without an os stays refused", async () => {
+  const h = fakeHelper("linuxflow", { FAKE_AX: "1" });
+  const lin = rig(h, { platform: "linux", os: "linux" });
+  const { sub, refusal } = await lin.open({ codec: "h264" });
+  assert.equal(refusal, undefined);
+  assert.ok(await until(() => sub.frames.length >= 2), "frames arrive");
+  lin.desk.stopAll();
 });

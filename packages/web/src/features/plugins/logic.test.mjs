@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   actionKey, changedValues, cutDecisions, decisionSources, envRows, fieldValue, globalActions, nextToggleValue,
-  parseFieldInput, pluginName, pluginStateLine, pluginSearchWords, pluginWords, sessionBadges, sessionControls, sourceLabel,
+  parseFieldInput, pluginName, pluginStateLine, pluginSearchWords, pluginWords, sessionBadges, sessionControls, sourceLabel, unanswered,
 } from "./logic.ts";
 
 const manifest = {
@@ -268,4 +268,10 @@ test("the real wiring: the real store starts from this host's cache and applyLiv
   assert.deepEqual(JSON.parse(m.get(LS.pluginList)).map((r) => r.enabled), [false], "and the cache");
   const src = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
   assert.match(src, /"plugin\.list": \(msg\) => \{[^}]*applyLiveList\(switchable\)/, "the manifest's handler calls it, with the switchable rows only (fixed builtins stay out of every older reader)");
+});
+
+test("R-ui-149: a tapped switch waits until the pushed state shows it", () => {
+  const on = new Set(["a"]);
+  assert.deepEqual(unanswered({ a: true, b: true }, (k) => on.has(k)), { b: true });
+  assert.deepEqual(unanswered({ a: false }, (k) => on.has(k)), { a: false });
 });

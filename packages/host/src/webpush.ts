@@ -157,7 +157,7 @@ export const PUSH_KEY_REFUSAL_SPAN_MS = 24 * 60 * 60_000;
 
 /** A stored subscription, with the key refusals counted against it (persisted in push-subs.json, so
  *  a restart neither forgets nor restarts the count; cleared by any successful send). */
-type StoredSub = PushSubscription & { keyRefused?: { first: number; count: number } };
+type StoredSub = PushSubscription & { keyRefused?: { first: number; count: number }; /** The paired device that registered it (`DeviceLedger` id): it goes with that device. Absent: registered with no device token, or before this was kept. */ deviceId?: string };
 
 /** How far this host's clock may sit from the push service's before a key refusal is blamed on the
  *  clock rather than the subscription. The VAPID JWT's `exp` is the host's now + 12 h, so a host
@@ -247,20 +247,33 @@ export class PushManager {
     return this.keys.publicKey;
   }
 
-  subscribe(sub: PushSubscription): void {
+  /** `deviceId` is the caller's, from its token, never from the body. The page registers again at every start, so one kept from before says whose it is then. */
+  subscribe(sub: PushSubscription, deviceId?: string | null): void {
     if (!sub?.endpoint) return;
-    if (this.subs.some((s) => s.endpoint === sub.endpoint)) return;
-    this.subs.push(sub);
+    const have = this.subs.find((s) => s.endpoint === sub.endpoint);
+    if (have && (!deviceId || have.deviceId === deviceId)) return;
+    if (have) have.deviceId = deviceId!;
+    else { const { deviceId: _said, ...rest } = sub as StoredSub; this.subs.push({ ...rest, ...(deviceId ? { deviceId } : {}) }); }
     this.save();
   }
 
+  /** Is this device still paired, and not a passive one whose unlock is over? */
+  private deviceLive: (id: string) => boolean = () => true;
+
   /**
-   * Bind iPhone registrations to the paired device that made each: a revoked, signed-out or
-   * password-cleared device takes its APNs registrations with it (`apnspush.ts`).
+   * Bind registrations to the paired device that made each: a revoked, signed-out or password-cleared device takes its own with it, here and
+   * in `apnspush.ts`. `restricted`: a passive device while it is locked gets nothing, though it registered during an unlock.
    */
-  bindDevices(devices: { get(id: string): unknown; onRemoved(fn: (ids: string[]) => void): void }): void {
+  bindDevices(devices: { get(id: string): unknown; onRemoved(fn: (ids: string[]) => void): void }, restricted: (id: string) => boolean = () => false): void {
+    this.deviceLive = (id) => devices.get(id) !== null && !restricted(id);
+    const drop = (gone: (id: string) => boolean): void => {
+      const kept = this.subs.filter((s) => !s.deviceId || !gone(s.deviceId));
+      if (kept.length !== this.subs.length) { this.subs = kept; this.save(); }
+    };
+    drop((id) => devices.get(id) === null);
+    devices.onRemoved((ids) => drop((id) => ids.includes(id)));
     void this.apns.then((a) => {
-      a.setDeviceCheck((id) => devices.get(id) !== null);
+      a.setDeviceCheck(this.deviceLive);
       devices.onRemoved((ids) => a.dropDevices(ids));
     }).catch(() => undefined);
   }
@@ -329,12 +342,13 @@ export class PushManager {
       else if (dropped.length) console.warn(`[push] "${payload.title}" is over a push's ${budget} bytes even with its words cut; sent without its ${dropped.join(", ")} — a tap opens the item in the app's feed`);
       return text;
     };
-    if (!this.subs.length) return;
+    const to = this.subs.filter((s) => !s.deviceId || this.deviceLive(s.deviceId));
+    if (!to.length) return;
     const whole = fitted(PUSH_BUDGET);
     if (whole === null) return;
     let floor: string | null | undefined;
     await Promise.all(
-      this.subs.map(async (sub) => {
+      to.map(async (sub) => {
         const where = endpointHost(sub.endpoint);
         try {
           await pushTransport.sendNotification(sub, whole, this.vapid);

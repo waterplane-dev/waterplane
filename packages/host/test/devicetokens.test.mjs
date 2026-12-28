@@ -52,6 +52,42 @@ test("selectWsProtocol echoes the base protocol, never the token", () => {
 
 // ── the ledger ───────────────────────────────────────────────────────────────
 
+// R-connection-033. The person may still say no on the phone after the desktop handed a sign-in out.
+test("ledger: a sign-in that takes another's place ends it when it is used, not before, also over a restart", () => {
+  const r = root();
+  const l = new DeviceLedger(r);
+  const told = [];
+  l.onRemoved((ids) => told.push(ids));
+  const old = l.mint("Pixel", "tailscale"), tablet = l.mint("Tablet", "lan"), next = l.mint("Pixel", "lan");
+  l.replace(next.row.id, hashToken(old.token));
+  l.settle(old.row.id); l.settle(tablet.row.id);
+  assert.ok(l.lookup(old.token), "the old one goes on working, however often it is used");
+  assert.deepEqual(told, []);
+  assert.ok(!JSON.stringify(l.list()).includes(hashToken(old.token)), "what it replaces is not in the list a phone reads");
+
+  const again = new DeviceLedger(r);
+  again.onRemoved((ids) => told.push(ids));
+  assert.ok(again.lookup(old.token));
+  again.settle(next.row.id);
+  assert.equal(again.lookup(old.token), null, "used after a restart: the old one is gone");
+  assert.ok(again.lookup(next.token) && again.lookup(tablet.token));
+  again.settle(next.row.id);
+  assert.deepEqual(told, [[old.row.id]], "what was bound to the old row goes once");
+  assert.equal(new DeviceLedger(r).lookup(old.token), null, "and it is written down");
+});
+
+test("ledger: paired twice without use in between, the last one used ends both before it; an unknown or own hash is nothing", () => {
+  const l = new DeviceLedger(root());
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((n) => l.mint(n, "lan"));
+  l.replace(b.row.id, hashToken(a.token));
+  l.replace(c.row.id, hashToken(b.token));
+  for (const junk of ["f".repeat(64), "", "x", hashToken(d.token), null, 7]) l.replace(d.row.id, junk);
+  l.settle(d.row.id);
+  assert.equal(l.size, 4);
+  l.settle(c.row.id);
+  assert.deepEqual([a, b, c, d].map((m) => !!l.lookup(m.token)), [false, false, true, true]);
+});
+
 test("ledger: the token is on disk only as its sha256, file mode 0600", () => {
   const r = root();
   const l = new DeviceLedger(r);

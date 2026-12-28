@@ -7,8 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CYCLE_MODES, MODE_SWITCH_MS, RISKY_MODES, badgeMode, modeNow, modeNowText, modeRows, modeTap, modeTimeoutText,
-  modedText, ultraCommand, ultraState, ultraText,
-} from "./core/session/modePick.ts";
+  modedText, ultraCommand, ultraState, ultraText, footerWaiting } from "./core/session/modePick.ts";
 import { RISKY_PERM_MODES } from "./core/settings/permModes.ts";
 import { CLAUDE_PERM_MODES } from "./backendCaps.ts";
 
@@ -104,4 +103,12 @@ test("fast mode: the cost warning quotes this model's fast card, and says so whe
   assert.match(fastText(false, "Fast mode requires usage credits"), /unavailable — the CLI says: Fast mode requires usage credits/);
   assert.match(fastText(false, "Fast mode is not available"), /CLAUDE_CODE_DISABLE_FAST_MODE/);
   assert.match(fastText(false), /off — the CLI confirmed/);
+});
+
+test("R-ui-149: a tapped ultracode or fast row says it waits until the footer moves", () => {
+  assert.equal(footerWaiting({ from: undefined }, false, undefined), "sent — waiting for the footer");
+  assert.match(footerWaiting({ from: false }, true, false), /^queued/);
+  assert.match(footerWaiting(null, true, false), /^queued/, "still on this phone after the tap's own time: no second one is offered");
+  assert.equal(footerWaiting({ from: false }, false, true), null);
+  assert.equal(footerWaiting(null, false, false), null);
 });

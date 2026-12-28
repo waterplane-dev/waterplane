@@ -4,16 +4,16 @@
  */
 import { TITLE } from "../../sheetNames";
 import { useRef } from "react";
-import { AtSign, Copy, ExternalLink, Quote, RotateCw } from "lucide-react";
+import { ExternalLink, Quote, RotateCw } from "lucide-react";
 import { findUrlsInText } from "@waterplane/shared";
 import { useCore, useStore } from "../../sdk";
-import { copyText } from "../../api";
 import { SheetHead } from "../../Sheet";
 import { TextDumpLines, type TextDumpHandle } from "./TextDumpLines";
 import { quoteBlock } from "./logic";
 import { dump } from "./store";
-import { copyLink, copySessionRef, openLink, openTextDump } from "./actions";
-import { Button, Row, Hint } from "../../kit";
+import { openLink, openTextDump } from "./actions";
+import { Button, CopyButton, Row, Hint } from "../../kit";
+import { CopyRefButton } from "./CopyRefButton";
 import { SetNote } from "../../SettingsKit";
 
 /** App's header-button size. */
@@ -24,10 +24,6 @@ export function TextSheet() {
   const { text: textDump } = useStore(dump);
   const textRef = useRef<TextDumpHandle>(null);
   const getSel = (): string => textRef.current?.pick().text ?? textDump;
-  const copy = async () => {
-    const t = getSel();
-    core.say.toast(await copyText(t) ? `copied ${t.length} chars` : "the clipboard refused it here — select the text and copy by hand");
-  };
   const quote = () => {
     const block = quoteBlock(getSel());
     if (!block) return;
@@ -56,7 +52,7 @@ export function TextSheet() {
                 <button className="row-title link-row" title={l.url} onClick={() => openLink(l.url)}>
                   <ExternalLink size={ICON} /> <span className="link-url">{l.url}</span>
                 </button>
-                <Button title="copy link" onClick={() => void copyLink(l.url)}><Copy size={ICON} /></Button>
+                <CopyButton title="copy link" text={l.url} icon={ICON} onTap={() => core.say.track("action:link.copy")} />
               </Row>
             ))}
           </div>
@@ -64,8 +60,8 @@ export function TextSheet() {
       )}
       <TextDumpLines ref={textRef} text={textDump} />
       <div className="sheet-actions">
-        <Button onClick={copy}><Copy size={16} /> copy</Button>
-        <Button title="copy with this session's reference — to paste into another session" onClick={() => { const p = textRef.current?.pick(); void copySessionRef(p && p.what !== "all" ? p.text : undefined); }}><AtSign size={16} /> copy + ref</Button>
+        <CopyButton text={getSel} label="copy" refused="the clipboard refused it here — select the text and copy by hand" />
+        <CopyRefButton picked={() => { const p = textRef.current?.pick(); return p && p.what !== "all" ? p.text : undefined; }} />
         <Button onClick={quote}><Quote size={16} /> quote in compose</Button>
         <div className="spacer" />
         <button className="send" onClick={() => core.nav.close("text")}>done</button>

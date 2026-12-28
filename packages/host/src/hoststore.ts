@@ -101,6 +101,7 @@ const BOUNDED_LEDGERS: Record<string, string> = {
   "netstats.json": "one rolling window, rewritten in place.",
   "usage-meter.json": "one rolling window, rewritten in place.",
   "localusage.json": "120 days per local model, rewritten in place.",
+  "localcallers.json": "200 callers of the local runner and 60 days, rewritten in place.",
   // `jsonstore.ts`' record of stores that were lost; STORE_LOSS_KEEP.
   "store-losses.json": "the last 50 lost-store records — it cannot grow past that.",
 };
@@ -125,12 +126,16 @@ const KNOWN_DIRS: Record<string, "live"> = {
   agentreadings: "live",
   /** `skills/skilluse.ts`: one summary file per project dir (`JsonShards`), a cache the logs rebuild; the pre-shard `skilluse.json` becomes `.json.migrated` once seeded. */
   skilluse: "live",
+  /** `agentcountlog.ts`: one file per UTC day of agent-count readings. */
+  "agent-count": "live",
+  /** `plugins/tilehistory.ts`: one folder per tile, each under its own size and age limit, so counted one level down. */
+  "tile-history": "live",
 };
 
 /** Bytes and files directly inside one flat directory. Files only, symlinks
  *  skipped, no recursion — every directory this is called for is flat by
- *  construction, and a nested one would be something this catalogue does not
- *  know about. */
+ *  construction (`tile-history`: see `tileUsage`), and a nested one would be
+ *  something this catalogue does not know about. */
 function flatUsage(dir: string): { count: number; bytes: number } | null {
   try {
     let count = 0;
@@ -148,6 +153,23 @@ function flatUsage(dir: string): { count: number; bytes: number } | null {
   } catch {
     return null;
   }
+}
+
+/** `tile-history/`: the files beside the tile folders and those one level down. */
+function tileUsage(root: string): { count: number; bytes: number } | null {
+  const total = flatUsage(root);
+  if (!total) return null;
+  try {
+    for (const n of readdirSync(root)) {
+      const full = join(root, n);
+      try {
+        if (!lstatSync(full).isDirectory()) continue;
+      } catch { continue; }
+      const sub = flatUsage(full);
+      if (sub) { total.count += sub.count; total.bytes += sub.bytes; }
+    }
+  } catch { /* raced */ }
+  return total;
 }
 
 /**
@@ -172,11 +194,11 @@ const LIVE_FILES = new Set([
   // that seeds `agentreadings/` from it renames it to `.json.migrated` (`agentreadings.ts`).
   "agentreadings.json",
   "acks.json", "assess.json", DEFAULT_WORKSPACE_FILE, "auth.json", "backend-catalogue.json", "backlog-config.json", "backlog.json",
-  "budget.json", "burnwatch.json", "clihealth.json", "closed.json", "contextlimits.json", "ctxwindow.json", "explains.json",
+  "budget.json", "burnwatch.json", "clihealth.json", "clismoke.json", "clismoke-report.json", "closed.json", "contextlimits.json", "ctxwindow.json", "dictate-models.json", "explains.json",
   "installs.json", "intents-archive.jsonl", "intents.json", "lan-browser.json", "lan-identity.json", "lan-tls.json", "launches.json", "limit.json",
   "notify.json", "oracle.json", "peer-jobs.json", "plugins.json", "pr-merges-asked.json", "pulls.json", "push-subs.json", "apns-subs.json", "reviews.json",
   "schedules.json", "sessions.json", "settings.json", "setup.json",
-  "stars.json", "tmux.conf", "update-key.json", "updates.json", "vapid.json",
+  "stars.json", "tmux.conf", "update-key.json", "update-wait.json", "updates.json", "vapid.json",
 ]);
 // Three of those are what a paired phone pins, so losing one is not a cache miss:
 // `lan-identity.json` (the desktop's hostId and LAN secret), `lan-tls.json` (the
@@ -216,7 +238,7 @@ export function hostStoreReport(root: string, now = Date.now()): HostStoreReport
     if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) {
       if (n === "thumbs") continue;               // its owner reports it
-      const usage = flatUsage(full);
+      const usage = n === "tile-history" ? tileUsage(full) : flatUsage(full);
       // `tokenstats/` is the token ledger itself, one shard per project slug (`tokenstats.ts`): the same row as the pre-shard file.
       if (n === "tokenstats") {
         if (usage) tokenstats = { count: (tokenstats?.count ?? 0) + usage.count, bytes: (tokenstats?.bytes ?? 0) + usage.bytes };

@@ -284,11 +284,13 @@ export interface PakeFinishRequest {
   box: string[];
 }
 
-/** What a `box` holds. `presented` is the old token a re-pair retires, sealed so a relay never sees
- *  it, and so it can never ride in a header on these routes. */
+/** What a `box` holds. `retire` names the old sign-in a re-pair ends, by `sha256(token)` in hex: a box
+ *  opens for whoever made the code, and that need not be the desktop the token is for. It ends when the
+ *  new one is first used, so a no on the phone after the seal changes nothing. An older phone sends the
+ *  token itself, as `presented`. */
 export interface PakeBoxBody {
   deviceName: string;
-  presented?: string;
+  retire?: string;
 }
 
 /**

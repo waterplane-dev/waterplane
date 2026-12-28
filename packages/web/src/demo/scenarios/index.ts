@@ -16,6 +16,7 @@ import { galleryAndFiles } from "./gallery-and-files.ts";
 import { limitAndBudget } from "./limit-and-budget.ts";
 import { numbers } from "./numbers.ts";
 import { queueAndSchedule } from "./queue-and-schedule.ts";
+import { readAloud } from "./read-aloud.ts";
 import { repoHealth } from "./repo-health.ts";
 import { skillsSwitch } from "./skills-switch.ts";
 
@@ -25,6 +26,7 @@ export const DEMO_SCENARIOS: Readonly<Record<string, DemoScenario>> = {
   "gallery-and-files": galleryAndFiles(Date.now()),
   numbers: numbers(Date.now()),
   "limit-and-budget": limitAndBudget(Date.now()),
+  "read-aloud": readAloud(Date.now()),
   "repo-health": repoHealth(Date.now()),
   "skills-switch": skillsSwitch(Date.now()),
 };

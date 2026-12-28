@@ -11,7 +11,7 @@
  *
  * **Absent is INHERIT, never off.** `BacklogItem.closeWhenDone` absent follows
  * the global setting, and the global is shown beside the choice that follows
- * it ("as set globally (currently: keep open)") — a row reading "keep open"
+ * it ("as set globally (currently: like any other session)") — a row reading "keep open"
  * when it merely inherits would flip silently the day the global is switched.
  *
  * **Nothing here closes anything.** Closing is the ordinary session close, a
@@ -40,8 +40,9 @@ export function closeChoiceDraft(c: CloseChoice): boolean | undefined {
   return c === "close" ? true : c === "keep" ? false : undefined;
 }
 
-/** What the global setting does, in the two words the chips use. */
-export const globalCloseWords = (global: boolean): string => (global ? "close when done" : "keep open");
+/** What the global setting does. Off is not "keep open": a finished session of any kind closes
+ *  itself after some quiet hours (R-sessions-076), and only an item's own "keep open" stops that. */
+export const globalCloseWords = (global: boolean): string => (global ? "close when done" : "like any other session");
 
 /** One chip's label. The inherit chip says what inheriting means TODAY. */
 export function closeChoiceLabel(c: CloseChoice, global: boolean): string {
@@ -59,13 +60,14 @@ export function closeEffectWords(v: boolean | undefined | null, global: boolean)
   const closes = c === "inherit" ? global : c === "close";
   const what = closes
     ? "Its session closes itself once the work is done (it stays under Recently closed, reopenable)"
-    : "Its session stays open once the work is done, until you close it";
+    : c === "keep" ? "Its session stays open once the work is done, until you close it"
+      : "Its session is treated like any other once the work is done (Settings › close finished sessions)";
   return `${what} — ${c === "inherit" ? "as set globally" : "this item's own choice"}.`;
 }
 
 /** The receipt for a tap on a chip. */
 export function closeChoiceToast(c: CloseChoice, global: boolean): string {
-  if (c === "inherit") return `follows the global setting — ${global ? "closes when done" : "stays open"}`;
+  if (c === "inherit") return `follows the global setting — ${global ? "closes when done" : "like any other session"}`;
   return c === "close" ? "its session will close when done" : "its session will stay open";
 }
 
@@ -139,5 +141,5 @@ export function closeOneLabel(n: number): string {
 /** What a slot session is doing, in words: the row's second line. */
 export function slotSessionState(s: SessionInfo, closeWhenDone: boolean): string {
   const doing = s.turnActive ? "working" : "idle";
-  return closeWhenDone ? `${doing} · closes itself when done` : `${doing} · stays open until closed`;
+  return closeWhenDone ? `${doing} · closes itself when done` : doing;
 }

@@ -66,6 +66,7 @@ const inScope = (rel) => rel.startsWith("packages/") && EXT.test(rel) && !OUT.te
 
 /** file (relative to repo) -> [snippet that must appear on the line, reason it is a duration] */
 const ALLOWED = {
+  "packages/web/src/keep/keptDoc.ts": [["GOOD_FOR_MS", "age limit of a kept document on ms stamps, no calendar day"]],
   "packages/web/src/kit/chart/chartFmt.ts": [["spanMs < 14 * 86_400_000", "a span-length threshold for label detail, not a date step"]],
   "packages/web/src/kit/chart/stats/splotUsage.ts": [
     ["6 * HOUR_MS, 12 * HOUR_MS, DAY_MS, 2 * DAY_MS, 7 * DAY_MS", "candidate tick widths in ms, matched against a ms span"],
@@ -84,6 +85,11 @@ const ALLOWED = {
     ["const DAY_MS = 24 * 3_600_000;", "elapsed age of a price read and of unpriced tokens, never a calendar step"],
     ["PRICE_GAP_RECENT_MS = 7 * DAY_MS", "a week of elapsed time before old unpriced tokens stop asking"],
     ["PRICE_STALE_MS = 7 * DAY_MS", "a read over a week of elapsed time old is called stale"],
+  ],
+  "packages/host/src/updates/wait.ts": [
+    ["DAY_MS = 24 * 3_600_000;", "a version waits a stretch of elapsed time, the same length whatever the clocks do"],
+    ["(MAX_WAIT_DAYS + 30) * DAY_MS", "a retention age, elapsed"],
+    ["s.at + days * DAY_MS", "same: when that stretch is over, an instant"],
   ],
   "packages/host/src/doctor.ts": [["Math.floor((expiry - Date.now()) / 86_400_000)", "certificate validity left, elapsed"]],
   "packages/web/src/certExpiry.ts": [["CERT_WARN_DAYS * DAY_MS", "certificate validity left, elapsed"]],

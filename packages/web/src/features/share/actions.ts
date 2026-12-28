@@ -10,6 +10,7 @@ import { copyText } from "../../api";
 import { onShellShare, type SharedItems } from "../../shellShare";
 import type { Overlay } from "../../routing";
 import { core } from "../../sdk";
+import { takeHandover } from "./handoverActions";
 import { startedAt } from "./logic";
 import { shared } from "./store";
 
@@ -26,8 +27,10 @@ function goTo(o: Overlay): void {
 
 /** A share arrived (the Android shell's share sheet): ask where it goes. A
  *  second share while the first is still being decided replaces it — the
- *  person is looking at the newer one — and says so. */
+ *  person is looking at the newer one — and says so. A text that came with a repo
+ *  goes to the send sheet (`handoverActions.ts`). */
 export function takeShare(s: SharedItems): void {
+  if (s.handover) { void takeHandover(s, s.handover, takeShare); return; }
   const c = core();
   if (shared.get()) c.say.toast("a newer share replaced the one waiting");
   c.say.track("overlay:share");

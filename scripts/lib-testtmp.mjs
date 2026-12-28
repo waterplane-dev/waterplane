@@ -10,6 +10,7 @@ import fs, { appendFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname } from "node:path";
+import "./lib-testhang.mjs"; // and a file whose tests are over ends, or says what keeps it
 
 const made = new Set();
 let root = "";

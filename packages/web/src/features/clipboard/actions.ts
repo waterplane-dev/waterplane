@@ -60,11 +60,14 @@ export function openLink(url: string): void {
 }
 
 /** Copy a link out. The fallback when the browser hand-off does not happen,
- *  and the only path that works with no browser hand-off at all. */
-export async function copyLink(url: string): Promise<void> {
+ *  and the only path that works with no browser hand-off at all. True when it
+ *  landed: the tapped button says so itself, only a refusal is a toast. */
+export async function copyLink(url: string): Promise<boolean> {
   const c = core();
   c.say.track("action:link.copy");
-  c.say.toast(await copyText(url) ? "link copied" : "the clipboard refused it here — show the url and select it");
+  const ok = await copyText(url);
+  if (!ok) c.say.toast("the clipboard refused it here — show the url and select it");
+  return ok;
 }
 
 /** Copy a one-time / device code the shell printed. Resolves false when the
@@ -73,7 +76,7 @@ export async function copyLink(url: string): Promise<void> {
 export async function copyCode(code: string): Promise<boolean> {
   const c = core();
   c.say.track("action:link.code");
-  if (await copyText(code)) { c.say.toast(`code ${code} copied`); return true; }
+  if (await copyText(code)) return true;
   c.say.toast(`the clipboard refused it here — type the code by hand: ${code}`);
   return false;
 }
@@ -114,13 +117,15 @@ export function quoteIntoCompose(text: string): boolean {
  * "copy reference": this session's reference — peer name, folder,
  * conversation id — onto the phone's clipboard, with `picked` text quoted
  * under it when there is some, so it can be pasted into another session.
+ * `onButton`: the caller's button says "copied" itself, so the toast is only for what that word cannot say.
  */
-export async function copySessionRef(picked?: string): Promise<boolean> {
+export async function copySessionRef(picked?: string, onButton = false): Promise<boolean> {
   const c = core();
   const active = c.world.active;
   if (!active || c.world.pending) { c.say.toast("no session to reference yet — it has not opened on the desktop"); return false; }
   const ok = await copyText(sessionReference(active, picked));
   const what = picked?.trim() ? "reference + picked text" : "session reference";
-  c.say.toast(ok ? `${what} copied${active.cliName ? "" : " — no peer name yet (the desktop learns it after the first turn)"}` : "clipboard unavailable (needs https)");
+  if (!ok || !onButton || !active.cliName)
+    c.say.toast(ok ? `${what} copied${active.cliName ? "" : " — no peer name yet (the desktop learns it after the first turn)"}` : "clipboard unavailable (needs https)");
   return ok;
 }

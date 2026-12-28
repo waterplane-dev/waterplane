@@ -57,8 +57,10 @@ import { showToast } from "../../toast";
 import { track } from "../../usage";
 import type { HostConnection } from "../../ws";
 import { useLatest } from "../../sdk/hooks.ts";
+import { markCmd } from "../../sdk/useCmdState.ts";
 import type { SecretFillContext, SeedOutcome } from "../../sdk/types.ts";
 import { secretAsk } from "./secretAsk";
+import { leaveForFill } from "./fillAway.ts";
 import { isShellBackend } from "../../backendCaps";
 import { isLaterId } from "../queue/logic.ts";
 import type { QueueApi, SendApi } from "../send/useSend";
@@ -444,6 +446,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
         setSecretShown(false);
         return true;
       },
+      leave: () => leaveForFill(sessionId),
     };
   }
   function sendSecret() {
@@ -871,6 +874,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     track("action:hdrcmd.send");
     const text = c.text;
     if (!submitInput(active.id, active.cwd, text, inputKind(text))) return;
+    markCmd(active.id, text);
     pushHistory(text);
     // The chip is a single tap with no keyboard and, in reader view, no visible
     // echo — say what happened, and say it honestly when the link is down.

@@ -22,7 +22,7 @@ export async function offerTabsUnsync(kind: SaverKind): Promise<void> {
     title: `Stop sharing tab order while ${SAVER_WORDS[kind]} is on?`,
     lines: [
       "Shared, every tab you open sends a small update to the desktop so your other devices order their tabs the same way.",
-      "Stopped, this device keeps its own order. Settings › Appearance › same tab order on every device turns it back on.",
+      "Stopped, this device keeps its own order. Settings › Look and feel › same tab order on every device turns it back on.",
     ],
     confirmLabel: "stop sharing",
     cancelLabel: "keep sharing",
@@ -31,7 +31,7 @@ export async function offerTabsUnsync(kind: SaverKind): Promise<void> {
   if (r.ok) {
     setPref("tabsSync", false);
     prefs.reload("tabsSort");
-    showToast("tab order kept on this device — Settings › Appearance shares it again");
+    showToast("tab order kept on this device — Settings › Look and feel shares it again");
   } else {
     showToast("tab order still shared");
   }

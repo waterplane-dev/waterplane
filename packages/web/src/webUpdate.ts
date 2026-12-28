@@ -45,14 +45,15 @@ import { LS, lsDel, lsGet, lsJson, lsSet, lsSetJson } from "./storage";
 import { api, bgFetch } from "./api";
 import { armRouteResume } from "./resumeRoute";
 import { showToast } from "./toast";
-import { PLAIN_ROUTE_NO_UPDATE, cleanBuildStamp, isHostId, type BuildStamp, type HostMessage } from "@waterplane/shared";
+import { PLAIN_ROUTE_NO_UPDATE, cleanBuildStamp, isHostId, type BuildStamp, type HostMessage, type SavedHost } from "@waterplane/shared";
 import { shellStampOf } from "./buildVersionWords";
-import { activeHost, browserKV } from "./hosts";
+import { activeHost, browserKV, listHosts } from "./hosts";
 import { cachedPassive } from "./passiveMode";
 import { askConfirm } from "./Confirm";
-import { createUpdateTrust, type PinAnswer, type PinShell } from "./updatePins";
+import { createUpdateTrust, dropSharedKeys, type PinAnswer, type PinShell } from "./updatePins";
 import {
-  ASK_WORDS, NATIVE_UNVERIFIED_REASON, REFUSAL_WORDS, REFUSED_NOTICE, UNVERIFIED_FALLBACK, askOf, baseOfDial, goodUpdateKey, nativeRefusal,
+  ASK_WORDS, DECLINED_WORDS, NATIVE_UNVERIFIED_REASON, NO_LOCK_WORDS, REFUSAL_WORDS, REFUSED_NOTICE, UNVERIFIED_FALLBACK, allowGoesWith, askOf, baseOfDial,
+  goodUpdateKey, nativeRefusal,
   type BundleFile, type NativePin, type SignedBody, type TrustAsk,
 } from "./updateTrust";
 
@@ -66,6 +67,9 @@ interface BundleManifest {
   signed?: string;
   /** base64 P1363 `r‖s` over the decoded `signed` bytes. */
   sig?: string;
+  /** Whose signature it is, as a welcome states it: for a device that gets none (`UpdateTrust.judge`). */
+  hostId?: string;
+  updateKey?: string;
 }
 
 /** What may be downloaded: the signed list when there is one, and what `finishBundle` needs. */
@@ -128,8 +132,8 @@ export interface NativeUpdateInfo {
   shell: BuildStamp | null;
   /** The native pin store; null from an APK with no native verification, which is how one is told. */
   updateKeys: NativePin[] | null;
-  /** The shell refuses every update until a key is pinned (iOS); Android's legacy rule takes an
-   *  unsigned one while none is. Reported by the shell, never guessed from the platform. */
+  /** The shell refuses every update until a person allowed a desktop. An older Android app takes an
+   *  unsigned one while none is allowed. Reported by the shell, never guessed from the platform. */
   requiresPin: boolean;
 }
 
@@ -208,6 +212,10 @@ function clearApplyTries(): void {
   lsDel(LS_TRIES);
 }
 
+/** `plainHostRoute()` can only tell once the shell has said which network this is: before that a
+ *  tailnet address reads as protected, and with Tailscale off somebody on the Wi-Fi can answer there. */
+const netRead = (): Promise<void> => new Promise((done) => whenNetRead(done));
+
 const trust = createUpdateTrust({
   kv: browserKV,
   activeRow: activeHost,
@@ -281,12 +289,12 @@ class UpdateManager {
         return { buildId, files, total, proof: { signed: m.signed!, sig: m.sig!, key: g.key, body: g.body, rowId } };
       }
       if (g.v === "refuse") {
-        this.refuse(REFUSAL_WORDS[g.why], askOf(g.why), g.why === "no-key");
+        this.refuse(REFUSAL_WORDS[g.why], askOf(g.why), g.why === "no-key" || g.why === "unsigned-first");
         return null;
       }
       const answer = await trust.ask(g, byHand);
       if (answer !== "pinned") {
-        this.saidNo(answer, g.change ? "key-changed" : "pin");
+        this.saidNo(answer, g.change ? "key-changed" : "pin", byHand);
         return null;
       }
     }
@@ -294,10 +302,11 @@ class UpdateManager {
     return null;
   }
 
-  private saidNo(answer: PinAnswer, ask: Exclude<TrustAsk, "restored">): void {
-    // A "no" to a first pin was just said on screen; a changed key may have asked nobody yet.
+  private saidNo(answer: PinAnswer, ask: Exclude<TrustAsk, "restored">, byHand: boolean): void {
     if (answer === "bad-key") this.refuse(REFUSAL_WORDS["bad-key"], undefined);
-    else this.refuse(ASK_WORDS[ask], ask, ask === "pin");
+    else if (answer === "declined") this.refuse(DECLINED_WORDS[ask], ask, true);
+    // Only a changed key that nobody asked about needs a notice.
+    else this.refuse(answer === "no-lock" ? NO_LOCK_WORDS : ASK_WORDS[ask], ask, byHand || ask === "pin");
   }
 
   /**
@@ -306,9 +315,12 @@ class UpdateManager {
    * and only on a route where that manifest can be believed.
    */
   async settleTrust(): Promise<void> {
+    await netRead();
     if (!plugin() || this.busy) return;
     if (plainHostRoute()) { this.set({ phase: "unavailable", message: PLAIN_ROUTE_NO_UPDATE }); return; }
     this.busy = true;
+    // The desktop is asked before the shell puts its question, and that can take seconds.
+    this.set({ phase: "checking", message: undefined });
     let ok = false;
     try {
       const m = await api.webBundle.manifest<BundleManifest>();
@@ -330,6 +342,14 @@ class UpdateManager {
     if (ok) void this.check();
   }
 
+  /** Take the Allow of the desktop in use back: the other tap in App version. The shell asks first. */
+  async stopTrust(): Promise<void> {
+    if (!(await trust.stop())) return;
+    // The shell leaves this desktop's code in a moment, for the build inside the app.
+    if ((await nativeInfo())?.builtIn === false) armRouteResume();
+    void this.check();
+  }
+
   /**
    * A `welcome` arrived. Its `updateKey` is believed only when the socket that
    * delivered it dialled a protected address, and `dialUrl` is that address: the
@@ -347,7 +367,7 @@ class UpdateManager {
       if (!base || !row || plainInShell(base)) return;
       trust.offer(row.id, { hostId, key });
       trust.learn().then((a) => {
-        if (a === "pinned" || this.status.phase === "refused") void this.check();
+        if (a === "pinned" || a === "declined" || this.status.phase === "refused") void this.check();
       }).catch(() => { /* unwritable storage: the next welcome asks again */ });
     });
   }
@@ -365,6 +385,8 @@ class UpdateManager {
     const p = plugin();
     if (!p) return;
     try { await p.markHealthy(); } catch { /* best effort */ }
+    const shell = await nativeInfo();
+    if (shell?.requiresPin) dropSharedKeys(browserKV(), shell.updateKeys);
     void this.sayFallback();
     const current = await runningBuildId();
     this.set({ current });
@@ -457,6 +479,7 @@ class UpdateManager {
    * the tree's mtimes.
    */
   async check(): Promise<UpdateStatus> {
+    await netRead();
     if (!updateSupported()) return this.status;
     // Refused in the demo — but `markHealthy` above still runs (main.tsx), or
     // the native watchdog would roll the bundle back after three demo boots.
@@ -518,6 +541,7 @@ class UpdateManager {
    * failure mode nobody wants to debug on a phone.
    */
   async download(force = false): Promise<void> {
+    await netRead();
     const p = plugin();
     if (!p || this.busy) return;
     if (isDemo()) { this.set({ phase: "unavailable", message: DEMO_NO_UPDATE }); return; }
@@ -642,21 +666,23 @@ class UpdateManager {
 
 export const updates = new UpdateManager();
 
-/**
- * Ask the native store to drop a desktop's key as its row goes: the shell's dialog is the only
- * thing that may. True when no pin stays, which includes an APK with no pins and a row never pinned.
- */
-export async function forgetUpdateKey(row: { hostId?: string; name: string }): Promise<boolean> {
-  const hostId = row.hostId;
-  // `updateKeys`, not `typeof`: Capacitor's plugin object may answer for a method the APK lacks.
-  const held = (await nativeInfo())?.updateKeys?.some((p) => p.hostId === hostId);
+/** Ask the native store to drop one desktop's key: the shell's dialog is the only thing that may.
+ *  True when no pin stays. */
+export async function forgetUpdateKey(pin: { hostId: string; name: string }): Promise<boolean> {
   const shell = plugin() as unknown as PinShell | null;
-  if (!hostId || !held || !shell) return true;
   try {
-    return (await shell.forgetUpdateKey({ hostId, name: row.name }))?.forgotten === true;
+    return (await shell?.forgetUpdateKey({ hostId: pin.hostId, name: pin.name }))?.forgotten === true;
   } catch {
     return false;
   }
+}
+
+/** The same as a row goes. True when nothing of this row's stays allowed, which includes an APK with no pins. */
+export async function forgetRowKey(row: SavedHost): Promise<boolean> {
+  // `updateKeys`, not `typeof`: Capacitor's plugin object may answer for a method the APK lacks.
+  const pins = (await nativeInfo())?.updateKeys ?? null;
+  if (!row.hostId || !allowGoesWith(row, listHosts(), pins)) return true;
+  return forgetUpdateKey({ hostId: row.hostId, name: row.name });
 }
 
 /**

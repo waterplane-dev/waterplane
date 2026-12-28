@@ -5,16 +5,17 @@ import {
   Boxes, Check, CloudDownload, CloudOff, Download, Loader, PackageCheck, PackagePlus, Pause, Play, Plus,
   RotateCw, Save, Settings, Smartphone, Trash2, TriangleAlert, X,
 } from "lucide-react";
-import { BRAND, DEFAULT_AUTOPULL, isCodeRepo, type AutoPullConfig, type RepoTarget } from "@waterplane/shared";
+import { BRAND, DEFAULT_AUTOPULL, type AutoPullConfig, type RepoTarget } from "@waterplane/shared";
 import { autoPull, pulls, setAutoPull, type PullRecord } from "./pull";
 import { noApkHere } from "./pull/pullConsts";
-import { saveNow } from "./download";
-import { browserPullAsk, deleteAllLines, downloadAction, downloadStatus, pullGone, stripRows } from "./downloadState";
+import { saveNow, useSaving } from "./download";
+import { browserPullAsk, checkedLine, deleteAllLines, downloadAction, downloadStatus, pullGone, stripRows } from "./downloadState";
 import { fmtSize } from "./format";
+import { defaultRepoDir } from "./send/defaultRepoDir";
 import { track } from "./usage";
 import { SheetHead } from "./Sheet";
 import { TITLE } from "./sheetNames";
-import { ViewTabs, RadioRows, Button, Row, RowTitle, RowSub, Hint } from "./kit";
+import { ViewTabs, RadioRows, Button, Row, RowTitle, RowSub, Hint, useBusy, useFlash } from "./kit";
 import { Empty } from "./Empty";
 import { hostBase, isNativeShell } from "./hostUrl";
 import { LS, lsGet, lsSet } from "./storage";
@@ -22,7 +23,7 @@ import { nativePullSupported } from "./nativePull";
 import { askConfirm, ConfirmButton } from "./Confirm";
 import { showToast } from "./toast";
 import {
-  allowToggle, autoInstallText, cleanedText, installIntroText, installOffer, installStatusText, installVerbText, repeatedVersionText,
+  allowToggle, autoInstallText, cleanedText, installIntroText, installOffer, installStatusText, installVerbText, repeatedVersionText, tapOnlyRow,
   isApkRow, NO_INSTALL, toggleAllow, type InstallCaps,
 } from "./installPolicy";
 import {
@@ -136,7 +137,7 @@ export function PullSheet({ repos, configs, onLoadConfig, onSaveConfig, onDismis
   // door exists to skip. Read at MOUNT only: the sheet is a fresh mount per
   // open, and re-applying it on every render would fight the picker.
   const [repoDir, setRepoDir] = useState<string>(
-    rulesFor || repos.find(isCodeRepo)?.worktreePath || repos[0]?.worktreePath || "");
+    rulesFor || defaultRepoDir(repos));
   const [pattern, setPattern] = useState("");
   // Which half of the sheet is on screen. The rules used to be a third section
   // BELOW the queue and the finished list, which is fine with four downloads and
@@ -484,6 +485,10 @@ function PullRow({ rec, repos, onDismiss, caps, allow, onAllow, siblings }: {
 }) {
   const { item, state, received, error, attempts, rate, nextRetryAt, wireBytes, evicted, saveError } = rec;
   const now = useTick(state === "downloading" || (state === "queued" && !!nextRetryAt));
+  const saving = useSaving(item.id);
+  const [checking, check] = useBusy();
+  const [flashing, flash] = useFlash();
+  const [checked, setChecked] = useState<string | null>(null);
   const repoLabel = item.repoName || repos.find((r) => r.id === item.repoId)?.repoName || "";
   const total = item.size || received;
   const pct = total > 0 ? Math.min(100, Math.floor((received / total) * 100)) : 0;
@@ -538,7 +543,7 @@ function PullRow({ rec, repos, onDismiss, caps, allow, onAllow, siblings }: {
   const installRow = {
     name: item.name, state, evicted,
     pkg: rec.pkg, pkgLabel: rec.pkgLabel, pkgVersion: rec.pkgVersion,
-    install: rec.install, installError: rec.installError,
+    install: rec.install, installError: rec.installError, tapOnly: tapOnlyRow(rec),
   };
   const offer = installOffer(installRow, caps);
   const installLine = installStatusText(installRow);
@@ -554,7 +559,11 @@ function PullRow({ rec, repos, onDismiss, caps, allow, onAllow, siblings }: {
       // sentence (somebody deleted it in a file manager while this was open).
       if (downloadAction(rec) === "save") { track("action:pull.save"); void saveNow(item.id); return; }
       track("action:pull.verify");
-      void pulls.verifySaved(item.id);
+      void check(async () => {
+        const line = checkedLine(await pulls.verifySaved(item.id), rec);
+        setChecked(line);
+        if (line) flash();
+      });
       return;
     }
 
@@ -587,7 +596,7 @@ function PullRow({ rec, repos, onDismiss, caps, allow, onAllow, siblings }: {
         {item.mtime ? (
           <RowSub className="dim">created {fmtStamp(item.mtime)}{fmtAgo(item.mtime)}</RowSub>
         ) : null}
-        <RowSub className={state === "failed" || stalled || (saveError && state === "done") ? "warn" : undefined}>{status}</RowSub>
+        <RowSub className={state === "failed" || stalled || (saveError && state === "done") ? "warn" : undefined}>{checking !== null ? "checking…" : flashing && checked ? checked : status}</RowSub>
         {showBar && (
           <span className="pull-bar"><span className={`pull-bar-fill ${state === "downloading" && !stalled ? "live" : ""}`} style={{ width: `${pct}%` }} /></span>
         )}
@@ -687,7 +696,9 @@ function PullRow({ rec, repos, onDismiss, caps, allow, onAllow, siblings }: {
             (never a greyed-out button: see `Unavailable.tsx`). */}
         {state === "done" && !evicted && downloadAction(rec) === "save" && (
           <Button title="put it where a file manager can see it"
-            onClick={() => { track("action:pull.save"); void saveNow(item.id); }}><Save size={16} /> save to device</Button>
+            onClick={() => { track("action:pull.save"); void saveNow(item.id); }}>
+            {saving ? <><Loader size={16} className="spin" /> saving…</> : <><Save size={16} /> save to device</>}
+          </Button>
         )}
         {/* A row this device asked for (`download.ts`) is not in the host's queue,
             so telling the host to drop it names an id it has never heard of.

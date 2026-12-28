@@ -43,6 +43,8 @@ type Plugin = {
   /** Added after the first APK that shipped this plugin — an older shell has
    *  `begin` and not this, which is why every caller checks for it by name. */
   find?(opts: { name: string; size?: number }): Promise<FoundFile>;
+  /** Later than `find`: an older shell has that and not this. */
+  share?(opts: { name: string; size: number }): Promise<{ present: boolean; opened: boolean }>;
 };
 
 /** What Downloads holds for a name (`present: false` = nothing that matches). */
@@ -97,6 +99,23 @@ export async function findInDownloads(name: string, size?: number): Promise<Foun
     // A refused query is not "the file is gone". Say nothing.
     return null;
   }
+}
+
+/** Can this shell open the phone's share menu for a saved file? Its own question, like `nativeFindSupported`. */
+export function nativeShareSupported(): boolean {
+  return isNativeShell() && typeof plugin()?.share === "function";
+}
+
+/**
+ * Open the phone's own share menu with a file this app saved to its Downloads. The shell looks the file up by name and
+ * byte count and is never given a path, so nothing else can be offered. "gone": no such file is there. What the person
+ * picks in the menu is not told, so nobody may say that the file was sent. THROWS when the menu did not open.
+ */
+export async function shareFromDownloads(name: string, size: number): Promise<"opened" | "gone"> {
+  const p = plugin();
+  if (!p?.share) throw new Error("this version of the app cannot share a file");
+  const r = await p.share({ name, size });
+  return r?.opened ? "opened" : "gone";
 }
 
 /**

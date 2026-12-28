@@ -429,3 +429,13 @@ export function browserPullAsk(o: {
   if (o.native || !o.android || !o.auto || o.answered) return false;
   return o.records.some((r) => !r.local && r.state !== "done");
 }
+
+/** What a tap that only re-asked the folder says on its row for a moment. Null where the row's own sentence already
+ *  changes (the file is gone). `found` undefined = this phone could not ask. */
+export function checkedLine(found: boolean | undefined, rec: Pick<PullRecord, "savedTo" | "saveVia">): string | null {
+  if (found) return `checked, it is in ${saveFolder(rec.savedTo)}`;
+  if (found === false) return null;
+  return rec.saveVia === "browser"
+    ? "handed to your browser's downloads, which cannot be checked from here"
+    : "this phone could not check its file folder";
+}

@@ -48,7 +48,7 @@ const sink = createServer((req, res) => {
 });
 await new Promise((r) => sink.listen(0, "127.0.0.1", r));
 const port = sink.address().port;
-const h = [{ hooks: [{ type: "command", command: `curl -sS -m 2 -X POST http://127.0.0.1:${port}/api/hook -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true`, timeout: 5 }] }];
+const h = [{ hooks: [{ type: "command", command: `curl -sS -m 2 --noproxy '*' -X POST http://127.0.0.1:${port}/api/hook -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true`, timeout: 5 }] }];
 const settings = JSON.stringify({ hooks: { SessionStart: h, UserPromptSubmit: h, Stop: h, Notification: h, SessionEnd: h } });
 
 writeFileSync(join(DIR, "hooks.json"), settings); // a file: the hook command holds single quotes

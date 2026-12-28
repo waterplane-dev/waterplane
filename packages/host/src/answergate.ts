@@ -7,7 +7,9 @@
  *
  *  1. the manifest declared `answers: true`;
  *  2. the session's "let <plugin> answer" switch is on (`SessionInfo.pluginAnswer`,
- *     default OFF, flipped only by `plugin.sessionAnswer` from the phone);
+ *     default OFF, flipped only by `plugin.sessionAnswer` from the phone). A
+ *     fan-out's lead needs no switch for the sessions of its own run: the person
+ *     opened it to steer exactly those (`FANOUT_LEAD_ANSWERER`);
  *  3. the box on screen NOW is the one the plugin was told about (same
  *     `promptFingerprint`) — a box that moved on is never answered with a
  *     stale choice;
@@ -50,6 +52,8 @@ export const BLOCK_PATTERNS = [
   "push", "deploy", "publish", "merge", "rebase", "discard", "revert",
   "allow", "permission", "trust", "bypass", "alwaysallow", "dontask", "yolo",
   "credential", "secret", "token", "apikey", "password", "sudo", "chmod", "format",
+  // The "new MCP server in this project" box: a yes runs a command the repo named.
+  "mcpserverfound", "mcpserversfound", "usethismcpserver", "futuremcpserver",
 ];
 
 /** Would the gate refuse this box whatever the switches say? */
@@ -117,20 +121,27 @@ export interface GateDeps {
   notify: Notify;
 }
 
+/** Who is answering. `allowed` stands in for the per-session switch, and only for an answerer the
+ *  person started for these very sessions. Every other condition holds for it too. */
+export interface GateAnswerer { id: string; name: string; answers: boolean; allowed?: true }
+
+/** A fan-out's lead (`agentfanout.ts`, which checks the session is one of its run's). */
+export const FANOUT_LEAD_ANSWERER: GateAnswerer = Object.freeze({ id: "fanout-lead", name: "the fan-out's lead", answers: true, allowed: true as const });
+
 /**
  * Answer a session's CURRENT box on a plugin's behalf, or refuse in words.
  * Nothing is typed unless every condition holds.
  */
 export async function gateAnswer(
   deps: GateDeps,
-  plugin: { id: string; name: string; answers: boolean },
+  plugin: GateAnswerer,
   sessionId: string, choice: number, why: string, told: string | null,
 ): Promise<{ ok: boolean; reason?: string }> {
   const s = deps.sessions.get(sessionId);
   const prompt = s?.prompt ?? null;
   const reason = gateRefusal({
     pluginName: plugin.name, answers: plugin.answers, sessionLive: !!s?.running,
-    switchOn: !!s?.pluginAnswer?.[plugin.id], prompt, told, choice,
+    switchOn: plugin.allowed === true || !!s?.pluginAnswer?.[plugin.id], prompt, told, choice,
     ...(s?.askRulesVia === "gate" ? { askRules: gateAskRules(sessionId, s.cwd) } : {}),
   });
   if (reason || !s || !prompt) return { ok: false, reason: reason ?? "no question is open on that session" };

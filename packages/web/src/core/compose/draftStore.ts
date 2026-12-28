@@ -24,6 +24,9 @@ const hot = import.meta.hot;
 export const composeDraftStore = createStore<string>((hot?.data?.draft as string | undefined) ?? "");
 hot?.dispose((d) => { d.draft = composeDraftStore.get(); });
 
+/** A session draft that now has another home (`keep/keepThings.ts`): the box still showing it lets go (`useCompose`), or its next change saves it again. */
+export const draftMoved = createStore<{ id: string; text: string } | null>(null);
+
 /** The box's current text, read at call time. Read-only: there is no setter. */
 export const composeNow: { readonly current: string } = {
   get current() { return composeDraftStore.get(); },

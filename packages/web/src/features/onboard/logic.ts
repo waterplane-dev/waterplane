@@ -263,6 +263,11 @@ export function artifactFile(job: OnboardJob): { repoId: string; relPath: string
   return { repoId: job.repoId, relPath: job.artifact, name };
 }
 
+/** The install button's words: its own until the download has something to say. */
+export function installLabel(name: string, st: { phase: string; label: string }): string {
+  return st.phase === "idle" ? `install ${name}` : st.label;
+}
+
 export type HandOff =
   | { kind: "attach"; sessionId: string; seed: string | null }
   | { kind: "follow"; intentId: string }

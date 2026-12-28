@@ -5,6 +5,7 @@
 // the commitment and the seal's contents are pinned in `packages/host/test/pairpake.test.mjs`.
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,6 +78,16 @@ bootWait(PORT, 600, async () => {
     const devices = await list.json();
     const cur = devices?.devices?.find((d) => d.current);
     check(list.status === 200 && cur?.id === reply.deviceId && cur?.name === "e2e phone", "the token works as a Bearer, its row named from the box");
+
+    // ── Paired again: the old sign-in ends, and only its hash was sent (R-connection-033) ──
+    const p2 = await pakePhoneStart((await mint()).json.code);
+    const s2 = await post("/api/pair/pake/start", p2.request);
+    const f2 = await pakePhoneFinish(p2.state, s2.json, { deviceName: "e2e phone", retire: createHash("sha256").update(reply.token).digest("hex") });
+    const again = await pakePhoneOpen(f2.candidates, (await post("/api/pair/pake/finish", f2.request)).json.seal);
+    const rowsFor = async (tok) => (await (await fetch(`${B}/api/devices`, { headers: { authorization: `Bearer ${tok}` } })).json()).devices;
+    const now = await rowsFor(again.token);
+    check(now.length === 1 && now[0].current && now[0].id === again.deviceId, "paired again, this phone has one row, the new one");
+    check(!(await rowsFor(reply.token)).some((d) => d.current), "the old token is nobody's any more");
   } catch (e) {
     console.error(e);
     failed = true;

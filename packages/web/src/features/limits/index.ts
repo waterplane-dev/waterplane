@@ -14,6 +14,7 @@ import { NetRetrySettings } from "./NetRetrySettings";
 
 export { useLimitAuto, useLimitCfg } from "./store";
 export { setGlobalAuto } from "./actions";
+export { SendLogin } from "./SendLogin";
 
 export const manifest: FeatureManifest = {
   id: "limits",

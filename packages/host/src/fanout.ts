@@ -35,14 +35,21 @@
  * The concurrency pool moved into the store, where it is a bound on rows of one
  * `groupId` that are DELIVERING at once — which is what the in-process pool
  * meant, minus the process it died with.
+ *
+ * A run over two or more repos also opens its LEAD (R-automation-080): one more
+ * session that reads and steers the others, so the person talks to one. The row
+ * is posted here; what it reads, does and hears is `fanoutlead.ts` and
+ * `agentfanout.ts`.
  */
 import { randomUUID } from "node:crypto";
-import type { FanoutRun, Intent, IntentDraft, LaunchOpts, SessionBudget } from "@waterplane/shared";
-import { sessionOriginOfIntent } from "@waterplane/shared";
+import type { ClosedSession, FanoutRun, Intent, IntentDraft, LaunchOpts, SessionBudget } from "@waterplane/shared";
+import { clipClosedText, sessionOriginOfIntent } from "@waterplane/shared";
 import type { SessionManager } from "./sessions.js";
 import type { ExecutorResult, IntentManager } from "./intents/manager.js";
 import { discoverTargets } from "./repos.js";
-import { ORIGIN_FANOUT_FOLLOWUP, ORIGIN_FANOUT_RUN, ORIGIN_FANOUT_TARGET, fanoutRuns } from "./intents/adapters.js";
+import { ORIGIN_FANOUT_FOLLOWUP, ORIGIN_FANOUT_LEAD, ORIGIN_FANOUT_RUN, ORIGIN_FANOUT_TARGET, fanoutRuns } from "./intents/adapters.js";
+import { NOT_TYPED, FanoutLead, leadBrief, asleepSession, liveSession } from "./fanoutlead.js";
+import { DEFAULT_WORKSPACE_NAME } from "./workspace.js";
 import { deliverPrompt, deliverToNewSession, type DeliveryResult } from "./deliver.js";
 import { spawnFailure } from "./ptycap.js";
 import { env } from "./env.js";
@@ -54,7 +61,7 @@ import { authorOfRow } from "./promptby.js";
 function deliveryError(res: DeliveryResult): string {
   if (res === "unconfirmed") return "typed but not confirmed on screen — open the session and check before re-running";
   if (res === "unsubmitted") return "typed but the Return was swallowed — open the session and press Return (don't re-run: it would type a second copy)";
-  return "the session never became ready for input";
+  return NOT_TYPED;
 }
 
 /** How many repos are spawned+fed concurrently. Each target is a real `claude`
@@ -67,7 +74,10 @@ export class FanoutManager {
     private root: string,
     private sessions: SessionManager,
     private intents: IntentManager,
-  ) {}
+  ) { this.lead = new FanoutLead(sessions, intents); }
+
+  /** Each run's lead session: what it can see, and when it is told. */
+  readonly lead: FanoutLead;
 
   /** The runs, rebuilt from the rows that ARE them. */
   list(): FanoutRun[] { return fanoutRuns(this.intents.list()); }
@@ -102,7 +112,7 @@ export class FanoutManager {
   async start(
     dirs: string[],
     text: string,
-    opts: { launch?: LaunchOpts; budget?: SessionBudget; flagWhenDone?: boolean; cols?: number; rows?: number; id?: string } = {},
+    opts: { launch?: LaunchOpts; budget?: SessionBudget; flagWhenDone?: boolean; noLead?: boolean; cols?: number; rows?: number; id?: string } = {},
   ): Promise<FanoutRun | { error: string }> {
     const body = text.trim();
     if (!body) return { error: "nothing to run" };
@@ -128,6 +138,7 @@ export class FanoutManager {
       ...(opts.budget ? { budget: opts.budget } : {}),
       // Each target's session gets the launch flag when ITS row is done (`followUpSweep`).
       ...(opts.flagWhenDone === true ? { flagWhenDone: true } : {}),
+      ...(opts.noLead === true ? { noLead: true } : {}),
     });
     if (!posted.ok || !posted.intent) return { error: posted.reason || "could not be written down" };
     return this.run(id) ?? { error: "could not be written down" };
@@ -151,6 +162,24 @@ export class FanoutManager {
     // second occurrence post children that already exist (at-most-once by id) and
     // therefore never run at all.
     const runId = i.origin === ORIGIN_FANOUT_RUN ? (i.groupId || i.id) : `${i.id}@${i.startedAt ?? Date.now()}`;
+    // First, so it is open before the last of a long sweep's repos has started. One repo needs none.
+    if (targets.length > 1 && !i.noLead) {
+      this.intents.post({
+        id: `${runId}#lead`,
+        cwd: await this.leadDir(targets[0]!.dir),
+        payload: { kind: "prompt", steps: [leadBrief(runId, body, targets)] },
+        target: { kind: "repo", fresh: true },
+        trigger: { kind: "now" },
+        label: `Lead · ${clipClosedText(body, 60) ?? "fan-out"}`,
+        title: `Lead · ${clipClosedText(body, 60) ?? "fan-out"}`,
+        origin: ORIGIN_FANOUT_LEAD,
+        groupId: runId,
+        cols: i.cols,
+        rows: i.rows,
+        launch: i.launch,
+        ...(i.budget ? { budget: i.budget } : {}),
+      });
+    }
     targets.forEach((t, n) => {
       this.intents.post({
         id: `${runId}#${n}`,
@@ -173,7 +202,21 @@ export class FanoutManager {
   }
 
   /**
-   * One repo: a fresh session, then the prompt typed into it.
+   * Where a lead sits: the workspace, so it carries no one repo's rules and shares no worktree with
+   * a target. Its top, never a folder in it: there claude asks about the whole repository, which is
+   * a person's answer (`REPO_TRUST_REFUSAL`). A desktop without a workspace: the first repo's folder.
+   */
+  private async leadDir(fallback: string): Promise<string> {
+    try {
+      const spaces = (await discoverTargets(this.root)).filter((t) => t.kind === "workspace");
+      const ws = spaces.find((t) => t.repoName === DEFAULT_WORKSPACE_NAME) ?? spaces[0];
+      if (ws) return ws.worktreePath;
+    } catch { /* no listing: the fallback is always a folder this sweep already runs in */ }
+    return fallback;
+  }
+
+  /**
+   * One repo (or the run's lead): a fresh session, then the prompt typed into it.
    *
    * `deliverToNewSession` is shared with `session.create`'s own `prompt`, so the
    * "a just-spawned session may still be booting" retry cannot drift between
@@ -193,6 +236,9 @@ export class FanoutManager {
         ...(i.budget ? { budget: i.budget } : {}),
       });
       sessionId = info.id;
+      // Named before a byte is typed: this takes the completion baseline, and a turn that ended while the
+      // delivery was still proving itself was missed without it, leaving the repo "running" for hours.
+      this.intents.noteSession(i.id, sessionId);
     } catch (err) {
       return { ok: false, detail: `could not start a session: ${spawnFailure(err)}` };
     }
@@ -225,7 +271,10 @@ export class FanoutManager {
     if (!run) return { error: "that run is no longer in the list" };
     const wanted = dirs?.length ? new Set(dirs) : null;
     const picked = run.targets.filter((t) => !wanted || wanted.has(t.dir));
-    const live = picked.filter((t) => t.sessionId && this.sessions.get(t.sessionId)?.running);
+    // A session that closed itself after finishing is reopened first (`wake`); one a person closed is not.
+    await Promise.all(picked.map((t) => { const row = asleepSession(this.sessions, t.sessionId); return row ? this.wake(row) : null; }));
+    // By the session that is there NOW: one reopened at a limit reset has a new id.
+    const live = picked.flatMap((t) => { const s = liveSession(this.sessions, t.sessionId); return s ? [{ ...t, sessionId: s.id }] : []; });
     if (!live.length) return { error: "none of those sessions is still open" };
 
     const batch = randomUUID().slice(0, 8);
@@ -234,7 +283,7 @@ export class FanoutManager {
         id: `${runId}~${batch}~${n}`.slice(0, 64),
         cwd: t.dir,
         payload: { kind: "prompt", steps: [body] },
-        target: { kind: "session", sessionId: t.sessionId! },
+        target: { kind: "session", sessionId: t.sessionId },
         trigger: { kind: "now" },
         title: t.title,
         origin: `${ORIGIN_FANOUT_FOLLOWUP}${batch}`,
@@ -247,6 +296,22 @@ export class FanoutManager {
       });
     });
     return this.run(runId) ?? { error: "that run is no longer in the list" };
+  }
+
+  /** Reopens under way, so two sends to one repo never open its conversation twice. */
+  private readonly waking = new Map<string, Promise<string | null>>();
+
+  /** Reopen the conversation of a target whose session closed itself (R-sessions-076): null, or why not. */
+  wake(row: ClosedSession): Promise<string | null> {
+    const under = this.waking.get(row.id);
+    if (under) return under;
+    const p = this.sessions.create(row.cwd, {
+      title: row.title, resumeMode: "continue", resumeSessionId: row.claudeSessionId ?? row.backendSessionId, launch: row.launch,
+      origin: { kind: row.kind ?? "fanout", fromSession: row.id, ...(row.itemId ? { itemId: row.itemId } : {}), ...(row.itemLabel ? { itemLabel: row.itemLabel } : {}) },
+    }).then(() => null, (e: unknown) => `its session could not be reopened: ${(e as Error)?.message ?? e}`)
+      .finally(() => { this.waking.delete(row.id); });
+    this.waking.set(row.id, p);
+    return p;
   }
 
   /**

@@ -37,7 +37,7 @@ let failed = false;
 const check = (c, l) => { console.log(`${c ? "PASS" : "FAIL"}: ${l}`); if (!c) failed = true; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const PORT = 8799;
+const PORT = 8910;
 const HOME = mkdtempSync(join(tmpdir(), `${SLUG}-shells-home-`));
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-shells-`));
 const env = {

@@ -3,18 +3,23 @@
  * `web-numbers`) handed the subject session and its two doors.
  */
 import { AGENT_LARGE_TOK, agentWindowWarnSetting, budgetSparkOf, liveAgentText, sessionBudgetLabel, type SessionInfo } from "@waterplane/shared";
-import { setPref, useCore, usePref } from "../../sdk";
+import { setPref, useCmdState, useCore, usePref, useStore } from "../../sdk";
+import { compactSeen } from "./store";
+import { useSent } from "../../kit";
 import { backendIdOf, backendMark, skillSwitchGate } from "../../backendCaps";
 import { openSkillsFor } from "../../skillsDoor";
 import { ContextSheet } from "./ContextSheet";
 import { openSessionBudget } from "../../sessionBudgetDoor";
 import { openCompactSettings } from "../../compactSettingsDoor";
 import { REPLAN_NOTE, budgetLine } from "./logic";
-import { closeContext, compactSubject, explainCostOf, freshFromContext, openSetupFromContext, openTokensFromContext, replanSubject } from "./actions";
+import { closeContext, compactSubject, explainCostOf, freshFromContext, openSetupFromContext, openTokensFromContext, replanKey, replanSubject } from "./actions";
 
 export function ContextEntrySheet({ subject }: { subject: SessionInfo }) {
   const core = useCore();
   const { backends } = core.world;
+  const compactCmd = useCmdState(subject.id, "/compact"), compactFrom = useStore(compactSeen)[subject.id];
+  const compactState = compactCmd && { ...compactCmd, at: compactFrom ?? compactCmd.at };
+  const replanSent = useSent(replanKey(subject.id)) != null;
   // The way out of an expensive conversation, offered only when it can
   // actually be taken: the repo has to be one we know, or the button would
   // name a directory nothing could open.
@@ -38,7 +43,9 @@ export function ContextEntrySheet({ subject }: { subject: SessionInfo }) {
     // stated it. Null for claude, which is the sheet's neutral fallback.
     backendLabel={backendMark(backends, subject.backend) ?? undefined}
     onFresh={repo ? () => freshFromContext(repo) : undefined}
-    onCompact={core.world.sessionCan(subject, "slash") ? () => compactSubject(subject) : undefined}
+    compactState={compactState}
+    replanSent={replanSent}
+    onCompact={core.world.sessionCan(subject, "slash") ? (newest) => compactSubject(subject, newest) : undefined}
     // Why it is not drawn, for a backend that reads `/compact` as English.
     compactCant={core.world.sessionCant(subject, "slash") ?? undefined}
     // Claude's own settings files: offered for a claude session (no `backend`) whose repo the desktop lists.

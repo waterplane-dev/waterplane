@@ -92,8 +92,9 @@ function pngThumb(b: Uint8Array): Thumb | null {
   const chans = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[ctype];
   if (!chans || depth !== 8 || interlace !== 0 || w < GW || h < GH || w > 16384 || h > 16384) return null;
   if (ctype === 3 && !palette) return null;
-  const raw = inflateSync(Buffer.concat(idat));
   const stride = w * chans;
+  // Bounded by the header: a small file must not inflate into gigabytes.
+  const raw = inflateSync(Buffer.concat(idat), { maxOutputLength: (stride + 1) * h });
   if (raw.length < (stride + 1) * h) return null;
   const { sum, cnt, cx, cy } = grid(w, h);
   let prev = new Uint8Array(stride);

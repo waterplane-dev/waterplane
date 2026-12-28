@@ -1,5 +1,5 @@
 import { highlightAt, reanchor, stepHighlight } from "./tabHighlight";
-import { FileText, Flag, Layers, List, Loader, Star, X } from "lucide-react";
+import { FileText, Flag, Layers, List, Loader, Split, Star, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useBackStep } from "./backStep";
 import { askConfirm } from "./Confirm";
@@ -11,8 +11,9 @@ import { useHasKeyboard } from "./ShortcutCard";
 import { registerShortcut } from "./shortcuts";
 import {
   askTabAttach, askTabClose, askTabFile, filterStrip, tabsListInBar, isTabsListPress, fileTabKey, fileTabLabel, setFilePinned, shownRepo, tabCloseAsk, tabStripHeight, useSessionTabs,
-  type FileTab, type SessionTab, type StripTab, type TabsSnapshot,
+  type FileTab, type SessionTab, type StripTab, type TabsSnapshot, rowLabel,
 } from "./sessionTabs";
+import { sessionOriginWords } from "@waterplane/shared";
 import { Sheet } from "./Sheet";
 import { StripsGear } from "./StripsGear";
 import { Logo } from "./core/Logo";
@@ -449,14 +450,17 @@ function TabsList({ s, fileOn, viaKey, onClose }: {
                   : <span className="stab-led" aria-hidden="true" />}
                 <span className="stab-row-text">
                   <span className="stab-row-label">
-                    {t.label}
+                    {rowLabel(t)}{" "}
+                    {t.fanout && <span className={`stab-kind${t.fanout.tag === "fan-out lead" ? " lead" : ""}`} title={sessionOriginWords(t.origin)?.title}><Split size={12} aria-hidden="true" /> {t.fanout.tag}</span>}
                     {t.starred && <span className="stab-tag starred" role="img" aria-label="starred"><Star size={13} fill="currentColor" /></span>}
                     {t.flagBy && <span className={`stab-tag fu-${t.flagBy}`} role="img" aria-label="flagged for follow up"><Flag size={13} fill="currentColor" /></span>}
                     <TabMarks sessionId={t.id} size={13} />
                   </span>
                   <span className="stab-row-sub">
-                    {shownRepo(t.repo)} · {STATUS_LABEL[t.status]}
-                    {rowFactsOf(t, factPicks, now, dateFmt(), tabTitleOf).map((f) => <span key={f.key} className="stab-row-fact" title={f.title}> · {f.text}</span>)}
+                    {/* The name already is the repo on most fan-out rows; the label above says how it was opened. */}
+                    {t.fanout && t.label === shownRepo(t.repo) ? "" : `${shownRepo(t.repo)} · `}{STATUS_LABEL[t.status]}
+                    {rowFactsOf(t, factPicks, now, dateFmt(), tabTitleOf).filter((f) => !(f.key === "origin" && t.origin?.kind === "fanout")).map((f) => <span key={f.key} className="stab-row-fact" title={f.title}> · {f.text}</span>)}
+                    {t.fanout?.asked && !t.label.includes(t.fanout.asked.slice(0, 20)) && <span className="stab-row-fact"> · {t.fanout.asked}</span>}
                   </span>
                 </span>
                 {(t.spent || t.turns != null) && (

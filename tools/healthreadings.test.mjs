@@ -110,13 +110,13 @@ test("nearCap reads code lines: a long file of notes is not near the cap", () =>
 });
 
 test("cap scope covers extension host/shared/cli halves and tools/ (.mjs and .js), never their tests", () => {
-  assert.equal(inCapScope("packages/extensions/vault/host/index.mts"), true);
-  assert.equal(inCapScope("packages/extensions/vault/shared/wire/push.mts"), true);
-  assert.equal(inCapScope("packages/extensions/vault/cli/scan/logins.mjs"), true);
+  assert.equal(inCapScope("packages/extensions/links/host/index.mts"), true);
+  assert.equal(inCapScope("packages/extensions/links/shared/wire/push.mts"), true);
+  assert.equal(inCapScope("packages/extensions/links/cli/scan/logins.mjs"), true);
   assert.equal(inCapScope("tools/repohealth/narrate.mjs"), true);
   assert.equal(inCapScope("tools/healthreadings.test.mjs"), false);
-  assert.equal(inCapScope("packages/extensions/vault/test/cli.test.mjs"), false);
-  assert.equal(inCapScope("packages/extensions/vault/web/x.mts"), false);
+  assert.equal(inCapScope("packages/extensions/links/test/cli.test.mjs"), false);
+  assert.equal(inCapScope("packages/extensions/links/web/x.mts"), false);
   assert.equal(inCapScope("scripts/claude-stub-tui.mjs"), false);
   assert.equal(inCapScope("tools/eslint/rules.js"), true);
 });
@@ -205,9 +205,9 @@ test("every seam names a file in the tree, so the declared list is not already s
 // ── repairRate ──────────────────────────────────────────────────────────────
 
 test("the repair matcher takes this repo's wording and the generic one, whole words only", () => {
-  for (const s of ["vault 7a repair: x", "vault view-for UI review repairs: y", "vault journey 5 screen-review fixes: z",
+  for (const s of ["links 7a repair: x", "links view-for UI review repairs: y", "links journey 5 screen-review fixes: z",
     "Revert x", "fixed y", "review fixes for q"]) assert.ok(isRepairSubject(s), s);
-  for (const s of ["vault 7a review: x", "prefix handling", "repairman visit", "suffixes", "vault 7a: Connect this phone"]) {
+  for (const s of ["links 7a review: x", "prefix handling", "repairman visit", "suffixes", "links 7a: Connect this phone"]) {
     assert.ok(!isRepairSubject(s), s);
   }
 });

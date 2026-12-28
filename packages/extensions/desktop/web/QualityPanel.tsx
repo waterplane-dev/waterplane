@@ -5,9 +5,9 @@
  * to the codec in use is not drawn; one line says which codec the absent ones belong to.
  */
 import { useState, type ReactNode } from "react";
-import { AppWindow, Monitor, MousePointerClick, X } from "lucide-react";
+import { AppWindow, Loader, Monitor, MousePointerClick, X } from "lucide-react";
 import { useStore } from "@waterplane/sdk";
-import { RadioRows, Button, Hint } from "@waterplane/kit";
+import { RadioRows, Button, Hint, useBusy } from "@waterplane/kit";
 import { PRESETS, type DesktopSource, type DesktopWindow } from "../shared/wire.mts";
 import {
   BITRATE_STEPS, CAP_STEPS, FPS_STEPS, JPEG_Q_STEPS, KEYFRAME_STEPS, RESOLUTIONS, fmtKbps, presetLine,
@@ -58,7 +58,9 @@ const sameSource = (a: DesktopSource, b: DesktopSource) => a.kind === b.kind && 
 function SourcePicker({ c }: { c: QualityChoice }) {
   const p = useStore(probe);
   const [wins, setWins] = useState<{ list: DesktopWindow[] } | { error: string } | null>(null);
+  const [asking, run] = useBusy();
   const displays = p.k === "ok" ? p.r.displays : [];
+  const noWindows = p.k === "ok" ? p.r.noWindows : undefined;
   const pick = (source: DesktopSource) => setChoice({ source });
   const row = (key: string, on: boolean, icon: ReactNode, text: string, src: DesktopSource) => (
     <Button key={key} className={on ? "active" : undefined} style={{ ...SMALL, textAlign: "left" }} aria-pressed={on} onClick={() => pick(src)}>{icon} {text}</Button>
@@ -70,12 +72,18 @@ function SourcePicker({ c }: { c: QualityChoice }) {
         {displays.length === 0 && row("main", c.source.kind === "display", <Monitor size={14} />, "the main display", { kind: "display" })}
         {displays.map((d, i) => row(`d${d.id}`, c.source.kind === "display" && (c.source.id ?? (d.main ? d.id : -1)) === d.id, <Monitor size={14} />,
           `display ${i + 1} · ${d.width}×${d.height}${d.main ? " (main)" : ""}`, { kind: "display", id: d.id }))}
-        {row("front", c.source.kind === "front", <MousePointerClick size={14} />, "the front window (follows focus)", { kind: "front" })}
-        <Button style={SMALL} onClick={() => {
+        {!noWindows && row("front", c.source.kind === "front", <MousePointerClick size={14} />, "the front window (follows focus)", { kind: "front" })}
+        {!noWindows && <Button style={SMALL} onClick={() => void run(async () => {
           setWins(null);
-          void client.read("windows", {}).then((r) => setWins(r.ok ? { list: r.result.windows } : { error: r.error }));
-        }}><AppWindow size={14} /> one window…</Button>
+          const r = await client.read("windows", {});
+          setWins(r.ok ? { list: r.result.windows } : { error: r.error });
+        })}>
+          {asking !== null
+            ? <><Loader size={14} className="spin" /> asking for the windows…</>
+            : <><AppWindow size={14} /> one window…</>}
+        </Button>}
       </div>
+      {noWindows && <Hint style={{ padding: "0 14px" }}>{noWindows}</Hint>}
       {wins && "error" in wins && <Hint tone="warn" style={{ padding: "0 14px" }}>The window list did not come: {wins.error}</Hint>}
       {wins && "list" in wins && (wins.list.length === 0
         ? <Hint style={{ padding: "0 14px" }}>The desktop reports no windows it can show.</Hint>

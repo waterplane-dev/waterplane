@@ -1732,7 +1732,7 @@ The `host-core` bullet as it stood, including the `(S2)…(S11)` plan labels:
 - the old 24-attempt cap gave up in under 4 h against a window that resets days later.
 - never `isBlocked` wording (the retired oracle's blocklist, core's now)
 - its measured rules are in the opencode extension's README (`packages/extensions/opencode/`, private, not in the public tree).
-- Injects `SessionStart`/`UserPromptSubmit`/`Stop`/`Notification`/`SessionEnd` hooks that curl `POST /api/hook` — the positive turn-boundary signal; no pipe ⇒ silence heuristics.
+- Injects `SessionStart`/`UserPromptSubmit`/`Stop`/`Notification`/`SessionEnd` hooks that curl `POST /api/hook` — the positive turn-boundary signal; no pipe ⇒ silence heuristics. Every `curl` the host writes (these, the `$BROWSER` shim, the calls in an agent's texts) passes `--noproxy '*'`: curl gives a request for 127.0.0.1 to `http_proxy` too, and the body holds the prompt. `claude` with a local model and `opencode` do the same, so with a proxy set `ptyenv.ts` `loopbackDirectEnv` adds this machine to `NO_PROXY`, for the panes and the daemon (`loopbackproxy.test.mjs`).
 - Clamped, never refused, and the clamp is what heals a session already stuck small.
 - There is NO per-turn AI summary (it was the biggest unattended cost).
 - Polled, never evented (no hook fires for an agent, and the parent log is asleep while one runs)

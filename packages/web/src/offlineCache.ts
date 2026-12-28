@@ -92,19 +92,38 @@ const lastPrefetch = new Map<string, number>();
  *  forces a read on the same turn end `useTermFeed` prefetches on, and two
  *  concurrent reads of one moved log would download the document twice; the
  *  second caller joins the first instead. */
-const inflightPrefetch = new Map<string, Promise<void>>();
+const inflightRead = new Map<string, Promise<TranscriptDoc>>();
 
-export function prefetchTranscript(sessionId: string, force = false): Promise<void> {
-  const running = inflightPrefetch.get(sessionId);
+/** The session's document as the desktop has it NOW, written to the cache on the way. Rejects when the desktop did not
+ *  answer: what to say, or to fall back to (`getTranscriptAt`), is the caller's. */
+export function readTranscript(sessionId: string): Promise<TranscriptDoc> {
+  const running = inflightRead.get(sessionId);
   if (running) return running;
-  const p = prefetchOnce(sessionId, force).finally(() => {
-    if (inflightPrefetch.get(sessionId) === p) inflightPrefetch.delete(sessionId);
+  const p = readOnce(sessionId).finally(() => {
+    if (inflightRead.get(sessionId) === p) inflightRead.delete(sessionId);
   });
-  inflightPrefetch.set(sessionId, p);
+  inflightRead.set(sessionId, p);
   return p;
 }
 
-async function prefetchOnce(sessionId: string, force: boolean): Promise<void> {
+async function readOnce(sessionId: string): Promise<TranscriptDoc> {
+  const have = await getTranscript(sessionId);
+  const want = wantedDetail();
+  // `since` only when what we hold is the shape we now want: after a switch to
+  // "full details" an unchanged log would answer 204 and leave the cache
+  // holding a lite document forever, i.e. the setting would appear to do
+  // nothing until the session next moved.
+  const held = have && (have.detail ?? "full") === want ? have : null;
+  const next = await api.transcript(sessionId, held?.updatedAt, want);
+  if (next) { await putTranscript(next); return next; }
+  // 204: what we hold is current. It is only ever the answer to a `since`.
+  if (!held) throw new Error("204 transcript for a document this phone does not hold");
+  return held;
+}
+
+export async function prefetchTranscript(sessionId: string, force = false): Promise<void> {
+  const running = inflightRead.get(sessionId);
+  if (running) { await running.catch(() => undefined); return; }
   const now = Date.now();
   const prev = lastPrefetch.get(sessionId) ?? 0;
   // Data saver multiplies the gap rather than disabling the prefetch: the point
@@ -113,15 +132,7 @@ async function prefetchOnce(sessionId: string, force: boolean): Promise<void> {
   if (!force && now - prev < PREFETCH_MIN_MS * (dataSaver() ? 4 : 1)) return;
   lastPrefetch.set(sessionId, now);
   try {
-    const have = await getTranscript(sessionId);
-    const want = wantedDetail();
-    // `since` only when what we hold is the shape we now want: after a switch to
-    // "full details" an unchanged log would answer 204 and leave the cache
-    // holding a lite document forever, i.e. the setting would appear to do
-    // nothing until the session next moved.
-    const since = have && (have.detail ?? "full") === want ? have.updatedAt : undefined;
-    const next = await api.transcript(sessionId, since, want);
-    if (next) await putTranscript(next);   // null = 204, what we hold is current
+    await readTranscript(sessionId);
   } catch {
     lastPrefetch.set(sessionId, prev);     // unthrottle, so the next turn-end retries
   }

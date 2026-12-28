@@ -75,6 +75,10 @@ function localValue(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
+/** What the desktop was last heard to hold, by key: proof by its own words, where a time stamp only says who was later (`keep/keepThings.ts`). */
+const heard = new Map<string, string>();
+export const desktopHolds = (key: string): string | undefined => heard.get(key);
+
 /**
  * Told just before a REMOTE value replaces this device's copy of a key — and
  * allowed to say what should be written INSTEAD.
@@ -251,6 +255,7 @@ export function mergeSettingsDoc(doc: SettingsDoc): void {
   const ts = readTs();
   for (const key of SYNCED_SETTING_KEYS) {
     const remote = doc[key];
+    if (remote) heard.set(key, remote.value); else heard.delete(key);
     const localTs = ts[key] ?? 0;
     const value = localValue(key);
     if (remote && remote.ts > localTs) {
@@ -289,6 +294,7 @@ export function mergeSettingsDoc(doc: SettingsDoc): void {
 /** A single key changed on another device (or our own write echoed back). */
 export function applyRemoteSetting(key: string, value: string, ts: number): void {
   if (!isSyncedKey(key)) return;
+  heard.set(key, value);
   const known = readTs()[key] ?? 0;
   // **Our own echo is the receipt.** The host broadcasts `settings.update` to
   // every socket including the writer, precisely so this arrives; for years it

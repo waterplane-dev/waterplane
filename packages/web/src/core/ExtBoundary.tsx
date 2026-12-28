@@ -13,7 +13,12 @@ import { createFailReporter } from "./featureRun.ts";
 
 const fail = createFailReporter(true);
 
-interface Props { feature: string; what: string; children: ReactNode }
+interface Props {
+  feature: string; what: string; children: ReactNode;
+  /** Draw nothing on a throw, for a piece with no place of its own to put the sentence in (a strip that may not even be
+   *  shown now). It is still said once. */
+  quiet?: boolean;
+}
 
 export class ExtBoundary extends Component<Props, { failed: boolean }> {
   state = { failed: false };
@@ -24,6 +29,7 @@ export class ExtBoundary extends Component<Props, { failed: boolean }> {
     fail(this.props.feature, `drawing ${this.props.what}`, e, c);
   }
   render() {
+    if (this.state.failed && this.props.quiet) return null;
     return this.state.failed
       ? <CantInline>{this.props.feature} could not draw {this.props.what}</CantInline>
       : this.props.children;

@@ -55,9 +55,10 @@ export const claudeBin = (): string => env("CLAUDE_BIN") || claudeBinResolution(
 // Hooks are ADDITIVE across settings sources, so the user's own hooks still run.
 // Delivery is best-effort (curl, short timeout, `|| true` so it never blocks a
 // turn); if it never arrives the session degrades to the old silence heuristics.
+// `--noproxy '*'`: curl hands 127.0.0.1 to an `http_proxy` like any address, and the payload holds the prompt.
 export function hookSettingsArg(port: number, askRules: readonly string[] = []): string {
   const url = `http://127.0.0.1:${port}/api/hook`;
-  const cmd = `curl -sS -m 2 -X POST ${url} -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true`;
+  const cmd = `curl -sS -m 2 --noproxy '*' -X POST ${url} -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true`;
   const h = [{ hooks: [{ type: "command", command: cmd, timeout: 5 }] }];
   const hooks = { SessionStart: h, UserPromptSubmit: h, Stop: h, StopFailure: h, Notification: h, SessionEnd: h,
     PreToolUse: [{ matcher: "AskUserQuestion", hooks: h.flatMap((x) => x.hooks) }] };

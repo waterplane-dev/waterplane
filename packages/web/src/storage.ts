@@ -113,6 +113,10 @@ export const extDeviceKey = (pluginId: string, name: string): string => `${EXT_D
 export const DEMO_SNAP_PREFIX = lsKey("demo.snap.");
 export const demoSnapKey = (scenarioId: string): string => `${DEMO_SNAP_PREFIX}${scenarioId}`;
 
+/** The saved desktops the app-update question was put for since the app was started (`updatePins.ts`).
+ *  In sessionStorage, like the demo's: a switch between desktops reloads the page, a new start is empty. */
+export const UPDATE_ASKED_KEY = lsKey("update.asked");
+
 /**
  * Which keys follow the PHONE and which follow the ACTIVE HOST.
  *
@@ -136,9 +140,9 @@ export const KEY_SCOPE = {
   snippets: "host", headerCmds: "host", fanoutPresets: "host", toolbar: "host", launch: "host",
   launchAsk: "host", sideColumn: "host", sideColWidth: "host", spendWarn: "host", newStripHide: "host", newStripSessOff: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", dictateTerms: "host",
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
-  hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", localSessions: "host", agentWarn: "host", agentWindowWarn: "host", starAsked: "host", syncTs: "host",
+  hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", closeFinished: "host", localSessions: "host", agentWarn: "host", diskMarkGb: "host", agentWindowWarn: "host", starAsked: "host", phoneKept: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
-  healthAxis: "device", pluginTileAuto: "device", pluginTileFolded: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", tokenSealTry: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
+  phoneSince: "device", phoneTaken: "device", healthAxis: "device", pluginTileAuto: "device", pluginTileFolded: "device", appLock: "device", appLockBlob: "device", tokenSeal: "device", tokenSealOn: "device", tokenSealDead: "device", tokenSealAuth: "device", tokenSealTry: "device", deviceId: "device", deviceName: "device", hostBase: "device", hosts: "device", hostActive: "device",
   hostSwitch: "device", hostSwitchFailed: "device", pairCodesSent: "device", hostOpenAfter: "device", hostsGone: "device",
   // that host's ledger row and LAN identity: parked with it
   deviceToken: "host", lanIdentity: "host", passive: "host",

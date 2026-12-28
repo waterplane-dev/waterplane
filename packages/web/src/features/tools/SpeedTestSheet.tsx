@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Gauge, Download, Upload, Wifi, AlertTriangle, CheckCircle2, Copy, Activity, Timer } from "lucide-react";
-import { api, copyText, type SpeedDebug, type SpeedResult } from "../../api";
+import { Gauge, Download, Upload, Wifi, AlertTriangle, CheckCircle2, Activity, Timer } from "lucide-react";
+import { api, type SpeedDebug, type SpeedResult } from "../../api";
 import { track } from "../../usage";
 import { SheetHead } from "../../Sheet";
 import { TITLE } from "../../sheetNames";
-import { Button, Hint } from "../../kit";
+import { Button, Hint, CopyButton } from "../../kit";
 import { SetNote, SetLine } from "../../SettingsKit";
 import { useStore } from "../../sdk";
 import { DEFAULT_SPEED_MB, connTestStart, openNetHealth } from "../../connTest";
@@ -76,7 +76,6 @@ export function SpeedTestSheet({ onClose, embedded }: Props) {
   const [up, setUp] = useState<SpeedResult | null>(null);
   const [debug, setDebug] = useState<SpeedDebug | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
   const [downPts, setDownPts] = useState<SpeedPoint[]>([]);
   const [upPts, setUpPts] = useState<SpeedPoint[]>([]);
   const start = useStore(connTestStart);
@@ -142,13 +141,6 @@ export function SpeedTestSheet({ onClose, embedded }: Props) {
     } catch (e) {
       setError(String((e as Error).message || e));
       setPhase("done");
-    }
-  }
-
-  async function copy(text: string, label: string) {
-    if (await copyText(text)) {
-      setCopied(label);
-      setTimeout(() => setCopied((c) => (c === label ? null : c)), 1500);
     }
   }
 
@@ -270,9 +262,7 @@ export function SpeedTestSheet({ onClose, embedded }: Props) {
                 {debug.lanIps.map((ip) => {
                   const urlStr = `http://${ip}:8770`;
                   return (
-                    <Button key={ip} style={{ margin: "4px 6px 0 0" }} onClick={() => copy(urlStr, ip)}>
-                      <Copy size={12} /> {urlStr}{copied === ip ? " ✓" : ""}
-                    </Button>
+                    <CopyButton key={ip} style={{ margin: "4px 6px 0 0" }} text={urlStr} label={urlStr} icon={12} />
                   );
                 })}
               </SetNote>

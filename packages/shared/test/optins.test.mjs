@@ -27,6 +27,8 @@ test("the security review is read-only, writes to the outbox by full path, and s
   const p = optInPrompt("security-review", "demo");
   assert.match(p, /Read-only/);
   assert.match(p, /\.claude\/outbox\/security-review-/);
+  assert.match(p, /knowledge base for security reviews/); // a review that records nothing teaches the other repos nothing
+  assert.match(p, /default branch/); // a fix on an unmerged branch is still open
   const a = optInDef("security-review").action;
   assert.equal(a.kind, "schedule");
   assert.equal(a.model, "fable");

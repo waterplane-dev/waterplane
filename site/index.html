@@ -63,7 +63,7 @@
 <p>Two more things I was not at ease with:</p>
 <ul>
   <li><strong>Credentials and admin logins permanently within reach of agents.</strong> There is a vault extension for this: a secret is released to one command for one run, with a fingerprint on the phone. It is experimental and still private; it may be in a release soon, tagged experimental and off by default. It has been tortured only by AI agents and reviewed by nobody else, so do not trust it yet. And it has a limit no vault can move: a compromised desktop is a compromised desktop, and a vault makes the attacker's work harder, not impossible.</li>
-  <li><strong>Remote desktop to a Mac from a phone is miserable.</strong> Every solution I tried was. It was surprisingly easy to let Claude build an alternative into waterplane that is actually usable from a phone: the <a href="https://github.com/waterplane-dev/waterplane/blob/main/packages/extensions/desktop/README.md">live desktop view</a>, experimental, macOS and Windows, off by default.</li>
+  <li><strong>Remote desktop to a Mac from a phone is miserable.</strong> Every solution I tried was. It was surprisingly easy to let Claude build an alternative into waterplane that is actually usable from a phone: the <a href="https://github.com/waterplane-dev/waterplane/blob/main/packages/extensions/desktop/README.md">live desktop view</a>, experimental, macOS, Linux (GNOME) and Windows, off by default.</li>
 </ul>
   </div>
 </section>
@@ -117,6 +117,17 @@ If I say yes, do it with gh or give me the link. If I say no, leave it.</code></
   <figure class="phone"><img src="assets/gallery-and-files.png" width="896" height="1338" loading="lazy" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></figure>
 </section>
 <!-- /readme:outbox -->
+
+<!-- readme:listen -->
+<section class="row" id="have-the-answer-read-to-you">
+  <div class="text">
+<h2>Have the answer read to you</h2>
+<p>Tap the headphones on an answer and your desktop reads it to you. A long answer starts as a short spoken summary: the main point first, then the question Claude asks you, word for word. Or hear it as it is written, or reworded for listening, from whichever paragraph you like. A strip at the top of every screen keeps pause and back in reach, and opening the microphone pauses the reading, so you can listen and then answer by voice.</p>
+<p>The voice is Kyutai's <a href="https://github.com/kyutai-labs/pocket-tts">Pocket TTS</a>, and it runs on your desktop: one tap downloads it (about 233 MB), with 19 voices to choose from, no account and no speech service. Kokoro, or another speech server on your desktop, can read instead. A summary is an extra model call. It goes to the assistant the session already runs on, which for a Claude session means Claude Haiku, or always to a model on your desktop if you choose one. Before the first one, the player says who writes it, where the text goes and what it costs, and sends nothing until you agree. Beta, English only. You can switch it off under Settings › Plugins.</p>
+  </div>
+  <figure class="phone"><img src="assets/read-aloud.gif" width="540" height="1280" loading="lazy" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></figure>
+</section>
+<!-- /readme:listen -->
 
 <!-- readme:limit -->
 <section class="row" id="when-the-usage-limit-hits-it-carries-on">

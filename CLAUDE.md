@@ -56,7 +56,7 @@ Demo mode + fake host: `docs/notes/testing-and-ops.md`.
 - **What a driven repo's agent learns about waterplane is core, never a plugin:** `reposkilltext.ts`,
   handed to every spawned `claude` via `--plugin-dir` (`reposkill.ts`). A new repo-facing
   capability is a paragraph there.
-- **Live desktop** (`packages/extensions/desktop`, macOS): control is off by default, gated on the
+- **Live desktop** (`packages/extensions/desktop`): control is off by default, gated on the
   host, never from a peer or job; a helper rebuild resets its macOS grants. ⇒ [desktop.md](docs/notes/desktop.md)
 - **Peer desktops** (`docs/notes/host.md`, `peers/`): a paired host runs a job and
   reports back as one prompt. A peer token unlocks only `/api/peer/*` (never a device token); a job

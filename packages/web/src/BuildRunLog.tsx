@@ -4,14 +4,13 @@
  * seed, nothing sent by the tap). Split out of `BuildSheet.tsx` at its cap.
  */
 import type { RefObject } from "react";
-import { Copy, SquareTerminal } from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 import type { BuildRun } from "@waterplane/shared";
-import { copyText } from "./api";
-import { showToast } from "./toast";
 import { track } from "./usage";
 import { durSpan } from "./format";
-import { BUILD_LOG_COPIED, BUILD_LOG_COPY_FAILED, BUILD_LOG_COPY_LABEL, BUILD_LOG_SEND_LABEL } from "./buildLogPrompt";
+import { BUILD_LOG_COPY_FAILED, BUILD_LOG_COPY_LABEL, BUILD_LOG_SEND_LABEL } from "./buildLogPrompt";
 import { Button } from "./kit/Button";
+import { CopyButton } from "./kit/CopyButton";
 
 interface Props {
   r: BuildRun;
@@ -29,12 +28,8 @@ export function BuildRunLog({ r, text, logRef, onSendLog }: Props) {
           kept — copying an empty pane is no verb. */}
       {text.trim() && (
         <div className="sheet-actions build-log-acts">
-          <Button onClick={async () => {
-            track("action:build.copyLog");
-            showToast(await copyText(text) ? BUILD_LOG_COPIED : BUILD_LOG_COPY_FAILED);
-          }} title="copy this run's output to the clipboard">
-            <Copy size={16} /> {BUILD_LOG_COPY_LABEL}
-          </Button>
+          <CopyButton text={text} label={BUILD_LOG_COPY_LABEL} refused={BUILD_LOG_COPY_FAILED}
+            onTap={() => track("action:build.copyLog")} title="copy this run's output to the clipboard" />
           {onSendLog && (
             <Button onClick={() => {
               track("action:build.sendLog");

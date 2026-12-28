@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AtSign, Copy, Eye, File as FileIcon, FileHeart, Folder, MessageSquarePlus, Pencil, Pin, PinOff, RotateCw, Save, Search, X,
+  AtSign, Eye, File as FileIcon, FileHeart, Folder, MessageSquarePlus, Pencil, Pin, PinOff, RotateCw, Save, Search, X,
 } from "lucide-react";
-import { api, copyText, type TreeEntry, type TreeFile, type TreeListing } from "../../api";
+import { api, type TreeEntry, type TreeFile, type TreeListing } from "../../api";
 import { instructionFileWeight, instructionFileWeightWords } from "@waterplane/shared";
 import { ago, fmtSize } from "../../format";
 import { readFilesDir, writeFilesDir } from "./filesDir";
@@ -23,7 +23,7 @@ import { useIsFav } from "./store";
 import { setFav } from "./favActions";
 import { fileTabKey, fileTabLabel, noteFileOnScreen, setFilePinned, useSessionTabs } from "../../sessionTabs";
 import { showToast } from "../../toast";
-import { Button, Row, RowTitle, RowSub, Hint } from "../../kit";
+import { Button, Row, RowTitle, RowSub, Hint, CopyButton } from "../../kit";
 
 /**
  * Browse the repo as a TREE, and edit a file now and then.
@@ -471,7 +471,7 @@ function FileView({ repoId, repoName, file, socketOpen, initialEdit, onReopen, o
       {review && onRemarks ? (
         <FileReview key={file.path} repoId={repoId} path={file.path} body={file.body ?? ""}
           rendered={isMarkdown(file.path) && !raw} files={filesCtx}
-          onCopy={(t) => void copyText(t)} onCount={setRemarkCount}
+          onCount={setRemarkCount}
           onSend={(t) => onRemarks(file.path, t)} />
       ) : media && !editing && (file.binary || !raw) ? (
         mediaErr ? (
@@ -502,7 +502,7 @@ function FileView({ repoId, repoName, file, socketOpen, initialEdit, onReopen, o
           onChange={(e) => setText(e.target.value)} />
       ) : rendered && !raw ? (
         // The TEXT, not `file.body`: unsaved edits read back formatted too.
-        <div className="viewer-doc-body"><Markdown src={text} q="" onCopy={(t) => void copyText(t)} files={filesCtx} /></div>
+        <div className="viewer-doc-body"><Markdown src={text} q="" files={filesCtx} /></div>
       ) : (
         <pre className="code-view mono">{text}</pre>
       )}
@@ -519,9 +519,7 @@ function FileView({ repoId, repoName, file, socketOpen, initialEdit, onReopen, o
             re-sending is the one action that would clobber the other writer. */}
         {dirty && !stale && <button className="send" onClick={save} disabled={!canSave}><Save size={16} /> Save</button>}
         {stale && (
-          <Button onClick={async () => setNote(await copyText(text) ? "Your version is on the clipboard." : "Couldn't reach the clipboard — select the text instead.")}>
-            <Copy size={16} /> Copy mine
-          </Button>
+          <CopyButton text={text} label="Copy mine" done="Copied" />
         )}
         {(stale || dirty) && <Button onClick={reload} disabled={busy}>Reload from disk</Button>}
       </div>

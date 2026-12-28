@@ -27,6 +27,5 @@ export function resendToCompose(text: string): void {
 export function pinEntry(sessionId: string, entryId: string | null): void {
   const c = core();
   c.say.track("action:session.pin");
-  c.conn.send({ t: "session.pin", id: sessionId, entryId });
-  c.say.toast(pinToast(entryId));
+  c.conn.liveSend({ t: "session.pin", id: sessionId, entryId }, pinToast(entryId));
 }

@@ -22,7 +22,7 @@ test("built-in shape: aliases bare words, ids claude- prefixed, no duplicates, n
   for (const a of CLAUDE_BUILTIN_ALIASES) assert.match(a, /^[a-z]+(?:\[1m\])?$/, a);
   for (const id of CLAUDE_BUILTIN_IDS) assert.match(id, /^claude-(?:opus|sonnet|haiku|fable)-[0-9](?:-[0-9])?(?:\[1m\])?$/, id);
   assert.equal(new Set(CLAUDE_BUILTIN_IDS).size, CLAUDE_BUILTIN_IDS.length);
-  assert.equal(CLAUDE_BUILTIN_IDS[0], "claude-opus-5-5");
+  assert.equal(CLAUDE_BUILTIN_IDS[0], "claude-opus-5-6");
   assert.equal(CLAUDE_BUILTIN_ALIASES[0], "opus");
 });
 

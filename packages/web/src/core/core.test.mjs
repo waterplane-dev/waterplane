@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import {
   createFeatureRunner, createRepoActionTable, createRepoChipList, createSettingsRowTable, createSheetTable, createToolbarItemTable, setupRowDefs,
-  availabilityText, countedN, createHideCheck, createLauncherItemTable, createRepoChipTable, createMenuItemTable, createSecretFillerTable, createSessionViewTable, headerKeyed, menuBadgeTotal, menuItemCatalog,
+  availabilityText, countedN, createHideCheck, createLauncherItemTable, createRepoChipTable, createMenuItemTable, createSecretFillerTable, createSessionViewTable, dockEntries, firstScreenEntries, headerKeyed, menuBadgeTotal, menuItemCatalog,
 } from "./featureRun.ts";
 
 function fakeCore() {
@@ -326,6 +326,22 @@ test("a counted launcher item's tap opens what it counted (openCount), contained
   assert.equal(toasts.length, 1);
 });
 
+test("an item may land its extension's tapped alert in its own way, contained; one that says nothing has none", async () => {
+  const { core, toasts } = fakeCore();
+  const icon = () => null, ran = [];
+  const items = createLauncherItemTable([
+    { id: "v", launcherItems: [{ id: "notes", label: "Notes", icon, open: () => ran.push("home"), openFromNotice: (c) => ran.push(c === core ? "alert" : "?") }] },
+    { id: "b", launcherItems: [{ id: "bad", label: "Bad", icon, open: () => {}, openFromNotice: () => { throw new Error("boom"); } }] },
+    { id: "d", launcherItems: [{ id: "desk", label: "Desktop", icon, open: () => {} }] },
+  ], () => core).items();
+  items.find((i) => i.key === "v:notes").openFromNotice();
+  assert.deepEqual(ran, ["alert"]);
+  assert.equal(items.find((i) => i.key === "d:desk").openFromNotice, undefined);
+  assert.equal(quietly(() => items.find((i) => i.key === "b:bad").openFromNotice()), 1);
+  await tick();
+  assert.equal(toasts.length, 1);
+});
+
 test("headerKey: false keeps a counted item off the header row, but on its ☰ line and in the ☰ total", () => {
   const { core } = fakeCore();
   const icon = () => null;
@@ -494,6 +510,24 @@ test("hideWhen: a browser PWA (no shell) draws no line and no badge term; shell+
   assert.deepEqual(chips.chips().map((c) => c.key), ["phoneapps:c"]);
 });
 
+test("docks: registry order, each under its manifest's key, and an extension that is off has none", () => {
+  const { core } = fakeCore();
+  const dock = (id) => ({ id, useShown: () => true, render: () => null });
+  let on = true;
+  const features = [
+    { id: "a" },
+    { id: "b", docks: [dock("player"), dock("two")], hideWhen: () => !on },
+    { id: "c", docks: [dock("player")] },
+  ];
+  const hidden = createHideCheck(features);
+  const keys = () => dockEntries(features, hidden(core)).map((e) => e.key);
+  assert.deepEqual(keys(), ["b:player", "b:two", "c:player"]);
+  assert.equal(dockEntries(features, hidden(core))[0].def, features[1].docks[0], "the def itself: `useShown` is a hook, called by its own component");
+  on = false;
+  assert.deepEqual(keys(), ["c:player"]);
+  assert.deepEqual(dockEntries([{ id: "a" }], new Set()), []);
+});
+
 test("hideWhen that throws hides its feature and is said once; a registry without one hides nothing", async () => {
   const { core, toasts } = fakeCore();
   const icon = () => null;
@@ -529,4 +563,16 @@ test("one shared hide check: a throwing hideWhen is said once for the feature ac
   await tick();
   assert.equal(toasts.length, 1, "said once, not once per table");
   assert.deepEqual(menuItemCatalog(features).map((r) => r.id), ["bad:m", "ok:n"], "no core: unchanged");
+});
+
+test("first screens: every manifest's, in order, only with no desktop saved and never on a passive device", () => {
+  const d = (id, order) => ({ id, label: id, title: id, icon: () => null, order, render: () => null });
+  const features = [
+    { id: "b", firstScreens: [d("late", 5), d("one")], hideWhen: () => { throw new Error("hideWhen reads a core, and there is none here"); } },
+    { id: "none" },
+    { id: "c", firstScreens: [d("one")] },
+  ];
+  assert.deepEqual(firstScreenEntries(features, { paired: false, passive: false }).map((e) => e.key), ["b:one", "c:one", "b:late"]);
+  assert.deepEqual(firstScreenEntries(features, { paired: true, passive: false }), []);
+  assert.deepEqual(firstScreenEntries(features, { paired: false, passive: true }), []);
 });

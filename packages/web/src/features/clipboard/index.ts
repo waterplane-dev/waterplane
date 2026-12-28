@@ -9,6 +9,7 @@ import { DecisionsSheet } from "./DecisionsSheet";
 import { TextSheet } from "./TextSheet";
 import { copySessionRef, openClipSheet, openDecisions, openTextDump } from "./actions";
 
+export { CopyRefButton } from "./CopyRefButton";
 export { copyCode, copyLink, copySessionRef, openClipSheet, openDecisions, openLink, openTextDump, quoteIntoCompose } from "./actions";
 
 export const manifest: FeatureManifest = {

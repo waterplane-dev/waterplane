@@ -41,9 +41,9 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Minimize, Monitor, MonitorUp, MousePointerClick, RefreshCw, ShieldCheck, Shrink, SlidersHorizontal, X } from "lucide-react";
+import { Loader, Minimize, Monitor, MonitorUp, MousePointerClick, RefreshCw, ShieldCheck, Shrink, SlidersHorizontal, X } from "lucide-react";
 import { core, shellImmersive, useBackStep, useConnStatus, useStore } from "@waterplane/sdk";
-import { Sheet, Button, RowSub } from "@waterplane/kit";
+import { Sheet, Button, Hint, RowSub, hhmm, useBusy } from "@waterplane/kit";
 import { DesktopController } from "./controller.ts";
 import { KeyRow } from "./KeyRow.tsx";
 import { Handle } from "./Handle.tsx";
@@ -52,11 +52,13 @@ import { QualityPanel } from "./QualityPanel.tsx";
 import { ClipShotButton, ShotButton, ShotLine } from "./Shot.tsx";
 import { Toolbar } from "./Toolbar.tsx";
 import { TypePanel } from "./TypePanel.tsx";
+import { RunThis } from "./RunThis.tsx";
+import { Unlock } from "./Unlock.tsx";
 import { FavPanel } from "./FavPanel.tsx";
 import { askGrant, choice, closeDesktop, grantNote, probe, refreshProbe, setChoice, takeReopen } from "./state.ts";
 import { capSentence } from "./stats.ts";
 import type { DesktopSource } from "../shared/wire.mts";
-import { FULL_ENTERED, GRANT_SCREEN, TAKE_BACK, TYPING_ROOM, USE_MAIN, availability, captureStopped, goneDisplay, streamLine } from "./words.ts";
+import { FULL_ENTERED, GRANT_SCREEN, TAKE_BACK, TYPING_ROOM, USE_MAIN, askedAgainWords, availability, captureStopped, goneDisplay, streamLine } from "./words.ts";
 
 const COLUMN = { position: "absolute", inset: 0, display: "flex", flexDirection: "column" } as const;
 // Above every app layer (the highest in styles.css is 70), the status strips included: the person
@@ -89,6 +91,7 @@ const ENTERED = {
   background: "var(--panel)", border: "1px solid var(--line)", textAlign: "center",
 } as const;
 const ENTERED_MS = 5000;
+const NOTICE = { flex: "0 0 auto", padding: "6px 12px", background: "var(--panel)", borderTop: "1px solid var(--line)" } as const;
 const NOTE = {
   position: "absolute", left: 12, right: 12, top: 12, zIndex: 1, padding: "10px 12px", borderRadius: 10,
   background: "var(--panel)", border: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8,
@@ -111,6 +114,15 @@ export function DesktopSheet() {
   const link = useConnStatus();
   const avail = availability(p);
   const ready = avail === true;
+  const [askingAgain, runAsk] = useBusy();
+  const [again, setAgain] = useState<{ avail: true | string; words: string | null } | null>(null);
+  const askAgain = () => void runAsk(async () => {
+    setAgain(null);
+    const online = link === "open";
+    await refreshProbe();
+    const after = availability(probe.get());
+    setAgain({ avail: after, words: askedAgainWords(avail, after, online, hhmm(Date.now())) });
+  });
   const [panel, setPanel] = useState<null | "quality" | "type" | "favs">(() => (takeReopen() ? "type" : null));
   const [full, setFull] = useState(false);
   // Fullscreen's controls: hidden behind the handle until it is tapped. `entered` is the one-time line.
@@ -235,7 +247,9 @@ export function DesktopSheet() {
   }, [ctl, ready]);
 
   const line = streamLine(ui.phase === "checking" ? "opening" : ui.phase === "stopped" ? "opening" : ui.phase, ui.reason ?? ui.status?.reason, link === "open", ui.cause);
-  const hostError = ui.phase === "open" && ui.status?.state === "error" ? captureStopped(ui.status.reason) : null;
+  const locked = ui.phase === "open" && ui.status?.locked === true;
+  const waits = ui.phase === "open" && ui.status?.waits === true;
+  const hostError = ui.phase === "open" && ui.status?.state === "error" ? captureStopped(ui.status.reason, waits) : null;
   // A stale display pick: retry would ask for the gone display again, so the way out is offered here.
   const gone = hostError ? goneDisplay(picked.source, p) : null;
   // The header's focus toggle: on streams the front window (follows focus); off goes back to the
@@ -254,7 +268,8 @@ export function DesktopSheet() {
       // The arrow lands where the Back gesture does: an open panel shuts first, then the view.
       onClose={panel !== null ? () => setPanel(null) : closeDesktop}
       actions={<>
-        {ready && <Button className={following ? "active" : undefined} aria-pressed={following}
+        {/* Not where the desktop names no windows: there it would change nothing (R-desktop-031). */}
+        {ready && !(p.k === "ok" && p.r.noWindows) && <Button className={following ? "active" : undefined} aria-pressed={following}
           title={following ? "streaming the front window, following focus — tap to go back to the previous source" : "stream only the front window, following focus"}
           onClick={flipFocus}><MousePointerClick size={16} /> focus</Button>}
         <Button className={panel === "quality" ? "active" : undefined} title="Quality — presets, bitrate, source, data cap"
@@ -273,13 +288,13 @@ export function DesktopSheet() {
             <div ref={dot} style={DOT} />
           </div>
           {ready && ui.zoomed && ui.map && shown && <Overview ctl={ctl} map={ui.map} />}
+          {full && entered && <div style={ENTERED}>{FULL_ENTERED}</div>}
         </div>
         {ready && ui.zoomed && shown && (
           <Button style={{ ...FLOAT, left: 8, top: 8 }}
             title="fit the desktop's width again (and stream all of it)" onClick={() => ctl.fit()}><Shrink size={15} /> fit</Button>
         )}
         {full && <Handle open={controls} onToggle={() => { setEntered(false); setControls(!controls); }} />}
-        {full && entered && <div style={ENTERED}>{FULL_ENTERED}</div>}
         {full && controls && (
           <Button style={{ ...FLOAT, right: 8, top: 8 }}
             title="leave fullscreen" onClick={() => setFull(false)}><Minimize size={15} /> exit</Button>
@@ -301,7 +316,12 @@ export function DesktopSheet() {
               </Button>
             )}
             {avail === GRANT_SCREEN && asked && <RowSub as="div">{asked}</RowSub>}
-            <Button style={{ alignSelf: "flex-start" }} onClick={() => void refreshProbe()}><RefreshCw size={16} /> ask the desktop again</Button>
+            <Button style={{ alignSelf: "flex-start" }} onClick={askAgain}>
+              {askingAgain !== null
+                ? <><Loader size={16} className="spin" /> asking…</>
+                : <><RefreshCw size={16} /> ask the desktop again</>}
+            </Button>
+            {again?.avail === avail && again.words && <RowSub as="div">{again.words}</RowSub>}
           </div>
         )}
         {ready && ui.phase === "paused" && (
@@ -313,10 +333,13 @@ export function DesktopSheet() {
         {ready && ui.phase !== "paused" && (line || hostError || waiting) && (
           <div style={NOTE}>
             <div>{hostError ?? line ?? waiting}</div>
+            {hostError && ui.status?.run && <RunThis cmd={ui.status.run} />}
             {gone && <div>{gone}</div>}
             {gone && <Button style={{ alignSelf: "flex-start" }}
               onClick={() => { setChoice({ source: { kind: "display" } }); ctl.retry(); }}><Monitor size={16} /> {USE_MAIN}</Button>}
-            {(ui.phase === "ended" || ui.phase === "refused" || hostError) && (ui.cause === "replaced" && !hostError
+            {/* No retry on a locked or signed-out desktop: the picture comes by itself, whoever opens it. */}
+            {locked && <Unlock control={ui.status?.control.on === true} />}
+            {!waits && (ui.phase === "ended" || ui.phase === "refused" || hostError) && (ui.cause === "replaced" && !hostError
               ? <Button style={{ alignSelf: "flex-start" }} title="show the live view here again — the other screen's view ends"
                 onClick={() => ctl.retry()}><MonitorUp size={16} /> {TAKE_BACK}</Button>
               : <Button style={{ alignSelf: "flex-start" }} onClick={() => ctl.retry()}><RefreshCw size={16} /> retry</Button>
@@ -324,6 +347,8 @@ export function DesktopSheet() {
           </div>
         )}
         {ready && <ShotLine />}
+        {/* Above the keys it is about, so typing and fullscreen, which hide the toolbar, show it too. */}
+        {ready && ui.phase === "open" && ui.status?.notice && <Hint tone="warn" style={NOTICE} role="status">{ui.status.notice}</Hint>}
         {panel === "favs" && ready && <FavPanel ctl={ctl} last={ui.lastChord} onClose={() => setPanel(null)} />}
         {panel === "type" && ready && <TypePanel ctl={ctl} onClose={() => setPanel(null)} />}
         {ready && ui.mode !== "view" && shown && <KeyRow ctl={ctl} held={ui.held} typing={panel === "type"} onType={() => setPanel(panel === "type" ? null : "type")}

@@ -213,3 +213,18 @@ packages/web/src/certExpiry.test.mjs:7d082ea32f  # made-up tailnet name in a fix
 packages/web/src/core/compose/composeShortcut.test.mjs:f4f4678361  # a keyboard event fixture (key: "Enter", keyCode: 13), no key at all
 packages/host/test/apnspush.test.mjs:4f157980b6  # a fake PEM wrapping the word "secretbytes", to show it never reaches an error message
 packages/host/test/passive.test.mjs:1deaa971a3  # the made-up test peer of passive.test.mjs:5813271df0, line moved
+packages/app/android/app/src/test/resources/update-ask-words.json:340fe17f68  # the test vector's generated PUBLIC key (gen-update-vector.mjs), no private half
+packages/app/android/app/src/test/java/dev/waterplane/app/ShellUpdatePinsTest.java:9067011c08  # made-up tailnet name in a fixture (not this tailnet)
+packages/web/src/sdk/hostName.test.mjs:176e501a03  # made-up tailnet name in a fixture (not this tailnet)
+packages/web/src/sdk/hostName.test.mjs:b6a01008b6  # made-up tailnet name in a fixture (not this tailnet)
+packages/web/src/sdk/hostName.test.mjs:3c2515aaa4  # made-up tailnet name in a fixture (not this tailnet)
+packages/web/src/sdk/hostName.test.mjs:89d718501d  # made-up tailnet name in a fixture (not this tailnet)
+packages/web/src/updateTrust.test.mjs:4917b52fea  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:790e92b680  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:ac9262b01d  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:5b3147881e  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:e7b9a4c5d0  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:506d091ccd  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:0e9f42d356  # made-up desktop address in the update-trust test (not this tailnet)
+packages/web/src/updateTrust.test.mjs:fc324afde9  # made-up desktop address in the update-trust test (not this tailnet)
+tools/iosupdateverify.test.mjs:725f1b9e9d  # made-up tailnet name in a fixture (not this tailnet)

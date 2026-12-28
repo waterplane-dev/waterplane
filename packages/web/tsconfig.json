@@ -17,5 +17,5 @@
     // Extension web halves (packages/extensions/<id>/web) import the SDK and the kit by these names.
     "paths": { "@waterplane/sdk": ["./src/sdk/index.ts"], "@waterplane/kit": ["./src/kit/index.ts"], "@brand/*": ["../../brand/*"] }
   },
-  "include": ["src", "../extensions/*/web"]
+  "include": ["src", "../extensions/*/web", "../extensions/*/phoneapp"]
 }

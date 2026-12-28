@@ -29,7 +29,7 @@ import { findKeepTask, INTEROP_PROBE, interopFromProbe, isWsl, keepAliveCommand,
 export { nativeWindowsCheck } from "./doctorwsl.js";
 import { tilde } from "./claudebin.js";
 import { probeAndroidEnv, type AndroidEnvReport } from "./androidenv.js";
-import { compareVersions, currentMode, currentSigPolicy, latestRelease, releaseSource, SignatureRefused } from "./cli/selfupdate.js";
+import { compareVersions, currentMode, currentSigPolicy, heldBack, latestRelease, releaseSource, SignatureRefused } from "./cli/selfupdate.js";
 import { hostStateDir, resolveStateDir, stateDirReport, type RootPicked } from "./branddirs.js";
 import { rootChoicePath } from "./rootchoice.js";
 import { installedServiceEnv } from "./cli/service.js";
@@ -665,7 +665,9 @@ async function checkSelfUpdate(): Promise<Check | null> {
     const latest = await latestRelease(releaseSource(null), 4000, policy);
     const cmp = compareVersions(mode.version, latest.version);
     if (cmp === -1) {
-      return { id: "self-update", status: "warn", detail: `${latest.version} available (running ${mode.version})${unchecked}`, fix: `run \`${BRAND.slug} update\`` };
+      const held = await heldBack(mode, mode.version, latest.version);
+      if (held && !held.want) return { id: "self-update", status: "ok", detail: `running ${mode.version}. ${held.why}${unchecked}` };
+      return { id: "self-update", status: "warn", detail: `${held?.want?.version ?? latest.version} available (running ${mode.version})${unchecked}`, fix: `run \`${BRAND.slug} update\`` };
     }
     return { id: "self-update", status: "ok", detail: (cmp === null ? `running ${mode.version}; the latest release says ${latest.version}` : `${mode.version} is the latest release`) + unchecked };
   } catch (e) {

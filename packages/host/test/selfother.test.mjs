@@ -40,7 +40,7 @@ test("checkout: up to date, behind, the fast-forward with npm ci + build, and be
   const r = repos(), log = [];
   assert.deepEqual(await checkoutUpdate(r.co, git, okRun(log)), { ok: true, changed: false, message: "already at the newest commit on origin/main" });
   r.commit(r.pub, "b.txt", "2"); r.commit(r.pub, "c.txt", "3"); r.push();
-  assert.deepEqual(await checkoutBehind(r.co, git), { behind: 2, upstream: "origin/main" });
+  assert.deepEqual(await checkoutBehind(r.co, git), { behind: 2, upstream: "origin/main", commit: sh(r.pub, "rev-parse", "HEAD").trim() });
   const res = await checkoutUpdate(r.co, git, okRun(log));
   assert.equal(res.ok, true); assert.equal(res.changed, true);
   assert.match(res.message, /^pulled 2 commits from origin\/main \(\w+ → \w+\) and rebuilt$/);

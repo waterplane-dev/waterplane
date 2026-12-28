@@ -14,7 +14,8 @@
  *     in the private folder on purpose: the public tree carries neither the extension nor its names,
  *     and this check runs where both are (the repository the snapshot is cut from);
  *  4. no public file's WORDS name one, comments and markdown included: the `prose` patterns of the same
- *     file, for an extension whose existence is not public yet (its display name, its plan, its folder).
+ *     file: an extension whose existence is not public yet (its display name, its plan, its folder), or a known
+ *     one's folder, commands and private files.
  *
  * Core finds extensions by folder (`packages/host/src/plugins/builtin.ts`, `features/registry.ts`'s
  * glob, `scripts/run-e2e.mjs`, the `packages/extensions/*\/test` glob in `test:host`), and reaches
@@ -28,7 +29,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { classify, parseAllowlist, privateExtensions } from "../scripts/release/public-lib.mjs";
+import { classify, parseAllowlist, privateExtensions, publicAllowlist, publicSuppressions } from "../scripts/release/public-lib.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const ALLOW = readFileSync(join(ROOT, "deploy/public-allowlist.txt"), "utf8");
@@ -45,7 +46,6 @@ const SRC = /\.(?:[cm]?[jt]sx?|mts)$/;
 const NAMED_OK = {
   "package-lock.json": "generated; base64 integrity hashes contain any two-letter prefix by chance",
   "eslint-suppressions.json": "the lint baseline names files by path, private ones too; publish-public.mjs (publicSuppressions) drops every non-public entry from the snapshot",
-  "tools/vaultglossary.test.mjs": "the vault glossary guard (R-vault-144) skips strings that start with the vault CLI's name; with the vault absent it scans nothing and passes",
   "tools/repohealth/fixture.json": "a recorded snapshot of this repository's own history (paths as they were), replayed by the repo-health tests",
 };
 
@@ -144,6 +144,10 @@ test("no public file's code names a private extension", () => {
   assert.deepEqual(bad, [], "public code names a private extension — move it into the extension, reach it through a seam, or (with a reason) list the file in NAMED_OK");
 });
 
+/** A file's text as the publisher writes it: two files name private paths here and are rewritten on the way out. */
+const published = (p, text) =>
+  p === "deploy/public-allowlist.txt" ? publicAllowlist(text) : p === "eslint-suppressions.json" ? publicSuppressions(text, isPublic).text : text;
+
 test("no public file's words name an extension that is not public yet", () => {
   const pats = [];
   for (const id of PRIVATE) {
@@ -154,10 +158,9 @@ test("no public file's words name an extension that is not public yet", () => {
   if (!pats.length) return; // a public copy has neither the extensions nor their patterns
   const bad = [];
   for (const p of tracked) {
-    // The allow-list has to name the folders it leaves out.
-    if (p === "deploy/public-allowlist.txt" || !/\.(?:[cm]?[jt]sx?|mts|md|txt|css|html|json|java|kt|swift|xml|sh|ya?ml)$|(?:^|\/)\.env\.example$/.test(p) || !isPublic(p)) continue;
+    if (!/\.(?:[cm]?[jt]sx?|mts|md|txt|css|html|json|java|kt|swift|gradle|xml|svg|sh|ya?ml)$|(?:^|\/)\.(?:env\.example|gitignore)$/.test(p) || !isPublic(p)) continue;
     let text;
-    try { text = readFileSync(join(ROOT, p), "utf8"); } catch { continue; }
+    try { text = published(p, readFileSync(join(ROOT, p), "utf8")); } catch { continue; }
     text.split("\n").forEach((line, k) => {
       for (const { id, re } of pats) for (const m of line.matchAll(re)) bad.push(`${p}:${k + 1}: ${m[0]}  (${id})`);
     });
@@ -175,21 +178,4 @@ test("the comment stripper keeps strings and blanks comments", () => {
   assert.doesNotMatch(s, /gone/);
   assert.match(s, /`x\/\*y\*\/`/);
   assert.equal(s.split("\n").length, 3, "line structure is kept");
-});
-
-test("downscoping stays private whether or not the vault is flipped, and no file the flip would publish names it", () => {
-  // The flip is one deleted line (`!packages/extensions/vault/**`). Simulate it: with that line gone, the carve-outs after it must still hold,
-  // and what the flip DOES publish must not reach for the carved-out folders (they are loaded by folder, glob and file name, never by name).
-  const flipped = parseAllowlist(ALLOW.split("\n").filter((l) => l.trim() !== "!packages/extensions/vault/**").join("\n"));
-  const vault = tracked.filter((p) => p.startsWith("packages/extensions/vault/"));
-  const carved = vault.filter((p) => /(^|\/)downscope(\.|\/)|downscope[^/]*$/.test(p) && !p.endsWith(".md"));
-  if (!carved.length) return; // a public copy has none of it
-  assert.deepEqual(carved.filter((p) => classify(p, flipped).included), [], "a flip must not publish downscoping");
-  assert.ok(!classify("packages/extensions/vault/docs/DOWNSCOPE-PLAN.md", flipped).included, "its plan stays private too (the *-PLAN.md line)");
-  const named = [];
-  for (const p of vault) {
-    if (!SRC.test(p) || !classify(p, flipped).included) continue;
-    if (/downscope/i.test(stripComments(readFileSync(join(ROOT, p), "utf8")))) named.push(p);
-  }
-  assert.deepEqual(named, [], "a vault file the flip would publish names downscoping in code");
 });

@@ -37,7 +37,7 @@ function Bar({ note, children }: { note: ReactNode; children: ReactNode }) {
 
 export function BulkBars({ m }: { m: BacklogModel }) {
   const {
-    bulkClockIds, bulkDoneIds, bulkRunAgainAimed, bulkRunAgainIds, cut, focusWords, p, runAgainOffered,
+    bulkClockIds, bulkDoneIds, bulkRunAgainAimed, bulkRunAgainIds, cut, focusWords, p,
   } = m;
   return (
     <>
@@ -122,7 +122,7 @@ export function BulkBars({ m }: { m: BacklogModel }) {
               // shown it): the host refuses a row that has settled again
               // since, so a frame delivered late is either still the decision
               // that was taken or not applied at all.
-              p.cutVerbs.onRunAgainMany(cut.filter((it) => runAgainOffered(it)).map((it) => ({ id: it.id, failedAt: it.finishedAt })));
+              p.cutVerbs.onRunAgainMany(cut.filter((it) => bulkRunAgainIds.includes(it.id)).map((it) => ({ id: it.id, failedAt: it.finishedAt })));
             }}>
             <RotateCcw size={14} /> {runAgainLabel(bulkRunAgainIds.length)}
           </ConfirmButton>

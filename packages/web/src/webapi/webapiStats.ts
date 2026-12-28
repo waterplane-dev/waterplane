@@ -1,6 +1,6 @@
 import { SLOW_OP_TIMEOUT_MS } from "@waterplane/shared";
 import type { CompactSettingsDoc, CompactSettingsReply, CompactSettingsWrite } from "@waterplane/shared";
-import type { AgentCountHistory, BackendTokensDoc, CostWindowDoc, LocalUsageDoc, TokenStatsDoc, TokenWindowsDoc, UsageHistoryDoc, UsageSourceHistoryDoc, PeerJobLedgerRow, PeerWeekSpendRow, WeekBurnStatus } from "@waterplane/shared";
+import type { AgentCountHistory, BackendTokensDoc, CostWindowDoc, LocalCallersDoc, LocalUsageDoc, TokenStatsDoc, TokenWindowsDoc, UsageHistoryDoc, UsageSourceHistoryDoc, PeerJobLedgerRow, PeerWeekSpendRow, WeekBurnStatus } from "@waterplane/shared";
 import { jget, jgetBody, jpost, jpostOk } from "./webapiFetch";
 
 /** A read or write that waits for the desktop to run `claude -p "/context"` (cold CLI: up to ~20 s). */
@@ -21,14 +21,13 @@ export const statsApi = {
    */
   tokenStats: (fresh = false) =>
     jget<TokenStatsDoc>(`/api/tokenstats${fresh ? "?fresh=1" : ""}`, SLOW_OP_TIMEOUT_MS),
-
-
-  /** The local runner's own ledger (`LocalUsageDoc`): compute, tokens, memory per model. An
-   *  older host answers 404, which the view treats as "no such ledger here". */
   /** The week-end burn (`weekburn.ts`): this week's pick and plan; the POST answers the new status. */
   getWeekBurn: () => jget<WeekBurnStatus>("/api/weekburn"),
   postWeekBurn: (b: { repos?: string[]; recurring?: boolean; stopPct?: number; sameAsLast?: true; task?: string; notes?: Record<string, string> }) => jpostOk<WeekBurnStatus>("/api/weekburn", b),
+  /** The local runner's ledger (compute, tokens, memory per model); an older host's 404 is "no such ledger here". */
   localUsage: () => jget<LocalUsageDoc>("/api/localusage"),
+  /** Which sessions and programs used it. */
+  localCallers: (signal?: AbortSignal) => jget<LocalCallersDoc>("/api/localusage/callers", undefined, signal),
   /** What THIS desktop has handed to peer desktops (`host/peers/routes.ts`, trusted path, read-only). */
   peerJobs: () => jget<{ ok: boolean; jobs: PeerJobLedgerRow[] }>("/api/peerjobs").then((d) => (Array.isArray(d?.jobs) ? d.jobs : [])),
   peersWeekSpend: (from: number, to: number) => jget<{ peers: PeerWeekSpendRow[] }>(`/api/peers/weekspend?from=${Math.round(from)}&to=${Math.round(to)}`, 70_000).then((d) => (Array.isArray(d?.peers) ? d.peers : [])),

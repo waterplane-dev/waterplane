@@ -228,7 +228,8 @@ test("a legacy schedules.json `enabled: false` standing rule migrates PAUSED; `e
   mkdirSync(join(root, BRAND.stateDirName), { recursive: true });
   writeFileSync(join(root, BRAND.stateDirName, "schedules.json"), JSON.stringify([
     { ...sent("backlog"), id: "L-off", enabled: false },
-    { ...sent("backlog"), id: "L-on", enabled: true },
+    // Made just now: one made an hour ago is due already between 04:00 and 05:00 UTC, the rule's own time.
+    { ...sent("backlog"), id: "L-on", enabled: true, createdAt: Date.now() },
   ]));
   const { store, done } = makeStore({ root });
   try {

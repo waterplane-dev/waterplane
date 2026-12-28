@@ -1,9 +1,16 @@
 package dev.waterplane.app;
 
 import android.Manifest;
+import android.content.ClipData;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -17,6 +24,9 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -71,6 +81,8 @@ public class ShellSavePlugin extends Plugin {
     /** Where partial saves are assembled. Cache, not files: the OS may reclaim
      *  it, and a half-written save is worth exactly nothing anyway. */
     private static final String STAGING = "saves";
+    /** Copies the share menu handed out, each in a folder of its own so that its name is the file's. */
+    private static final String OUT = "share-out";
     /** A staging file older than this is from a save nobody is running any more
      *  (the app was killed mid-transfer). Swept on the next `begin`. */
     private static final long STALE_MS = 6 * 60 * 60 * 1000L;
@@ -86,6 +98,30 @@ public class ShellSavePlugin extends Plugin {
     }
 
     // ── JS API ───────────────────────────────────────────────────────────
+    /**
+     * This phone's mark on what it saved to the desktop before its app was cleared ("Keep my things first"):
+     * the same after the clearing, another one on every phone and for every signing key. {@code {id: ""}} = none.
+     */
+    @PluginMethod
+    public void keepId(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("id", keepIdOf(Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ANDROID_ID)));
+        call.resolve(ret);
+    }
+
+    /** The first 32 hex characters of a hash, so the desktop never holds Android's own id. */
+    static String keepIdOf(String androidId) {
+        if (androidId == null || androidId.isEmpty()) return "";
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest((androidId + "\nwaterplane keep my things").getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 16; i++) hex.append(String.format("%02x", h[i] & 0xff));
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return "";
+        }
+    }
+
     /**
      * Start a save. Returns the token every later call carries, so two saves can
      * never append into each other's file.
@@ -198,6 +234,50 @@ public class ShellSavePlugin extends Plugin {
         }
     }
 
+    /**
+     * Hand one file this app saved to the phone's own share menu, so it can go to another app or a cloud folder.
+     *
+     * The page names the file and its byte count and never a path: what is shared is what {@link Downloads#find}
+     * finds under them, so a page can offer nothing but a file this app put in Downloads. The size is required for
+     * the same reason. The other app is let into that one file only, to read, and this app is left out of the list:
+     * it takes shared files itself. {@code opened} says that the menu came up; what the person picks there is not told.
+     *
+     * What goes out is a copy in this app's cache, behind its own FileProvider. The menu asks a file's address for columns
+     * MediaStore refuses, and then shows the row's number where the name belongs. The copy stays for a while, because the
+     * other app may read it long after the menu closed; the next share sweeps the old ones.
+     */
+    @PluginMethod
+    public void share(PluginCall call) {
+        String name = Downloads.safeName(call.getString("name"));
+        Double sizeArg = call.getDouble("size");
+        if (name == null || sizeArg == null || sizeArg < 1) { call.reject("bad arguments"); return; }
+        try {
+            File dir = new File(getContext().getCacheDir(), OUT);
+            sweep(dir);
+            Downloads.Found f = Downloads.find(getContext(), name, (long) (double) sizeArg);
+            File copy = f == null ? null : new File(new File(dir, UUID.randomUUID().toString()), f.name);
+            if (copy != null && !Downloads.stage(getContext(), f.name, f.size, copy)) { call.reject("the file in Downloads could not be read"); return; }
+            Uri uri = copy == null ? null : FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", copy);
+            JSObject ret = new JSObject();
+            ret.put("present", uri != null);
+            ret.put("opened", uri != null);
+            if (uri != null) {
+                Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType(Downloads.guessMime(f.name))
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .putExtra(Intent.EXTRA_TITLE, f.name)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newUri(getContext().getContentResolver(), f.name, uri));
+                Intent menu = Intent.createChooser(send, f.name)
+                        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(getContext(), MainActivity.class) });
+                getActivity().startActivity(menu);
+            }
+            call.resolve(ret);
+        } catch (RuntimeException e) {
+            call.reject("the phone's share menu did not open: " + e.getMessage(), e);
+        }
+    }
+
     /** Throw away an abandoned save (the web side gave up mid-transfer). */
     @PluginMethod
     public void abort(PluginCall call) {
@@ -229,14 +309,18 @@ public class ShellSavePlugin extends Plugin {
         if (p != null) p.part.delete();
     }
 
-    /** Staging files from a save that never finished — nothing resumes them. */
+    /** Staging files from a save that never finished — nothing resumes them — and copies shared long ago. */
     private static void sweep(File dir) {
         File[] kids = dir.listFiles();
         if (kids == null) return;
         long cutoff = System.currentTimeMillis() - STALE_MS;
         for (File k : kids) {
+            if (k.lastModified() >= cutoff) continue;
+            File[] inner = k.listFiles(); // a folder of OUT, which holds one file
             //noinspection ResultOfMethodCallIgnored
-            if (k.lastModified() < cutoff) k.delete();
+            if (inner != null) for (File f : inner) f.delete();
+            //noinspection ResultOfMethodCallIgnored
+            k.delete();
         }
     }
 }

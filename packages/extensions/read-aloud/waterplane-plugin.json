@@ -1,0 +1,18 @@
+{
+  "id": "read-aloud",
+  "name": "Read aloud",
+  "version": "0.3.0",
+  "apiVersion": "2.25",
+  "description": "Reads an answer out loud with a voice that runs on this desktop: a short spoken summary first, the text as written, or reworded for listening. The voice is Kyutai's Pocket TTS (MIT program, CC BY 4.0 model), downloaded on a tap (about 233 MB, checked against pinned checksums), or a speech server already running on this desktop, such as Kokoro. Words are turned into sound here and never sent to a speech service; a summary or a rewording is an extra model call for a tap, by the assistant the session runs on unless another is chosen, and the first one says who that is. English. macOS and Linux, and Windows through WSL.",
+  "summary": "Reads answers out loud, with a voice that runs on this desktop.",
+  "places": [
+    "Reader: the headphones button in an answer's head row",
+    "Session ☰ menu: Listen to the last answer",
+    "Reader: long press on a paragraph, Listen from here",
+    "Settings, Look and feel: Read aloud (the voice, its set-up, removing it)"
+  ],
+  "maturity": "preview",
+  "host": "host/index.mts",
+  "web": "web/index.ts",
+  "optional": true
+}

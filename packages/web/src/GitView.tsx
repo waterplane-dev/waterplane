@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowDownUp, ArrowUpFromLine, Check, History, Copy, FolderTree, Pencil, SquareTerminal, GitBranch as GitBranchIcon, Loader, Minus, Plus, RotateCw, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowDownUp, ArrowUpFromLine, Check, History, FolderTree, Pencil, SquareTerminal, GitBranch as GitBranchIcon, Loader, Minus, Plus, RotateCw, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import type { GitBranch, GitFile, GitPushProgress, GitPushState, GitStatus } from "@waterplane/shared";
-import { api, copyText } from "./api";
+import { api } from "./api";
 import { track } from "./usage";
 import { useRemoteResource } from "./useRemoteResource";
 import { Sheet, SheetHead } from "./Sheet";
@@ -16,8 +16,7 @@ import { GitLogView, type GitLogFocus } from "./GitLogView";
 import { GitExplain } from "./GitExplain";
 import { clearFailureFocus, gitNoRepoWords, storedFailure, storedFailureWords, takeExplainLanding, useFailureFocus } from "./gitLanding";
 import type { ListRead } from "./listRead";
-import { GIT_COPIED, GIT_COPY_FAILED, GIT_COPY_LABEL, GIT_FIX_LABEL, gitFailPrompt, type GitFailure } from "./gitFailPrompt";
-import { showToast } from "./toast";
+import { GIT_COPY_FAILED, GIT_COPY_LABEL, GIT_FIX_LABEL, gitFailPrompt, type GitFailure } from "./gitFailPrompt";
 import { ago } from "./format";
 import { gitZoom, nextReaderZoom, readerScale, setGitZoom, textScale } from "./uiScale";
 import { Button } from "./kit/Button";
@@ -29,6 +28,8 @@ import { linkOnline } from "./link";
 import { PrCard } from "./PrCard";
 import { cardVisible, pushLabel as pushLabelText } from "./prCardLogic";
 import { behindLabel, branchUpstream, incomingReading, incomingWords } from "./gitCounts";
+import { CopyButton } from "./kit/CopyButton";
+import { useBusy } from "./kit/tapState";
 
 interface Props {
   repoId: string;
@@ -233,6 +234,7 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
    */
   const [draft, setDraft] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
+  const [deleting, runDelete] = useBusy();
   const [newBranch, setNewBranch] = useState("");
   /**
    * How big the file list and the diff are drawn — the scrollback sheet's
@@ -328,7 +330,11 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
   async function toggleStage(f: GitFile) {
     if (refuse("stage this file")) return;
     track("action:git.stage");
-    await api.gitStage(repoId, f.path, f.staged);
+    const no = f.staged ? "Not unstaged" : "Not staged";
+    try {
+      const r = await api.gitStage(repoId, f.path, f.staged);
+      if (!r.ok) setNote(`${no}: ${r.error ?? "git refused"}`);
+    } catch (e) { setNote(`${no}: could not reach the desktop (${(e as Error).message})`); }
     refresh();
   }
   /**
@@ -345,8 +351,10 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
     if (writing) return;
     track("action:git.message");
     setWriting(true); setNote(null); setDraft(null);
-    const r = await api.gitMessage(repoId);
-    setWriting(false);
+    let r: Awaited<ReturnType<typeof api.gitMessage>>;
+    try { r = await api.gitMessage(repoId); }
+    catch (e) { setNote(`No message: could not reach the desktop (${(e as Error).message})`); return; }
+    finally { setWriting(false); }
     if (!r.message) { setNote(r.reason ?? "No message came back."); return; }
     // The one rule this button must not break: words nobody typed never
     // overwrite words somebody did.
@@ -545,7 +553,9 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
   async function deleteBranch(b: GitBranch) {
     if (refuse("delete the branch")) return;
     if (b.current) return;
-    let r = await api.gitDeleteBranch(repoId, b.name);
+    const del = (force?: boolean) => api.gitDeleteBranch(repoId, b.name, force)
+      .catch((e: Error) => ({ ok: false, error: `could not reach the desktop (${e.message})` }));
+    let r = await del();
     if (!r.ok && /not fully merged/i.test(r.error ?? "")) {
       const forced = await askConfirm({
         title: `Force-delete ${b.name}?`,
@@ -553,7 +563,7 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
         confirmLabel: "Delete and lose the commits",
       });
       if (!forced) { setNote(`Kept ${b.name} — it is not fully merged`); return; }
-      r = await api.gitDeleteBranch(repoId, b.name, true);
+      r = await del(true);
     }
     setNote(r.ok ? `Deleted ${b.name}` : `Error: ${r.error}`);
     if (r.ok) { refresh(); loadBranches(); }
@@ -694,8 +704,8 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
                   <ConfirmButton className="row-act" title={`delete branch ${b.name}`}
                     confirmTitle={`tap again to delete ${b.name}`}
                     confirm={<><Trash2 size={16} /> sure?</>}
-                    onConfirm={() => { void deleteBranch(b); }}>
-                    <Trash2 size={16} />
+                    onConfirm={() => { void runDelete(() => deleteBranch(b), b.name); }}>
+                    {deleting === b.name ? <><Loader size={16} className="spin" /> deleting…</> : <Trash2 size={16} />}
                   </ConfirmButton>
                 )}
               </Row>
@@ -770,12 +780,8 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
               <SquareTerminal size={16} /> {GIT_FIX_LABEL}
             </Button>
           )}
-          <Button onClick={async () => {
-            track("action:git.copyFailure");
-            showToast(await copyText(gitFailPrompt(fullFailure(failure.f))) ? GIT_COPIED : GIT_COPY_FAILED);
-          }} title="copy the same words to the clipboard: the log, with the branch, upstream and how long it ran">
-            <Copy size={16} /> {GIT_COPY_LABEL}
-          </Button>
+          <CopyButton text={() => gitFailPrompt(fullFailure(failure.f))} label={GIT_COPY_LABEL} refused={GIT_COPY_FAILED} onTap={() => track("action:git.copyFailure")}
+            title="copy the same words to the clipboard: the log, with the branch, upstream and how long it ran" />
         </div>
       )}
       {/* A pull or push running here supersedes the stored failure: the pull
@@ -791,10 +797,8 @@ export function GitView({ repoId, onAskAgent, onBrowse, fileSheet, onClose, stor
                 <SquareTerminal size={16} /> {GIT_FIX_LABEL}
               </Button>
             )}
-            <Button onClick={async () => { showToast(await copyText(gitFailPrompt(fullFailure({ verb: stored.verb, error: stored.error }, stored.branch))) ? GIT_COPIED : GIT_COPY_FAILED); }}
-              title="copy the same words to the clipboard: the log, with the branch, upstream and how long it ran">
-              <Copy size={16} /> {GIT_COPY_LABEL}
-            </Button>
+            <CopyButton text={() => gitFailPrompt(fullFailure({ verb: stored.verb, error: stored.error }, stored.branch))} label={GIT_COPY_LABEL} refused={GIT_COPY_FAILED}
+              title="copy the same words to the clipboard: the log, with the branch, upstream and how long it ran" />
             {onDone && <Button onClick={() => { onDone(stored.id); if (stored.id === tappedFailure) clearFailureFocus(); }} title="mark this failure as dealt with; the red chip on the repo goes away"><Check size={16} /> dismiss</Button>}
           </div>
         </>

@@ -1,0 +1,53 @@
+/* ── The player (PlayerBar.tsx, PlayerSheet.tsx). The strip is 48px high with its border and core pads its sides (`.dock`). ── */
+.rap-bar { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: var(--sp-4); }
+.rap-bar > .key { min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.rap-nokey { flex: none; width: 44px; }
+/* Stop throws the reading away, so it stands off the keys that are tapped without looking: 12px with the gap. */
+.rap-bar > .rap-stopkey { margin-left: var(--sp-8); }
+/* A worded key is as wide as its longest word: the reason beside it needs the rest. */
+.rap-bar > .rap-word { width: min-content; padding: 0 var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: 1.15; }
+@media (max-width: 360px) { .rap-bar > .rap-next { display: none; } }
+
+.rap-now { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; margin-right: var(--sp-4); padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+/* The sentence on now in two lines, a reason in as many as the strip holds at this text size: three, or two when it is
+   raised (47px over a line of 12px * 1.2; a calc() here is rounded to the nearest whole number). */
+.rap-line, .rap-why { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }
+.rap-line { -webkit-line-clamp: 2; font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.rap-why { -webkit-line-clamp: calc(47 / 14.4 / var(--ui-font, 1) - 0.5); color: var(--warn); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
+.rap-news { color: var(--fg); }
+.rap-quiet { color: var(--muted); }
+
+.rap-text { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--sp-8) var(--gutter) var(--sp-24); line-height: 1.6; font-size: calc(var(--fs-16) * var(--ui-font, 1)); overflow-wrap: anywhere; }
+.rap-text p { margin: 0 0 var(--sp-12); }
+.rap-label { margin: var(--sp-16) 0 var(--sp-4); font-size: calc(var(--fs-13) * var(--ui-font, 1)); font-weight: var(--fw-semibold); color: var(--muted); }
+.rap-s { cursor: pointer; border-radius: var(--r-4); scroll-margin: 72px 0; }
+.rap-s.on { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+.rap-stop { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12) 0; }
+.rap-offers { display: flex; flex-wrap: wrap; gap: var(--sp-8); padding: 0 var(--gutter); }
+
+/* Who writes, told before the first summary; and over the words, who did. */
+.rap-tell { display: flex; flex-direction: column; gap: var(--sp-12); padding: var(--sp-12) var(--gutter); }
+.rap-tell p { margin: 0; line-height: 1.45; }
+/* The notice has the gutter already. */
+.rap-tell > .form-hint { margin: 0; padding: 0; }
+.rap-by { margin: 0 0 var(--sp-12); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); }
+
+/* The player's foot: how it is read above, the keys under it in the middle, where a thumb finds them without looking. */
+/* At the bottom also while there are no words above it: the keys do not move when they come. */
+.rap-player > .sheet-actions { margin-top: auto; }
+.rap-foot { width: 100%; display: flex; flex-direction: column; gap: var(--sp-8); }
+.rap-how { display: flex; align-items: center; gap: var(--sp-12); }
+.rap-speed { flex: none; min-height: 44px; padding: 0 var(--sp-8); background: var(--raise); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-8); font: inherit; font-size: calc(var(--fs-14) * var(--ui-font, 1)); }
+.rap-left { flex: 1 1 0; min-width: 0; text-align: right; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.rap-keys { display: flex; align-items: center; justify-content: center; gap: var(--sp-16); }
+.rap-foot .rap-keys > .key { min-width: 48px; min-height: 48px; padding: 0; }
+.rap-foot .rap-keys > .rap-nokey { width: 48px; }
+.rap-foot .rap-keys > .rap-play { min-width: 56px; min-height: 56px; }
+
+/* The help (HelpSheet.tsx): a page to read, so its lines are no longer than an eye follows on a wide screen. */
+.rap-help { padding-bottom: var(--sp-24); }
+.rap-help h2 { margin: 0; font-weight: inherit; }
+.rap-help p { max-width: 62ch; margin: 0; padding: 0 var(--gutter) var(--sp-12); line-height: var(--lh-15); font-size: calc(var(--fs-15) * var(--ui-font, 1)); overflow-wrap: anywhere; }
+.rap-help strong { font-weight: var(--fw-semibold); }
+.rap-help .key { margin: 0 var(--gutter) var(--sp-8); }

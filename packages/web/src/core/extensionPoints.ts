@@ -1,6 +1,6 @@
 /**
  * The ONE registry reader for the extension points that are not a sheet or a wire message: repo
- * actions, repo chips, session views, launcher items, setup-row words and the token statistics sheet's ledger views (bound into
+ * actions, repo chips, session views, launcher items, the reader's actions, setup-row words and the token statistics sheet's ledger views (bound into
  * `ledgers.views()`, sdk, because the extension that draws them reaches core only through the SDK). Consumers (`RepoGroup`) import from here and
  * never the registry (`local/feature-boundary`); the setup-row words are BOUND into `setupRemedy.ts`'s
  * `setupRows()` for `SetupSheet`, the same way and for the same reason as the ledger views.
@@ -15,8 +15,9 @@ import { FEATURES } from "../features/registry.ts";
 import { bindSetupRows, setupRowLookup, type SetupRowLookup } from "../setupRemedy.ts";
 import { core } from "./api.ts";
 import {
-  createFailReporter, createHideCheck, createLauncherItemTable, createMenuItemTable, createSecretFillerTable, createRepoActionTable, createRepoChipTable, createSessionViewTable, menuItemCatalog, setupRowDefs, type ContributedEntry, type HideCheck, type RepoActionItem,
+  createFailReporter, firstScreenEntries, createHideCheck, createLauncherItemTable, createMenuItemTable, createSecretFillerTable, createRepoActionTable, createRepoChipTable, createSessionViewTable, menuItemCatalog, setupRowDefs, dockEntries, type ContributedEntry, type DockEntry, type FirstScreenEntry, type HideCheck, type RepoActionItem,
 } from "./featureRun.ts";
+import { bindTurnActions, createReaderActionTable, createTurnActionTable, type ReaderActionEntry } from "./readerPoints.ts";
 import { bindLedgerViews } from "../sdk/ledgers.ts";
 import { bindSecretFillers } from "../sdk/secretFillers.ts";
 import { approvalLineEntries, bindApprovalLines } from "../sdk/approvalLines.ts";
@@ -34,6 +35,12 @@ let launcherItemTable: ReturnType<typeof createLauncherItemTable> | null = null;
 let menuItemTable: ReturnType<typeof createMenuItemTable> | null = null;
 let secretFillerTable: ReturnType<typeof createSecretFillerTable> | null = null;
 let hideCheck: HideCheck | null = null;
+
+/** Built on first call and kept: what the tables above do with a `let` each. */
+function lazy<T>(make: () => T): () => T {
+  let made: { v: T } | null = null;
+  return () => (made ??= { v: make() }).v;
+}
 
 /** ONE `hideWhen` check for every table below (and the ☰ catalog): a predicate that throws is said
  *  once per feature, not once per table. */
@@ -54,11 +61,15 @@ export const launcherItems = (): ContributedEntry[] => (launcherItemTable ??= cr
  * A tapped alert from plugin `pluginId` (a vault fingerprint ask has no session): open its screen
  * through its first launcher item, which for the vault is the home that shows live asks. An unknown
  * id, or an item that is unavailable right now, does nothing beyond the app being open. True if opened.
+ * An item that lands an alert elsewhere than a tap in the menu says so (`LauncherItemDef.openFromNotice`).
  */
-export function openPluginFromNotification(pluginId: string): boolean {
-  const e = launcherItems().find((x) => x.feature === pluginId && !x.unavailable);
+export const openPluginFromNotification = (pluginId: string): boolean => openFirstItem(pluginId, true);
+/** The same screen, asked for by a tap that is no alert's. */
+export const openExtensionScreen = (id: string): boolean => openFirstItem(id, false);
+function openFirstItem(id: string, notice: boolean): boolean {
+  const e = launcherItems().find((x) => x.feature === id && !x.unavailable);
   if (!e) return false;
-  e.open();
+  if (notice && e.openFromNotice) e.openFromNotice(); else e.open();
   return true;
 }
 
@@ -78,6 +89,20 @@ bindSecretFillers(secretFillers);
 const approvalFail = createFailReporter(true);
 /** The lines extensions add to another extension's approval cards (`ApprovalLineDef`); not cached: `hideWhen` follows the plugin list. */
 bindApprovalLines(() => approvalLineEntries(FEATURES, hide(core()), (f, what, e) => approvalFail(f, what, e, core())));
+
+/** What Welcome offers beside connecting a desktop (`main.tsx` hands it to `HostSetup`, which the registry's own features import). */
+export const firstScreens = (at: { paired: boolean; passive: boolean }): FirstScreenEntry[] => firstScreenEntries(FEATURES, at);
+
+/** The strips at the top of every screen (`core/DockBar.tsx`); not cached: `hideWhen` follows the plugin list. */
+export const docks = (): DockEntry[] => dockEntries(FEATURES, hide(core()));
+
+// Whoever draws a turn asks `readerPoints.ts`, never this module (the archive's reader is a registry feature's).
+const turnTable = lazy(() => createTurnActionTable(FEATURES, core, hide));
+bindTurnActions((turn) => turnTable().actions(turn));
+
+/** What extensions do with words chosen in the reader (`ReaderActionDef`): its long-press menu and its pick bar; [] when none does. */
+export const readerActions = (): ReaderActionEntry[] => readerTable().actions();
+const readerTable = lazy(() => createReaderActionTable(FEATURES, core, hide));
 
 let marks: { key: string; feature: string; d: TabMarkDef }[] | null = null;
 /** Every tab mark def (`TabMarkDef`), registry order; [] when none, which leaves a tab as it was. */

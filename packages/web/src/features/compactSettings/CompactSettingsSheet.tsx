@@ -58,7 +58,8 @@ export function CompactSettingsSheet({ subject }: { subject: CompactSubject }) {
           {error && <SetWarn icon={TriangleAlert}>Could not read this repo's settings: {error}</SetWarn>}
           {/* An ignored value is said under the chips that rewrite it (`strayValue`), not twice. */}
           {doc?.alarms.filter((a) => a.kind !== "ignored-value").map((a) => <SetWarn key={a.kind} icon={TriangleAlert}>{a.text}</SetWarn>)}
-          {doc && (
+          {/* Also after a failed first read, which would otherwise leave nothing to tap. */}
+          {(doc || error) && (
             <Button onClick={() => read(true)}><RefreshCw size={14} /> check again</Button>
           )}
         </div>

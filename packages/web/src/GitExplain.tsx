@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader, Sparkles } from "lucide-react";
 import { CHANGE_FOCI, DEFAULT_CHANGE_FOCI, MAX_CHANGE_FOCUS_NOTE, cleanChangeFoci, fmtUsd, type ChangeBrief, type ChangeBriefSpend, type GitExplainState } from "@waterplane/shared";
-import { api, copyText } from "./api";
+import { api } from "./api";
 import { track } from "./usage";
 import { SheetHead } from "./Sheet";
 import { Markdown } from "./Markdown";
-import { showToast } from "./toast";
 import { agoText, fmtTok } from "./format";
 import { LS, lsGet, lsJson, lsSet, lsSetJson } from "./storage";
 import { Button } from "./kit/Button";
 import { Hint } from "./kit/Hint";
+import { CopyButton } from "./kit/CopyButton";
 
 interface Props {
   repoId: string;
@@ -155,7 +155,6 @@ export function GitExplain({ repoId, ahead, behind, onFetched, onClose }: Props)
       setBrief({ reason: `The desktop did not answer: ${e instanceof Error ? e.message : String(e)}` });
     }
   }
-  const copy = (text: string) => void copyText(text).then((ok) => showToast(ok ? "copied" : "copy failed"));
 
   const scope = ahead || behind
     ? [ahead ? `${plural(ahead, "commit")} to push` : "", behind ? `${plural(behind, "commit")} to pull` : ""].filter(Boolean).join(" · ")
@@ -188,7 +187,7 @@ export function GitExplain({ repoId, ahead, behind, onFetched, onClose }: Props)
               ? <><Loader size={14} className="spin" /> explaining… {clock(Date.now() - runStart)}</>
               : <><Sparkles size={14} /> {brief?.text ? "Explain again" : "Explain"}</>}
           </Button>
-          {brief?.text && <Button onClick={() => copy(brief.text!)}>Copy</Button>}
+          {brief?.text && <CopyButton text={brief.text} label="Copy" done="Copied" />}
         </div>
         {runStart != null && <Hint>It fetches first, then reads the changes — a minute or two. You can leave this screen: a notification says when it is ready, and coming back here shows it.</Hint>}
         {briefAt != null && brief && <Hint>This answer came back {agoText(Date.now() - briefAt)}; Explain again asks anew.</Hint>}
@@ -196,7 +195,7 @@ export function GitExplain({ repoId, ahead, behind, onFetched, onClose }: Props)
         {brief?.reason && <Hint className="git-note">{brief.reason}</Hint>}
         {brief?.truncated && <Hint>Part of a diff was too long and was cut — the explanation may not cover all of it.</Hint>}
         {brief?.spend && <Hint>{spendWords(brief.spend)}</Hint>}
-        {brief?.text && <div className="git-explain-text"><Markdown src={brief.text} q="" onCopy={copy} /></div>}
+        {brief?.text && <div className="git-explain-text"><Markdown src={brief.text} q="" /></div>}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { env } from "../env.js";
 import { sayOnce } from "./sidecarroute.js";
 import { isHalted } from "../halt.js";
 import { localSwapGuard } from "../localslot.js";
+import { ownRunnerCall } from "../localrt.js";
 import type { OpenAIRoute } from "./sidecarroute.js";
 
 /**
@@ -103,7 +104,7 @@ export async function chatCompletion(route: OpenAIRoute, req: ChatRequest): Prom
   const key = sidecarApiKey();
   if (key) headers.authorization = `Bearer ${key}`;
   try {
-    const res = await fetch(url, {
+    const res = await ownRunnerCall(url, () => fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -113,7 +114,7 @@ export async function chatCompletion(route: OpenAIRoute, req: ChatRequest): Prom
         max_tokens: req.maxTokens ?? SIDECAR_MAX_TOKENS,
       }),
       signal: AbortSignal.timeout(req.timeoutMs ?? SIDECAR_TIMEOUT_MS),
-    });
+    }));
     if (!res.ok) {
       sayOnce(`${url} answered ${res.status} — nothing was summarised by the local engine.`);
       return "";

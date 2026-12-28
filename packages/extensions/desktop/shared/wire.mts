@@ -163,6 +163,7 @@ export function cleanDesktopParams(raw: unknown): DesktopParams {
 
 export type MouseButton = "l" | "r" | "m";
 export type Modifier = "cmd" | "alt" | "ctrl" | "shift";
+export type DesktopOs = "mac" | "windows" | "linux";
 
 export type DesktopInput =
   | { k: "move"; x: number; y: number }
@@ -237,6 +238,10 @@ export interface DesktopStatus {
   state: "starting" | "running" | "error" | "stopped";
   /** The sentence for `error` (a missing permission names the System Settings pane). */
   reason?: string;
+  /** With a `reason`: the command that ends it, for a shell on the desktop itself (Linux). Shown, never run. */
+  run?: string;
+  /** A sentence about the last keys or text, for a few seconds, whatever the state (Linux). */
+  notice?: string;
   codec?: DesktopCodec;
   /** The encoded picture. */
   width?: number;
@@ -262,6 +267,21 @@ export interface DesktopStatus {
    */
   crop?: NormRect;
   regionSeq?: number;
+  /** With `error`: the lock screen is why, and the `unlock` call can lift it (Linux). */
+  locked?: boolean;
+  /** With `error`, and no failure: locked, or nobody signed in. The picture comes back by itself (Linux). */
+  waits?: boolean;
+  /** With `error`: a person at the desktop ended the view (GNOME's top bar), so only a tap opens it again (Linux). */
+  ended?: boolean;
+  /** With `error`: clicks and keys go nowhere either until the picture is back (Linux). Elsewhere they
+   *  still reach the desktop while its capture is stopped. */
+  noInput?: boolean;
+  /**
+   * The desktop's keyboard layout and every character it can type (Linux, where a program can only
+   * press keys the layout has). Absent: any text can be typed (macOS, Windows, an
+   * older host). The phone checks a text against it BEFORE sending, because what it sent it no longer has.
+   */
+  keyboard?: { name: string; chars: string };
 }
 
 /** A gate between the phone's taps and the desktop: the person's switch, or macOS's Accessibility grant. */
@@ -276,16 +296,23 @@ export interface DesktopMethods {
   probe: {
     args: Record<string, never>;
     result: {
-      /** False on anything but macOS, or without the helper. `reason` says which. */
+      /** False where there is no desktop to show, or without the helper. `reason` says which. */
       available: boolean;
       reason?: string;
       screenRecording: boolean | null;
       accessibility: boolean | null;
       controlEnabled: boolean;
       displays: DesktopDisplay[];
+      /** Which system it is, so the phone names the keys as that keyboard does. Absent: an older host. */
+      os?: DesktopOs;
+      /** Only whole displays can be shown, and this sentence says why (GNOME): offer no window. */
+      noWindows?: string;
     };
   };
+  /** Fails with a sentence where no program is told the windows (GNOME). */
   windows: { args: Record<string, never>; result: { windows: DesktopWindow[] } };
+  /** A person's tap on *unlock*, on a view whose status says `locked`. `note` says why it did not. */
+  unlock: { args: Record<string, never>; result: { ok: boolean; note?: string } };
   /**
    * A person's tap asking macOS for one grant: the same as the desktop checklist's Fix (macOS's
    * dialog on the desktop's screen, else the System Settings pane). `note` says which happened.

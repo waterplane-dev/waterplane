@@ -40,6 +40,7 @@ import {
   localSlotOverText,
   localSlotWaitText,
   modelBaseName,
+  ORIGIN_FANOUT_LEAD,
   ORIGIN_FANOUT_TARGET,
   type Intent,
   type IntentFacts,
@@ -49,16 +50,11 @@ import { backendModelWhere, resolveBackend } from "./backends/index.js";
 import { claudeLocalKeepAlive } from "./backends/claude-local.js";
 import { env } from "./env.js";
 import { slot } from "./slot.js";
-import { loadLocalModel, ollamaUrl, type LocalLoadFailure } from "./localrt.js";
+import { isLoopbackUrl, loadLocalModel, ollamaUrl, type LocalLoadFailure } from "./localrt.js";
 
 // ── Locality ────────────────────────────────────────────────────────────────
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
-/** Is this URL on this machine? Parsed, never substring-matched. */
-export function isLoopbackUrl(url: string): boolean {
-  try { return LOOPBACK.has(new URL(url).hostname); } catch { return false; }
-}
+export { isLoopbackUrl };
 
 /** The runner a backend always runs on, or null (`BackendDescriptor.localRunner`). */
 function runnerOf(backendId: string | undefined): "ollama" | null {
@@ -140,7 +136,7 @@ export function localSlotReading(inp: LocalSlotInput, exclude?: { sessionId?: st
       continue;
     }
     // Only AUTOMATIC starts wait: an `auto` row, or one target of a sweep.
-    if (r.auto || r.origin === ORIGIN_FANOUT_TARGET) rows.add(r.id);
+    if (r.auto || r.origin === ORIGIN_FANOUT_TARGET || r.origin === ORIGIN_FANOUT_LEAD) rows.add(r.id);
   }
   const free = inp.max == null ? Number.MAX_SAFE_INTEGER : inp.max - working.length;
   return { facts: { max: inp.max, working }, pass: { free, rows, busy } };
@@ -301,7 +297,7 @@ export function localSwapGuard(baseURL: string, model: string): string | null {
   if (!installed) return null;
   let a: URL, b: URL;
   try { a = new URL(baseURL); b = new URL(ollamaUrl()); } catch { return null; }
-  const norm = (u: URL) => `${LOOPBACK.has(u.hostname) ? "loopback" : u.hostname}:${u.port}`;
+  const norm = (u: URL) => `${isLoopbackUrl(u.href) ? "loopback" : u.hostname}:${u.port}`;
   if (norm(a) !== norm(b)) return null;
   const want = modelBaseName(model);
   const working = installed.sessions().filter((s) => s.running && s.turnActive && s.model && isLocalLaunch(s.backend, s.model));

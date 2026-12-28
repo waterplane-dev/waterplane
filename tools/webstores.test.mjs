@@ -41,9 +41,11 @@ const MAX_LETS = {
   "core/api.ts": 1,
   "core/extensionPoints.ts": 10,
   "core/launcher/PlainFolders.tsx": 1,
+  "core/compose/fillAway.ts": 1, // a latch nobody watches: read once, when the person is back
   "core/pluginCalls.ts": 1,
   "core/queue/relayOwner.ts": 9,
   "core/queue/store.ts": 1,
+  "core/readerPoints.ts": 1, // the registry's binding, as sdk/approvalLines.ts
   "core/route/landRoute.ts": 1,
   "core/sessions/tabsSyncSaver.ts": 1,
   "core/settings/SettingsSheet.tsx": 1,
@@ -103,25 +105,6 @@ const MAX_LETS = {
   "packages/extensions/desktop/web/state.ts": 2,
   "packages/extensions/links/web/state.ts": 2,
   "packages/extensions/ocr/web/assets.ts": 2,
-  "packages/extensions/vault/web/ScanMigrate.tsx": 1,
-  "packages/extensions/vault/web/addguard.ts": 1,
-  "packages/extensions/vault/web/demofixture.ts": 1,
-  "packages/extensions/vault/web/deviceops.ts": 1,
-  "packages/extensions/vault/web/mirrorstore.ts": 4,
-  "packages/extensions/vault/web/originhalf.ts": 3,
-  "packages/extensions/vault/web/passkey.ts": 1,
-  "packages/extensions/vault/web/phoneops.ts": 1,
-  "packages/extensions/vault/web/scanpicks.ts": 2,
-  "packages/extensions/vault/web/screen.ts": 4,
-  "packages/extensions/vault/web/shownlogin.ts": 5,
-  "packages/extensions/vault/web/startkeys.ts": 2,
-  "packages/extensions/vault/web/state.ts": 2,
-  "packages/extensions/vault/web/totp.ts": 1,
-  "packages/extensions/vault/web/viewchallenge.ts": 2,
-  "packages/extensions/vault/web/viewfor.ts": 1,
-  "packages/extensions/vault/web/viewgate.ts": 3,
-  "packages/extensions/vault/web/witness.ts": 2, // the running check and its timer; the starting listing
-  "packages/extensions/vault/web/waitopen.ts": 2,
   "persist.ts": 1,
   "pqKem.ts": 1,
   "randId.ts": 1,
@@ -152,6 +135,13 @@ const MAX_LETS = {
   "useVoice.ts": 2,
   "ws.ts": 2,
 };
+
+// A private extension's rows stand in ITS `publictree.json` (`lets`, paths relative to it), so this public file does not name its files.
+for (const id of readdirSync(EXT_DIR)) {
+  const f = join(EXT_DIR, id, "publictree.json");
+  if (!existsSync(f)) continue;
+  for (const [rel, n] of Object.entries(JSON.parse(readFileSync(f, "utf8")).lets ?? {})) MAX_LETS[`packages/extensions/${id}/${rel}`] = n;
+}
 
 /** Module-level listener collections per file (hand-rolled subscribe). Ends at the event-only files. */
 const MAX_LISTENER_SETS = {
@@ -238,10 +228,10 @@ function ratchet(max, re, what, fix, skip = () => false) {
     const m = max[rel];
     assert.ok(m !== undefined, `${rel} has ${n} ${what} and is not on the list: ${fix} (${MOVED})`);
     assert.ok(n <= m, `${rel} has ${n} ${what}, over ${m}: ${fix}`);
-    assert.ok(n >= m, `${rel} has ${n} ${what}, under ${m}: lower the number in tools/webstores.test.mjs`);
+    assert.ok(n >= m, `${rel} has ${n} ${what}, under ${m}: lower the number in tools/webstores.test.mjs (a private extension: in its publictree.json)`);
   }
   for (const rel of Object.keys(max)) {
-    // The public snapshot leaves out what the allow-list keeps private (the vault): absent there is not moved.
+    // The public snapshot leaves out what the allow-list keeps private: absent there is not moved.
     if (PUBLIC_TREE && !existsSync(join(ROOT, rel)) && isPrivate(rel)) continue;
     assert.ok(seen.has(rel), `${rel} is on the list but has none: remove its row (${MOVED})`);
   }

@@ -24,7 +24,8 @@
  */
 import { PLAIN_ROUTE_WARNING, SYNCED_SETTING_KEYS, stateRel } from "@waterplane/shared";
 import { useEffect, useRef, useState } from "react";
-import { Activity, CircleCheck, CloudUpload, Gauge, Globe, ListOrdered, RotateCcw, KeyRound, Router, Server, Settings2, Timer } from "lucide-react";
+import { useBusy, useFlash } from "../../kit";
+import { Activity, Check, Loader, CircleCheck, CloudUpload, Gauge, Globe, ListOrdered, RotateCcw, KeyRound, Router, Server, Settings2, Timer } from "lucide-react";
 import { readStorageState, storageState, type StorageState } from "../../persist";
 import {
   PULSE_CAP, fmtMs as ms, fmtRate, fmtSince as since, fmtTotal, lastSyncEver, linkVerdict,
@@ -159,16 +160,23 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
   }, [drawn, focus]);
   const [store, setStore] = useState<StorageState>(() => storageState());
 
-  async function load() {
+  async function load(): Promise<boolean> {
     setErr(null);
     try {
       setHost(await api.netstats.get<HostLinkStats>());
+      return true;
     } catch (e) {
       // A failed fetch is itself a data point, and the device half still renders
       // — which is the half that works when the host is unreachable.
       setErr(String((e as Error)?.message || e));
+      return false;
     }
   }
+  const [reading, runRead] = useBusy();
+  const [wasRead, flashRead] = useFlash();
+  const [resetting, runReset] = useBusy();
+  const readAgain = () => void runRead(async () => { if (await load()) flashRead(); });
+  const readIcon = reading !== null ? <Loader size={14} className="spin" /> : wasRead ? <Check size={ICON} /> : <RotateCcw size={ICON} />;
   // The host half is a fetch, asked once on open; the device half arrives on
   // the subscription above and needs no timer. There used to be a 5 s tick here
   // for the give-ups ledger, which was localStorage and had no emit of its own —
@@ -190,8 +198,15 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
     // Counters only. The sends themselves are rows in Activity and
     // are not this button's to clear — resetting a window must never
     // be a way to delete somebody's words.
-    void api.netstats.reset().then(() => load(), () => load());
-    onToast("connection stats reset");
+    void runReset(async () => {
+      try {
+        await api.netstats.reset();
+        onToast("connection stats reset");
+      } catch (e) {
+        onToast(`the desktop's counters were not reset: ${(e as Error)?.message || "no answer"}`);
+      }
+      await load();
+    });
   }
   // While offline `syncSnapshot()` reports no CURRENT sync (correctly — nothing
   // is current), but the number being asked for is when the last one happened,
@@ -209,13 +224,13 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
     <div className={embedded ? undefined : "sheet"} style={embedded ? { display: "contents" } : undefined}>
       {embedded ? null : (
         <SheetHead title={TITLE.connection} icon={<Activity size={ICON} />} onClose={onClose}>
-          <Button title="re-read the desktop's own counters" onClick={() => void load()}><RotateCcw size={ICON} /></Button>
+          <Button title="re-read the desktop's own counters" onClick={readAgain}>{readIcon}</Button>
         </SheetHead>
       )}
       <div className="sheet-body">
         {embedded ? (
           <SetLine>
-            <Button title="re-read the desktop's own counters" onClick={() => void load()}><RotateCcw size={ICON} /> read again</Button>
+            <Button title="re-read the desktop's own counters" onClick={readAgain}>{readIcon} {reading !== null ? "reading…" : wasRead ? "read" : "read again"}</Button>
           </SetLine>
         ) : null}
         <RangeBar h={history} />
@@ -223,7 +238,7 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
         {stuck > 0 && (
           <SetLine>
             <Button className={armed ? "active" : ""} onClick={resetWindow}>
-              <RotateCcw size={ICON} /> {armed ? "tap again to clear" : "checked them — clear"}
+              <RotateCcw size={ICON} /> {resetting !== null ? "resetting…" : armed ? "tap again to clear" : "checked them — clear"}
             </Button>
             <SetNote as="span">Resets this window's counters; the prompts themselves stay in {SHEET.activity}.</SetNote>
           </SetLine>
@@ -520,7 +535,7 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
 
         <section className="set-group">
           <SetLine>
-            <Button className={armed ? "active" : ""} onClick={resetWindow}><RotateCcw size={ICON} /> {armed ? "tap again to reset" : "reset window"}</Button>
+            <Button className={armed ? "active" : ""} onClick={resetWindow}><RotateCcw size={ICON} /> {resetting !== null ? "resetting…" : armed ? "tap again to reset" : "reset window"}</Button>
           </SetLine>
           <SetNote as="span">
             Everything here is local: the device half lives in this browser, the host half in

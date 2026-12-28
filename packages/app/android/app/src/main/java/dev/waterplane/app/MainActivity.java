@@ -156,6 +156,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShellNetPlugin.class);
         registerPlugin(ShellKeystorePlugin.class);
         registerPlugin(ShellTlsPlugin.class);
+        registerPlugin(ShellAppsPlugin.class);
 
         super.onCreate(savedInstanceState);
 
@@ -418,6 +419,7 @@ public class MainActivity extends BridgeActivity {
         intent.setAction(Intent.ACTION_MAIN);
         intent.removeExtra(Intent.EXTRA_STREAM);
         intent.removeExtra(Intent.EXTRA_TEXT);
+        intent.removeExtra(ShellShare.EXTRA_HANDOVER);
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             String json = getBridge() != null ? ShellShare.collect(app, share, getBridge()) : null;
@@ -439,8 +441,8 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * How many screens the web app has below the one on display, or -1 when it
-     * has not said. Written from the JS thread ({@link ShellNavPlugin}), read on
-     * the main thread, hence volatile.
+     * has not said. Written by {@link ShellNavPlugin}, on the JS thread on an old
+     * WebView, and read on the main thread, hence volatile.
      */
     private volatile int webBackDepth = DEPTH_UNKNOWN;
 
@@ -660,7 +662,8 @@ public class MainActivity extends BridgeActivity {
     private volatile int barColor = 0xFF0B0D10;
 
     /**
-     * Called from `ShellNavPlugin.setTheme`, on the WebView's JavaScript thread.
+     * Called from `ShellNavPlugin.setTheme`, on the WebView's JavaScript thread on
+     * an old WebView.
      *
      * A push and not a pull, for the same reason as `setBackDepth`: the answer
      * is needed at moments when evaluating JavaScript is not possible — here,

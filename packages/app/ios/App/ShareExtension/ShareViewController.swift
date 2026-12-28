@@ -155,7 +155,8 @@ final class ShareViewController: UIViewController {
         let fm = FileManager.default
         var dest = dir.appendingPathComponent(name)
         var n = 2
-        while fm.fileExists(atPath: dest.path) {
+        // meta.json is the extension's own manifest, written last: a shared file of that name would be overwritten.
+        while fm.fileExists(atPath: dest.path) || dest.lastPathComponent.lowercased() == "meta.json" {
             let stem = (name as NSString).deletingPathExtension
             let e = (name as NSString).pathExtension
             dest = dir.appendingPathComponent(stem + "-\(n)" + (e.isEmpty ? "" : "." + e))

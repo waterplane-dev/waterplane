@@ -203,8 +203,9 @@ export interface ClosedSession {
  * - `you`       — a person closed it (× / close / kill / background-detach).
  * - `replaced`  — a person's relaunch (`replaceSessionId`) closed it to open
  *                 its replacement.
- * - `auto-done` — the backlog's linger sweep: its item said close-when-done
- *                 and it sat idle past the linger after the work finished.
+ * - `auto-done` — the host closed it because its work was finished: the backlog's
+ *                 linger sweep (its item said close-when-done), or any session
+ *                 with nothing left in it for two hours (R-sessions-076).
  * - `auto-slot` — reaped early to free an automatic-session slot for a waiting
  *                 item (also only close-when-done sessions). No longer written:
  *                 an idle session holds no slot (R-automation-042); older
@@ -263,6 +264,8 @@ export interface SessionOrigin {
    *  that session closes this one too (host `drive.remove`); a relaunch or a
    *  limit resurrect of it re-points the link to the new id. */
   companionOf?: string;
+  /** fanout: this is the run's lead session, not one of its repos. */
+  lead?: true;
 }
 
 /**

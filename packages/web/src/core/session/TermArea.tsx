@@ -339,7 +339,6 @@ export function TermArea(p: TermAreaProps): ReactNode {
               // `! cmd` lines the agent hands back → the companion shell's box (`bangLine.ts`).
               toShell: (line) => lineToShell(active, line),
             } : undefined}
-            onToast={showToast}
           />
           {readerPick.chrome}
           </div>
@@ -523,7 +522,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
           links={active.links ?? []}
           awaitingCode={!!active.awaitingCode}
           onOpen={openLink}
-          onCopy={(u) => void copyLink(u)}
+          onCopy={copyLink}
           onCopyCode={copyCode}
           onPasteCode={() => void pasteLoginCode(active.id)}
           onLogins={openLogins}

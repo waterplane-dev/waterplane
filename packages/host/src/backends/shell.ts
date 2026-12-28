@@ -43,7 +43,8 @@ export function browserShimText(port: number): string {
     "# loopback only). Always exits 0 — a CLI whose browser failed prints the URL instead.",
     `port="\${${portVar}:-${port}}"`,
     'for u in "$@"; do',
-    `  curl -sS -m 2 -X POST "http://127.0.0.1:$port/api/shell/open" --data-urlencode "session=\${${sess}:-}" --data-urlencode "url=$u" >/dev/null 2>&1 || true`,
+    // A sign-in link is for the phone, never for an `http_proxy` (curl asks one for 127.0.0.1 too).
+    `  curl -sS -m 2 --noproxy '*' -X POST "http://127.0.0.1:$port/api/shell/open" --data-urlencode "session=\${${sess}:-}" --data-urlencode "url=$u" >/dev/null 2>&1 || true`,
     "done",
     "exit 0",
     "",

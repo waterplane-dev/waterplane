@@ -1,12 +1,12 @@
 // The price list read off Anthropic's page: strict, all-or-nothing, and the
-// built-in table kept in step with it. Fixture: the page as served 2026-11-12.
+// built-in table kept in step with it. Fixture: the page as served 2026-12-28.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LONG_PROMPT, PRICES, costOf, costOfRequest, installPriceList, priceKeyLabel, priceKeyOf, priceListSource, pricedAsNow, pricesKey, rateFor, PRICES_AS_OF } from "../dist/pricing.js";
 import { parsePriceList, priceListDiff } from "../dist/pricelist.js";
 
-const PAGE = readFileSync(new URL("./fixtures/pricing-2026-11-12.md", import.meta.url), "utf8");
+const PAGE = readFileSync(new URL("./fixtures/pricing-2026-12-28.md", import.meta.url), "utf8");
 const M = 1_000_000;
 
 test("the real page parses, every model with all four rates", () => {
@@ -90,7 +90,7 @@ test("a hostile first-column cell is refused fast, not scanned quadratically", (
 
 // ── Haiku 5.5's long-prompt card ─────────────────────────────────────────────
 
-const fixtureMd = readFileSync(new URL("./fixtures/pricing-2026-11-12.md", import.meta.url), "utf8");
+const fixtureMd = readFileSync(new URL("./fixtures/pricing-2026-12-28.md", import.meta.url), "utf8");
 
 test("the built-in long-prompt cards match the page", () => {
   const p = parsePriceList(fixtureMd);

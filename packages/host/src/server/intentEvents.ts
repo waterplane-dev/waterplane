@@ -29,6 +29,7 @@ import {
   isLaunchRow,
   isScheduleRow,
 } from "../intents/adapters.js";
+import { startFinishedSweep } from "../backlog/backlogfinished.js";
 import type { ServerCtx } from "./ctx.js";
 import { shownTitleForCwd } from "../reponames.js";
 
@@ -128,6 +129,8 @@ export function wireIntentEvents(ctx: ServerCtx): void {
   // boot; until then, and for anything but "1", the answer is OFF — nothing
   // closes an automatic session unless the person (or its item) asked.
   ctx.backlog.setCloseWhenDoneDefault(() => closeWhenDoneSetting(ctx.settings?.get(CLOSE_WHEN_DONE_KEY)?.value));
+  // …and every other session, once it is finished and nothing is left in it (R-sessions-076).
+  startFinishedSweep(ctx);
   ctx.intents.on("settled", (i: Intent, res: IntentResult) => {
     if (i.trigger.kind === "files") {
       if (res.ok && i.sessionId) {

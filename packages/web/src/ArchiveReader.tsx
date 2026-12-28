@@ -23,14 +23,13 @@ const ICON = 16;
  * The reader's own verbs (outline, find, refresh) are toolbar actions in a live
  * session; here there is no toolbar, so the head carries them.
  */
-export function ArchiveReader({ repoId, row, live, onBack, onResume, onToast }: {
+export function ArchiveReader({ repoId, row, live, onBack, onResume }: {
   repoId: string;
   row: ArchivedConversation;
   /** Already open as a live session: the verb jumps there instead. */
   live: boolean;
   onBack: () => void;
   onResume: () => void;
-  onToast: (msg: string) => void;
 }) {
   const [cmd, setCmd] = useState<{ kind: "outline" | "find" | "refresh"; key: number } | undefined>();
   const fire = (kind: "outline" | "find" | "refresh") => setCmd((c) => ({ kind, key: (c?.key ?? 0) + 1 }));
@@ -54,7 +53,7 @@ export function ArchiveReader({ repoId, row, live, onBack, onResume, onToast }: 
         {" "}<Button variant="primary" onClick={onResume}>{live ? "open it" : "resume"}</Button>
       </Hint>
       <div className="arch-reader">
-        <TranscriptView sessionId={row.id} source={source} refreshKey={0} toolsMode={toolsMode} cmd={cmd} onToast={onToast} />
+        <TranscriptView sessionId={row.id} source={source} refreshKey={0} toolsMode={toolsMode} cmd={cmd} />
       </div>
     </div>
   );

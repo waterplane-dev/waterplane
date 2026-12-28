@@ -7,7 +7,7 @@
  * "last shortcut sent" on the panel is an offer the person taps, not an automatic save.
  */
 import { NAMED_KEYS, type DesktopInput, type Modifier } from "../shared/wire.mts";
-import { MOD_GLYPH, MOD_ORDER } from "./keys.ts";
+import { MAC_KEYS, MOD_ORDER, modText, type KeyWords } from "./keys.ts";
 
 export interface Fav { mods: Modifier[]; key: string; name?: string }
 export const FAV_MAX = 16;
@@ -27,16 +27,15 @@ export function cleanKey(s: string): string | null {
   return (NAMED_KEYS as readonly string[]).find((k) => k.toLowerCase() === low) ?? null;
 }
 
-const KEY_GLYPH: Record<string, string> = { Escape: "Esc", Return: "↩", Backspace: "⌫", Delete: "⌦", Space: "Space", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", PageUp: "PgUp", PageDown: "PgDn" };
-
-/** The chord as drawn: modifiers in ⌘⌥⌃⇧ order, then the key (a letter upper case, as a menu shows it). */
-export function chordLabel(f: { mods: readonly Modifier[]; key: string }): string {
-  const key = KEY_GLYPH[f.key] ?? ([...f.key].length === 1 ? f.key.toUpperCase() : f.key);
-  return MOD_ORDER.filter((m) => f.mods.includes(m)).map((m) => MOD_GLYPH[m]).join("") + key;
+/** The chord as drawn: the modifiers as the desktop's own menus write them, then the key (a letter upper case). */
+export function chordLabel(f: { mods: readonly Modifier[]; key: string }, w: KeyWords = MAC_KEYS): string {
+  const key = w.keys[f.key] ?? ([...f.key].length === 1 ? f.key.toUpperCase() : f.key);
+  const mods = modText(w, f.mods);
+  return mods ? mods + w.join + key : key;
 }
 
 /** What a saved shortcut's button says: its name with the chord, or the chord alone. */
-export const favLabel = (f: Fav): string => (f.name ? `${f.name} ${chordLabel(f)}` : chordLabel(f));
+export const favLabel = (f: Fav, w?: KeyWords): string => (f.name ? `${f.name} ${chordLabel(f, w)}` : chordLabel(f, w));
 
 const same = (a: Fav, b: { mods: readonly Modifier[]; key: string }) => a.key === b.key && a.mods.join() === MOD_ORDER.filter((m) => b.mods.includes(m)).join();
 
@@ -62,13 +61,13 @@ export function cleanFavs(v: unknown): Fav[] {
 }
 
 /** Add one: the new list, or a sentence saying why not (it is already there, or the list is full). */
-export function addFav(list: readonly Fav[], mods: readonly Modifier[], keyText: string, name = ""): Fav[] | string {
+export function addFav(list: readonly Fav[], mods: readonly Modifier[], keyText: string, name = "", w?: KeyWords): Fav[] | string {
   const key = cleanKey(keyText);
   if (!key) return keyText.trim() ? `"${keyText.trim()}" is not a key — one character, or a name like Esc, Tab, Space, F5, up.` : "Write the key first — one character, or a name like Esc, Tab, Space, F5.";
   const f: Fav = { mods: MOD_ORDER.filter((m) => mods.includes(m)), key };
   const n = name.trim().slice(0, NAME_MAX);
   if (n) f.name = n;
-  if (list.some((o) => same(o, f))) return `${chordLabel(f)} is already saved.`;
+  if (list.some((o) => same(o, f))) return `${chordLabel(f, w)} is already saved.`;
   if (list.length >= FAV_MAX) return `${FAV_MAX} shortcuts are saved — remove one first.`;
   return [...list, f];
 }

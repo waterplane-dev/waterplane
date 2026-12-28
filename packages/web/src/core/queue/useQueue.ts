@@ -747,9 +747,9 @@ export function useQueue(input: QueueDeps): QueueApi {
   useEffect(() => {
     if (activeCwd) lastCwd.current = activeCwd;
     bindRescue(
-      (f) => c.queueBacklog(f),
-      () => lastCwd.current,
+      (f) => c.queueBacklog(f), () => lastCwd.current,
       (cwd) => given.repoForCwd(cwd)?.repoName ?? cwd.split("/").filter(Boolean).pop() ?? cwd,
+      (id, to) => c.retargetQueued(id, to),
     );
   });
 

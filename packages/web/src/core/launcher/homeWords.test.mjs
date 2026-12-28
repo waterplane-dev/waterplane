@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capFirst, counted, gitWords, newFilesWords, questionsWords, rescuedChipTitle, setupLine } from "./homeWords.ts";
+import { capFirst, counted, findReposWords, gitWords, newFilesWords, questionsWords, rescuedChipTitle, setupLine } from "./homeWords.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -34,4 +34,11 @@ test("an extension's label reads as a menu line", () => {
 test("the rescued chip's tooltip counts and says what a tap does", () => {
   assert.match(rescuedChipTitle(1, "api"), /^1 item .*api's backlog.*send or discard.*Tap to show only those/);
   assert.match(rescuedChipTitle(3, "api"), /^3 items /);
+});
+
+test("R-ui-149: Find repos says up to date only when both reads answered", () => {
+  assert.match(findReposWords(0, true), /up to date/);
+  assert.match(findReposWords(2, true), /2 folders without git/);
+  assert.match(findReposWords(null, true), /did not answer/);
+  assert.match(findReposWords(0, false), /did not answer/);
 });

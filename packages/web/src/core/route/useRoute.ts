@@ -12,9 +12,9 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { parseFocus, parseHash, type Overlay } from "../../routing.ts";
-import { isBackHeld, pushBackDepth, routeStack, screenAsks, setRouted, subscribeScreenParams } from "../../backStep.ts";
+import { pushBackDepth, screenAsks, setRouted, subscribeScreenParams } from "../../backStep.ts";
 import { landPop, landRoute } from "./landRoute.ts";
-import { defineShellGlobal } from "../../shellBridge.ts";
+import { installShellBack } from "./bootBack.ts";
 import { viewerHandles } from "../../docKind.ts";
 import { useLatest } from "../../sdk/hooks.ts";
 
@@ -124,11 +124,7 @@ export function useRoute() {
   // what lets the app close — see MainActivity.registerBackNavigation().
   useEffect(() => {
     // `shellBack` (and each older shell's spelling — `shellBridge.ts`).
-    return defineShellGlobal("Back", () => {
-      if (routeStack.depth <= 0 || isBackHeld()) return false;
-      history.back();
-      return true;
-    }, "");
+    return installShellBack();
   }, []);
 
   return {

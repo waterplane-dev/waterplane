@@ -397,6 +397,14 @@ export function setHostUpdateKey(kv: KV, id: string, key: HostUpdateKey | null):
   });
 }
 
+/** The person's no to this desktop updating the app, kept for good, or taken back by a yes. */
+export function setHostUpdateNo(kv: KV, id: string, no: boolean): HostEditResult {
+  return patchHost(kv, id, (h) => {
+    if (no) h.updateNo = true;
+    else delete h.updateNo;
+  });
+}
+
 /** "Use plain HTTP for this desktop": on, the pin goes with it; off, a welcome may set one again. */
 export function setHostTlsOff(kv: KV, id: string, off: boolean): HostEditResult {
   return patchHost(kv, id, (h) => {

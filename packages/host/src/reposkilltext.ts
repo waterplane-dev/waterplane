@@ -56,7 +56,8 @@ repo's own meaning and say so in one line rather than guess.
 
 - **\`${base}\` is the ${N} host that started this session** (set in its
   environment; every \`curl\` below uses it). Empty means no ${N} host started
-  this shell: the routes below are not reachable from here.
+  this shell: the routes below are not reachable from here. Keep
+  \`--noproxy '*'\` in every call to it, or a proxy set in this shell gets it.
 - **The reader is on a phone.** Long terminal output is unreadable there.
   ${efficiencyRule("terse")} That file goes in the outbox (below).
 - **The person may be away.** ${efficiencyRule("batch")}
@@ -230,8 +231,8 @@ device owner") is WRONG here.
    So run the button yourself:
 
    \`\`\`sh
-   curl -s "${base}/api/agent/builds?dir=$PWD"          # the buttons, with params
-   curl -s -X POST ${base}/api/agent/builds/run -H 'content-type: application/json' \\
+   curl -s --noproxy '*' "${base}/api/agent/builds?dir=$PWD"          # the buttons, with params
+   curl -s --noproxy '*' -X POST ${base}/api/agent/builds/run -H 'content-type: application/json' \\
      -d '{"dir":"'"$PWD"'","id":"<button id>","key":"<unique-key>","params":{}}'
    \`\`\`
 
@@ -275,7 +276,7 @@ never to split your own current task, and never a recurring rule (that is the
 person's to set on the phone).
 
 \`\`\`sh
-curl -s -X POST ${base}/api/agent/intents -H 'content-type: application/json' \\
+curl -s --noproxy '*' -X POST ${base}/api/agent/intents -H 'content-type: application/json' \\
   -d '{"key":"<unique-key>","repo":"<repoId>","prompt":"<the whole prompt>",
        "when":{"kind":"window","window":"weekly","leadMin":180}}'
 \`\`\`
@@ -285,9 +286,9 @@ curl -s -X POST ${base}/api/agent/intents -H 'content-type: application/json' \\
   row, across both routes below).
 - Where: \`repo\` (id from \`${base}/api/repos\`) or \`dir\` opens a NEW session;
   \`"session":"<id>"\` sends it into that live session instead. \`steps\` (a list)
-  in place of \`prompt\` is a chain, one turn at a time. A new session stays open
-  when done unless the person set otherwise; \`"closeWhenDone":true\` (or \`false\`)
-  decides it for this one — only when they said so.
+  in place of \`prompt\` is a chain, one turn at a time. A finished session
+  closes itself after some quiet hours; \`"closeWhenDone":true\` (soon after) or \`false\`
+  (keep it) decides it for this one — only when they said so.
 - \`when\`: \`{"kind":"now"}\` · \`{"kind":"at","at":"2026-10-02T09:00:00+02:00"}\` ·
   \`{"kind":"window","window":"session"|"weekly"|"<budget period id>","leadMin":N}\` (N minutes before
   that usage window resets, once) · \`{"kind":"after","id":"<intent id>"}\` (add
@@ -342,7 +343,7 @@ Never for a run that went fine or found nothing new — the transcript and the o
 already hold that.
 
 \`\`\`sh
-curl -s -X POST ${base}/api/agent/followup -H 'content-type: application/json' \\
+curl -s --noproxy '*' -X POST ${base}/api/agent/followup -H 'content-type: application/json' \\
   -d "{\\"dir\\":\\"$PWD\\",\\"reason\\":\\"migration needs your call: drop the old column?\\"}"
 \`\`\`
 
@@ -353,7 +354,7 @@ Your own session id is in \`$${SESSION_ID_ENV}\`: when two sessions share the fo
 You CAN read the account's usage meter, the same reading the phone shows (read-only, starts no probe):
 
 \`\`\`sh
-curl -s ${base}/api/usagenow
+curl -s --noproxy '*' ${base}/api/usagenow
 \`\`\`
 
 \`usage.weeklyPct\` / \`usage.sessionPct\` are percent used, \`weeklyResetAt\` / \`sessionResetAt\` epoch ms, and
@@ -367,7 +368,7 @@ List this repo's OPEN crash groups and exposure findings (each has a \`triageId\
 fixed ones and for marks whose group is not in today's reading):
 
 \`\`\`sh
-curl -s -G ${base}/api/agent/exposure --data-urlencode "dir=$PWD"
+curl -s --noproxy '*' -G ${base}/api/agent/exposure --data-urlencode "dir=$PWD"
 \`\`\`
 
 When you start on one, mark it \`investigating\`; once the fix is built and the version that carries it exists (the
@@ -376,7 +377,7 @@ app version; for anything else say \`seen\` or \`investigating\`. A mark needs a
 follow-up above); name yours with \`"session"\` set to \`$${SESSION_ID_ENV}\` when two share it.
 
 \`\`\`sh
-curl -s -X POST ${base}/api/agent/exposure/triage -H 'content-type: application/json' \\
+curl -s --noproxy '*' -X POST ${base}/api/agent/exposure/triage -H 'content-type: application/json' \\
   -d "{\\"dir\\":\\"$PWD\\",\\"triageId\\":\\"<triageId>\\",\\"state\\":\\"fixed\\",\\"fixedIn\\":\\"1.2.3\\",\\"commit\\":\\"<sha, 7-40 hex>\\"}"
 \`\`\`
 
@@ -488,6 +489,7 @@ rules apply.** Never use git unless the person asks.
   each topic is its own subfolder and moves on its own. Say so if a task needs another topic.
 - **No interactive programs, no secrets in files or chat.** Use non-interactive flags.
 - \`${base}\` names the ${N} host that started this session; empty means none did.
+  Keep \`--noproxy '*'\` in every call to it, or a proxy set in this shell gets it.
 - On a local model, web SEARCH is unavailable but WebFetch is: read a page the person
   named or whose address you know; say plainly when you could not look something up.
 
@@ -508,7 +510,7 @@ new session with this"), post it instead of handing them text to paste. It appea
 backlog on the phone, marked as posted by an agent.
 
 \`\`\`sh
-curl -s -X POST ${base}/api/agent/backlog -H 'content-type: application/json' \\
+curl -s --noproxy '*' -X POST ${base}/api/agent/backlog -H 'content-type: application/json' \\
   -d "{\\"key\\":\\"<unique-key>\\",\\"dir\\":\\"$PWD\\",\\"prompt\\":\\"<the whole prompt>\\"}"
 \`\`\`
 
@@ -522,7 +524,7 @@ When you finish something the person must read or decide, flag it with one line 
 reaches them). Not for routine success.
 
 \`\`\`sh
-curl -s -X POST ${base}/api/agent/followup -H 'content-type: application/json' \\
+curl -s --noproxy '*' -X POST ${base}/api/agent/followup -H 'content-type: application/json' \\
   -d "{\\"dir\\":\\"$PWD\\",\\"session\\":\\"$${SESSION_ID_ENV}\\",\\"reason\\":\\"needs your call: A or B?\\"}"
 \`\`\`
 

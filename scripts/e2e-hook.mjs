@@ -16,7 +16,7 @@ import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8796;
+const PORT = 8918;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-hook-`));
 // Small idle threshold so "waited past silence, still not fired" is quick to prove.
 const IDLE = 1200;

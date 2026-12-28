@@ -71,7 +71,7 @@ import { ORIGIN_SCHEDULE_BUILD, ORIGIN_SCHEDULE_SWEEP, ORIGIN_SCHEDULE_WORK } fr
 export {
   isLaunchRow, isScheduleRow, isBacklogRow, isFanoutRow, isBuildRow, isAssessRow,
   isTimedWorkRow, timedWorkKey,
-  intentKind, ORIGIN_FANOUT_RUN, ORIGIN_FANOUT_TARGET, ORIGIN_FANOUT_FOLLOWUP,
+  intentKind, ORIGIN_FANOUT_RUN, ORIGIN_FANOUT_TARGET, ORIGIN_FANOUT_FOLLOWUP, ORIGIN_FANOUT_LEAD, ORIGIN_FANOUT_NOTE,
 } from "@waterplane/shared";
 
 /**

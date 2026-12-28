@@ -14,7 +14,8 @@ import { CantInline } from "../Unavailable";
  *   <Button onClick={gate.guard("save the rule", save)}>save</Button>
  *   {gate.note}   // a quiet line, drawn only while offline
  *
- * `guard` returns a handler; `gate.online` is for code that must branch itself.
+ * `guard` returns a handler; `gate.online` is for code that must branch itself. `useOfflineGate({ reads: true })` is for a sheet that
+ * only reads: it says nothing until a refresh was refused, and never speaks of changes.
  */
 export interface OfflineGate {
   online: boolean;
@@ -32,7 +33,7 @@ export function offlineSentence(verb?: string | null): string {
     : "No connection to the desktop — what is shown is the last copy, and changes are not possible until it is back.";
 }
 
-export function useOfflineGate(): OfflineGate {
+export function useOfflineGate({ reads = false }: { reads?: boolean } = {}): OfflineGate {
   const online = useSyncExternalStore(subscribeLink, linkOnline);
   const [refused, setRefused] = useState<string | null>(null);
   const guard = useCallback(<A extends unknown[]>(verb: string, fn: (...a: A) => unknown) => (...a: A): void => {
@@ -40,6 +41,7 @@ export function useOfflineGate(): OfflineGate {
     setRefused(null);
     fn(...a);
   }, []);
-  const sentence = online ? null : offlineSentence(refused);
+  if (online && refused) setRefused(null); // the next outage starts without the last one's refusal
+  const sentence = online ? null : !reads ? offlineSentence(refused) : refused ? `Could not ${refused} — no connection to the desktop.` : null;
   return { online, guard, sentence, note: sentence ? <CantInline>{sentence}</CantInline> : null };
 }

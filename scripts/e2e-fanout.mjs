@@ -78,8 +78,8 @@ await new Promise((resolve) => {
     const m = JSON.parse(raw.toString());
     if (m.t === "fanout.list" && !started) {
       started = true;
-      // The bogus path must be dropped, not spawned.
-      ws.send(JSON.stringify({ t: "fanout.run", dirs: [a.path, b.path, "/definitely/not/a/repo"], text: TEXT, cols: 80, rows: 24 }));
+      // The bogus path must be dropped, not spawned. No lead: `e2e-fanoutlead.mjs` is about that one.
+      ws.send(JSON.stringify({ t: "fanout.run", dirs: [a.path, b.path, "/definitely/not/a/repo"], text: TEXT, lead: false, cols: 80, rows: 24 }));
       return;
     }
     if (m.t === "fanout.run") {

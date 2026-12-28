@@ -101,6 +101,10 @@ import javax.crypto.spec.GCMParameterSpec;
  * no state, which is what a caller re-reads to tell a sensor that is gone from
  * one that is having a bad moment.
  *
+ * <b>{@link #proveOwner} is the same check for native code</b>, with native words:
+ * {@link ShellUpdatePlugin} asks it before one more desktop may update the app.
+ * No plugin method reaches it.
+ *
  * <b>Refusals are words</b>, in the rejection's {@code code}:
  * {@code noHardware}, {@code noneEnrolled}, {@code keyInvalidated}, {@code noKey},
  * {@code exists}, {@code cancelled}, {@code lockout}, {@code busy},
@@ -241,7 +245,7 @@ public class ShellKeystorePlugin extends Plugin {
     /**
      * The pinned watcher keys, ONE PER MACHINE (the watcher's own signed {@code hostId}), each with the
      * highest counter accepted for it. Public keys: not secret. Entries are {@code spki.<id>},
-     * {@code fp.<id>}, {@code counter.<id>}, {@code name.<id>} and {@code replaced.<id>} (unix seconds).
+     * {@code fp.<id>}, {@code counter.<id>}, {@code name.<id>} and {@code replaced.<id>} (unix seconds); beside them the keys named below.
      */
     private static final String MACHINE = "shell.machine";
     private static final String MACHINE_SPKI = "spki.";
@@ -251,6 +255,12 @@ public class ShellKeystorePlugin extends Plugin {
     private static final String MACHINE_REPLACED = "replaced.";
     /** Unix seconds a key was last pinned for a machine while others were already pinned; one value for the phone. */
     private static final String MACHINE_ADDED = "added";
+    /** Unix seconds of the very first pin on this phone. */
+    private static final String MACHINE_FIRST = "first";
+    private static final String MACHINE_REMOVED = "removed.";
+    private static final String MACHINE_REMOVED_NAME = "removedName.";
+    /** {@code for.<key alias>}: the watcher id of the first verified report a sheet for that key carried. */
+    private static final String MACHINE_FOR = "for.";
 
     private SharedPreferences machine() {
         return getContext().getSharedPreferences(MACHINE, Context.MODE_PRIVATE);
@@ -274,8 +284,13 @@ public class ShellKeystorePlugin extends Plugin {
     private synchronized ShellMachineCheck.Verdict machineVerdict(@Nullable String envelope) {
         ShellMachineCheck.Verdict v = machineVerdictOf(envelope);
         // On every sheet, whichever envelope the page handed in (see pinNotes).
-        String notes = ShellMachineCheck.pinNotes(machine().getAll(), System.currentTimeMillis() / 1000);
+        String notes = pinNotes();
         return notes == null ? v : v.withLine(v.line + "\n" + notes);
+    }
+
+    @Nullable
+    private String pinNotes() {
+        return ShellMachineCheck.pinNotes(machine().getAll(), System.currentTimeMillis() / 1000);
     }
 
     private ShellMachineCheck.Verdict machineVerdictOf(@Nullable String envelope) {
@@ -306,18 +321,36 @@ public class ShellKeystorePlugin extends Plugin {
 
     /**
      * The native line for a fingerprint sheet, or null for none. Once any key is
-     * pinned EVERY sheet carries one, so a page that hands in nothing reads
-     * "No machine report given", never clean. Before that, only a page that
-     * knows the check (it sent {@code machineEnvelope}, even null) gets the
-     * "not set up" line, so a phone without a watcher is not nagged.
+     * pinned every sheet for a desktop approval carries one, so a page that hands
+     * in nothing reads "No machine report given", never clean. Before that, only a
+     * page that knows the check (it sent {@code machineEnvelope}, even null) gets
+     * the "not set up" line, so a phone without a watcher is not nagged. A sheet
+     * that approves nothing on a desktop ({@link ShellMachineCheck#unrelatedSheet})
+     * carries a verdict only for a real problem in a report it was handed. The
+     * notes about changed pins follow on every sheet.
      */
     @Nullable
-    private String machineLine(PluginCall call) {
+    private synchronized String machineLine(PluginCall call) {
         boolean asked = call.getData().has("machineEnvelope");
-        if (!anyPin(machine()) && !asked) return null;
-        String envelope = call.getData().optString("machineEnvelope", null);
-        if (call.getData().isNull("machineEnvelope")) envelope = null;
-        return machineVerdict(envelope).line;
+        String notes = pinNotes();
+        if (!anyPin(machine()) && !asked) return notes;
+        String envelope = call.getData().isNull("machineEnvelope") ? null : call.getData().optString("machineEnvelope", null);
+        ShellMachineCheck.Verdict v = machineVerdictOf(envelope);
+        String alias = call.getString("alias");
+        String line = v.line;
+        if (ShellMachineCheck.unrelatedSheet(call.getMethodName(), alias)) {
+            if (envelope == null || !ShellMachineCheck.realProblem(v)) line = null;
+        } else if (ShellMachineCheck.verified(v)) {
+            SharedPreferences m = machine();
+            String hid = ShellMachineCheck.claimedHostId(envelope);
+            String before = m.getString(MACHINE_FOR + alias, null);
+            if (before == null) m.edit().putString(MACHINE_FOR + alias, hid).commit();
+            else if (!before.equals(hid)) line += "\n" + ShellMachineCheck.otherThanBefore(m.getString(MACHINE_NAME + before, ""));
+        } else if (ShellMachineCheck.NONE_GIVEN.equals(v.word)) {
+            line = ShellMachineCheck.noneGivenLine(machine().getString(MACHINE_FOR + alias, null));
+        }
+        if (notes == null) return line;
+        return line == null ? notes : line + "\n" + notes;
     }
 
     /** Which watcher keys are pinned (one per machine), and the highest counter seen for each. No sheet. */
@@ -373,7 +406,9 @@ public class ShellKeystorePlugin extends Plugin {
      * off the machine. Replacing a machine's key, and pinning a key for another machine once any key is
      * pinned, need the phone's PIN (a different gesture than an everyday approval); a replacement resets that
      * machine's counter and shows "Watcher key replaced N h ago" and an addition shows "Watcher key added for
-     * another machine N h ago", on every sheet for a week. Only the first pin on the phone is an everyday gesture.
+     * another machine N h ago", on every sheet for a week. Only the first pin on the phone is an everyday
+     * gesture (not one soon after a removal), and it shows "Watcher key pinned N h ago" for a week. The
+     * counter starts at the pinned report's, so an older report cannot follow it.
      */
     @PluginMethod
     public void machinePin(PluginCall call) {
@@ -396,6 +431,9 @@ public class ShellKeystorePlugin extends Plugin {
         // the new key signed, so a key for a machine nobody pinned is not "new": it is as strong a claim as a
         // replacement and costs the same (the phone's PIN, a sheet that names what is pinned, a note on every sheet).
         final boolean another = current == null && anyPin(pins);
+        final long counter = Math.max(0, ShellMachineCheck.signedCounter(call.getString("machineEnvelope"), spki));
+        final boolean removed = current == null && ShellMachineCheck.removedRecently(pins.getAll(), System.currentTimeMillis() / 1000);
+        final boolean again = current != null || pins.contains(MACHINE_REMOVED + hid);
         final java.util.List<String> pinnedNames = new java.util.ArrayList<>();
         for (String k : new java.util.TreeSet<>(pins.getAll().keySet())) {
             if (!k.startsWith(MACHINE_SPKI)) continue;
@@ -403,6 +441,8 @@ public class ShellKeystorePlugin extends Plugin {
             pinnedNames.add(n.isEmpty() ? "(unnamed)" : n);
         }
         if (fp.equals(current)) {
+            // A later report signed by the same key only ever raises the counter.
+            if (counter > pins.getLong(MACHINE_COUNTER + hid, 0)) pins.edit().putLong(MACHINE_COUNTER + hid, counter).commit();
             JSObject ret = new JSObject();
             ret.put("pinned", true);
             ret.put("fingerprint", fp);
@@ -412,16 +452,20 @@ public class ShellKeystorePlugin extends Plugin {
         }
         showSheet(call, ShellMachineCheck.pinTitle(current != null, another), null,
                 ShellMachineCheck.pinDescription(fp, current, name, pinnedNames),
-                current != null || another ? replaceAuthenticatorsFor(Build.VERSION.SDK_INT) : authenticatorsFor(true), null, result -> {
+                current != null || another || removed ? replaceAuthenticatorsFor(Build.VERSION.SDK_INT) : authenticatorsFor(true), null, result -> {
                     synchronized (this) {
                         SharedPreferences.Editor e = machine().edit()
                                 .putString(MACHINE_SPKI + hid, spki)
                                 .putString(MACHINE_FINGERPRINT + hid, fp)
                                 .putString(MACHINE_NAME + hid, name)
-                                .putLong(MACHINE_COUNTER + hid, 0);
-                        if (current != null) e.putLong(MACHINE_REPLACED + hid, System.currentTimeMillis() / 1000);
+                                .putLong(MACHINE_COUNTER + hid, counter)
+                                .remove(MACHINE_REMOVED + hid)
+                                .remove(MACHINE_REMOVED_NAME + hid);
+                        long now = System.currentTimeMillis() / 1000;
+                        if (again) e.putLong(MACHINE_REPLACED + hid, now);
                         else e.remove(MACHINE_REPLACED + hid);
-                        if (another) e.putLong(MACHINE_ADDED, System.currentTimeMillis() / 1000);
+                        if (another) e.putLong(MACHINE_ADDED, now);
+                        else if (!again) e.putLong(MACHINE_FIRST, now);
                         if (!e.commit()) {
                             fail(call, FAILED, "could not store the pinned key", null);
                             return;
@@ -431,6 +475,55 @@ public class ShellKeystorePlugin extends Plugin {
                     ret.put("pinned", true);
                     ret.put("fingerprint", fp);
                     ret.put("unchanged", false);
+                    call.resolve(ret);
+                }, null);
+    }
+
+    /**
+     * Remove ONE machine's pinned key ({@code hostId}). The page can only ask: a native sheet and the
+     * phone's PIN, like replacing a key, then "Watcher key removed N h ago" on every sheet for a week.
+     * Answers {@code {removed, pinned}}: whether this machine had a key and it is gone, and whether any
+     * other machine still has one.
+     */
+    @PluginMethod
+    public void machineUnpin(PluginCall call) {
+        String hid = call.getString("hostId");
+        if (hid == null || hid.isEmpty()) {
+            fail(call, BAD_INPUT, "hostId is required", null);
+            return;
+        }
+        SharedPreferences pins = machine();
+        String fp = pins.getString(MACHINE_FINGERPRINT + hid, null);
+        if (fp == null) {
+            JSObject ret = new JSObject();
+            ret.put("removed", false);
+            ret.put("pinned", anyPin(pins));
+            call.resolve(ret);
+            return;
+        }
+        String name = pins.getString(MACHINE_NAME + hid, "");
+        showSheet(call, ShellMachineCheck.UNPIN_TITLE, null, ShellMachineCheck.unpinDescription(fp, name),
+                replaceAuthenticatorsFor(Build.VERSION.SDK_INT), null, result -> {
+                    synchronized (this) {
+                        SharedPreferences.Editor e = machine().edit()
+                                .remove(MACHINE_SPKI + hid)
+                                .remove(MACHINE_FINGERPRINT + hid)
+                                .remove(MACHINE_NAME + hid)
+                                .remove(MACHINE_COUNTER + hid)
+                                .remove(MACHINE_REPLACED + hid)
+                                .putLong(MACHINE_REMOVED + hid, System.currentTimeMillis() / 1000)
+                                .putString(MACHINE_REMOVED_NAME + hid, name);
+                        for (java.util.Map.Entry<String, ?> k : machine().getAll().entrySet()) {
+                            if (k.getKey().startsWith(MACHINE_FOR) && hid.equals(k.getValue())) e.remove(k.getKey());
+                        }
+                        if (!e.commit()) {
+                            fail(call, FAILED, "could not remove the pinned key", null);
+                            return;
+                        }
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("removed", true);
+                    ret.put("pinned", anyPin(machine()));
                     call.resolve(ret);
                 }, null);
     }
@@ -640,6 +733,32 @@ public class ShellKeystorePlugin extends Plugin {
         }, null);
     }
 
+    // ── The owner, for another plugin ────────────────────────────────────
+
+    interface OwnerAnswer {
+        void got(boolean owner);
+    }
+
+    /** Is there a screen lock, so that the phone can tell its owner from anybody else holding it? */
+    boolean canProveOwner() {
+        KeyguardManager keyguard = getContext().getSystemService(KeyguardManager.class);
+        return keyguard != null && keyguard.isDeviceSecure();
+    }
+
+    /**
+     * One sheet for fingerprint, strong face or the screen lock. {@code then} runs once: true only
+     * after the phone said it is its owner; false for a cancel, a lockout, no sensor and no lock,
+     * another sheet already showing.
+     */
+    void proveOwner(String title, String subtitle, String description, OwnerAnswer then) {
+        sheet(title, subtitle, description, keyAuthenticatorsFor(Build.VERSION.SDK_INT), null,
+                result -> then.got(true),
+                (code, message, e) -> {
+                    Log.i(TAG, "owner not proven: " + code + ": " + message);
+                    then.got(false);
+                });
+    }
+
     // ── The prompt ───────────────────────────────────────────────────────
 
     private interface Unlocked {
@@ -648,6 +767,16 @@ public class ShellKeystorePlugin extends Plugin {
 
     private interface Passed {
         void run(BiometricPrompt.AuthenticationResult result) throws Exception;
+    }
+
+    /** {@link Passed} that has settled its own failures. */
+    private interface Settled {
+        void run(BiometricPrompt.AuthenticationResult result);
+    }
+
+    /** The sheet ended without its {@link Settled}: a code word of this class, and the sentence for the log. */
+    private interface NotPassed {
+        void run(String code, String message, @Nullable Exception e);
     }
 
     /**
@@ -739,47 +868,65 @@ public class ShellKeystorePlugin extends Plugin {
      * and the one error mapping. {@code crypto} is null for a check that has no
      * Cipher to hand over. Same settling promise as {@link #prompt}. The page
      * writes the words, except the machine line ({@link #machineLine}), which
-     * is written here and leads the description.
+     * is written here; {@link ShellMachineCheck#sheet} puts it above them.
      */
     private void showPrompt(PluginCall call, int authenticators, @Nullable BiometricPrompt.CryptoObject crypto,
                             Passed then, @Nullable Runnable cleanup) {
-        String title = nonEmpty(call.getString("title"), "Confirm it's you");
-        String subtitle = call.getString("subtitle");
-        String description = call.getString("description");
-        String machine = null;
+        String machine;
         try {
             machine = machineLine(call);
         } catch (RuntimeException e) {
             Log.w(TAG, "no machine line", e);
+            machine = ShellMachineCheck.lineAfterFailure(machine().getAll());
         }
-        if (machine != null) {
-            // The native line leads the description; a page line that could pass for it goes.
-            subtitle = ShellMachineCheck.withoutMachineLines(subtitle);
-            if (ShellMachineCheck.looksLikeMachineLine(title)) title = "Confirm it's you";
-            description = ShellMachineCheck.description(machine, description);
-        }
-        showSheet(call, title, subtitle, description, authenticators, crypto, then, cleanup);
+        String[] words = ShellMachineCheck.sheet(machine, call.getString("title"), call.getString("subtitle"), call.getString("description"));
+        showSheet(call, words[0], words[1], words[2], authenticators, crypto, then, cleanup);
     }
 
     /** {@link #showPrompt} with text written natively: the page's words are not read. */
     private void showSheet(PluginCall call, String title, @Nullable String subtitle, @Nullable String description,
                            int authenticators, @Nullable BiometricPrompt.CryptoObject crypto,
                            Passed then, @Nullable Runnable cleanup) {
+        sheet(title, subtitle, description, authenticators, crypto, result -> {
+            try {
+                then.run(result);
+            } catch (AEADBadTagException e) {
+                fail(call, BAD_INPUT, "the ciphertext, nonce or aad does not authenticate under this key", e);
+            } catch (KeyPermanentlyInvalidatedException e) {
+                fail(call, KEY_INVALIDATED, "the key was invalidated by a biometric enrolment change", e);
+            } catch (Exception e) {
+                failKey(call, "the operation failed: ", e);
+            }
+        }, (code, message, e) -> {
+            if (cleanup != null) cleanup.run();
+            fail(call, code, message, e);
+        });
+    }
+
+    /** The sheet itself, for whoever asks: exactly one of the two runs, once. */
+    private void sheet(String title, @Nullable String subtitle, @Nullable String description,
+                       int authenticators, @Nullable BiometricPrompt.CryptoObject crypto,
+                       Settled then, NotPassed not) {
         FragmentActivity activity = getActivity();
         if (activity == null) {
-            if (cleanup != null) cleanup.run();
-            fail(call, FAILED, "no activity to show the prompt in", null);
+            not.run(FAILED, "no activity to show the prompt in", null);
             return;
         }
         synchronized (this) {
             if (prompting) {
-                if (cleanup != null) cleanup.run();
-                fail(call, BUSY, "another fingerprint prompt is already showing", null);
+                not.run(BUSY, "another fingerprint prompt is already showing", null);
                 return;
             }
             prompting = true;
         }
         activity.runOnUiThread(() -> {
+            // Asked while the app is leaving the screen, the library shows nothing and tells nobody
+            // (biometric 1.1.0, authenticateInternal), so the latch would hold until the process ends.
+            if (activity.getSupportFragmentManager().isStateSaved()) {
+                prompting = false;
+                not.run(FAILED, "the app is not on screen", null);
+                return;
+            }
             try {
                 BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
                         .setTitle(title)
@@ -793,22 +940,13 @@ public class ShellKeystorePlugin extends Plugin {
                             @Override
                             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                                 prompting = false;
-                                try {
-                                    then.run(result);
-                                } catch (AEADBadTagException e) {
-                                    fail(call, BAD_INPUT, "the ciphertext, nonce or aad does not authenticate under this key", e);
-                                } catch (KeyPermanentlyInvalidatedException e) {
-                                    fail(call, KEY_INVALIDATED, "the key was invalidated by a biometric enrolment change", e);
-                                } catch (Exception e) {
-                                    failKey(call, "the operation failed: ", e);
-                                }
+                                then.run(result);
                             }
 
                             @Override
                             public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
                                 prompting = false;
-                                if (cleanup != null) cleanup.run();
-                                fail(call, codeForPromptError(errorCode), String.valueOf(errString), null);
+                                not.run(codeForPromptError(errorCode), String.valueOf(errString), null);
                             }
 
                             // onAuthenticationFailed (a finger that did not match)
@@ -818,8 +956,7 @@ public class ShellKeystorePlugin extends Plugin {
                 else bp.authenticate(info.build());
             } catch (RuntimeException e) {
                 prompting = false;
-                if (cleanup != null) cleanup.run();
-                fail(call, FAILED, "could not show the prompt: " + e.getMessage(), e);
+                not.run(FAILED, "could not show the prompt: " + e.getMessage(), e);
             }
         });
     }
@@ -1046,10 +1183,6 @@ public class ShellKeystorePlugin extends Plugin {
             fail(call, BAD_INPUT, field + " is not base64", null);
             return null;
         }
-    }
-
-    private static String nonEmpty(@Nullable String s, String fallback) {
-        return s == null || s.isEmpty() ? fallback : s;
     }
 
     private static void zero(@Nullable byte[] b) {

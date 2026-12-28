@@ -68,6 +68,7 @@ test("the table matches the published list prices", () => {
   // The page now prices the Mythos twins, cache discount included.
   assert.deepEqual(rateFor("claude-mythos-5-2"), { input: 8, output: 40, cacheRead: 0.2 });
   // Opus 5.5 publishes its own cache-read rate too: $0.20, half the 0.1× rule.
+  assert.deepEqual(rateFor("claude-opus-5-6"), { input: 4, output: 20, cacheRead: 0.2 });
   assert.deepEqual(rateFor("claude-opus-5-5"), { input: 4, output: 20, cacheRead: 0.2 });
   assert.deepEqual(rateFor("claude-opus-5-5[1m]"), { input: 4, output: 20, cacheRead: 0.2 });
   assert.deepEqual(rateFor("claude-opus-5"), { input: 5, output: 25 });
@@ -78,6 +79,7 @@ test("the table matches the published list prices", () => {
   // figure while the header still printed a total.
   // Its cache read is published at $0.10, half the 0.1× rule — priced by the
   // rule until 2026-11-12, which doubled the biggest line of every session.
+  assert.deepEqual(rateFor("claude-sonnet-5-6"), { input: 2, output: 10, cacheRead: 0.1 });
   assert.deepEqual(rateFor("claude-sonnet-5-5"), { input: 2, output: 10, cacheRead: 0.1 });
   assert.deepEqual(rateFor("claude-sonnet-4-6"), { input: 3, output: 15 });
   assert.deepEqual(rateFor("claude-haiku-4-5"), { input: 1, output: 5 });

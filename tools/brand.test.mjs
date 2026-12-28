@@ -82,6 +82,8 @@ const CURRENT_NAME_ALLOWED = [
   (p) => p === "packages/app/capacitor.config.ts",
   (p) => p === "packages/app/android/app/build.gradle",
   (p) => p.startsWith("packages/app/android/app/src/") && /\/(strings\.xml|AndroidManifest\.xml)$|\.java$/.test(p),
+  // An in-repo extension's own Android app: Java and Gradle cannot import BRAND, and its package is its identity.
+  (p) => /^packages\/extensions\/[a-z-]+\/android\//.test(p),
   // The iOS shell's identity (bundle id, display name, scheme, the simulator script). No
   // generator yet like brand-android.mjs: until there is one, these are the rename checklist.
   (p) => p === "packages/app/ios/App/App.xcodeproj/project.pbxproj",
@@ -93,7 +95,6 @@ const CURRENT_NAME_ALLOWED = [
   (p) => p.startsWith("deploy/"),                  // plist template, npm placeholder
   (p) => p === ".env.example",                     // the documented list of every knob, by its full name
   (p) => p === ".gitignore",                       // the state dir, current and legacy
-  (p) => p === "packages/extensions/vault/scripts/unseal-catalog.mjs", // a standalone script for an older release that no longer has the build: plain node, cannot import BRAND
   (p) => p.endsWith("/waterplane-plugin.json"),     // a plugin manifest's "env" names the knobs api.env() may read; JSON cannot import BRAND
   (p) => p === ".waterplane-shared/builds.json",   // build buttons: shell commands in JSON, cannot import BRAND
   (p) => p.startsWith("brand/"),                   // the logo kit's sources (wordmark text, hero)
@@ -106,11 +107,8 @@ const CURRENT_NAME_ALLOWED = [
   (p) => /^scripts\/ui\/snapshots\/.*\.aria\.txt$/.test(p), // what the screen says, logo alt text included
   // An extension's standalone, dependency-free CLI symlinked into ~/.local/bin (and the
   // modules under its cli/ dir): it cannot import the TS BRAND and finds the state dir by
-  // the same rule as branddirs.ts. The vault's vendored Python client (cli/client/*.py) likewise.
+  // the same rule as branddirs.ts. A vendored Python client there likewise.
   (p) => /^packages\/extensions\/[^/]+\/cli\/(?:[^/]+\/)*[^/]+\.(?:mjs|py)$/.test(p),
-  // The vault's downscoping plan is a pure module shared by the host and the phone bundle, which stays free of imports: the
-  // names it writes into a provider (a budget, a service account display name) are the product name on purpose.
-  (p) => p === "packages/extensions/vault/shared/downscope/plan.mts",
   // The release train (private, kept out of the public snapshot): a shell script and a script
   // run before anything is built, naming the public repo, the sibling clones and the state file.
   // publish-demo.sh is its demo step, a shell script naming the demo repo and site path.

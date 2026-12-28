@@ -266,9 +266,9 @@ Source: `--from <dir-or-url>` > `<ENV_PREFIX>RELEASE_URL` > `github.com/<org>/<s
   **Never put back** (`NEVER_RESTORE`): `auth.json`, `devices.json`, `update-key.json`, `lan-tls.json`,
   `lan-identity.json`, `acks.json`, `intents.json`, `intents-archive.jsonl`, `sent.json`,
   `deliveries.json`, `peer-jobs.json`, `peers.json`, `passive-pin.json`, `push-subs.json`, `vapid.json`,
-  `followup-launched.json`, `halt.json`, `askrules.json` (and `.bak` twins). The snapshot can be weeks old,
+  `followup-launched.json`, `halt.json`, `askrules.json`, `update-wait.json` (and `.bak` twins). The snapshot can be weeks old,
   and a rollback must not bring back a revoked phone or peer, an old LAN password or kids' PIN, a rotated
-  key, work already delivered, or lift a halt. They are not copied into a new snapshot, and a restore
+  key, work already delivered, or lift a halt or the wait before new versions. They are not copied into a new snapshot, and a restore
   neither moves nor replaces them. `rollback()` also scrubs them out of an EXISTING snapshot (`scrubSnapshot`). The CLI
   branches without a service (no unit, `--no-restart`, stop failed) cannot restore while the host runs, and the
   rolled-back version's own `--restore-state` has no list (it moves every store aside that the snapshot
@@ -277,6 +277,8 @@ Source: `--from <dir-or-url>` > `<ENV_PREFIX>RELEASE_URL` > `github.com/<org>/<s
   and a missing entry refuses the rollback before anything is switched. `intents.json` is the one schema-gated store: if the newer host
   converted it, the rolled-back host holds it read-only; the snapshot records the older schema and the
   restore line says so (`newerSchema`) instead of putting the old queue back. The phone's confirm says the date of the state put back.
+- `update` on a desktop that waits (below) takes the newest version that has waited, or says until when
+  the newest one waits; `--now` takes the latest release today.
 - `update --rollback`: `current` → the newest installed version BELOW it, and that version's Node
   if it is still under `runtime/` (else the current runtime is kept, and the line says so). With a
   snapshot and a service: **stop** the service (`launchctl bootout` / `systemctl --user stop` — a
@@ -294,7 +296,7 @@ Source: `--from <dir-or-url>` > `<ENV_PREFIX>RELEASE_URL` > `github.com/<org>/<s
 
 ### From the phone
 
-Settings → the Updates door beside Plugins, or Tools → updates (`updates/`, plan [plugin-manager-and-self-update.md](../plans/plugin-manager-and-self-update.md)).
+Settings → the Updates door beside Plugins, or Desktops and connection → updates (`updates/`, plan [plugin-manager-and-self-update.md](../plans/plugin-manager-and-self-update.md)).
 
 - **The SIGNED button is tarball-only.** Since 2026-11-13 (R-updates-010a) npm and checkout installs
   get a button too (`updates/selfother.ts`), with a `caveat` saying what it skips: npm runs
@@ -316,6 +318,40 @@ Settings → the Updates door beside Plugins, or Tools → updates (`updates/`, 
   the older stores back.
 - **The phone's web UI follows over the air:** the new host serves the new bundle; the app picks it
   up on its next launch. No APK is involved.
+
+### Waiting before new versions
+
+A switch per desktop, off until a person sets it: "wait 7 days before new versions", above the rows of the
+updates view (`updates/wait.ts`, R-updates-020). It is for a desktop that has to survive a taken-over
+publishing machine: such an update verifies, so all that helps is time for somebody to notice.
+
+- **The days count from when this desktop first saw exactly that version**, by its own ledger
+  (`<state dir>/update-wait.json`), never from a date a release or commit carries. "Exactly":
+  a commit that is still on the branch and that nothing newer there reverts (`checkoutAhead`); a version
+  plus what identifies its files (the signed checksum, or the `dist.integrity` npm answers), so swapped
+  files start at zero and a version that was taken back is forgotten; a plugin's tag plus its commit.
+- **They are counted by the date in GitHub's answers** (`askGithubNow` in `github.ts`), asked for at every check
+  and every tap that takes what has waited, not by the desktop's own clock. A desktop takes its time from the
+  network, unsigned, so whoever is on that network can put it a week ahead, and everything would look as if it
+  had waited; a machine without a clock battery starts in the past. No answer: nothing new is counted, and a
+  tap goes by the last answer since the restart, carried on by the process's steady clock, which can only be
+  behind; without one it takes nothing but "now". Both say so. From a restart to the first answer the row goes
+  by the desktop's own clock, and shows no command to paste.
+- **While it is on, only what has waited is an update**: the row, the count, the banner, the hand command
+  and doctor all name that version, and the install is held to it (`releases/download/v<version>/`, never
+  `latest`, and never a folder an earlier update left; `npm view` again just before `npm i`;
+  `git merge --ff-only <commit>`).
+- **Taking one early** is a tap on the row's "update to <version> now". The tap carries the id on the
+  screen (`UpdatesTarget.early`); if something else is newest by then, it is refused in words. In a shell:
+  `<slug> update` takes the newest that has waited, `<slug> update --now` the newest there is.
+- **Nothing is counted while it is off**, so it costs nobody a request. Switching it on starts the first
+  days that day. With the daily check off, days start only when somebody taps "check now"; the sheet says so.
+- **What it does not hold:** the first install of a plugin, claude's own updates, the phone's web bundle
+  (it comes from this desktop), and `install.sh`, `npm i -g` or `git pull` typed by hand.
+- **Known limits.** A break-in nobody notices within the days still gets through. A plugin that releases
+  more often than the wait stays waiting: only its newest is tracked. A bad commit that was fixed without
+  `git revert` is offered before its fix: take the fix early, or drop the bad commit from the branch. A roll
+  back to a version from before this switch does not wait: that version does not know it.
 
 **Doctor row `self-update`** (tarball mode only; else no row): one `release.json` request, 4 s
 timeout. Newer ⇒ `warn` "<v> available — run `<slug> update`"; a network failure is an `ok` row

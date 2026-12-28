@@ -446,7 +446,7 @@
 .screen.typing { position: relative; }
 .screen.typing .topbar {
   position: absolute; z-index: 8;
-  top: calc(env(safe-area-inset-top) + 2px); right: 8px; left: auto;
+  top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + 2px); right: 8px; left: auto;
   padding: 0; background: transparent; border-bottom: none;
   justify-content: flex-end; flex-wrap: nowrap;
   /* The hue stripe goes with it: in this mode the header is two buttons
@@ -505,7 +505,7 @@ html[data-typing="1"] .sess-tabs,
 html[data-typing="1"] .stab-all,
 html[data-typing="1"] .localrt-bar,
 html[data-typing="1"] .demo-line { display: none; }
-html[data-typing="1"] .screen { padding-top: env(safe-area-inset-top); }
+html[data-typing="1"] .screen { padding-top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px)); } /* `.dock` alone stays up */
 
 /* Recovery bar above the composer: unsent text that never reached a live PTY. */
 /* The min-height is one `.key` row plus the padding, and it is load-bearing:

@@ -1,8 +1,9 @@
 import Foundation
+import UIKit
 import Capacitor
 
 /**
- * `ShellSave` on iOS — the same five-call contract as the Android plugin
+ * `ShellSave` on iOS — the same six-call contract as the Android plugin
  * (`nativeSave.ts` is the page's half and is not forked for this).
  *
  * Why it exists here too: a `blob:` anchor download in WKWebView does nothing
@@ -31,6 +32,7 @@ public class ShellSavePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "chunk", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "find", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "abort", returnType: CAPPluginReturnPromise),
     ]
 
@@ -138,22 +140,53 @@ public class ShellSavePlugin: CAPPlugin, CAPBridgedPlugin {
         guard let name = Self.cleanName(call.getString("name")) else { call.reject("bad file name"); return }
         let size = call.getInt("size")
         queue.async {
-            let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-            let items = (try? self.fm.contentsOfDirectory(at: self.documents, includingPropertiesForKeys: keys)) ?? []
-            var best: (url: URL, size: Int, modified: Date)?
-            for u in items where Self.isCopy(u.lastPathComponent, of: name) {
-                guard let v = try? u.resourceValues(forKeys: Set(keys)),
-                      let s = v.fileSize, let m = v.contentModificationDate else { continue }
-                if let want = size, want != s { continue }
-                if best == nil || m > best!.modified { best = (u, s, m) }
-            }
-            guard let hit = best else { call.resolve(["present": false]); return }
+            guard let hit = self.newest(name, size) else { call.resolve(["present": false]); return }
             call.resolve([
                 "present": true,
                 "where": "\(Self.shownAs)/\(hit.url.lastPathComponent)",
                 "size": hit.size,
                 "modified": Int(hit.modified.timeIntervalSince1970 * 1000),
             ])
+        }
+    }
+
+    /// The newest file in Documents that `find` means by `name` and `size`. On the plugin's queue.
+    private func newest(_ name: String, _ size: Int?) -> (url: URL, size: Int, modified: Date)? {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let items = (try? fm.contentsOfDirectory(at: documents, includingPropertiesForKeys: keys)) ?? []
+        var best: (url: URL, size: Int, modified: Date)?
+        for u in items where Self.isCopy(u.lastPathComponent, of: name) {
+            guard let v = try? u.resourceValues(forKeys: Set(keys)),
+                  let s = v.fileSize, let m = v.contentModificationDate else { continue }
+            if let want = size, want != s { continue }
+            if best == nil || m > best!.modified { best = (u, s, m) }
+        }
+        return best
+    }
+
+    /**
+     * Hand one file this app saved to the phone's own share menu. As on Android the page names the file and its
+     * byte count and never a path, so nothing but a file in Documents can be offered. `opened` says that the menu
+     * came up; what the person picks there is not told.
+     */
+    @objc func share(_ call: CAPPluginCall) {
+        guard let name = Self.cleanName(call.getString("name")), let size = call.getInt("size"), size > 0 else {
+            call.reject("bad arguments"); return
+        }
+        queue.async {
+            guard let hit = self.newest(name, size) else { call.resolve(["present": false, "opened": false]); return }
+            DispatchQueue.main.async {
+                guard var top = self.bridge?.viewController else { call.reject("the phone's share menu did not open"); return }
+                while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+                let menu = UIActivityViewController(activityItems: [hit.url], applicationActivities: nil)
+                // An iPad shows it as a bubble and ends the app where nothing says from where.
+                if let pop = menu.popoverPresentationController {
+                    pop.sourceView = top.view
+                    pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+                    pop.permittedArrowDirections = []
+                }
+                top.present(menu, animated: true) { call.resolve(["present": true, "opened": true]) }
+            }
         }
     }
 

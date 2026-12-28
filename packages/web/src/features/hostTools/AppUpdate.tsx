@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowDownToLine, CheckCircle2, Loader2, RotateCcw, ShieldAlert, Smartphone, XCircle } from "lucide-react";
 import { buildStampText, type BuildStamp } from "@waterplane/shared";
-import { autoApply, autoUpdate, nativeInfo, runningBuildStamp, setAutoApply, setAutoUpdate, updates, type NativeUpdateInfo, type UpdateStatus } from "../../webUpdate";
-import { TRUST_BUTTON } from "../../updateTrust";
+import { autoApply, autoUpdate, forgetUpdateKey, nativeInfo, runningBuildStamp, setAutoApply, setAutoUpdate, updates, type NativeUpdateInfo, type UpdateStatus } from "../../webUpdate";
+import { ALLOWED_BEFORE, ASK_WORDS, DECLINED_WORDS, TRUST_BUTTON } from "../../updateTrust";
 import { ago } from "../../format";
 import { track } from "../../usage";
-import { Button } from "../../kit";
+import { Button, useBusy } from "../../kit";
 import { SetNote, SetLine } from "../../SettingsKit";
 import { activeHost, listHosts } from "../../hosts";
-import { updatePinLine } from "./logic";
+import { strayPins, updatePinLine } from "./logic";
 import { isIosShell } from "../../hostUrl";
 
 /**
@@ -41,19 +41,29 @@ export function AppUpdateSection({ onToast, bare }: {
   const [apply, setApply] = useState(autoApply());
   const [native, setNative] = useState<NativeUpdateInfo | null>(null);
   useEffect(() => updates.subscribe(setS), []);
-  // Refetched whenever a bundle swap could have happened — `staged` becoming
-  // true again means a restart landed, and this is the one place that can
-  // confirm it actually did rather than assuming from `stagedId` bookkeeping.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on the derived boolean (a restart landing), not the whole status
-  useEffect(() => { void nativeInfo().then(setNative); }, [s.phase === "staged"]);
+  // Refetched on every step, because the shell is the one place that can confirm it: which bundle
+  // is really being served, and which desktops are allowed after an answer.
+  const reread = async () => setNative(await nativeInfo());
+  useEffect(() => { void reread(); }, [s.phase, s.message]);
   // The running bundle's own stamp; re-read when the running id changes (a restart into a new build).
   const [web, setWeb] = useState<BuildStamp | null>(null);
   const running = s.current;
   useEffect(() => { void runningBuildStamp().then(setWeb); }, [running]);
 
   const fresh = !!s.current && !!s.available && s.current === s.available;
-  // Why no update comes, on a shell that takes one only from a desktop whose key it holds.
-  const pinLine = native ? updatePinLine(native.requiresPin, native.updateKeys, listHosts(), activeHost()) : null;
+  // Whether the desktop in use may update the app. Not beside a refusal no answer can end: that says why.
+  const asked = native ? updatePinLine(native.requiresPin, native.updateKeys, listHosts(), activeHost()) : null;
+  const pin = asked?.tap !== "stop" && s.phase === "refused" && s.trust !== "pin" ? null : asked;
+  const saidByPin = pin?.tap === "allow" && (s.message === ASK_WORDS.pin || s.message === DECLINED_WORDS.pin);
+  // The desktop in use may say it is one of these: its own line has the button then.
+  const stray = strayPins(native?.updateKeys ?? null, listHosts()).filter((id) => !(asked?.tap === "stop" && id === activeHost()?.hostId));
+  const [stopping, runStop] = useBusy();
+  const stoppingWords = <><Loader2 size={12} className="spin" /> stopping…</>;
+  // One question per desktop, each in the phone's own dialog. A no ends the round.
+  const forgetStray = async () => {
+    for (const hostId of stray) if (!await forgetUpdateKey({ hostId, name: ALLOWED_BEFORE })) break;
+    await reread();
+  };
 
   const Frame = bare
     ? ({ children }: { children: ReactNode }) => <>{children}</>
@@ -82,7 +92,7 @@ export function AppUpdateSection({ onToast, bare }: {
     <Frame>
       <SetNote>
         The interface lives inside the app so it survives a dead tunnel. It still
-        updates itself from the desktop — you only need to install a new app build
+        updates itself from {native?.requiresPin ? "a desktop you allow" : "the desktop"} — you only need to install a new app build
         when the native shell itself changes. Checking, downloading and restarting all happen by
         themselves; the buttons here are for when you don't want to wait.
       </SetNote>
@@ -103,11 +113,42 @@ export function AppUpdateSection({ onToast, bare }: {
           </SetNote>
         </SetLine>
       )}
-      {pinLine && <SetNote>{pinLine}</SetNote>}
       {/* Which build each half is, in the words its build record says (`buildstamp.ts`): the
           shell from the APK, the web bundle from its own buildstamp.json. */}
       {native?.shell && <SetLine><SetNote as="span" style={{ flexBasis: "auto" }}>shell <code>{buildStampText(native.shell)}</code></SetNote></SetLine>}
       {web && <SetLine><SetNote as="span" style={{ flexBasis: "auto" }}>web bundle <code>{buildStampText(web)}</code></SetNote></SetLine>}
+      {/* Who may update the app, under what is running: a sentence with its button, or a warning. */}
+      {pin && (
+        <SetLine style={{ marginBottom: 14 }}>
+          <SetNote as="span" style={pin.warn ? { color: "var(--warn)" } : undefined}>
+            {pin.warn && <ShieldAlert size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />}
+            {pin.line}
+          </SetNote>
+          {pin.tap === "allow" && (
+            <Button onClick={() => { track("action:appUpdate.trust"); void updates.settleTrust(); }}>
+              {s.phase === "checking" && <Loader2 size={12} className="spin" />} {TRUST_BUTTON.pin}
+            </Button>
+          )}
+          {pin.tap === "stop" && (
+            <Button onClick={() => { track("action:appUpdate.stopTrust"); void runStop(async () => { await updates.stopTrust(); await reread(); }, "this"); }}>
+              {stopping === "this" ? stoppingWords : pin.stop ?? "stop allowing it"}
+            </Button>
+          )}
+        </SetLine>
+      )}
+      {stray.length > 0 && (
+        <SetLine style={{ marginBottom: 14 }}>
+          <SetNote as="span">
+            {stray.length === 1
+              ? "A desktop you allowed before can still update the app. None in your list is known to be it."
+              : `${stray.length} desktops you allowed before can still update the app. None in your list is known to be one of them.`}
+          </SetNote>
+          <Button onClick={() => { track("action:appUpdate.forgetStray"); void runStop(forgetStray, "stray"); }}>
+            {stopping === "stray" ? stoppingWords : stray.length === 1 ? "stop allowing that one" : "stop allowing them"}
+          </Button>
+        </SetLine>
+      )}
+
       {s.phase === "unsupported" && (
         <SetNote>
           no update mechanism on this build — either this is not the phone
@@ -137,7 +178,7 @@ export function AppUpdateSection({ onToast, bare }: {
           again by itself — the desktop's next build is taken as usual.
         </SetNote>
       )}
-      {s.phase === "refused" && (
+      {s.phase === "refused" && !saidByPin && (
         <SetNote style={{ color: "var(--warn)" }}>
           <ShieldAlert size={13} style={{ verticalAlign: "-2px" }} /> {s.message}
         </SetNote>
@@ -164,11 +205,11 @@ export function AppUpdateSection({ onToast, bare }: {
             onClick={() => { track("action:appUpdate.apply"); onToast?.("restarting into the new build"); void updates.applyNow(); }}
           >restart into it</Button>
         )}
-        {s.trust && (
+        {s.trust && !(pin?.tap === "allow" && s.trust === "pin") && (
           <Button
             variant="primary"
             onClick={() => { track("action:appUpdate.trust"); void updates.settleTrust(); }}
-          >{TRUST_BUTTON[s.trust]}</Button>
+          >{s.phase === "checking" && <Loader2 size={12} className="spin" />} {TRUST_BUTTON[s.trust]}</Button>
         )}
         {!!s.available && !fresh && s.phase !== "downloading" && s.phase !== "staged" && s.phase !== "refused" && (
           s.phase === "held" ? (

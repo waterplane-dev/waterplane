@@ -187,6 +187,10 @@ export interface WelcomeFacts { hostId?: string; tlsPort?: number; tlsSpki?: str
  * delivering socket DIALLED, judged by `plainBaseNow`, never the route at message time: the ladder
  * moves that before the redial opens.
  *
+ * **An id is filled in, never replaced.** The update rules hold a desktop to the id saved here
+ * (`updateTrust.ts`), so a greeting that could change it would be a way to come back as somebody
+ * new, or as another saved desktop. One that was set up again is paired again, which asks.
+ *
  * Absent fields clear nothing: the desktop has none to give until a socket is bound, and
  * `WATERPLANE_HOST=0.0.0.0` never has. A row the person put on plain HTTP takes no pin. Nor does a
  * row whose own address is `https` to a name of its own (a vouched proxy): the pin would apply on
@@ -198,7 +202,7 @@ export function welcomePinPlan(
 ): { hostId?: string; tls?: HostTls } | null {
   if (!protectedDial) return null;
   const out: { hostId?: string; tls?: HostTls } = {};
-  if (isHostId(w.hostId) && w.hostId !== row.hostId) out.hostId = w.hostId;
+  if (isHostId(w.hostId) && !row.hostId) out.hostId = w.hostId;
   const tls = cleanHostTls({ port: w.tlsPort, spki: w.tlsSpki });
   if (tls && !row.tlsOff && !isProxyBase(row.base) && (tls.port !== row.tls?.port || tls.spki !== row.tls?.spki)) out.tls = tls;
   return out.hostId || out.tls ? out : null;

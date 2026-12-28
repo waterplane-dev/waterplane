@@ -50,10 +50,10 @@
  * waiting; scoped to the calling plugin's own tags. 2.5 plugins load as-is.
  * **2.7** (additive): `HostPluginApi.notifyDoneExcept(keep)` — a plugin's start settles the notices a
  * previous run left behind, keeping the tags still live; scoped to its own items. 2.6 plugins load as-is.
- * **2.8** (additive): `HostPluginApi.revokeDevice(id)` — an IN-REPO extension revokes one paired device's token
- * (the vault's `wp-secret devices rm`); an external plugin's call throws. 2.7 plugins load as-is.
+ * **2.8** (additive): `HostPluginApi.revokeDevice(id)` — an IN-REPO extension revokes one paired device's token;
+ * an external plugin's call throws. 2.7 plugins load as-is.
  * **2.9** (additive): `PluginCaller.scope` — `"passive"` when the calling device is a passive (kids')
- * row, so a plugin can refuse an unlocked kid's phone (the vault does). 2.8 plugins load as-is.
+ * row, so a plugin can refuse an unlocked kid's phone. 2.8 plugins load as-is.
  * **2.10** (additive): `setupFix`'s third argument, `newProject` — the fix is offered as a checkbox when
  * a person creates a project. 2.9 plugins load as-is.
  * **2.11** (additive): `HostPluginApi.optIn` — a plugin answers whether one of core's opt-in offers is
@@ -92,8 +92,26 @@
  * **2.22** (additive): `HostPluginApi.askModel` — a plugin's cheap one-shot completion: one toolless call
  * on the host's summary model, metered as the plugin, refused in a sentence (halt, route, account, timeout).
  * A plugin calling it declares 2.22, so an older host refuses it in words. 2.21 plugins load as-is.
+ * **2.23** (additive): `PluginFileOfferOpts.keep` — an offered file stays until the plugin withdraws it (the
+ * phone said it has it) or its TTL, instead of going with its last byte. A 2.22 host ignores it and says
+ * "fetched" as before, so a 2.22 plugin may carry it without declaring 2.23. 2.22 plugins load as-is.
+ * **2.24** (additive): `PluginAskModelRequest.local` — the question goes to a model server on this desktop
+ * (loopback only) instead of the host's summary model, and `HostPluginApi.modelInfo` — who that summary model
+ * is, so a plugin can say where a person's words go. A 2.23 host would ignore `local` and ask its own model,
+ * so a plugin using either declares 2.24. 2.23 plugins load as-is.
+ * **2.25** (additive): `PluginAskModelRequest.sessionId` and `modelInfo(sessionId)` — the assistant a session runs
+ * on answers, so an answer written by a local model is not sent to another company to be summed up. A 2.24 host
+ * would ignore both and ask its own model, so a plugin using either declares 2.25. 2.24 plugins load as-is.
+ * **2.26** (additive): `PluginWorkApi` — what an IN-REPO extension may read of the work on this desktop
+ * (`recentWork`, `sessionsNow`, `lastAnswer`), a long text written by Claude (`write`, `writerInfo`) and a call to
+ * another in-repo extension (`callPlugin`). An external plugin's call of any of them throws. A 2.25 host has none
+ * of them, so an extension using one declares 2.26. 2.25 plugins load as-is.
+ * **2.27** (additive): `PluginRepoWork.conversations` — the name and the checkout of each conversation behind `turns`,
+ * for a way back to it. A 2.26 host sends none, so an extension using it declares 2.27. 2.26 plugins load as-is.
+ * **2.28** (additive): `PluginWriteRequest.onText` — a text handed over while it is written, for a person who waits. A 2.27
+ * host never calls it, so an extension using it declares 2.28. 2.27 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.22.0";
+export const PLUGIN_API_VERSION = "2.28.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

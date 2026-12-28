@@ -168,36 +168,34 @@ final class Downloads {
             if (f == null || !f.isFile() || (size > 0 && f.length() != size)) return null;
             return new FileInputStream(f);
         }
-        ContentResolver cr = ctx.getContentResolver();
+        Uri uri = rowOf(ctx, name, size);
+        return uri == null ? null : ctx.getContentResolver().openInputStream(uri);
+    }
+
+    /** The MediaStore row of exactly this name (and byte count, where one is known). Null when there is none. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Nullable
+    private static Uri rowOf(Context ctx, String name, long size) {
         String sel = MediaStore.Downloads.DISPLAY_NAME + " = ?";
         String[] args = { name };
         if (size > 0) {
             sel += " AND " + MediaStore.Downloads.SIZE + " = ?";
             args = new String[] { name, String.valueOf(size) };
         }
-        try (android.database.Cursor c = cr.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+        try (android.database.Cursor c = ctx.getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 new String[] { MediaStore.Downloads._ID }, sel, args, null)) {
             if (c == null || !c.moveToFirst()) return null;
-            Uri uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
-            return cr.openInputStream(uri);
+            return android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     @Nullable
     private static String removeMediaStore(Context ctx, String name, long size) {
-        ContentResolver cr = ctx.getContentResolver();
-        String sel = MediaStore.Downloads.DISPLAY_NAME + " = ?";
-        String[] args = { name };
-        if (size > 0) {
-            sel += " AND " + MediaStore.Downloads.SIZE + " = ?";
-            args = new String[] { name, String.valueOf(size) };
-        }
-        try (android.database.Cursor c = cr.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                new String[] { MediaStore.Downloads._ID }, sel, args, null)) {
-            if (c == null || !c.moveToFirst()) return "";
-            Uri uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
-            return cr.delete(uri, null, null) > 0 ? null : "the copy in Downloads could not be removed";
+        try {
+            Uri uri = rowOf(ctx, name, size);
+            if (uri == null) return "";
+            return ctx.getContentResolver().delete(uri, null, null) > 0 ? null : "the copy in Downloads could not be removed";
         } catch (SecurityException e) {
             return "the copy in Downloads/" + name + " is no longer this app's to delete — remove it by hand";
         } catch (RuntimeException e) {

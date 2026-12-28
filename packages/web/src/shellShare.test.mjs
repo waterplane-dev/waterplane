@@ -66,3 +66,11 @@ test("the global answers true and parks a share until a listener drains it", () 
   off();
   assert.equal(window.shellShare("garbage"), true, "a bad share is dropped, never retried");
 });
+
+test("R-apk-033: a repo named beside a text comes along; anything else is an ordinary share", () => {
+  const said = (handover, more = {}) => parseShare(JSON.stringify({ text: "look at it", handover, ...more }), O);
+  assert.deepEqual(said(JSON.stringify({ cwd: "/r/shop", plan: true, at: "http://100.64.0.5:8770", launch: { permissionMode: "bypassPermissions" }, send: true })).handover, { cwd: "/r/shop", plan: true, at: "http://100.64.0.5:8770" });
+  assert.deepEqual(said(JSON.stringify({ cwd: "/r/shop", plan: "bypass" })).handover, { cwd: "/r/shop" });
+  for (const bad of [undefined, { cwd: "/r/shop" }, "{", "null", "[]", JSON.stringify({ cwd: 5 }), JSON.stringify({ cwd: "" }), JSON.stringify({ cwd: "/x".repeat(600) })]) assert.deepEqual(said(bad), { files: [], text: "look at it" });
+  assert.equal("handover" in said(JSON.stringify({ cwd: "/r/shop" }), { files: [file(`${O}/_capacitor_file_/data/a.png`)] }), false, "with files the person picks");
+});

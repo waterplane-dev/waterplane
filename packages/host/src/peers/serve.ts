@@ -28,7 +28,7 @@
  * names under `.claude/outbox/`, contained by `statInTree` AND a realpath check,
  * size-capped; the artifact route serves nothing else.
  */
-import { createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, appendFileSync } from "node:fs";
+import { createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, appendFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { basename, join, sep } from "node:path";
 import {
@@ -57,7 +57,7 @@ import {
   peerModelName,
 } from "@waterplane/shared";
 import { env } from "../env.js";
-import { statInTree } from "../files.js";
+import { statInTree, writeNoFollow } from "../files.js";
 import { gitFetchBranch, gitRemoteUrl, gitResolveCommit, gitWorktreeAddDetached, gitWorktreeRemove } from "../git.js";
 import { realResolve } from "../paths.js";
 import { discoverTargets } from "../repos.js";
@@ -300,7 +300,7 @@ export function createPeerServe(d: PeerServeDeps): PeerServe & {
     }
     try {
       mkdirSync(join(wt, BRAND.stateDirName), { recursive: true });
-      writeFileSync(join(wt, PEER_JOB_MARKER), JSON.stringify({
+      writeNoFollow(join(wt, PEER_JOB_MARKER), JSON.stringify({
         id, from: peer.name, key: req.key, ...(req.reportArtifacts === false ? { reportArtifacts: false } : {}),
         // Why the session here exists, for its row (`peerJobOriginAt`).
         ...(req.askerLabel ? { askerLabel: req.askerLabel } : {}), ...(req.label ? { label: req.label } : {}),

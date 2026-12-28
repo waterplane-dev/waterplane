@@ -2,10 +2,10 @@
  * The live desktop's rows in the setup checklist (`api.setupCheck`), all `scope: "host"`: they are
  * about this desktop, never about a repo, so they are drawn on the desktop's own checklist
  * (Settings → *desktop setup*, `GET /api/host/setup`) and no repo's checklist lists them.
- * macOS and Windows (a host in WSL); elsewhere there is nothing a person here could do, so there are
- * no rows. Windows grants nothing per app, so it has no Accessibility or permission-owner row, its
- * "Screen Recording" row says whether the helper can see the signed-in desktop, and the ask fixes
- * say there is nothing to ask. And only
+ * macOS, Windows (a host in WSL) and Linux; elsewhere there is nothing a person here could do, so
+ * there are no rows. Windows and Linux grant nothing per app, so they have no Accessibility or
+ * permission-owner row, their "Screen Recording" row says whether the helper can see the signed-in
+ * desktop, and the ask fixes say there is nothing to ask. And only
  * once the desktop has been USED (the helper exists, is being built, failed to build, or a probe
  * answered): before that, five rows about a view nobody opened would sit on every repo's sheet,
  * and the view itself says what is missing the first time it is opened.
@@ -25,8 +25,8 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import type { ComplianceCheck, SetupFixOutcome } from "@waterplane/shared";
 import type { HelperBin, Runner } from "./helperbin.mjs";
 import { runFile } from "./helperbin.mjs";
-import { NEEDS_ACCESSIBILITY, NEEDS_SCREEN_RECORDING, NOT_MAC, NOT_RESPONSIBLE, NO_TOOLCHAIN, PANE_ACCESSIBILITY, PANE_SCREEN, REBUILT, WIN_NO_DESKTOP, osOf, type DesktopOs } from "./knobs.mjs";
-import type { Prober } from "./probe.mjs";
+import { NEEDS_ACCESSIBILITY, NEEDS_SCREEN_RECORDING, NOT_HERE, NOT_RESPONSIBLE, NO_TOOLCHAIN, PANE_ACCESSIBILITY, PANE_SCREEN, REBUILT, WIN_NO_DESKTOP, osOf, type DesktopOs } from "./knobs.mjs";
+import type { Prober, RawProbe } from "./probe.mjs";
 import { CONTROL_SETTING_PATH, CONTROL_SWITCH } from "../shared/wire.mjs";
 
 export const FIX_BUILD = "desktop-helper";
@@ -54,11 +54,11 @@ const row = (id: string, label: string, status: ComplianceCheck["status"], detai
 
 const addHint = (path: string): string => ` Tap Fix and macOS asks on the desktop's screen. If it does not ask, click + in that pane and choose ${path} (⇧⌘G takes a typed path).`;
 
-/** The rows, in order. Empty off macOS and Windows. */
+/** The rows, in order. Empty where there is no helper. */
 export function desktopRows(d: SetupDeps): ComplianceCheck[] {
   const os = osOf(d);
   if (os === null) return [];
-  if (os === "windows") return windowsRows(d);
+  if (os !== "mac") return freeRows(d, os);
   const st = d.bin.state();
   const probe = d.prober.cached();
   void d.prober.refreshIfBuilt().catch(() => { /* the next look says it */ });
@@ -114,47 +114,67 @@ export function desktopRows(d: SetupDeps): ComplianceCheck[] {
   return rows;
 }
 
-/** Windows: the helper, whether it can see the signed-in desktop, and the control setting. */
-function windowsRows(d: SetupDeps): ComplianceCheck[] {
+/** What differs between the two desktops that ask no permission: Windows and Linux. */
+const FREE = {
+  windows: {
+    bin: "wp-desktop.exe", takes: "a few seconds", label: "Live desktop: Windows desktop", none: () => WIN_NO_DESKTOP,
+    sees: "wp-desktop.exe runs in the signed-in desktop and can show it. Windows asks no permission for that, nor for clicks and keys.",
+    reach: ", except windows running as administrator (Windows blocks input into those)",
+    asksNothing: "Windows asks no permission to show the screen or to click and type: there is nothing to grant.",
+  },
+  linux: {
+    bin: "wp-desktop", takes: "a second", label: "Live desktop: Linux desktop", none: (p: RawProbe) => p.reason ?? "wp-desktop found no desktop to show.",
+    sees: "wp-desktop can show the signed-in desktop. GNOME asks no permission for that, nor for clicks and keys, from a program of the same user.",
+    reach: "",
+    asksNothing: "GNOME asks no permission to show the screen or to click and type: there is nothing to grant.",
+  },
+} as const;
+
+/** Windows and Linux: the helper, whether it can see the signed-in desktop, video (Linux), the control setting. */
+function freeRows(d: SetupDeps, os: keyof typeof FREE): ComplianceCheck[] {
+  const w = FREE[os];
   const st = d.bin.state();
   const probe = d.prober.cached();
+  // Linux as on a Mac: what the rows say (who is signed in, whether video is installed) changes without a phone.
+  if (os === "linux") void d.prober.refreshIfBuilt().catch(() => { /* the next look says it */ });
   if (!probe && (st.kind === "unknown" || st.kind === "missing" || st.kind === "no-source")) return [];
   const rows: ComplianceCheck[] = [];
   switch (st.kind) {
     case "current": case "prebuilt":
-      rows.push(row("desktop-helper", "Live desktop helper", "pass", `wp-desktop.exe is built at ${st.path}${st.hash ? ` (source ${st.hash})` : ""}.`));
+      rows.push(row("desktop-helper", "Live desktop helper", "pass", `${w.bin} is built at ${st.path}${st.hash ? ` (source ${st.hash})` : ""}.`));
       break;
     case "building":
-      rows.push(row("desktop-helper", "Live desktop helper", "warn", "wp-desktop.exe is being built now (a few seconds)."));
+      rows.push(row("desktop-helper", "Live desktop helper", "warn", `${w.bin} is being built now (${w.takes}).`));
       break;
     case "stale":
-      rows.push(row("desktop-helper", "Live desktop helper", "warn", "wp-desktop.exe's source changed since it was built. It is rebuilt when the desktop view next opens, or now with Fix.", FIX_BUILD));
+      rows.push(row("desktop-helper", "Live desktop helper", "warn", `${w.bin}'s source changed since it was built. It is rebuilt when the desktop view next opens, or now with Fix.`, FIX_BUILD));
       break;
     case "no-toolchain": case "failed": case "no-source":
-      rows.push(row("desktop-helper", "Live desktop helper", "fail", st.reason ?? "wp-desktop.exe could not be built.", st.kind === "failed" ? FIX_BUILD : null));
+      rows.push(row("desktop-helper", "Live desktop helper", "fail", st.reason ?? `${w.bin} could not be built.`, st.kind === "failed" ? FIX_BUILD : null));
       break;
     default:
-      rows.push(row("desktop-helper", "Live desktop helper", "warn", "wp-desktop.exe is not built yet. It is built the first time the desktop view is opened, or now with Fix.", FIX_BUILD));
+      rows.push(row("desktop-helper", "Live desktop helper", "warn", `${w.bin} is not built yet. It is built the first time the desktop view is opened, or now with Fix.`, FIX_BUILD));
   }
-  if (!probe) rows.push(row("desktop-screen-recording", "Live desktop: Windows desktop", "warn", "Not checked yet: it is read once wp-desktop.exe is built."));
-  else if (probe.screenRecording) rows.push(row("desktop-screen-recording", "Live desktop: Windows desktop", "pass", "wp-desktop.exe runs in the signed-in desktop and can show it. Windows asks no permission for that, nor for clicks and keys."));
-  else rows.push(row("desktop-screen-recording", "Live desktop: Windows desktop", "fail", WIN_NO_DESKTOP));
+  if (!probe) rows.push(row("desktop-screen-recording", w.label, "warn", `Not checked yet: it is read once ${w.bin} is built.`));
+  else if (probe.screenRecording) rows.push(row("desktop-screen-recording", w.label, "pass", w.sees));
+  else rows.push(row("desktop-screen-recording", w.label, "fail", w.none(probe)));
+  if (os === "linux" && probe) rows.push(probe.noVideo
+    ? row("desktop-video", "Live desktop: video", "warn", probe.noVideo)
+    : row("desktop-video", "Live desktop: video", "pass", "This desktop can encode H.264 video."));
   rows.push(row("desktop-control", "Live desktop: control", "pass", d.control()
-    ? "Control is on: clicks and keys from the phone reach every app on this desktop, except windows running as administrator (Windows blocks input into those)."
+    ? `Control is on: clicks and keys from the phone reach every app on this desktop${w.reach}.`
     : `Control is off: the phone can watch this desktop but not click or type. Turn on "${CONTROL_SWITCH}" in ${CONTROL_SETTING_PATH}.`));
   return rows;
 }
 
-/** Said by an ask fix on Windows, which has no grant to ask for. */
-export const WINDOWS_ASKS_NOTHING = "Windows asks no permission to show the screen or to click and type: there is nothing to grant.";
-
 export function desktopFixes(d: SetupDeps): Record<string, () => SetupFixOutcome> {
   return {
     [FIX_BUILD]: () => {
-      if (osOf(d) === null) return { applied: false, note: NOT_MAC };
+      const os = osOf(d);
+      if (os === null) return { applied: false, note: NOT_HERE };
       if (d.bin.isBuilding) return { applied: false, note: "wp-desktop is already being built." };
       void d.bin.build().then(() => d.prober.forget());
-      return { applied: true, note: osOf(d) === "windows" ? "Building wp-desktop.exe now (a few seconds)." : "Building wp-desktop now (about a minute). A rebuild means granting Screen Recording and Accessibility again." };
+      return { applied: true, note: os !== "mac" ? `Building ${FREE[os].bin} now (${FREE[os].takes}).` : "Building wp-desktop now (about a minute). A rebuild means granting Screen Recording and Accessibility again." };
     },
     [FIX_SCREEN]: () => askMacOS(d, "screen"),
     [FIX_ACCESSIBILITY]: () => askMacOS(d, "accessibility"),
@@ -183,8 +203,8 @@ function askMacOS(d: SetupDeps, kind: keyof typeof KINDS): SetupFixOutcome {
     return { applied: true, note: `${why} Opened System Settings → Privacy & Security → ${where} on the desktop: turn on wp-desktop (or add ${d.bin.path} with +).` };
   };
   const os = osOf(d);
-  if (os === null) return { applied: false, note: NOT_MAC };
-  if (os === "windows") return { applied: false, note: WINDOWS_ASKS_NOTHING };
+  if (os === null) return { applied: false, note: NOT_HERE };
+  if (os !== "mac") return { applied: false, note: FREE[os].asksNothing };
   const st = d.bin.state();
   if (!["current", "prebuilt", "stale"].includes(st.kind) || !existsSync(d.bin.path)) return open("wp-desktop is not built yet, so it cannot ask.");
   const marker = `${d.bin.path}.asked-${kind}`;

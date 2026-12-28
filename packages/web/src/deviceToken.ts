@@ -200,7 +200,7 @@ export function dropDeviceToken(): void {
 
 /** The `Authorization` value for a request to `url`, or null. Only when `url`
  *  is on the same ORIGIN as `base` (the host base in force right now), and never on `pake/*`: those
- *  run over a plain port, and the token a re-pair retires rides sealed in the `box` instead. */
+ *  run over a plain port, and the sign-in a re-pair ends is named by its hash in the sealed `box`. */
 export function bearerFor(url: string, base: string | null, tok: string | null): string | null {
   if (!tok || !base) return null;
   try {

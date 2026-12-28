@@ -7,6 +7,7 @@
 //   FAKE_MODE=die     exits 7 after 300 ms, on its own
 //   FAKE_MODE=stubborn  ignores stop, EOF and SIGTERM (only SIGKILL ends it)
 //   FAKE_MODE=noscreen  answers a config with the error status of a missing Screen Recording grant
+//   FAKE_MODE=ended   runs until `$FAKE_LOG.stop` exists, then says that somebody at the desktop ended the view
 //   FAKE_AX=1         reports Accessibility as granted
 //   FAKE_LAG=1        after a crop change, one more key OF THE OLD REGION comes out before the new
 //                     region starts (a key the core asked for itself, or a keyframeEverySec key, that
@@ -15,7 +16,7 @@
 // Regions (PROTOCOL.md): a status naming the new region is written immediately before its first
 // frame, and every frame's payload is filled with its region's `regionSeq`, so a test can tell which
 // region a frame belongs to without decoding anything.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 
 const MODE = process.env.FAKE_MODE || "normal";
 const LOG = process.env.FAKE_LOG;
@@ -97,3 +98,10 @@ process.stdin.on("end", () => { if (MODE !== "stubborn") process.exit(0); });
 if (MODE === "stubborn") { process.on("SIGTERM", () => note({ ignored: "SIGTERM" })); setInterval(() => {}, 1000); }
 if (MODE === "stderrdie") { process.stderr.write("boom: capture failed\n"); process.stdin.on("data", () => process.exit(5)); }
 if (MODE === "die") setTimeout(() => process.exit(7), 300);
+if (MODE === "ended") {
+  const look = setInterval(() => {
+    if (!existsSync(`${LOG}.stop`)) return;
+    clearInterval(look); clearInterval(timer);
+    status("error", { reason: "The view was ended at the desktop itself.", ended: true, noInput: true });
+  }, 20);
+}

@@ -71,6 +71,11 @@ export interface NativePullRow {
   pkg?: string;
   pkgLabel?: string;
   pkgVersion?: string;
+  /** `versionCode`, 0 where it was not read. */
+  pkgCode?: number;
+  /** Android's dialog is shown for every install of it, whoever asks: the app's manifest says so (`Installs.ASK_EVERY_TIME`).
+   *  Absent = no, or a shell older than the field. */
+  pkgAsks?: boolean;
   /** How installing it went. `asked` is the system installer waiting for a tap
    *  — never a failure (`installPolicy.ts`). */
   install?: "" | "queued" | "installing" | "asked" | "installed" | "failed";

@@ -1,15 +1,15 @@
-import { Copy, TriangleAlert, X } from "lucide-react";
+import { Check, Copy, TriangleAlert, X } from "lucide-react";
 import { Button } from "../../kit/Button";
-import { dismissLoss, lossSentence, lossStore, type LossNotice } from "../../lossNotice";
+import { useCopied } from "../../kit/CopyButton";
+import { dismissLoss, lossSentence, lossStore } from "../../lossNotice";
 import { useStore } from "../../sdk/store.ts";
 import { lsGet } from "../../storage";
 import { showToast } from "../../toast";
-import { copyText } from "../../api";
 
-async function copyKept(n: LossNotice): Promise<void> {
-  const text = n.keptSlot ? lsGet(n.keptSlot) ?? "" : "";
-  if (!text) { showToast("nothing kept aside to copy"); return; }
-  showToast(await copyText(text) ? "kept text copied" : "could not copy it from here");
+function CopyKept({ slot }: { slot: string }) {
+  const [copied, copy] = useCopied();
+  const tap = () => { const text = lsGet(slot); if (text) void copy(text); else showToast("nothing kept aside to copy"); };
+  return <Button onClick={tap}>{copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy kept text</>}</Button>;
 }
 
 /**
@@ -27,7 +27,7 @@ export function LossLine() {
         <div key={n.id} className="compose-aim compose-loss" role="status">
           <span className="compose-aim-what"><TriangleAlert size={12} /> {lossSentence(n)}</span>
           {n.kind === "unreadable" && n.keptSlot && (
-            <Button onClick={() => { void copyKept(n); }}><Copy size={12} /> Copy kept text</Button>
+            <CopyKept slot={n.keptSlot} />
           )}
           <Button onClick={() => dismissLoss(n.id)} aria-label="Dismiss"><X size={12} /> Dismiss</Button>
         </div>

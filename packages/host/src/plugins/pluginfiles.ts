@@ -12,6 +12,7 @@
  *  - the CORE deletes the file once the bytes delivered cover byte 0 to the last byte (every
  *    response reports what it got out, a drop-cut one included, in whatever order, so a resumed download counts), or at the TTL (default
  *    10 min, at most 1 h), or on `withdraw`, or when the plugin stops — and says which (`onGone`);
+ *  - with `keep` (2.23) delivered bytes end nothing: the plugin withdraws once the phone says it HAS the file;
  *  - the name the phone saves it under is a plain file name, never a path.
  */
 import { randomBytes } from "node:crypto";
@@ -32,6 +33,7 @@ interface Offer {
   /** Delivered byte ranges [start, end] (inclusive), sorted, merged when they touch. Kept whole, not as one prefix: a resumed tail can finish before the first, dropped response reports its head. */
   got: Array<[number, number]>;
   timer: NodeJS.Timeout | null;
+  keep: boolean;
   onGone?: (why: Why) => void;
 }
 
@@ -69,7 +71,7 @@ export class PluginFiles {
     const asked = Number(opts.ttlMs);
     const ttl = Number.isFinite(asked) && asked > 0 ? Math.min(asked, PLUGIN_FILE_TTL_MAX_MS) : PLUGIN_FILE_TTL_MS;
     const token = randomBytes(24).toString("base64url");
-    const o: Offer = { pluginId, token, file: real, name, size: st.size, mtime: Math.round(st.mtimeMs), expiresAt: this.now() + ttl, got: [], timer: null, ...(opts.onGone ? { onGone: opts.onGone } : {}) };
+    const o: Offer = { pluginId, token, file: real, name, size: st.size, mtime: Math.round(st.mtimeMs), expiresAt: this.now() + ttl, got: [], timer: null, keep: opts.keep === true, ...(opts.onGone ? { onGone: opts.onGone } : {}) };
     o.timer = setTimeout(() => this.end(o, "expired"), ttl);
     o.timer.unref?.();
     this.offers.set(this.key(pluginId, token), o);
@@ -87,6 +89,7 @@ export class PluginFiles {
     if (o.expiresAt <= this.now()) { this.end(o, "expired"); return null; }
     return { file: o.file, name: o.name, size: o.size, mtime: o.mtime, token: o.token, delivered: (start, end) => {
         const a = start === undefined ? 0 : start, b = end === undefined ? o.size - 1 : end;
+        if (o.keep) return;
         // A range with a gap before it (bytes=-1) delivered a byte, not the file: the offer ends only when the ranges, in whatever order they were reported, tile [0, size).
         if (b < a || a < 0) return;
         o.got = addRange(o.got, a, b);

@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Wifi, AlertTriangle, Bell, Bot, CalendarClock, Check, CircleAlert, CircleDot, CornerDownLeft, Download, Fingerprint, Flag, Flame, GitBranch, HardDrive, ShieldAlert, HeartPulse, Info, Hourglass, Images, KeyRound, Lightbulb, ListTodo, MemoryStick, Network, Puzzle, SendHorizontal, Trash2 } from "lucide-react";
+import { Wifi, AlertTriangle, Bell, Bot, CalendarClock, Check, CircleAlert, CircleDot, CloudDownload, Loader, CornerDownLeft, Download, Fingerprint, Flag, Flame, GitBranch, HardDrive, ShieldAlert, HeartPulse, Info, Hourglass, Images, KeyRound, Lightbulb, ListTodo, MemoryStick, Network, Puzzle, SendHorizontal, Trash2 } from "lucide-react";
 import { useCore, useStore } from "../../sdk";
 import { SheetHead } from "../../Sheet";
 import { Empty } from "../../Empty";
@@ -13,6 +13,8 @@ import { ConfirmButton } from "../../Confirm";
 import { phoneHalfFirst } from "../../toast";
 import { ago } from "../../format";
 import { viewerHandles } from "../../docKind";
+import { useDownloadRecord } from "../../DownloadButton";
+import { downloadStatus } from "../../downloadState";
 import { levelOf } from "@waterplane/shared";
 import { notifCut, notifFocus, notifs as notifStore } from "./store";
 import { clearNotifFocus, dismissInfoNote, handleNotif, handleNotifs, infoNoteSeen, openNotif, openToastGo, showAllNotifs } from "./actions";
@@ -48,6 +50,15 @@ export const NOTIF_ICON: Record<string, LucideIcon> = {
   exposure: ShieldAlert,
   proposal: Lightbulb,
 };
+
+/** The download arrow of one alert's file, showing where that file's pull stands. */
+function DownloadMark({ file }: { file: NonNullable<NotificationItem["file"]> }) {
+  const { phase } = downloadStatus(useDownloadRecord(file));
+  if (phase === "downloading") return <Loader size={14} className="spin" aria-label="downloading" />;
+  if (phase === "queued") return <CloudDownload size={16} aria-label="download waiting" />;
+  if (phase === "have" || phase === "saved") return <Check size={16} aria-label="downloaded" />;
+  return <Download size={16} />;
+}
 
 export function NotificationsSheet() {
   const core = useCore();
@@ -137,8 +148,8 @@ export function NotificationsSheet() {
                 {n.file && (
                   readable
                     ? <button className="notif-dl" title={`download ${n.file.name}`} aria-label={`download ${n.file.name}`}
-                        onClick={() => { core.files.downloadArtifact(n.file!); core.say.toast(`downloading ${n.file!.name}`); }}><Download size={16} /></button>
-                    : <span className="notif-dl" title="download"><Download size={16} /></span>
+                        onClick={() => core.files.downloadArtifact(n.file!)}><DownloadMark file={n.file} /></button>
+                    : <span className="notif-dl" title="download"><DownloadMark file={n.file} /></span>
                 )}
                 {needs && !n.handled && (
                   <Button onClick={() => handleNotif(n.id)} title="mark this as dealt with — opening it does not">done</Button>

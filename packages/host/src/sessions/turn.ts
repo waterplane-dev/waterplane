@@ -156,7 +156,7 @@ function markIdle(core: SessionCore, s: Session, emitPing: boolean): void {
     s.info.idleSince = Date.now();
     // A turn finished while nobody's viewing ⇒ "new since you left". Cleared on
     // the next attach (setWatched). Drives the starred-row "new" annotation.
-    if (!core.isWatched(s.info.id)) s.info.newActivity = true;
+    if (!core.isWatched(s.info.id) && !s.info.newActivity) { s.info.newActivity = true; const m = core.loadLive(s.info.id); if (m) core.persistLive(m); }
     core.finalizeCapture(s);
     core.emit("updated", s.info);
   }

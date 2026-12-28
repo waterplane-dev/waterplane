@@ -160,7 +160,6 @@ export interface TranscriptViewProps {
   /** Interrupts the running turn — Esc into the PTY, the same key the CLI
    *  itself stops on. Absent ⇒ no stop button is drawn. */
   onStop?: () => void;
-  onToast: (msg: string) => void;
 }
 
 /** Per-turn load state for the details a `lite` document withheld. */

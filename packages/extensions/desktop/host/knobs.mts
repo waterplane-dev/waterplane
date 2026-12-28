@@ -12,7 +12,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { makeEnvReader } from "@waterplane/shared";
-import { CONTROL_SETTING_PATH, CONTROL_SWITCH } from "../shared/wire.mjs";
+import { CONTROL_SETTING_PATH, CONTROL_SWITCH, type DesktopOs } from "../shared/wire.mjs";
+
+export type { DesktopOs };
 
 const { env } = makeEnvReader(process.env, (text) => console.warn(text));
 
@@ -27,20 +29,19 @@ export function prebuiltHelper(): string | null {
 
 /**
  * Which desktop this host can show: `mac` (the Swift helper), `windows` (the C# helper, reached
- * from a host running in WSL through its interop), or null. A WSL distro with interop switched
- * off is still `windows`: its build fails with the sentence that says how to switch it on.
+ * from a host running in WSL through its interop), `linux` (the Python helper), or null. A WSL distro
+ * with interop switched off is still `windows`: its build fails with the sentence that says how to
+ * switch it on. A Linux without a desktop is still `linux`: its helper says that nobody is signed in.
  */
-export type DesktopOs = "mac" | "windows";
-
 export function detectDesktopOs(platform: NodeJS.Platform = process.platform): DesktopOs | null {
   if (platform === "darwin") return "mac";
   if (platform !== "linux") return null;
   let wsl = !!process.env.WSL_DISTRO_NAME;
   if (!wsl) { try { wsl = /microsoft/i.test(readFileSync("/proc/sys/kernel/osrelease", "utf8")); } catch { /* not Linux-on-Windows */ } }
-  return wsl ? "windows" : null;
+  return wsl ? "windows" : "linux";
 }
 
-/** The OS a deps object means: its explicit `os`, else what its platform alone says (tests pass "darwin"/"linux"). */
+/** The OS a deps object means: its explicit `os`, else what its platform alone says ("darwin" or nothing: only `os` can say `linux`). */
 export function osOf(d: { os?: DesktopOs | null; platform: NodeJS.Platform }): DesktopOs | null {
   return d.os !== undefined ? d.os : d.platform === "darwin" ? "mac" : null;
 }
@@ -49,10 +50,11 @@ export function osOf(d: { os?: DesktopOs | null; platform: NodeJS.Platform }): D
 export const HELPER = {
   mac: { dir: "helper", bin: "wp-desktop" },
   windows: { dir: "helper-win", bin: "wp-desktop.exe" },
+  linux: { dir: "helper-linux", bin: "wp-desktop" },
 } as const;
 
 /**
- * `packages/extensions/desktop/helper/` (or `helper-win/`), from wherever this module runs:
+ * `packages/extensions/desktop/helper/` (or `helper-win/`, `helper-linux/`), from wherever this module runs:
  * - built: `packages/host/dist/extensions/desktop/host/*.mjs` (the host's second `tsc`);
  * - dev under tsx: `packages/extensions/desktop/host/*.mts`.
  * The first candidate holding `build.sh` wins; none ⇒ null (a release that left the source out).
@@ -71,9 +73,10 @@ export const MAX_STREAMS = 2;
  *  cap, so opening one never replaces a view. */
 export const MAX_OVERVIEW_STREAMS = 2;
 
-export const NOT_MAC = "Live desktop needs a macOS desktop, or a Windows one with the host running in WSL, for now.";
+export const NOT_HERE = "Live desktop needs macOS, Linux with GNOME, or Windows with the host running in WSL.";
 export const NO_TOOLCHAIN = "Install Xcode command line tools (xcode-select --install) on the desktop.";
 export const NO_TOOLCHAIN_WIN = "The Windows helper is compiled by the .NET Framework's csc.exe (in C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319), reached through WSL interop, and it was not found. Turn interop on in /etc/wsl.conf ([interop] enabled=true), or install .NET Framework 4.8.";
+export const NO_TOOLCHAIN_LINUX = "Live desktop on Linux needs GNOME and what it is written with: sudo apt install python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-pipewire. A desktop install of Ubuntu has them already.";
 /** A Windows helper that cannot see the signed-in desktop (session 0, or the secure desktop). */
 export const WIN_NO_DESKTOP = "wp-desktop cannot see the signed-in Windows desktop: either the host runs outside the user's session (a scheduled task set to run whether the user is logged on or not, which Windows starts in session 0), or the screen is locked or showing a UAC prompt. Unlock the PC; if that is not it, set the host's task to \"Run only when user is logged on\".";
 export const NO_SOURCE = "This install carries no source for the desktop helper (wp-desktop), so it cannot be built here.";
@@ -82,6 +85,13 @@ export const BUILDING = "The desktop helper (wp-desktop) is being built. That ta
 export const TOO_MANY = `This desktop is already opening ${MAX_STREAMS} views. Try again in a moment.`;
 /** The oldest view, ended so a newer one could open (cause `replaced`). */
 export const REPLACED = "The live view was opened on another screen.";
+/** A view that somebody at the desktop ended and whose phone never heard it (`desktop.mts`, `unheard`). */
+export const STOPPED_THERE = "The view was ended at the desktop itself.";
+
+/** The `unlock` call while the phone may only watch. */
+export const UNLOCK_NEEDS_CONTROL = "Unlocking the desktop from the phone needs control switched on.";
+export const UNLOCK_BY_HAND = "Only a person's tap in the Remote desktop view unlocks the desktop.";
+export const UNLOCK_LINUX_ONLY = "Only a Linux desktop can be unlocked from the phone.";
 
 export const CONTROL_OFF = `Control is off: the phone can watch but not click. Turn on "${CONTROL_SWITCH}" in ${CONTROL_SETTING_PATH}.`;
 export const NEEDS_ACCESSIBILITY = "Control needs Accessibility for wp-desktop: without it macOS drops every click and key. On the Mac, open System Settings → Privacy & Security → Accessibility and turn on wp-desktop (+ adds it if it is not listed). A dialog's \"Open System Settings\" grants nothing by itself; only that switch does.";

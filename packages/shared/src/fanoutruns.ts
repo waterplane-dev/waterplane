@@ -21,7 +21,7 @@
  * host imports it from here and its own call sites are unchanged.
  */
 import { FANOUT_MAX_RUNS, type FanoutRun, type FanoutStatus } from "./wire/work.js";
-import { ORIGIN_FANOUT_FOLLOWUP, ORIGIN_FANOUT_TARGET, isFanoutRow, type Intent } from "./intent.js";
+import { ORIGIN_FANOUT_FOLLOWUP, ORIGIN_FANOUT_LEAD, ORIGIN_FANOUT_NOTE, ORIGIN_FANOUT_TARGET, isFanoutRow, type Intent } from "./intent.js";
 
 /** The one place an intent's lifecycle becomes a sweep target's status. */
 const fanoutStatus = (i: Intent): FanoutStatus =>
@@ -44,11 +44,16 @@ export function fanoutRuns(all: readonly Intent[], cap = FANOUT_MAX_RUNS): Fanou
     groups.set(i.groupId!, g);
   }
   const runs: FanoutRun[] = [];
-  for (const [runId, rows] of groups) {
+  for (const [runId, group] of groups) {
+    // The lead and the notes typed to it are ABOUT the run, not work of it: counting them would
+    // keep a finished sweep open for as long as its lead is talking.
+    const rows = group.filter((r) => r.origin !== ORIGIN_FANOUT_LEAD && r.origin !== ORIGIN_FANOUT_NOTE);
+    const lead = group.find((r) => r.origin === ORIGIN_FANOUT_LEAD);
     const parent = all.find((r) => r.id === runId);
     const targets = rows.filter((r) => r.origin === ORIGIN_FANOUT_TARGET)
       .sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt));
     if (!targets.length && !parent) continue;
+    const error = (t: Intent) => t.state === "failed" || t.state === "canceled" ? t.result?.detail : undefined;
     const text = (parent?.payload.kind === "prompt" ? parent.payload.steps[0] : undefined)
       ?? (targets[0]?.payload.kind === "prompt" ? targets[0].payload.steps[0] ?? "" : "");
     const startedAt = parent?.createdAt ?? Math.min(...targets.map((t) => t.createdAt));
@@ -79,8 +84,9 @@ export function fanoutRuns(all: readonly Intent[], cap = FANOUT_MAX_RUNS): Fanou
         title: t.title || lastSegment(t.cwd),
         sessionId: t.sessionId,
         status: fanoutStatus(t),
-        error: t.state === "failed" || t.state === "canceled" ? t.result?.detail : undefined,
+        error: error(t),
       })),
+      ...(lead ? { lead: { sessionId: lead.sessionId, status: fanoutStatus(lead), error: error(lead) } } : {}),
       followUps: followUps.length ? followUps : undefined,
     });
   }

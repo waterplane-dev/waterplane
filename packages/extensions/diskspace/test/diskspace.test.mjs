@@ -232,15 +232,18 @@ test("ollama: a listed tag goes through `ollama rm <name>` as one argv element",
   } finally { f.done(); }
 });
 
-/** A fake docker: `system df` prints `df` (JSON lines), every argv is logged, `prune` exits `pruneCode`. */
-function fakeDocker(f, df, { dfCode = 0, dfErr = "", pruneCode = 0 } = {}) {
+/** A fake docker: `context inspect` prints `at` (null: a CLI without `context`), `system df` prints `df` (JSON lines), every argv is logged, `prune` exits `pruneCode`. */
+function fakeDocker(f, df, { dfCode = 0, dfErr = "", pruneCode = 0, at = "unix:///var/run/docker.sock" } = {}) {
   const log = join(f.base, "docker.log");
+  const atFile = join(f.base, "docker-at.txt");
+  const setAt = (t) => writeFileSync(atFile, t ?? "");
+  setAt(at);
   const dfFile = join(f.base, "docker-df.txt");
   writeFileSync(dfFile, df);
   const p = join(f.bin, "docker");
-  writeFileSync(p, `#!/bin/sh\necho "$@" >> '${log}'\nif [ "$1" = system ]; then cat '${dfFile}'; echo '${dfErr}' >&2; exit ${dfCode}; fi\nexit ${pruneCode}\n`);
+  writeFileSync(p, `#!/bin/sh\necho "$@" >> '${log}'\nif [ "$1" = context ]; then [ -s '${atFile}' ] || exit 1; cat '${atFile}'; exit 0; fi\nif [ "$1" = system ]; then cat '${dfFile}'; echo '${dfErr}' >&2; exit ${dfCode}; fi\nexit ${pruneCode}\n`);
   chmodSync(p, 0o755);
-  return { bin: p, log, setDf: (t) => writeFileSync(dfFile, t) };
+  return { bin: p, log, setAt, setDf: (t) => writeFileSync(dfFile, t) };
 }
 const DF = [
   { Active: "2", Reclaimable: "18.3GB (90%)", Size: "20.11GB", TotalCount: "22", Type: "Images" },
@@ -297,6 +300,49 @@ test("docker: nothing reclaimable lists no row; docker not running says so in a 
     assert.ok(!readFileSync(d.log, "utf8").includes("prune"));
     assert.equal((await h.call("state")).results[0].ok, false);
   } finally { f.done(); }
+});
+
+test("docker on another machine: no row, a note, no prune; a local or unreadable endpoint is offered as before", async () => {
+  const f = fixture();
+  const was = { DOCKER_HOST: process.env.DOCKER_HOST, DOCKER_CONTEXT: process.env.DOCKER_CONTEXT };
+  delete process.env.DOCKER_HOST; delete process.env.DOCKER_CONTEXT;
+  try {
+    const d = fakeDocker(f, DF);
+    const scan = async () => {
+      const h = harness({ ...f.roots, dockerBin: d.bin });
+      const s = await h.scanned();
+      return { h, row: s.scan.temp.find((e) => e.id.startsWith("docker:")), notes: s.scan.notes.join(" | ") };
+    };
+    for (const at of ["ssh://me@prod", "tcp://10.0.0.5:2376", "tcp://localhost.example.com:2375"]) {
+      d.setAt(at);
+      const got = await scan();
+      assert.ok(!got.row, at);
+      assert.match(got.notes, /points at another machine/, at);
+    }
+    for (const at of ["npipe:////./pipe/docker_engine", "tcp://localhost:2375", "http://127.0.0.1:2375", "tcp://[::1]:2375", null]) {
+      d.setAt(at);
+      assert.ok((await scan()).row, String(at));
+    }
+    d.setAt("unix:///var/run/docker.sock");
+    process.env.DOCKER_HOST = "ssh://me@prod"; // wins over whatever the context says
+    assert.ok(!(await scan()).row);
+    d.setAt(null);
+    assert.ok(!(await scan()).row, "a remote DOCKER_HOST needs no `context`");
+    delete process.env.DOCKER_HOST;
+    // Listed while local, switched to a server before the tap: nothing is pruned there.
+    d.setAt("unix:///var/run/docker.sock");
+    const { h, row } = await scan();
+    d.setAt("ssh://me@prod");
+    await h.call("remove", { id: row.id });
+    await h.engine.idle();
+    assert.ok(!readFileSync(d.log, "utf8").includes("prune"));
+    const res = (await h.call("state")).results[0];
+    assert.equal(res.ok, false);
+    assert.match(res.error, /another machine/);
+  } finally {
+    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    f.done();
+  }
 });
 
 test("a size du cannot measure is UNKNOWN with its reason, never 0", async () => {

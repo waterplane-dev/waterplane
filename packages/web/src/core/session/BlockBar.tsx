@@ -4,6 +4,7 @@ import { NET_RETRY_NOW_NOTE, blockOf, netRetryLine, type SessionInfo, type Sessi
 import { ago } from "../../format";
 import { Stowable, StowButton } from "../../Stowable";
 import { LinkActions } from "./LinkActions";
+import { SendLogin } from "../../features/limits";
 import { copyLink, openLink } from "../../features/clipboard";
 import { pasteLoginCode } from "../../features/hostTools";
 import { netRetryCancel, netRetryNow, netRetryTurnOff } from "../../netRetryCfg";
@@ -36,7 +37,7 @@ export function BlockBar({ session, onSendLogin }: {
   const kind = blockOf(session)?.kind;
   if (kind === "auth") {
     if (session.login) return <LoginCard login={session.login} id={session.id} />;
-    if (session.signedOut && session.running) return <SignedOutCard onSendLogin={onSendLogin} />;
+    if (session.signedOut && session.running) return <SignedOutCard session={session} onSendLogin={onSendLogin} />;
     return null;
   }
   if (kind === "net" && session.netRetry && session.running) {
@@ -70,7 +71,7 @@ function LoginCard({ login, id }: { login: SessionLogin; id: string }) {
         url={login.url}
         openLabel="Open sign-in page"
         onOpen={openLink}
-        onCopy={(u) => void copyLink(u)}
+        onCopy={copyLink}
         onPasteCode={login.awaitingCode ? () => void pasteLoginCode(id) : undefined}
       >
         {login.awaitingCode && (
@@ -91,7 +92,7 @@ function LoginCard({ login, id }: { login: SessionLogin; id: string }) {
  * words and offers the one tap that does it — through the queue, never a second
  * send path. Once the CLI prints its link the link card takes over.
  */
-function SignedOutCard({ onSendLogin }: { onSendLogin: () => void }) {
+function SignedOutCard({ session, onSendLogin }: { session: SessionInfo; onSendLogin: () => void }) {
   return (
     <Stowable slot="login" stowKey="signed-out" label="signed out" icon={LogIn}>
     <div className="approve login">
@@ -100,14 +101,10 @@ function SignedOutCard({ onSendLogin }: { onSendLogin: () => void }) {
         <StowButton />
       </div>
       <div className="approve-hint">
-        Your message was not sent to Claude. Sign in first: tap <b>Sign in</b> below, or type <b>/login</b> in the
+        Your message was not sent to Claude. Sign in first: tap <b>sign in</b> below, or type <b>/login</b> in the
         message box and send it. Claude then shows a sign-in link here — open it, sign in, and paste the code back.
       </div>
-      <div className="approve-opts">
-        <button className="approve-btn primary" onClick={onSendLogin}>
-          <LogIn size={14} /> Sign in (sends /login)
-        </button>
-      </div>
+      <SendLogin session={session} onSend={onSendLogin} />
     </div>
     </Stowable>
   );

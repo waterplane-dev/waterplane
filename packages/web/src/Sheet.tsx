@@ -81,14 +81,15 @@ export function Sheet({ title, icon, onClose, actions, head, footer, className, 
 export function SheetHead({ title, icon, onClose, brandClass, children }: {
   title: ReactNode;
   icon?: ReactNode;
-  onClose: () => void;
+  /** null = nothing is behind this screen (a page that is one sheet, `alone/`): no arrow is drawn. */
+  onClose: (() => void) | null;
   /** Extra classes on `.brand` — `mono` for the heads whose title is a PATH. */
   brandClass?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="sheet-head">
-      <button className="back" onClick={onClose} aria-label="back"><ChevronLeft size={BACK_ICON} /></button>
+      {onClose && <button className="back" onClick={onClose} aria-label="back"><ChevronLeft size={BACK_ICON} /></button>}
       <span className={brandClass ? `brand ${brandClass}` : "brand"}>{icon}{icon ? " " : null}{title}</span>
       {children ? <><span className="spacer" />{children}</> : <span className="spacer" />}
     </div>

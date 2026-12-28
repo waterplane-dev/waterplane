@@ -25,11 +25,11 @@
 // --keep; kept on failure, and its path printed. The cheap half of the same promise runs on every
 // `npm run test:unit`: `tools/publictree.test.mjs`.
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, closeSync, copyFileSync, fstatSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, openSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify, parseAllowlist, privateExtensions, verifySteps } from "./release/public-lib.mjs";
+import { classify, parseAllowlist, privateExtensions, publicAllowlist, publicSuppressions, verifySteps } from "./release/public-lib.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
@@ -99,6 +99,12 @@ for (const p of tracked) {
   if (st.isSymbolicLink()) symlinkSync(readlinkSync(src), join(dest, p));
   else copyFileSync(src, join(dest, p));
   copied++;
+}
+// What the publisher rewrites on the way out, so the copy is tested as it is published.
+if (!flag("--drop-only")) {
+  const rewrite = (p, f) => { const at = join(dest, p); if (existsSync(at)) writeFileSync(at, f(readFileSync(at, "utf8"))); };
+  rewrite("deploy/public-allowlist.txt", publicAllowlist);
+  rewrite("eslint-suppressions.json", (t) => publicSuppressions(t, keep).text);
 }
 say(`verify-public-tree: ${copied} files into ${dest}${flag("--drop-only") ? " (private extensions dropped)" : " (allow-listed)"}${rev ? ` from ${rev}` : ""}`);
 // A repository of its own: several checks read `git ls-files` (the brand ratchet, the

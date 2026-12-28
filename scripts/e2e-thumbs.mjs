@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8799;
+const PORT = 8913;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-root-`));
 const env = {
   ...process.env,

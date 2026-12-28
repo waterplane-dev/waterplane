@@ -4,7 +4,9 @@ import { setRepoNamer, startDownload } from "../../download";
 import { viewerHandles } from "../../docKind";
 import { onServiceWorkerPullMessage } from "../../pull";
 import { onShellOpenSession } from "../../shellLink";
-import { openPluginFromNotification } from "../extensionPoints";
+import { openExtensionScreen, openPluginFromNotification } from "../extensionPoints";
+import { openPlace } from "./openPlace";
+import { leaveTyped, watchBoxes } from "./leaveTyped";
 import { openNotifFromOutside, openNotifs } from "../../features/notifications";
 import { shellHostOpen, shellOpenTarget } from "./shellOpenTarget";
 import { activeDesktopId, openFromOtherDesktop } from "../../features/hosts";
@@ -21,10 +23,8 @@ export interface UseOutsideOpensCtx {
 }
 
 /**
- * What reaches the app from OUTSIDE the tab: the download rows' repo namer, a
- * cold notification's file, the service worker's and the Android shell's
- * "open this" (docs/notes/app-architecture.md). Five of App's effects,
- * verbatim and in their order.
+ * What reaches the app from OUTSIDE the tab: the download rows' repo namer, a cold notification's file, the service worker's
+ * and the Android shell's "open this" (docs/notes/app-architecture.md), which asks before it closes over writing (`leaveTyped.ts`).
  */
 export function useOutsideOpens(ctx: UseOutsideOpensCtx) {
   const { reposRef, initRoute, sessions, attach, setOverlay } = ctx;
@@ -36,6 +36,7 @@ export function useOutsideOpens(ctx: UseOutsideOpensCtx) {
       const r = reposRef.current.find((x) => x.id === id);
       return r ? { repoName: r.repoName, repoDir: r.worktreePath } : undefined;
     });
+    return watchBoxes();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only registration; the namer reads `reposRef` live
   }, []);
 
@@ -61,12 +62,12 @@ export function useOutsideOpens(ctx: UseOutsideOpensCtx) {
     const h = (e: MessageEvent) => {
       if (e.data?.type === "open-session") {
         const s = sessions.find((x) => x.id === e.data.sessionId);
-        if (s) attach(s);
+        if (s) leaveTyped(() => attach(s));
       } else if (onServiceWorkerPullMessage(e.data)) {
         // A Background Fetch finished (or failed) while we were open — pull.ts
         // moves the bytes out of the worker's handoff cache and updates the row.
       } else if (e.data?.type === "open-pulls") {
-        setOverlay("pull");
+        leaveTyped(() => setOverlay("pull"));
       } else if (e.data?.type === "download-file" && e.data.file) {
         // An artifact notification tapped while the app is open. It used to
         // navigate a tab at `…&download=1`; it is the ordinary queued download
@@ -75,12 +76,12 @@ export function useOutsideOpens(ctx: UseOutsideOpensCtx) {
         if (viewerHandles(f.relPath)) openArtifact(f); else startDownload(f);
       } else if (e.data?.type === "open-image" && e.data.image) {
         const s = sessions.find((x) => x.id === e.data.sessionId);
-        if (s) attach(s);
-        viewImage(e.data.image as { repoId: string; relPath: string }, e.data.sessionId);
+        const image = e.data.image as { repoId: string; relPath: string }, sid = e.data.sessionId;
+        leaveTyped(() => { if (s) attach(s); viewImage(image, sid); });
       } else if (e.data?.type === "open-plugin" && typeof e.data.plugin === "string") {
-        openPluginFromNotification(e.data.plugin);
+        const id = e.data.plugin; leaveTyped(() => openPluginFromNotification(id));
       } else if (e.data?.type === "open-notif" && e.data.item) {
-        openNotifFromOutside(e.data.item as NotificationItem);
+        const item = e.data.item as NotificationItem; leaveTyped(() => openNotifFromOutside(item));
       }
     };
     navigator.serviceWorker.addEventListener("message", h);
@@ -100,7 +101,7 @@ export function useOutsideOpens(ctx: UseOutsideOpensCtx) {
   // the effect below attaches once a session by that id actually exists.
   const shellWantRef = useRef<string | null>(null);
   const [shellWant, setShellWant] = useState<string | null>(null);
-  useEffect(() => onShellOpenSession((raw) => {
+  useEffect(() => onShellOpenSession((raw) => leaveTyped(() => {
     // `host:<id>|<rest>`: the background link watches every saved desktop, so its alert says whose
     // it was. Another desktop's is a SWITCH, and only because the person tapped it — the rest is
     // where that desktop's next boot lands (`switchTo`'s `open`). This desktop's is just `rest`.
@@ -108,15 +109,14 @@ export function useOutsideOpens(ctx: UseOutsideOpensCtx) {
     if (viaHost && viaHost.hostId !== activeDesktopId()) { openFromOtherDesktop(viaHost.hostId, viaHost.rest); return; }
     const sessionId = viaHost ? viaHost.rest : raw;
     if (!sessionId) return;   // a summary with no single item: opening the app was the errand
-    // `plugin:<id>` is a plugin's alert, not a session (see `shellOpenTarget`): no list to wait for.
     const target = shellOpenTarget(sessionId);
-    if ("plugin" in target) { openPluginFromNotification(target.plugin); return; }
-    // A whole alert with no session (a health move, a burning week): `openNotif` lands it.
+    if ("plugin" in target) { openPluginFromNotification(target.plugin); return; } // no session: no list to wait for
     if ("notif" in target) { openNotifFromOutside(target.notif); return; }
     if ("view" in target) { openNotifs(); return; }
+    if ("place" in target) { openPlace(target.place, openExtensionScreen); return; }
     shellWantRef.current = sessionId;
     setShellWant(sessionId);
-  }), []);
+  })), []);
   useEffect(() => {
     const want = shellWantRef.current;
     if (!want) return;

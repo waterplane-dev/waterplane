@@ -304,3 +304,15 @@ test("holdAskRulesFor: a spawn that throws releases what the gate held; a native
   assert.equal(gate.heldAskRules("t3"), undefined);
   gate.forgetRules({ sessionId: "t2" });
 });
+
+test("the new-MCP-server box is a person's call; a question that only mentions MCP servers is not", () => {
+  const opts = (...labels) => labels.map((label, i) => ({ index: i + 1, label }));
+  const one = box({ question: "New MCP server found in this project: playwright", options: opts("Use this and all future MCP servers in this project", "Use this MCP server", "Continue without using this MCP server") });
+  const many = box({ question: "2 new MCP servers found in this project", options: opts("Yes", "No") });
+  const headless = box({ question: "Select an option", options: opts("Use this MCP server", "Continue without it") });
+  for (const p of [one, many, headless]) {
+    assert.equal(isBlocked(p), true, p.question);
+    assert.match(gateRefusal(base({ prompt: p, told: promptFingerprint(p), choice: 1 })), /a person's call/);
+  }
+  assert.equal(isBlocked(box({ question: "Which MCP server should the docs describe first?" })), false);
+});

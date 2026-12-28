@@ -38,6 +38,9 @@ export interface LauncherItemDef {
   /** Absent = always available. */
   available?(core: CoreApi): Availability;
   open(core: CoreApi): void;
+  /** The tap on an alert of this extension that names nothing else to open (the feed's row, the phone's
+   *  own notification): for an item that does more for it than for a tap in the menu. Absent = `open`. */
+  openFromNotice?(core: CoreApi): void;
   /**
    * A HOOK, called once per render by the core's launcher components: what is waiting behind this
    * item (the vault's asks). n > 0 draws a counted badge on the menu line AND lifts the item out of

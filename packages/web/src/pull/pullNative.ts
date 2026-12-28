@@ -132,6 +132,8 @@ export async function pullSyncNative(this: PullManager, state?: NativePullState)
         patch.pkg = row.pkg;
         patch.pkgLabel = row.pkgLabel;
         patch.pkgVersion = row.pkgVersion;
+        patch.pkgCode = row.pkgCode || undefined;
+        patch.pkgAsks = row.pkgAsks || undefined;
       }
       patch.install = row.install ?? "";
       patch.installError = row.installError || undefined;

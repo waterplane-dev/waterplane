@@ -7,7 +7,8 @@
  * every id `track()` can emit: keep it in sync when adding a `track()` call,
  * wherever that call now lives.
  */
-import { ASSESS_VERDICTS, reconnectNoteText, reconnectOutage, type BackendInfo, type ReachOutageReport, type SessionInfo } from "@waterplane/shared";
+import { ASSESS_VERDICTS, BRAND, lastLocalUse, reconnectNoteText, reconnectOutage, repoShown, type BackendInfo, type LocalCaller, type ReachOutageReport, type RepoTarget, type SessionInfo } from "@waterplane/shared";
+import { ago } from "../../format.ts";
 
 // ── Feature-usage catalog ────────────────────────────────────────────
 // Every id `track()` can emit, so the usage sheet can list features with ZERO
@@ -81,7 +82,7 @@ export const ACTION_IDS = [
   // that opened a parameterised build's form rather than starting a build.
   "build.run", "build.save", "build.artifact", "build.setup", "build.suggest.open", "build.suggest.use",
   "build.one", "build.ask",
-  "fanout.run", "fanout.followup", "fanout.followup.open", "fanout.preset", "fanout.presets.edit", "fanout.presets.save", "fanout.schedule",
+  "fanout.run", "fanout.followup", "fanout.followup.open", "fanout.preset", "fanout.presets.edit", "fanout.presets.save", "fanout.schedule", "fanout.lead", "fanout.lead.open",
   // Scheduled prompts: the counters say whether a schedule is set once and left
   // alone (the intent) or re-driven by hand every week (the feature failing).
   // The verbs that leave this sheet for somewhere else are counted too
@@ -200,11 +201,6 @@ export function liveConversationIds(sessions: readonly Pick<SessionInfo, "claude
     if (s.backendSessionId) out.add(s.backendSessionId);
   }
   return out;
-}
-
-/** The live session holding one conversation, by either id (see above). */
-export function liveSessionFor<S extends Pick<SessionInfo, "claudeSessionId" | "backendSessionId">>(sessions: readonly S[], conversationId: string): S | undefined {
-  return sessions.find((s) => s.claudeSessionId === conversationId || s.backendSessionId === conversationId);
 }
 
 /** One list the archive can show: a backend id and its own label. */
@@ -341,4 +337,56 @@ export function bootReachNote(d: ReachNoteDeps): () => void {
     if (d.now() - since >= NOTE_MIN_DOWN_MS) check(since);
   });
   return () => { stop(); cancel?.(); };
+}
+
+// ── Who used a local model (`LocalCallers.tsx`) ──────────────────────
+// Which rows belong to which model is shared's one cut (`localCallersOf`); this only says it.
+
+const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** The rows as a copy may tell them: a connection is a fact of the moment it was read, so only a fresh
+ *  reading has one, and a caller of which nothing else is known is left out of a copy. */
+export function callersAsRead(rows: readonly LocalCaller[], fresh: boolean): LocalCaller[] {
+  return fresh ? [...rows] : rows.map(({ now: _now, ...c }) => c).filter((c) => c.runsOn !== undefined || lastLocalUse(c) !== null);
+}
+
+/** The line on a model's card: exactly the rows under it, counted. */
+export function callersLine(rows: readonly LocalCaller[]): string {
+  const sessions = rows.filter((c) => c.kind === "session").length, others = rows.length - sessions;
+  if (!rows.length) return "nobody seen using it yet";
+  if (!others) return counted(sessions, "session");
+  return sessions ? `${counted(sessions, "session")} + ${counted(others, "other program")}` : `no session, ${counted(others, "program")}`;
+}
+
+/** The repo a folder is in, by the name the person knows, else the folder's own. */
+export function placeOf(cwd: string | undefined, repos: readonly Pick<RepoTarget, "worktreePath" | "repoName" | "displayName">[]): string | null {
+  if (!cwd) return null;
+  const in_ = repos.filter((r) => cwd === r.worktreePath || cwd.startsWith(`${r.worktreePath}/`))
+    .sort((a, b) => b.worktreePath.length - a.worktreePath.length)[0];
+  return in_ ? repoShown(in_) : cwd.split("/").filter(Boolean).pop() ?? null;
+}
+
+export function callerName(c: LocalCaller): string {
+  if (c.kind === "host") return `${BRAND.name} itself`;
+  return (c.kind === "session" ? c.title : c.program) || "a program with no name";
+}
+
+/** When and how. `model` = the card it stands under; without one, the models are named. */
+export function callerWhen(c: LocalCaller, model: string | undefined, now: number): string {
+  const at = lastLocalUse(c, model);
+  const names = model === undefined ? [...new Set([...Object.keys(c.models), ...(c.runsOn ? [c.runsOn] : [])])] : [];
+  return [
+    ...(names.length ? [names.join(", ")] : []),
+    ...(c.runsOn && (model === undefined || c.runsOn === model) ? ["runs on it"] : []),
+    // Connected is a fact; whether it is asking right now is not known until the runner logs it.
+    ...(c.now ? ["connected now"] : []),
+    ...(at === null ? [] : [model === undefined && at === c.unknownAt ? `last used one ${ago(at, now)}, which one is not known` : `last used it ${ago(at, now)}`]),
+  ].join(" · ");
+}
+
+/** What it is and where, for the second line. */
+export function callerWhere(c: LocalCaller, place: string | null): string {
+  if (c.kind === "host") return "a summary, a name or a model it loaded ahead";
+  if (c.kind === "program") return `a program${place ? ` in ${place}` : ""}, started by no session`;
+  return [...(place ? [place] : []), ...(c.program ? [`through ${c.program}`] : []), ...(c.live ? [] : ["ended"])].join(" · ");
 }

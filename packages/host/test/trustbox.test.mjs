@@ -65,7 +65,7 @@ test("an answered trust box — a composer drawn under it — is gone", () => {
 
 test("no other real grid reads as an unnumbered box", () => {
   for (const f of readdirSync(DIR)) {
-    if (f === "trust-box.txt") continue;
+    if (f === "trust-box.txt" || f === "trust-repo-box.txt") continue;
     const screen = readFileSync(join(DIR, f), "utf8");
     assert.equal(readNavBox(screen), null, f);
     assert.notEqual(detectPrompt(screen)?.nav, true, f);

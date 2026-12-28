@@ -165,7 +165,8 @@ test("a second key for another desktop does not let it sign for this one", { ski
   assert.equal(one({ op: "verify", pins, id: ID, dir: bundle(), ...signBody(manifest(), other) }).code, "BAD_SIGNATURE");
 });
 
-test("admit: with no pin nothing passes (iOS has no legacy acceptance); signed needs a pin first", { skip }, () => {
+// R-apk-031
+test("admit: with no desktop allowed nothing passes, signed or not", { skip }, () => {
   const dir = bundle();
   const good = signBody(manifest());
   const out = swift([
@@ -177,7 +178,36 @@ test("admit: with no pin nothing passes (iOS has no legacy acceptance); signed n
     { op: "admit", pinsJson: "{not json", id: ID, dir },
     { op: "admit", pinsJson: "{not json", id: ID, dir, ...good },
   ]);
-  assert.deepEqual(out.map((r) => r.code ?? (r.unsigned ? "UNSIGNED_OK" : "OK")), ["PIN_FIRST", "UNSIGNED", "PIN_FIRST", "OK", "UNSIGNED", "NOT_PINNED"]);
+  assert.deepEqual(out.map((r) => r.code ?? "OK"), ["PIN_FIRST", "UNSIGNED", "PIN_FIRST", "OK", "UNSIGNED", "NOT_PINNED"]);
+});
+
+// R-apk-031
+test("only the first yes ever is a tap; a further one takes the owner and counts for its own question", { skip }, () => {
+  const one1 = JSON.stringify(PIN);
+  const two = { hostId: "e5f6a7b8", key: OTHER };
+  const [never, another, changed, same, emptied, broken, first, tapOnly, changedTap, withOwner, stale, staleOwner, unsaid, emptiedTap, already] = swift([
+    { op: "ask", hostId: HOST, key: KEY },
+    { op: "ask", store: one1, ...two },
+    { op: "ask", store: one1, hostId: HOST, key: OTHER },
+    { op: "ask", store: one1, hostId: HOST, key: KEY },
+    { op: "ask", store: "[]", hostId: HOST, key: KEY },
+    { op: "ask", store: "{bad", hostId: HOST, key: KEY },
+    { op: "accept", hostId: HOST, key: KEY, answered: "firstDesktop", owner: false },
+    { op: "accept", store: one1, ...two, answered: "anotherDesktop", owner: false },
+    { op: "accept", store: one1, hostId: HOST, key: OTHER, answered: "keyChanged", owner: false },
+    { op: "accept", store: one1, ...two, answered: "anotherDesktop", owner: true },
+    { op: "accept", store: one1, ...two, answered: "firstDesktop", owner: false },
+    { op: "accept", store: one1, ...two, answered: "firstDesktop", owner: true },
+    { op: "accept", store: one1, hostId: HOST, key: OTHER, answered: "anotherDesktop", owner: true },
+    { op: "accept", store: "[]", hostId: HOST, key: KEY, answered: "anotherDesktop", owner: false },
+    { op: "accept", store: one1, hostId: HOST, key: KEY, answered: "alreadyPinned", owner: false },
+  ]);
+  assert.deepEqual([never, another, changed, same, emptied, broken].map((r) => [r.ask, r.owner]), [
+    ["firstDesktop", false], ["anotherDesktop", true], ["keyChanged", true], ["alreadyPinned", false], ["anotherDesktop", true], ["anotherDesktop", true]]);
+  assert.deepEqual(JSON.parse(first.json), PIN);
+  assert.deepEqual([tapOnly, changedTap, stale, staleOwner, unsaid, emptiedTap].map((r) => r.json), [null, null, null, null, null, null]);
+  assert.deepEqual(JSON.parse(withOwner.json), [...PIN, { ...two, gen: 0 }]);
+  assert.equal(already.json, one1);
 });
 
 test("stage/applyNow and the launch re-verify from what was kept beside the bundle", { skip }, () => {
@@ -304,28 +334,37 @@ test("the pin store reads back, and anything malformed reads as one unreadable r
   assert.equal(ops.high, 5);
   const lower = one({ op: "pinOps", pins: [{ hostId: HOST, key: KEY, gen: 9 }], hostId: HOST, key: KEY, gen: 4 });
   assert.equal(lower.high, 9, "the high-water mark never goes down");
+  const late = one({ op: "pinOps", pins: [], hostId: HOST, key: KEY, judgedKey: OTHER, gen: 7 });
+  assert.equal(late.high, 0, "a bundle verified under the old key never lifts the new key's mark");
   const changed = one({ op: "pinOps", pins: [{ hostId: HOST, key: OTHER, gen: 9 }], hostId: HOST, key: KEY, gen: 0 });
   assert.equal(changed.json, `[{"hostId":"${HOST}","key":"${KEY}","gen":0}]`, "a new key for a desktop replaces its row and its gen");
 });
 
-test("the desktop's name in the alert is printable text only, at most 60 characters", { skip }, () => {
-  const out = swift([
-    { op: "safeName", name: "Desk‮top\u0007\n", hostId: HOST },
-    { op: "safeName", name: "x".repeat(80), hostId: HOST },
-    { op: "safeName", name: " ​ ", hostId: HOST },
-    { op: "safeName", hostId: HOST },
-    { op: "pinWords", ask: "first", name: "Mac", key: KEY },
-    { op: "pinWords", ask: "changed", name: "Mac", key: KEY },
-  ]);
-  assert.equal(out[0].value, "Desktop");
-  assert.equal(out[1].value, "x".repeat(60));
-  assert.equal(out[2].value, HOST);
-  assert.equal(out[3].value, HOST);
-  const print = createHash("sha256").update(Buffer.from(KEY, "base64")).digest("hex").match(/.{4}/g).join(" ");
-  assert.equal(out[4].value[0], "Let this desktop update the app?");
-  assert.ok(out[4].value[1].endsWith(`Key fingerprint:\n${print}`));
-  assert.deepEqual(out[4].value.slice(2), ["Allow", "Not now"]);
-  assert.deepEqual(out[5].value.slice(2), ["Allow new key", "Keep old key"]);
+const askWords = () => JSON.parse(readFileSync(join(ROOT, "packages/app/android/app/src/test/resources/update-ask-words.json"), "utf8"));
+
+test("the desktop's name cannot fake a line of the alert, and prints as on Android", { skip }, () => {
+  const { names } = askWords();
+  const out = swift([...names.map(([name]) => ({ op: "safeName", name, hostId: HOST })), { op: "safeName", hostId: HOST }]);
+  assert.deepEqual(out.map((r) => r.value), [...names.map(([, printed]) => printed || HOST), HOST]);
+});
+
+test("an address in the alert is an address or nothing", { skip }, () => {
+  const good = ["100.64.0.9:8770", "mac.tail1.ts.net", "[fd7a:115c:a1e0::1]:8770", "my_pc:8770"];
+  const bad = ["", "a b", "100.64.0.9\n\nKey fingerprint:", "\u202e9.0.46.001", "http://x/", "x".repeat(261), "1\u0301.2"];
+  const out = swift([...good, ...bad, undefined].map((address) => ({ op: "safeAddress", address })));
+  assert.deepEqual(out.map((r) => r.value), [...good, ...bad.map(() => ""), ""]);
+  assert.match(one({ op: "pinWords", ask: "firstDesktop", name: "Mac", address: "", key: KEY }).value[1], /^"Mac"\nAddress: not given\n/);
+});
+
+test("the alerts say word for word what the Android shell says", { skip }, () => {
+  const f = askWords();
+  const ask = (a) => ({ op: "pinWords", ask: a, name: f.name, address: f.address, key: f.key });
+  const out = swift([ask("firstDesktop"), ask("anotherDesktop"), ask("keyChanged"),
+    { op: "forgetWords", name: f.name, last: false }, { op: "forgetWords", name: f.name, last: true },
+    { op: "ownerReason", ask: "anotherDesktop", name: f.name, address: f.address }, { op: "ownerReason", ask: "keyChanged", name: f.name, address: "" }]);
+  assert.deepEqual(out.slice(0, 5).map((r) => r.value), [f.first, f.another, f.changed, f.forget, f.forgetLast]);
+  assert.equal(out[5].value, "let Studio (100.64.0.9:8770) update this app");
+  assert.equal(out[6].value, "allow the new update key of Studio");
 });
 
 // ── the wiring no compiler checks ──────────────────────────────────────
@@ -346,6 +385,7 @@ test("the launch check runs before Capacitor picks the start directory, and ever
   }
   assert.match(src, /DIALOG_TAP_GUARD: TimeInterval = 0\.7/);
   assert.match(src, /allow\.isEnabled = false/);
+  assert.match(src, /refuse\.isEnabled = false/, "the refusal is kept for good, so a stray tap must not give it");
   const take = src.match(/private func take\(_ call: CAPPluginCall\) -> URL\? \{([\s\S]*?)\n    \}\n/)[1];
   assert.ok(take.indexOf("ShellUpdatePins.recheck") < take.indexOf("setStoredPath"), "stage/applyNow verify before persisting");
   assert.ok(take.indexOf("ShellUpdatePins.recheck") < take.indexOf("clearBad"), "force clears the mark only after the re-verify");

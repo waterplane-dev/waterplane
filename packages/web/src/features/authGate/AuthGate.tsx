@@ -5,7 +5,7 @@
  * sends a normal welcome. Lifted from `App.tsx` unchanged.
  */
 import { useState } from "react";
-import { KeyRound, Lock, RotateCw } from "lucide-react";
+import { KeyRound, Loader, Lock, RotateCw } from "lucide-react";
 import { BRAND, NAME_SIGNIN_HOURS } from "@waterplane/shared";
 import { api } from "../../api";
 import { heldTokens, sealedMode } from "../../deviceToken";
@@ -14,7 +14,7 @@ import { hostBase, isNativeShell, requestHostSetup } from "../../hostUrl";
 import { useStore } from "../../sdk";
 import { gate } from "./store";
 import { unlocked } from "./actions";
-import { Button } from "../../kit";
+import { Button, useFlash } from "../../kit";
 import { SetNote } from "../../SettingsKit";
 
 const ICON = 16;
@@ -29,6 +29,11 @@ export function AuthGate({ reconnect, unlockSeal }: {
   const [authPw, setAuthPw] = useState("");
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  // A retry is answered by a new gate (refused again) or none (let in); capped, since no link means no answer.
+  const [retried, flashRetry] = useFlash(10_000);
+  const [retriedOn, setRetriedOn] = useState<typeof authGate>(null);
+  const checking = retried && retriedOn === authGate;
+  const retry = () => { if (checking) return; setRetriedOn(authGate); flashRetry(); reconnect(); };
 
   const doLogin = async () => {
     setAuthBusy(true); setAuthErr(null);
@@ -72,7 +77,7 @@ export function AuthGate({ reconnect, unlockSeal }: {
           )}
           {/* This card takes the whole screen, so Settings is out of reach: the pair form opens from here. */}
           <Button style={{ marginTop: 12, width: "100%" }} onClick={requestHostSetup}><KeyRound size={ICON} /> pair with code</Button>
-          {shell === "gone" && <Button style={{ marginTop: 12, width: "100%" }} onClick={() => reconnect()}><RotateCw size={ICON} /> retry</Button>}
+          {shell === "gone" && <Button style={{ marginTop: 12, width: "100%" }} onClick={retry}>{checking ? <Loader size={14} className="spin" /> : <RotateCw size={ICON} />} {checking ? "checking…" : "retry"}</Button>}
         </div>
       </div>
     );
@@ -111,7 +116,7 @@ export function AuthGate({ reconnect, unlockSeal }: {
                 <SetNote as="p">Open the desktop by its Tailscale address, or as localhost on the desktop itself. To use this name, set a password there first (Settings › Connection › LAN password), then retry.</SetNote>
               </>
               : <SetNote as="p">This device is on the local network, and LAN access is protected — but no password has been set yet. Set one from the desktop itself, or from a phone connected over Tailscale (Settings › Connection › LAN password), then retry.</SetNote>}
-            <Button style={{ marginTop: 12, width: "100%" }} onClick={() => reconnect()}><RotateCw size={ICON} /> retry</Button>
+            <Button style={{ marginTop: 12, width: "100%" }} onClick={retry}>{checking ? <Loader size={14} className="spin" /> : <RotateCw size={ICON} />} {checking ? "checking…" : "retry"}</Button>
             {/* In the shell the address is the app's own, and this card covers Settings. */}
             {isNativeShell() && <Button style={{ marginTop: 12, width: "100%" }} onClick={requestHostSetup}><KeyRound size={ICON} /> pair with code</Button>}
           </>

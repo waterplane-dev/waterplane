@@ -51,6 +51,13 @@ function regionOf(v: unknown): NormRect | undefined {
   return { x, y, w, h };
 }
 
+/** The desktop's keyboard layout as the helper names it, or nothing. */
+function keyboardOf(v: unknown): DesktopStatus["keyboard"] {
+  const k = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  if (typeof k.name !== "string" || typeof k.chars !== "string" || k.chars.length > 4000) return undefined;
+  return { name: k.name.slice(0, 80), chars: k.chars };
+}
+
 /** The status the phone gets. Every helper field is checked; a bad one is absent, never guessed. */
 export function desktopStatus(i: StatusInputs): DesktopStatus {
   const h = i.helper ?? {};
@@ -58,6 +65,10 @@ export function desktopStatus(i: StatusInputs): DesktopStatus {
   const out: DesktopStatus = { state, control: controlOf(i.control, typeof h.accessibility === "boolean" ? h.accessibility : null) };
   const reason = sentence(h.reason);
   if (reason) out.reason = reason;
+  const run = sentence(h.run);
+  if (reason && run) out.run = run;
+  const notice = sentence(h.notice);
+  if (notice) out.notice = notice;
   if (h.codec === "h264" || h.codec === "jpeg") out.codec = h.codec as DesktopCodec;
   for (const k of ["width", "height", "srcWidth", "srcHeight"] as const) {
     const v = num(h[k]);
@@ -69,6 +80,12 @@ export function desktopStatus(i: StatusInputs): DesktopStatus {
   if (crop) out.crop = crop;
   const seq = num(h.regionSeq);
   if (seq !== undefined && Number.isInteger(seq)) out.regionSeq = seq;
+  if (h.locked === true && state === "error") out.locked = true;
+  if (h.waits === true && state === "error") out.waits = true;
+  if (h.ended === true && state === "error") out.ended = true;
+  if (h.noInput === true && state === "error") out.noInput = true;
+  const keyboard = keyboardOf(h.keyboard);
+  if (keyboard) out.keyboard = keyboard;
   if (state === "running" || state === "starting") out.bitrateKbps = Math.round(i.bitrateKbps);
   return out;
 }

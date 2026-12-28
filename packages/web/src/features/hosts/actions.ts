@@ -7,7 +7,7 @@ import { core } from "../../sdk";
 import { askChoice, askConfirm } from "../../Confirm";
 import { LS, lsGet } from "../../storage";
 import { activeHost, browserKV, listHosts, realHosts, removeHost, setHostTlsOff, switchTo } from "../../hosts";
-import { forgetUpdateKey } from "../../webUpdate";
+import { forgetRowKey } from "../../webUpdate";
 import { api } from "../../api";
 import { bearerForSaved, tokenForHost } from "../../deviceToken";
 import { resyncShellLink, SHELL_NUDGE_EVENT } from "../../shellLink";
@@ -279,9 +279,9 @@ export async function confirmRemoveHost(host: SavedHost): Promise<void> {
   if (!ok) return;
   core().say.track("action:hosts.remove");
   // Before the row goes: its id is the only name the native pin has, and a switch reloads the page.
-  const noKey = await forgetUpdateKey(host);
+  const noKey = await forgetRowKey(host);
   const r = removeHost(host.id);
   // The host in use goes through a reload, and its boot does the same.
-  if (r === "dropped") { refreshHosts(); void syncShellPins(); core().say.toast(noKey ? `${host.name} removed` : `${host.name} removed. This phone keeps its update key, so unsigned updates stay refused.`); }
+  if (r === "dropped") { refreshHosts(); void syncShellPins(); core().say.toast(noKey ? `${host.name} removed` : `${host.name} removed, but it is still allowed to update the app. Settings › Desktops and connection › app version can end that.`); }
   else if (r === null) core().say.toast("could not remove that host");
 }

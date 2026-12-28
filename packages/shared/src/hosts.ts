@@ -49,7 +49,11 @@ export interface SavedHost {
   /** The person typed this `https` address, which keeps their own CA-valid front door protected.
    *  `https:` only; written only by the address form's save (`vouchedAfter`). */
   vouched?: true;
+  /** On a shell that keeps keys itself: only after the person allowed this row to update the app. */
   updateKey?: HostUpdateKey;
+  /** The person said no to this desktop updating the app. Whatever key or id it offers next, nothing
+   *  asks again by itself; Settings' button does, and a yes there clears this. It goes with the row. */
+  updateNo?: true;
 }
 
 /** The key this desktop signs its bundles with, and the highest generation seen under it. */
@@ -229,6 +233,7 @@ export function cleanSavedHost(raw: unknown): SavedHost | null {
   if (r.vouched === true && base.startsWith("https:")) host.vouched = true;
   const updateKey = cleanUpdateKey(r.updateKey);
   if (updateKey) host.updateKey = updateKey;
+  if (r.updateNo === true) host.updateNo = true;
   return host;
 }
 

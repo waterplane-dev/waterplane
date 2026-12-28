@@ -5,7 +5,10 @@
 #   packages/app/scripts/ios-testflight.sh upload    # archive + upload (build no. from tools/apple-build-number.sh)
 #
 # Paid team D3P82V7B55 (same as the Garmin watch apps; override with TEAM_ID). Auth is the
-# Apple Account signed in to Xcode, or ASC_KEY_PATH + ASC_KEY_ID + ASC_ISSUER_ID.
+# Apple Account signed in to Xcode (Settings > Accounts), NOT an App Store Connect key: Apple refuses a
+# key of the App Manager role for distribution signing ("Cloud signing permission error"), after the build
+# and after the person approved its release. So ASC_KEY_PATH + ASC_KEY_ID + ASC_ISSUER_ID are used only with
+# APPLE_SIGN_WITH_KEY=1, for a key that may sign.
 # The App Store Connect record for dev.waterplane.app must exist before the first upload;
 # Apple's API cannot create it.
 #
@@ -30,6 +33,9 @@ mkdir -p "$build_dir"
 say() { printf '[ios-testflight] %s\n' "$*"; }
 
 auth=()
+if [ -n "${ASC_KEY_PATH:-}" ] && [ "${APPLE_SIGN_WITH_KEY:-0}" != 1 ]; then
+  say "an App Store Connect key was given, and an App Manager key cannot sign a build: run this without it (or set APPLE_SIGN_WITH_KEY=1 for a key that can)"; exit 2
+fi
 [ -n "${ASC_KEY_PATH:-}" ] && auth=(-authenticationKeyPath "$ASC_KEY_PATH"
   -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 
@@ -71,5 +77,8 @@ xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$opts" -e
   -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} >> "$log" 2>&1
 rc=$?; set -e
 grep -E "error:|Upload|EXPORT|uploaded|No suitable application records" "$log" | tail -20
-[ $rc -eq 0 ] || { say "upload failed (rc=$rc), log: $log"; exit $rc; }
+if [ $rc -ne 0 ]; then
+  grep -q "Failed to Use Accounts\|No Accounts" "$log" && say "Xcode has no Apple Account with access to team $team: sign in under Xcode > Settings > Accounts, then run this again"
+  say "upload failed (rc=$rc), log: $log"; exit $rc
+fi
 say "uploaded build $build_no ($sha). App Store Connect processes it (~10-30 min), then TestFlight."

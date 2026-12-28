@@ -17,9 +17,9 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft, Delete, Keyboard, Star } from "lucide-react";
 import { useStore } from "@waterplane/sdk";
 import { chordLabel, favLabel } from "./favs.ts";
-import { favs } from "./state.ts";
+import { favs, useKeyWords } from "./state.ts";
 import type { Modifier } from "../shared/wire.mts";
-import { CHORD_DIGITS, MOD_GLYPH, MOD_NAME, MOD_ORDER, ROW_KEYS } from "./keys.ts";
+import { CHORD_DIGITS, ROW_KEYS, modText } from "./keys.ts";
 import type { DesktopController } from "./controller.ts";
 import { Button } from "@waterplane/kit";
 
@@ -34,7 +34,8 @@ export function KeyRow({ ctl, held, typing, onType, saving, onSaved }: {
   ctl: DesktopController; held: readonly Modifier[]; typing: boolean; onType(): void; saving: boolean; onSaved(): void;
 }) {
   const saved = useStore(favs);
-  const chord = held.map((m) => MOD_GLYPH[m]).join("");
+  const w = useKeyWords();
+  const chord = modText(w, held);
   return (
     <div className="keys" style={ROW}>
       <Button className={typing ? "active" : undefined} title={typing ? "close the typing box (what you wrote stays)" : "type words on the desktop"}
@@ -42,14 +43,14 @@ export function KeyRow({ ctl, held, typing, onType, saving, onSaved }: {
       <Button className={saving ? "active" : undefined} aria-label="saved shortcuts"
         title={saving ? "close saved shortcuts" : "saved shortcuts — add your own, one tap each in this row"} onClick={onSaved}><Star size={ICON} /></Button>
       {saved.map((f) => (
-        <Button key={`${f.mods.join()}-${f.key}`} title={`send ${chordLabel(f)}`} onClick={() => ctl.pressFav(f)}>{favLabel(f)}</Button>
+        <Button key={`${f.mods.join()}-${f.key}`} title={`send ${chordLabel(f, w)}`} onClick={() => ctl.pressFav(f)}>{favLabel(f, w)}</Button>
       ))}
-      {MOD_ORDER.map((m) => {
+      {w.order.map((m) => {
         const on = held.includes(m);
         return (
           <Button key={m} className={on ? "active" : undefined} aria-pressed={on}
-            title={on ? `${MOD_NAME[m]} is held for the next key — tap to let go` : `${MOD_NAME[m]} — held for the next key, then released`}
-            onClick={() => ctl.toggleMod(m)}>{MOD_GLYPH[m]}</Button>
+            title={on ? `${w.names[m]} is held for the next key — tap to let go` : `${w.names[m]} — held for the next key, then released`}
+            onClick={() => ctl.toggleMod(m)}>{w.mods[m]}</Button>
         );
       })}
       {held.length > 0 && (
@@ -61,7 +62,7 @@ export function KeyRow({ ctl, held, typing, onType, saving, onSaved }: {
             autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="go"
             onChange={(e) => { ctl.pressChord(e.target.value, true); }} />
           {CHORD_DIGITS.map((d) => (
-            <Button key={d} title={`${chord}${d}`} aria-label={`${chord} ${d}`} onClick={() => ctl.pressChord(d)}>{d}</Button>
+            <Button key={d} title={chord + w.join + d} aria-label={`${chord} ${d}`} onClick={() => ctl.pressChord(d)}>{d}</Button>
           ))}
         </>
       )}

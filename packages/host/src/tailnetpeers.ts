@@ -13,12 +13,15 @@
 import { BRAND, type TailnetPeer, type TailnetPeersResponse } from "@waterplane/shared";
 import { tailscaleBin } from "./net.js";
 import { execFileP } from "./proc.js";
+import { readCapped } from "./peers/capped.js";
 
 
 /** Most peers probed in one pass; a tailnet of hundreds must not become a scan. */
 export const DISCOVER_MAX_PEERS = 40;
 export const DISCOVER_TIMEOUT_MS = 1500;
 const DEFAULT_PORT = 8770;
+/** Any device on the tailnet can be asked, so its answer is read only this far (a real one is ~1 KB). */
+const HEALTH_MAX_BYTES = 64 * 1024;
 
 export interface StatusPeer { name: string; ip: string; os: string }
 
@@ -73,9 +76,9 @@ async function realProbe(ip: string, port: number): Promise<"open" | "gated" | n
   const ctl = new AbortController();
   const fuse = setTimeout(() => ctl.abort(), DISCOVER_TIMEOUT_MS);
   try {
-    const r = await fetch(`http://${ip}:${port}/api/health`, { signal: ctl.signal });
+    const r = await fetch(`http://${ip}:${port}/api/health`, { signal: ctl.signal, redirect: "manual" });
     let body: unknown = null;
-    try { body = await r.json(); } catch { /* not JSON: not a daemon */ }
+    try { body = JSON.parse((r.body && await readCapped(r.body, HEALTH_MAX_BYTES))?.toString("utf8") ?? "null"); } catch { /* not JSON: not a daemon */ }
     return healthKind(r.status, body);
   } catch { return null; } finally { clearTimeout(fuse); }
 }

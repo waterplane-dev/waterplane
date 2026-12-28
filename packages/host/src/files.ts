@@ -4,6 +4,9 @@
  * with the same `.claude/inbox` / `.claude/outbox` conventions.
  */
 import {
+  closeSync,
+  constants,
+  openSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -375,6 +378,15 @@ export function newOutboxPath(
   return { full: join(dir, name), relPath: `${OUTBOX_SUBDIR}/${name}`, name };
 }
 
+/** Write a file of a fixed name inside a repo, never through a link: a clone can commit `.seen` as a
+ *  link to any file the user can write. Windows has no `O_NOFOLLOW`, so it looks first. */
+export function writeNoFollow(path: string, data: string): void {
+  const { O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW } = constants;
+  if (O_NOFOLLOW === undefined && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link`);
+  const fd = openSync(path, O_WRONLY | O_CREAT | O_TRUNC | (O_NOFOLLOW ?? 0), 0o666);
+  try { writeFileSync(fd, data); } finally { closeSync(fd); }
+}
+
 // Marker whose mtime = when the user last opened this box. Unread = files newer
 // than it, so a badge stops climbing forever and resets to 0 once you look.
 // Hidden file → skipped by the inbox listing, and by the outbox walk (its
@@ -408,17 +420,30 @@ export function listInbox(worktree: string): FileEntry[] {
  *  that topic's outbox, against the WORKSPACE's one seen mark: a topic folder is not a workspace and
  *  keeps no mark of its own. */
 export function countOutbox(worktree: string, topic?: string): number {
-  const marks = new Map<string, number>();
+  return unreadOutbox(worktree, topic).length;
+}
+
+/** `countOutbox` for every topic of a workspace from ONE walk: asking once per topic walked them all
+ *  each time, on the loop that pumps the terminals. */
+export function countOutboxByTopic(workspace: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const { topic } of unreadOutbox(workspace)) if (topic !== undefined) out.set(topic, (out.get(topic) ?? 0) + 1);
+  return out;
+}
+
+function unreadOutbox(worktree: string, topic?: string): { topic?: string }[] {
+  const marks = new Map<string, { at: number; topic?: string }>();
   for (const loc of outboxLocations(worktree)) {
     if (topic !== undefined && loc.topic !== topic) continue;
-    marks.set(loc.rel, seenMark(worktree, loc.dir));
+    marks.set(loc.rel, { at: seenMark(worktree, loc.dir), topic: loc.topic });
   }
-  if (!marks.size) return 0;
+  if (!marks.size) return [];
   const { files } = discoverArtifacts(worktree, { scope: "outbox", limit: 1000 });
-  return files.filter((f) => {
+  return files.flatMap((f) => {
     const rel = [...marks.keys()].find((x) => f.relPath.startsWith(x + "/"));
-    return rel !== undefined && f.mtime > (marks.get(rel) ?? 0);
-  }).length;
+    const m = rel === undefined ? undefined : marks.get(rel);
+    return m && f.mtime > m.at ? [{ topic: m.topic }] : [];
+  });
 }
 
 /**
@@ -458,12 +483,13 @@ export function outboxSeenAt(worktree: string): number | undefined {
 /** Stamp this repo's outbox as seen — zeroes the unread badge until the next drop. */
 export function markOutboxSeen(worktree: string): void {
   if (isWorkspace(worktree)) {
-    const file = containedReal(worktree, WORKSPACE_SEEN);
-    if (file) try { writeFileSync(file, ""); } catch { /* best-effort */ }
+    // The folder resolved, the name not: a resolved name would already have followed the link.
+    const dir = containedReal(worktree, WORKSPACE_STATE);
+    if (dir) try { writeNoFollow(join(dir, basename(WORKSPACE_SEEN)), ""); } catch { /* best-effort */ }
     return;
   }
   for (const { dir } of outboxLocations(worktree)) {
-    try { writeFileSync(join(dir, SEEN_MARKER), ""); } catch { /* best-effort */ }
+    try { writeNoFollow(join(dir, SEEN_MARKER), ""); } catch { /* best-effort */ }
   }
 }
 
@@ -473,7 +499,7 @@ export function markInboxSeen(worktree: string): void {
   if (dir === null) return;
   try {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, SEEN_MARKER), "");
+    writeNoFollow(join(dir, SEEN_MARKER), "");
   } catch { /* best-effort */ }
 }
 

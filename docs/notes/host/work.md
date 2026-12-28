@@ -172,6 +172,27 @@ of it, which for work that has just RUN is the one outcome nobody wants.
   manager asks the host to make room — once per pass — and the host closes the OLDEST automatic
   session that is reapable.
 
+#### Any finished session closes itself (`backlog/backlogfinished.ts`, R-sessions-076, 2026-12-24)
+
+The owner had 83 sessions open, most of them finished, and 14 GB of swap. "All sessions that are done
+and nothing is left should close themselves."
+
+- `staysOpen` is one pure ladder of sentences: the first thing still left wins, and what the host cannot
+  tell (no last turn, no readable input line, no id to reopen by) counts as left.
+- Asked only of a session about to close, because they are slow: words typed and not sent
+  (`composerReading`, the delivery's own rule) and a repeating job in its log (`CronCreate` calls minus
+  `CronDelete`). The ladder is asked again after them, so a tap in between wins.
+- Two hours from the last turn or the last time somebody had it open, and nothing in the first 15 minutes
+  after a start, while agents, shells and questions are still being read. `ScheduleWakeup` is at most an
+  hour, so a self-paced loop is never quiet that long.
+- "Not opened yet" (`newActivity`) is kept in the `live/` record now, else each restart counted as reading.
+  A repo of a run with a lead is exempt: the lead reads its answers.
+- **A fan-out's repos close too.** `asleepSession` finds the closed row, the lead reads its log
+  (`archivedTranscript`), and `FanoutManager.wake` reopens the conversation when words are sent. Only a row
+  the HOST closed (`auto-done`): what a person closed stays closed. `sessions/reopened.ts` remembers
+  old id → new id for every reopen, so a lead that was closed and reopened still leads its run.
+- What it cannot see: a last message that lists open points and asks nothing reads as finished.
+
 #### Only a working session holds a slot (R-automation-042, 2026-10-14)
 
 The cap counted every running `backlog · …` session, busy or idle, and since 2026-10-01
@@ -291,6 +312,46 @@ one never had.
   `followUp()` posts one child per session (`interject`, shared batch id = the subset one tap
   addressed) and never spawns. A SCHEDULED sweep gets a fresh run id per occurrence — sharing one
   would make the second occurrence post children that already exist and therefore never run.
+
+### `fanoutlead.ts` and `agentfanout.ts`
+
+A fan-out left the person with N sessions to open (owner, 2026-12-24: "one addition session that knows and
+can control and steer all"). So `sweep()` posts one more row, the run's LEAD (`ORIGIN_FANOUT_LEAD`, id
+`<run>#lead`), when it has two or more repos and the run was not sent with `lead: false`. It runs at
+the top of the workspace, so it carries no repo's rules and shares no worktree with a target; with no
+workspace it runs in the first repo's folder. Not in a topic folder: inside a repository nobody trusted yet
+claude 2.1.358 asks to trust the whole repository, which delivery leaves to the person (first real trial:
+the brief was typed into that box). Why a session and not a summary: `docs/decisions/`
+(2026-12-24, two records).
+
+- **Not work of the run.** `fanoutRuns` keeps lead and note rows out of `targets` and `finishedAt`: a lead
+  that is still talking must not hold a finished sweep open.
+- **One reading of a target**, `leadTargets`: its newest row (the target's own, or its last follow-up) and
+  its live session, found through `revivedSessionFor` so a limit reset does not lose it. An interrupted turn
+  fires no Stop, so a row still `running` over a session at rest reads `background`, and words may be sent.
+- **The wake.** A CLI session thinks only when something is typed into it. `poke()` is called on every
+  fan-out row change and every box; four seconds later `pass()` compares each target's `news` key with what
+  the lead was told or has read itself. A question or a failure is told after 8 s, finished repos when
+  nothing is left working or after 3 min. A note is a row, typed only into a lead at rest. After a restart
+  the newest note's time stands in for the lost memory. `WATERPLANE_FANOUT_LEAD_NOTES` (40) bounds a run,
+  because a lead that sends work is woken by that work's end. A note that could not be typed is tried again
+  after a growing wait, three in a row end it until the lead reads by itself (`LEAD_FAILS_MAX`), and one that
+  MAY have been typed is never repeated.
+- **A session keeps its place in the run across ids.** A limit reset or a relaunch emits `superseded`, and
+  `followSuperseded` moves the run's settled rows to the new id; without it a restart orphaned the lead.
+- **A note never quotes a target.** Another agent's words typed as a prompt would read as the person's; the
+  lead gets them only as the result of its own `curl`.
+- **The route** answers the run's own lead, by session id. That stops a target steering its siblings by
+  mistake and is not a boundary: a local process can name any id, and could already post to any session.
+  Words are typed as they are, so control characters and a leading `!` (claude's shell line, no permission
+  box) or `/` are refused. Words are refused for a target mid-turn (its end wakes the lead), a box needs the id that was read, and
+  `gateAnswer` keeps every refusal but the per-session switch (`FANOUT_LEAD_ANSWERER`).
+- **Pushes.** `covers()` is true for a turn the RUN caused while the lead can hear of it: it got its brief,
+  sits at no question or wall, its last note landed and notes are left; then the target's *Turn finished* / *Needs your decision* push is the lead's to pass on.
+  A box still pushes: many are the person's alone.
+
+Tests: `packages/host/test/fanoutlead.test.mjs`, `packages/shared/test/fanoutlead.test.mjs`,
+`scripts/e2e-fanoutlead.mjs` (a real host with hooks).
 
 ### `intents/`
 

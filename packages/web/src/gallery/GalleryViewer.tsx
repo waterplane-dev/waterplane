@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useViewerFlag } from "../sdk/useViewerFlag";
-import { Check, ChevronLeft, CloudOff, FileQuestion, Pencil, Smartphone, X } from "lucide-react";
+import { ChevronLeft, CloudOff, FileQuestion, Pencil, Smartphone, X } from "lucide-react";
 import { track } from "../usage";
-import { api, copyText } from "../api";
+import { api } from "../api";
 import { ZoomableImage } from "../ZoomableImage";
 import { Markdown } from "../Markdown";
 import { Empty } from "../Empty";
@@ -13,12 +13,12 @@ import { startDownload } from "../download";
 import { PREVIEW_MAX, fileTimesText, fmtCreated } from "./galleryTypes";
 import type { GalleryModel } from "./useGallery";
 import { SessionPickButtons, SessionPickList } from "./GallerySessionPick";
-import { Button } from "../kit/Button";
+import { Button, CopyButton } from "../kit";
 
 /** The open file: image / video / document / pdf / audio body, its path lines and the action bar. */
 export function GalleryViewer({ m }: { m: GalleryModel }) {
   const { open, closeDoc, repoOf, localUrl, fullRes, mediaSrc, fileSrc, imgs, nav, setDocRaw, docRaw, doc, docErr, docCachedAt,
-    htmlLive, pullOf, dlTarget, files, showFile, openIdx, copied, copy, canFullRes, setFullRes, urlFor, setMarkTick,
+    htmlLive, pullOf, dlTarget, files, showFile, openIdx, canFullRes, setFullRes, urlFor, setMarkTick,
     isInboxFile, del, note } = m;
   const { onAnnotate, onInsertPath, onClose } = m.props;
   const [picking, setPicking] = useState<string | null>(null); // the *to session* list, for THIS file only
@@ -61,7 +61,7 @@ export function GalleryViewer({ m }: { m: GalleryModel }) {
                         : !doc || doc.path !== open.relPath
                           ? <Empty>Loading…</Empty>
                           : isMarkdown(open.relPath) && !docRaw
-                            ? <div className="viewer-doc-body"><Markdown src={doc.text} q="" onCopy={(t) => copyText(t)}
+                            ? <div className="viewer-doc-body"><Markdown src={doc.text} q=""
                               files={{
                                 // A report in the outbox routinely points at the screenshots
                                 // next to it — render those inline instead of as dead text.
@@ -122,7 +122,7 @@ export function GalleryViewer({ m }: { m: GalleryModel }) {
             )}
             <div className="sheet-actions">
               <Button onClick={() => closeDoc()}><ChevronLeft size={16} /> back</Button>
-              <Button onClick={() => copy(open.relPath)}>{copied === open.relPath ? <><Check size={16} /> copied</> : "copy path"}</Button>
+              <CopyButton key={open.relPath} text={open.relPath} label="copy path" icon={null} />
               {canFullRes(open) && !fullRes && !localUrl && (
                 <Button data-hint="gallery.fullres" title="load the original file instead of the screen-sized copy" onClick={() => { track("action:gallery.fullres"); setFullRes(true); }}>
                   full res{open.size ? ` (${Math.round(open.size / 1024)} KB)` : ""}

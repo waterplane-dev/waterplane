@@ -14,7 +14,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bareFileRef, docImageRef, docLinkTarget, dropFileRef, headingSlug, linkedImages, parseFileRef, refsIn, stripHtmlComments, wholeFileRef } from "./fileRefs.ts";
+import { bareFileRef, docImageRef, docLinkTarget, dropFileRef, headingSlug, linkedImages, parseFileRef, refsIn, splitNames, stripHtmlComments, wholeFileRef } from "./fileRefs.ts";
 
 const OUTBOX = [
   ".claude/outbox/boulder-10-flow.gif",
@@ -148,4 +148,13 @@ test("headingSlug matches GitHub's anchors for this README's headings", () => {
   assert.equal(headingSlug("Your own buttons: plugins"), "your-own-buttons-plugins");
   assert.equal(headingSlug("Repo health, so the vibe coding stays maintainable"), "repo-health-so-the-vibe-coding-stays-maintainable");
   assert.equal(headingSlug("The `npm run` [build](x.md) **step**"), "the-npm-run-build-step");
+});
+
+test("a known name is cut out of a line only as a whole word (R-automation-080)", () => {
+  const hits = (s, names = ["trading", "waterplane-plugin-codex", "waterplane"]) => splitNames(s, names).filter((p) => p.name).map((p) => p.name);
+  assert.deepEqual(hits("waterplane-plugin-codex is finished, trading: open."), ["waterplane-plugin-codex", "trading"]);
+  assert.deepEqual(hits("trading. Then (trading)"), ["trading", "trading"], "sentence punctuation is no part of a name");
+  assert.deepEqual(hits("trading-peer /dev/trading/x trading.md xtrading trading2 @trading"), []);
+  assert.equal(splitNames("a trading b", ["trading"]).map((p) => p.text).join(""), "a trading b", "no letter is lost");
+  assert.deepEqual(splitNames("plain", []), [{ text: "plain" }]);
 });

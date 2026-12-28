@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { updatesDue } from "@waterplane/shared";
 import {
   applyRunning, availableRows, bannerView, checkedWords, nextCheckWords, cutRows, cutWords, dueCount, installConfirm, installedRows, parseUrlInput,
-  receiptDue, receiptWords, resultView, selfSwapped, untaggedWords, rollbackConfirm, selfConfirm, selfView, shQuote, sourceWords, updatePluginConfirm, urlConfirm,
+  receiptDue, receiptWords, resultView, selfSwapped, untaggedWords, rollbackConfirm, selfConfirm, selfView, shQuote, sourceWords, updatePluginConfirm, urlConfirm, waitingView,
 } from "./logic.ts";
 
 const inst = (id, ref, over = {}) => ({ id, version: "1.0.0", source: "manager", ref, commit: "a", dir: "/d/" + id, ...over });
@@ -109,6 +109,8 @@ test("self view: npm gets the button with its caveat and the hand command; a che
   assert.deepEqual([c.headline, c.showUpdate, c.to], ["0.1.4 · 3 new commits on origin/main", true, "3 new commits on origin/main"]);
   const caught = status({ self: self({ mode: "checkout", latest: "0.1.9", rollbackTo: undefined, behind: 0, upstream: "origin/main" }) });
   assert.deepEqual([selfView(caught.self, caught).showUpdate, selfView(caught.self, caught).headline], [false, "0.1.4 · up to date"], "a newer release alone never makes a checkout due");
+  const unread = { ...caught, self: { ...caught.self, behind: undefined } };
+  assert.equal(selfView(unread.self, unread).headline, "0.1.4", "its branch was not read, so it does not claim to be up to date");
 });
 
 test("confirm texts", () => {
@@ -225,4 +227,39 @@ test("a pending apply stops claiming to run after a while (a restart eats the an
   assert.equal(applyRunning({ pending: true, at: 1000 }, 1000 + 4 * 60_000), false);
   assert.equal(applyRunning({ pending: false }, 2000), false);
   assert.equal(applyRunning(undefined, 2000), false);
+});
+
+const DAY = 86_400_000;
+const when = (ts) => `day ${ts / DAY}`;
+const waits = (over = {}) => ({ id: "0.1.6", latest: "0.1.6", seenAt: 3 * DAY, readyAt: 10 * DAY, ...over });
+
+test("R-updates-020 a version that waits: no count, no banner, no update button, never 'up to date'; its line says until when, its button names it", () => {
+  const held = status({ wait: { days: 7 }, catalog: [entry("gemini", { installed: inst("gemini", "v1.0.0"), waiting: { id: "v1.1.0@a", latest: "v1.1.0", readyAt: 9 * DAY } })],
+    self: self({ latest: undefined, waiting: waits() }) });
+  assert.equal(dueCount(held), 0);
+  assert.equal(bannerView(held, "").show, false);
+  const v = selfView(held.self, held);
+  assert.deepEqual([v.showUpdate, v.headline, v.command], [false, "0.1.4", null]);
+  assert.deepEqual(waitingView(waits(), { days: 7, named: true, when }), { line: "0.1.6: waiting until day 10.", button: "update to 0.1.6 now" });
+  const older = status({ self: self({ latest: "0.1.5", waiting: waits() }), catalog: [] });
+  assert.equal(selfView(older.self, older).headline, "0.1.4 → 0.1.5", "the one that has waited is offered as ever");
+});
+
+test("a version that waits, in commits, and one the desktop has not counted or cannot name yet", () => {
+  const commits = waits({ id: "c", latest: "31 new commits on origin/main", nextAt: 8 * DAY });
+  assert.deepEqual(waitingView(commits, { days: 7, named: false, when }),
+    { line: "31 new commits on origin/main: some are offered on day 8, all of them on day 10.", button: "update to the newest now" });
+  assert.equal(waitingView(waits({ nextAt: 8 * DAY }), { days: 7, named: true, when }).line, "0.1.6: waiting until day 10. The version before it is offered on day 8.");
+  assert.deepEqual(waitingView({ latest: "0.1.6" }, { days: 7, named: true, when }), { line: "0.1.6: its 7 days start with the next check.", button: null });
+  assert.equal(waitingView({ id: "0.1.6", latest: "0.1.6" }, { days: 7, named: true, when }).button, "update to 0.1.6 now");
+});
+
+test("taking a version early says what is skipped, for every kind; an ordinary update says nothing about it", () => {
+  const skip = /It skips the 7 days a new version waits here, so a problem with it may not have been noticed yet\./;
+  for (const mode of ["tarball", "npm", "checkout"]) {
+    assert.match(selfConfirm({ desktop: "studio", current: "0.1.4", to: "0.1.6", mode, skipDays: 7 }), skip);
+    assert.doesNotMatch(selfConfirm({ desktop: "studio", current: "0.1.4", to: "0.1.6", mode }), /skips/);
+  }
+  assert.match(updatePluginConfirm({ name: "g", from: "v1", to: "v2", desktop: "d", fromOrg: true, skipDays: 7 }), skip);
+  assert.doesNotMatch(updatePluginConfirm({ name: "g", from: "v1", to: "v2", desktop: "d", fromOrg: true }), /skips/);
 });

@@ -381,10 +381,29 @@ export function stripSessionIds(path, text) {
 }
 
 /**
+ * The allow-list as the snapshot publishes it: without the blocks from `# private:begin` to
+ * `# private:end`, whose lines name what is left out. Classify with the FULL text, always; this one is
+ * only written out. A block that is not closed, or closed twice, throws: guessing where it ends could
+ * publish the names it holds.
+ */
+export function publicAllowlist(text) {
+  const out = [];
+  let inside = false;
+  for (const line of text.split("\n")) {
+    const mark = /^#\s*private:(begin|end)\s*$/.exec(line.trim())?.[1];
+    if (!mark) { if (!inside) out.push(line); continue; }
+    if ((mark === "begin") === inside) throw new Error(`public-allowlist: a private:${mark} without its pair`);
+    inside = !inside;
+  }
+  if (inside) throw new Error("public-allowlist: a private:begin that is never closed");
+  return out.join("\n");
+}
+
+/**
  * ESLint's bulk-suppressions file (`eslint-suppressions.json`, the ratchet over the regexp ReDoS
  * rules) keyed by file path, cut to the paths the snapshot publishes. An entry for a file that is
- * not there would not break the public lint (ESLint ignores it), but its KEY names a private file —
- * the vault extension's among them. Returns the new text (ESLint's own 2-space format, no trailing
+ * not there would not break the public lint (ESLint ignores it), but its KEY names a private file.
+ * Returns the new text (ESLint's own 2-space format, no trailing
  * newline) and the number of entries dropped.
  */
 export function publicSuppressions(text, isPublic) {

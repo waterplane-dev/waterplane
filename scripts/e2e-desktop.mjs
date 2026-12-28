@@ -8,7 +8,8 @@
 // picture (a new key, a status with the new width); a crop change brings a key; input is dropped
 // with control off and reaches the helper (as a dry-input line) once control is on; Auto reports its
 // pick; close stops the helper process. Prints kbit/s and fps measured over the real helper.
-// SKIPs (exit 0, saying why) when this is not a Mac or there is no swiftc.
+// Runs on macOS (the Swift helper) and on Linux (the Python one); SKIPs (exit 0, saying why) elsewhere,
+// without swiftc, and on a Linux without GStreamer's bindings or an H.264 encoder.
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,10 +19,17 @@ import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 import { decodeStreamFrame, STREAM_FLAG_DROPPABLE, STREAM_FLAG_KEY } from "../packages/shared/dist/index.js";
+import { detectDesktopOs } from "../packages/host/dist/extensions/desktop/host/knobs.mjs";
 
-if (process.platform !== "darwin") { console.log("SKIP: e2e-desktop needs macOS (the helper is Swift on ScreenCaptureKit)"); process.exit(0); }
-if (spawnSync("xcrun", ["--sdk", "macosx", "--find", "swiftc"], { stdio: "ignore" }).status !== 0) {
-  console.log("SKIP: e2e-desktop needs swiftc (xcode-select --install)"); process.exit(0);
+const skip = (why) => { console.log(`SKIP: e2e-desktop needs ${why}`); process.exit(0); };
+const MAC = process.platform === "darwin";
+if (!MAC && detectDesktopOs() !== "linux") skip("macOS, or Linux outside WSL");
+if (MAC && spawnSync("xcrun", ["--sdk", "macosx", "--find", "swiftc"], { stdio: "ignore" }).status !== 0) skip("swiftc (xcode-select --install)");
+if (!MAC) {
+  const gst = "import gi; gi.require_version('Gst', '1.0'); from gi.repository import Gst; Gst.init(None); import sys; sys.exit(0 if any(Gst.ElementFactory.find(e) for e in ('x264enc', 'vah264enc', 'vah264lpenc', 'openh264enc')) else 4)";
+  const r = spawnSync("/usr/bin/python3", ["-I", "-c", gst], { stdio: "ignore" }).status;
+  if (r === 4) skip("an H.264 encoder (gstreamer1.0-plugins-ugly)");
+  if (r !== 0) skip("GStreamer for Python (python3-gi, gir1.2-gstreamer-1.0)");
 }
 
 const PORT = 8963;
@@ -111,10 +119,11 @@ bootWait(PORT, 300, async () => {
     // ── the probe builds the helper, then answers ──
     const t0 = Date.now();
     let probe = await call(a, "probe");
-    check(probe?.ok && probe.result.available === false && /being built/.test(probe.result.reason ?? ""), `the first probe starts the build and says so (got ${JSON.stringify(probe?.result ?? probe)})`);
+    if (MAC) check(probe?.ok && probe.result.available === false && /being built/.test(probe.result.reason ?? ""), `the first probe starts the build and says so (got ${JSON.stringify(probe?.result ?? probe)})`);
+    else check(probe?.ok && probe.result.available === true, `the first probe builds the helper and answers at once (got ${JSON.stringify(probe?.result ?? probe)})`);
     while (Date.now() - t0 < 180_000 && !(probe?.ok && probe.result.available)) { await sleep(1000); probe = await call(a, "probe"); }
     const buildS = ((Date.now() - t0) / 1000).toFixed(1);
-    check(probe?.ok && probe.result.available === true && probe.result.displays.length >= 1, `the probe answers once wp-desktop is built (${buildS} s; got ${JSON.stringify(probe?.result ?? probe)})`);
+    check(probe?.ok && probe.result.available === true && (!MAC || probe.result.displays.length >= 1), `the probe answers once wp-desktop is built (${buildS} s; got ${JSON.stringify(probe?.result ?? probe)})`);
     check(existsSync(join(STATE, "bin", "wp-desktop")) && existsSync(join(STATE, "bin", "wp-desktop.srchash")), "built into <state dir>/bin/wp-desktop with its .srchash");
     check(probe?.result?.screenRecording === false, "synthetic mode probes with --no-capture: Screen Recording reads as not granted");
     check(probe?.result?.controlEnabled === false, "control starts off");

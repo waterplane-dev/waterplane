@@ -45,10 +45,12 @@ export function AsxSlotCards({ m }: { m: AssessModel }) {
                 <div className="q-head"><Scale size={14} /><span className="bl-group-title">{c.sentence}</span></div>
                 {c.rows.map((r) => {
                   const item = itemsById.get(r.id);
+                  // The run's own rows are a snapshot; the live backlog says whether it is archived by now.
+                  const archived = !!p.backlog?.some((i) => i.id === r.id && i.archived);
                   return (
                     <div key={r.id} className="act-row">
                       <div className="act-body">
-                        <span className="act-head"><span className="act-when mono">{r.id}</span></span>
+                        <span className="act-head"><span className="act-when mono">{r.id}</span>{archived ? <span className="act-when">archived</span> : null}</span>
                         <Words row={r} m={m} />
                         {p.online || (item && p.onOpenItem) ? (
                           <div className="act-acts">
@@ -58,13 +60,13 @@ export function AsxSlotCards({ m }: { m: AssessModel }) {
                                 <ExternalLink size={ICON} /> open
                               </Button>
                             ) : null}
-                            {p.online && p.onEditItem ? (
+                            {p.online && p.onEditItem && !archived ? (
                               <Button title="change its words or its time — the send sheet, with this row in it"
                                 onClick={() => { track("action:assess.conflict.edit"); p.onEditItem?.(r.id); }}>
                                 <Pencil size={ICON} /> edit
                               </Button>
                             ) : null}
-                            {p.online && p.onDropItem ? (
+                            {p.online && p.onDropItem && !archived ? (
                               <ConfirmButton confirm={CONFLICT_DROP_CONFIRM} title={CONFLICT_DROP_TITLE}
                                 onConfirm={() => { track("action:assess.conflict.drop"); p.onDropItem?.(r.id); }}>
                                 <X size={ICON} /> {CONFLICT_DROP_LABEL}

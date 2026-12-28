@@ -216,6 +216,8 @@ public class ShellPullService extends Service {
          *  only way to ask afterwards whether THIS build is the one now
          *  installed. 0 = unread, never a version. */
         long pkgCode;
+        /** Android's dialog is shown for every install of it ({@link Installs#asksEveryTime}): the page draws no switch. */
+        boolean pkgAsks;
         /** "" | queued | installing | asked | installed | failed. `asked` is the
          *  system installer waiting for a tap, which is not a failure and must
          *  never be worded as one. */
@@ -296,6 +298,7 @@ public class ShellPullService extends Service {
             o.put("pkgLabel", pkgLabel);
             o.put("pkgVersion", pkgVersion);
             o.put("pkgCode", pkgCode);
+            if (pkgAsks) o.put("pkgAsks", true);
             o.put("install", install);
             o.put("installError", installError);
             o.put("installedAt", installedAt);
@@ -342,6 +345,7 @@ public class ShellPullService extends Service {
             it.pkgLabel = o.optString("pkgLabel", "");
             it.pkgVersion = o.optString("pkgVersion", "");
             it.pkgCode = o.optLong("pkgCode", 0);
+            it.pkgAsks = o.optBoolean("pkgAsks", false);
             it.install = o.optString("install", "");
             it.installError = o.optString("installError", "");
             it.installedAt = o.optLong("installedAt", 0);
@@ -989,11 +993,13 @@ public class ShellPullService extends Service {
         if (!Installs.isApk(it.name, it.mime)) return;
         Installs.Info info = Installs.read(this, binOf(this, id));
         if (info == null) return;
+        boolean asks = Installs.asksEveryTime(this, info);
         patch(id, r -> {
             r.pkg = info.pkg;
             r.pkgLabel = info.label;
             r.pkgVersion = info.version.isEmpty() ? String.valueOf(info.code) : info.version;
             r.pkgCode = info.code;
+            r.pkgAsks = asks;
         });
     }
 
@@ -1042,7 +1048,7 @@ public class ShellPullService extends Service {
             });
             return;
         }
-        if (!asked && !Installs.mayAutoInstall(this, info)) { unstage(this, id); return; }
+        if (!asked && (Installs.tapOnly(it.url) || !Installs.mayAutoInstall(this, info))) { unstage(this, id); return; }
         // A silent install is only ever possible for an UPDATE, and only with a
         // consent: the person's tap on Install (a second "Update?" after it was
         // the same question twice), or the package on the list for the

@@ -32,7 +32,11 @@ oracle that used to live in `features/oracle` is now such a plugin.
   (`core/Banners.tsx`) is shown for a due waterplane update and only opens the sheet. Every apply asks
   (`askConfirm`) and goes live once with `ackId = reqId`, never queued or retried; `updates.result` is shown
   verbatim; `self.lastResult` is said once (`LS.updatesReceiptSeen`). Switch `updates-auto` writes the synced
-  `updates.autoCheck`. Wire: `updates.get|check|apply` out, `updates.status|result` in.
+  `updates.autoCheck`. **A version that waits** (`UpdatesStatus.wait`, `waiting` on a row; R-updates-020) is no
+  update: no count, no banner, no plain update button. `WaitSwitch` stands above the rows (absent on an older
+  host) and `WaitingLine` under a row says until when, with the button that takes it early: it sends the `id`
+  on screen as `early`, and its confirm says the wait is skipped (`selfConfirm`/`updatePluginConfirm` `skipDays`).
+  Wire: `updates.get|check|wait|apply` out, `updates.status|result` in.
 - `DecisionLogSheet.tsx`: overlay `decisions` (not persisted) — limit rows and plugin rows, a
   source filter that says "n of N", archive/delete/archive-all.
 - wire frames in: `plugin.list`, `plugin.actionResult`, `plugin.error`, `decisions.log`. Out:

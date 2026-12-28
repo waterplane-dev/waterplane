@@ -11,6 +11,7 @@ import { askOnLinkBack, dictateFallbackWhy, MIC_REFUSED_BY_FRAME, frameAllowsMic
 import { CAP_WARN_SECONDS, captureStall, clock, stallToast } from "./dictateWatch";
 import { appendedSince, type ArmedSend } from "./dictateHold";
 import { shellInterface } from "./shellBridge";
+import { claimMic } from "./core/mic";
 
 /**
  * Push-to-talk dictation, with two engines and one button.
@@ -144,6 +145,32 @@ interface Capture {
    *  two clocks (`dictateWatch.ts`). */
   openedAt: number;
   lastFrameAt: number;
+  /** Gives back this capture's claim on "a microphone is open" (`core/mic.ts`). */
+  freeMic: () => void;
+}
+
+/**
+ * The microphone, from the ask to the capture graph. The claim (`core/mic.ts`) is taken before the phone is asked, so a
+ * voice reading aloud is quiet by the time it opens, and given back by `closeCapture` or, when nothing came of it, here.
+ */
+async function openCapture(): Promise<Capture> {
+  const freeMic = claimMic();
+  let stream: MediaStream | null = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    return await captureFrom(stream, freeMic);
+  } catch (e) {
+    // A graph that could not be built would leave the microphone open with nobody to stop it.
+    if (stream) stopTracks(stream);
+    freeMic();
+    throw e;
+  }
+}
+
+function stopTracks(stream: MediaStream) {
+  for (const t of stream.getTracks()) { try { t.stop(); } catch { /* already stopped */ } }
 }
 
 /**
@@ -161,15 +188,12 @@ interface Capture {
  * and a second thing that can be blocked. This runs at 16 kHz mono, where the
  * main-thread cost of a 4096-frame callback is nothing.
  */
-async function openCapture(): Promise<Capture> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+async function captureFrom(stream: MediaStream, freeMic: () => void): Promise<Capture> {
   const ctx = new AudioContext({ sampleRate: DICTATE_RATE });
   if (ctx.state === "suspended") await ctx.resume();
   const source = ctx.createMediaStreamSource(stream);
   const node = ctx.createScriptProcessor(4096, 1, 1);
-  const cap: Capture = { ctx, stream, node, chunks: [], frames: 0, openedAt: Date.now(), lastFrameAt: Date.now() };
+  const cap: Capture = { ctx, stream, node, chunks: [], frames: 0, openedAt: Date.now(), lastFrameAt: Date.now(), freeMic };
   node.onaudioprocess = (e) => {
     // `getChannelData` hands back a view onto a buffer the graph reuses, so a
     // copy is not an optimisation to skip — without it every chunk ends up
@@ -190,7 +214,8 @@ async function openCapture(): Promise<Capture> {
 
 function closeCapture(cap: Capture) {
   try { cap.node.onaudioprocess = null; cap.node.disconnect(); } catch { /* already torn down */ }
-  for (const t of cap.stream.getTracks()) { try { t.stop(); } catch { /* already stopped */ } }
+  stopTracks(cap.stream);
+  cap.freeMic();
   void cap.ctx.close().catch(() => {});
 }
 
@@ -325,7 +350,14 @@ export function useVoice(box: VoiceBox): Voice {
   const [fallback, setFallback] = useState<string | null>(() =>
     dictateFallbackWhy({ secure: typeof window !== "undefined" && window.isSecureContext, canRecord: canRecord() }));
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  /** The browser recogniser's claim on "a microphone is open" (`core/mic.ts`); the host engine's is on its capture. */
+  const recMicRef = useRef<() => void>(() => {});
   const capRef = useRef<Capture | null>(null);
+  /** The phone is being asked for the microphone: a second tap before it answers would open a second one, and only the
+   *  last is ever stopped. */
+  const askingRef = useRef(0);
+  /** The component went away, so a microphone that opens now has nobody to stop it. */
+  const goneRef = useRef(false);
   /** The watchdog's interval: the clock, the stall check and the cap. */
   const stopAtRef = useRef<number | null>(null);
   const startedRef = useRef(0);
@@ -390,6 +422,7 @@ export function useVoice(box: VoiceBox): Voice {
   settleRef.current = settle;
 
   useEffect(() => {
+    goneRef.current = false;
     let live = true;
     let isHost = false;
     const ask = () => {
@@ -409,11 +442,13 @@ export function useVoice(box: VoiceBox): Voice {
     const off = subscribeDictations(() => { setHold(dictationState()); settleRef.current(); });
     return () => {
       live = false;
+      goneRef.current = true;
       offLink();
       statusWatchers.delete(ask);
       off();
       meantStopRef.current = true;
       recRef.current?.stop();
+      recMicRef.current();
       if (capRef.current) { closeCapture(capRef.current); capRef.current = null; }
       if (stopAtRef.current) window.clearInterval(stopAtRef.current);
       releaseWake();
@@ -427,6 +462,12 @@ export function useVoice(box: VoiceBox): Voice {
   }, []);
 
   async function startHost() {
+    if (askingRef.current) {
+      // A double tap says nothing. Firefox keeps a question that was clicked away open, so this can also last.
+      if (Date.now() - askingRef.current > 1500) showToast("the browser is still asking whether this app may use the microphone");
+      return;
+    }
+    askingRef.current = Date.now();
     let cap: Capture;
     try {
       cap = await openCapture();
@@ -441,7 +482,8 @@ export function useVoice(box: VoiceBox): Voice {
       setListening(false);
       releaseWake();
       return;
-    }
+    } finally { askingRef.current = 0; }
+    if (goneRef.current) { closeCapture(cap); return; }
     capRef.current = cap;
     startedRef.current = Date.now();
     setHeard(0);
@@ -475,7 +517,9 @@ export function useVoice(box: VoiceBox): Voice {
       }
       if (seconds >= DICTATE_MAX_SECONDS) {
         buzz();
-        void stopHost({ rollOver: true }).then(() => startHost());
+        // One dictation to the person, so no "microphone closed" between its two clips.
+        const between = claimMic();
+        void stopHost({ rollOver: true }).then(() => startHost()).finally(between);
       }
     }, 500);
   }
@@ -542,6 +586,8 @@ export function useVoice(box: VoiceBox): Voice {
     const Ctor = getCtor();
     if (!Ctor) return;
     const rec = new Ctor();
+    const freeMic = claimMic();
+    recMicRef.current = freeMic;
     // Web Speech has no auto-detect, so `auto` here can only be the device's
     // own language — `speechLang` is that one question, answered in one place.
     rec.lang = speechLang();
@@ -585,6 +631,7 @@ export function useVoice(box: VoiceBox): Voice {
     // quietly going back to idle mid-sentence. `no-speech` and an abort are
     // ordinary endings and are not worth a sentence.
     rec.onerror = (e: any) => {
+      freeMic();
       setListening(false);
       const why = e?.error;
       if (why && why !== "no-speech" && why !== "aborted") {
@@ -594,6 +641,7 @@ export function useVoice(box: VoiceBox): Voice {
       }
     };
     rec.onend = () => {
+      freeMic();
       setListening(false);
       if (stopAtRef.current) { window.clearInterval(stopAtRef.current); stopAtRef.current = null; }
       releaseWake();
@@ -611,7 +659,7 @@ export function useVoice(box: VoiceBox): Voice {
     // Said once per page, at the first recording that uses it: the pill beside
     // the mic carries it afterwards, and a toast on every tap is noise.
     if (fallback && !fallbackSaid) { fallbackSaid = true; showToast(fallback); }
-    rec.start();
+    try { rec.start(); } catch (e) { freeMic(); throw e; }
     startedRef.current = Date.now();
     setHeard(0);
     setListening(true);
@@ -670,6 +718,7 @@ export function useVoice(box: VoiceBox): Voice {
     rec.onresult = null;
     rec.onend = null;
     try { rec.abort(); } catch { /* already ended */ }
+    recMicRef.current();
     // `onend` is not relied on: some WebViews fire no `end` after an abort.
     setListening(false);
     if (stopAtRef.current) { window.clearInterval(stopAtRef.current); stopAtRef.current = null; }

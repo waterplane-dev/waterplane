@@ -11,14 +11,13 @@
  */
 import { dateText } from "../../dateFmt";
 import { useState } from "react";
-import { BarChart3, Copy, Loader2, RotateCcw } from "lucide-react";
+import { BarChart3, Loader2, RotateCcw } from "lucide-react";
 import { BRAND, stateRel, type UiUsageDoc } from "@waterplane/shared";
 import { fetchUsage, resetUsage } from "../../usage";
-import { copyText } from "../../api";
 import { ago } from "../../format";
 import { SheetHead } from "../../Sheet";
 import { useRemoteResource } from "../../useRemoteResource";
-import { Button, Row, RowTitle, Hint, useOfflineGate } from "../../kit";
+import { Button, Row, RowTitle, Hint, useOfflineGate, CopyButton } from "../../kit";
 import { Empty } from "../../Empty";
 import { StoreLossLine } from "../../StoreLossLine";
 import { lossHidesFigures, neverUsedHeading } from "../../storeLoss";
@@ -55,7 +54,7 @@ export function UsageSheet({ knownIds, onClose, onToast, onOpenStorage }: Props)
   const unused = rows.filter((r) => r.count === 0);
   const total = used.reduce((n, r) => n + r.count, 0);
 
-  function report() {
+  function report(): string {
     const since = doc?.since ? dateText(doc.since) : "?";
     const lines = [
       `# ${BRAND.name} feature usage (since ${since}, ${total} interactions)`,
@@ -66,8 +65,7 @@ export function UsageSheet({ knownIds, onClose, onToast, onOpenStorage }: Props)
       lossHidesFigures(doc?.loss) ? "## No count since the record was lost (not the same as never used)" : "## Never used",
       ...unused.map((r) => `- \`${r.id}\``),
     ];
-    void copyText(lines.join("\n"));
-    onToast("usage report copied");
+    return lines.join("\n");
   }
 
   return (
@@ -82,12 +80,12 @@ export function UsageSheet({ knownIds, onClose, onToast, onOpenStorage }: Props)
           {doc?.since ? ` Since ${dateText(doc.since)}.` : ""} {total} interactions across {used.length} features.
         </Hint>
         <Row style={{ gap: 6 }}>
-          <Button onClick={report}><Copy size={ICON} /> copy report</Button>
+          <CopyButton text={report} label="copy report" icon={ICON} />
           <Button onClick={load}>refresh</Button>
           <div className="spacer" />
           <Button
             className={armed ? "danger" : ""}
-            onClick={() => { if (!armed) { setArmed(true); return; } gate.guard("reset the counts", () => { void resetUsage().then(() => { setArmed(false); load(); }); })(); }}
+            onClick={() => { if (!armed) { setArmed(true); return; } gate.guard("reset the counts", () => { void resetUsage().then(load, (e) => onToast(`not reset on the desktop: ${e instanceof Error ? e.message : String(e)}`)).finally(() => setArmed(false)); })(); }}
           ><RotateCcw size={ICON} /> {armed ? "tap to confirm" : "reset"}</Button>
         </Row>
       </div>

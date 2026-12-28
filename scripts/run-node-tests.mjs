@@ -17,15 +17,15 @@
 // never off the spec text. A failed `todo` is not a failure. A failure no file is named for (the
 // runner itself) is a break.
 //
-// The vault's tests, when the globs include them, run as a SECOND `node --test` after the rest,
-// with `NODE_V8_COVERAGE` set: `tools/vaultcoverage.mjs` folds what they executed into the
-// `vaultHostUncovered` reading's cache (its header says when it does not). Imported only when the
-// tool is in the tree — the public snapshot has neither it nor the vault.
+// The files a coverage reading measures (`tools/*coverage.mjs`, one extension's), when the globs include
+// them, run as a SECOND `node --test` after the rest, with `NODE_V8_COVERAGE` set: the tool folds what they
+// executed into the reading's cache (its header says when it does not). Imported only when it is in the
+// tree: the public snapshot has none.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { SLUG } from "./lib-brand.mjs";
 
 const globs = process.argv.slice(2);
@@ -64,16 +64,17 @@ function run(files, { echo, env }, n) {
 
 const rel = (f) => { const r = relative(REPO, f); return r && !r.startsWith("..") ? r : f; };
 
-const VC = existsSync(join(REPO, "tools/vaultcoverage.mjs")) ? await import("../tools/vaultcoverage.mjs").catch(() => null) : null;
+const covTool = globSync("tools/*coverage.mjs", { cwd: REPO })[0];
+const VC = covTool ? await import(pathToFileURL(join(REPO, covTool)).href).catch(() => null) : null;
 const measuredFiles = VC ? new Set(globSync(VC.UNIT_GLOB, { cwd: REPO })) : new Set();
 const asked = measuredFiles.size ? [...new Set(globs.flatMap((g) => globSync(g, { cwd: REPO })))] : [];
 const measuredAsked = asked.filter((f) => measuredFiles.has(f));
-// Only a run of EVERY vault test file is a unit half; a few files alone would stamp a partial one.
+// Only a run of EVERY measured test file is a unit half; a few files alone would stamp a partial one.
 const cov = measuredFiles.size && measuredAsked.length === measuredFiles.size ? VC.coverageEnv(REPO) : null;
 const covEnv = (file) => (cov && measuredFiles.has(rel(file)) ? cov : undefined);
 
 let measuredCode = 0, measuredNamed = true;
-/** The whole first run: as asked, or the rest then the vault's files under coverage. */
+/** The whole first run: as asked, or the rest then the measured files under coverage. */
 async function firstRun() {
   if (!cov) return run(globs, { echo: true }, 0);
   const rest = asked.filter((f) => !measuredFiles.has(f));
@@ -83,7 +84,7 @@ async function firstRun() {
   measuredNamed = b.fails.length > 0 && b.fails.every((f) => f.file);
   return { code: a.code || b.code, fails: [...a.fails, ...b.fails], text: a.text + b.text };
 }
-/** Fold the vault half: failed when its own run failed and was not re-run, or a file of it failed alone too. */
+/** Fold the measured half: failed when its own run failed and was not re-run, or a file of it failed alone too. */
 const foldMeasured = (broken) => {
   if (!cov) return;
   const bad = measuredCode !== 0 && (broken === null || !measuredNamed || broken.some((f) => measuredFiles.has(rel(f))));

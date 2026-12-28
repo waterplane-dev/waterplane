@@ -4,17 +4,18 @@
  * and `@waterplane/shared`'s `pluginMaturity`; nothing here decides what counts as an update.
  */
 import { useState } from "react";
-import { Download, Loader2, RefreshCw, RotateCcw, SquareTerminal } from "lucide-react";
-import { BRAND, PLUGIN_MATURITIES, pluginMaturity } from "@waterplane/shared";
-import type { UpdatesStatus, UpdatesTarget } from "@waterplane/shared";
-import { copyText } from "../../api";
+import { Download, Hourglass, Loader2, RefreshCw, RotateCcw, SquareTerminal } from "lucide-react";
+import { BRAND, PLUGIN_MATURITIES, UPDATE_WAIT_DAYS, pluginMaturity, waitDays } from "@waterplane/shared";
+import type { UpdateWaiting, UpdatesStatus, UpdatesTarget } from "@waterplane/shared";
 import { core, useStore } from "../../sdk";
-import { Button, Explain, Hint, RowSub, Tag } from "../../kit";
-import { SetNote, SetWarn } from "../../SettingsKit";
+import { Button, Explain, Hint, RowSub, Tag, CopyButton } from "../../kit";
+import { SetNote, SetSwitch, SetWarn } from "../../SettingsKit";
+import { dayTimeText, useDateFmt } from "../../dateFmt";
 import { useNow } from "../../useNow";
-import { checkNow, installFromOrg, installFromUrl, restartDesktop, rollbackSelf, runInShell, updateSelf } from "./updatesActions";
+import { checkNow, installFromOrg, installFromUrl, restartDesktop, rollbackSelf, runInShell, setUpdateWait, updateSelf } from "./updatesActions";
+import type { Early } from "./updatesActions";
 import {
-  ORG, applyRunning, availableRows, checkedWords, nextCheckWords, parseUrlInput, resultView, selfSwapped, selfView, type AvailableRow,
+  ORG, applyRunning, availableRows, checkedWords, nextCheckWords, parseUrlInput, resultView, selfSwapped, selfView, waitingView, type AvailableRow,
 } from "./logic";
 import { applies, checking, targetKey } from "./store";
 
@@ -40,9 +41,35 @@ export function CheckedLine({ status }: { status: UpdatesStatus | null }) {
   );
 }
 
+/** This desktop's own switch, over every row below it. An older host cannot wait, so it is not drawn there. */
+export function WaitSwitch({ status }: { status: UpdatesStatus | null }) {
+  if (!status?.wait) return null;
+  const { days } = status.wait, on = days > 0;
+  return (
+    <SetSwitch label={`wait ${waitDays(days || UPDATE_WAIT_DAYS)} before new versions`} icon={Hourglass} on={on} onChange={() => setUpdateWait(on ? 0 : UPDATE_WAIT_DAYS)}
+      note="Gives a bad version time to be noticed first."
+      more="The days start when this desktop first sees a version, not on its release date. A waiting version's row says until when, and has a button to take it now. claude's own updates and first-time plugin installs do not wait.">
+      {on && !status.autoCheck && <SetWarn tone="plain">The daily check is off, so a new version's days only start when you tap check now.</SetWarn>}
+    </SetSwitch>
+  );
+}
+
+/** Under a row whose newest version still waits: until when, and the way to take it today. */
+export function WaitingLine({ w, days, named, take }: { w: UpdateWaiting; days: number; named: boolean; take: (early: Early) => void }) {
+  useDateFmt();
+  const v = waitingView(w, { days, named, when: dayTimeText });
+  return (
+    <>
+      <SetNote>{v.line}</SetNote>
+      {v.button && <div className="plugin-head"><Button onClick={() => take({ id: w.id!, days })}>{v.button}</Button></div>}
+    </>
+  );
+}
+
 /** What the last apply for one target answered, verbatim, plus what is left to do. */
 export function ApplyNote({ target }: { target: UpdatesTarget }) {
-  const a = useStore(applies)[targetKey(target)];
+  const all = useStore(applies);
+  const a = all[targetKey(target)], restart = all[targetKey({ kind: "restart" })];
   const now = useNow(30_000);
   if (!a) return null;
   if (applyRunning(a, now)) return <SetNote><Loader2 size={12} className="spin" /> working on the desktop…</SetNote>;
@@ -53,7 +80,12 @@ export function ApplyNote({ target }: { target: UpdatesTarget }) {
     <>
       <SetWarn tone={a.ok ? "plain" : "bad"}>{a.message}</SetWarn>
       {v.note && <SetNote>{v.note}</SetNote>}
-      {v.restartButton && <Button onClick={restartDesktop}>restart the desktop</Button>}
+      {v.restartButton && (restart && applyRunning(restart, now) ? <SetNote><Loader2 size={12} className="spin" /> restarting…</SetNote> : (
+        <>
+          {restart && <SetNote>{restart.pending ? "No answer to the restart yet. Its result shows here when the phone reconnects." : restart.message}</SetNote>}
+          {(!restart || restart.pending || !restart.ok) && <Button onClick={restartDesktop}>restart the desktop</Button>}
+        </>
+      ))}
     </>
   );
 }
@@ -144,6 +176,10 @@ export function SelfRow({ status }: { status: UpdatesStatus }) {
         {v.showRollback && s.rollbackTo && <Button title={`go back to ${s.rollbackTo}`} onClick={() => rollbackSelf(s.current, s.rollbackTo!, s.rollbackStateAt)}><RotateCcw size={14} /> roll back</Button>}
       </div>
       {notes && v.notes && <pre className="update-log">{v.notes}</pre>}
+      {s.waiting && status.wait && (
+        <WaitingLine w={s.waiting} days={status.wait.days} named={s.mode !== "checkout"}
+          take={(early) => updateSelf(s.current, s.mode === "checkout" ? "the newest commits" : s.waiting!.latest, s.mode, early)} />
+      )}
       {v.why && <SetNote>{v.why}</SetNote>}
       {v.caveat && <SetNote>{v.caveat}</SetNote>}
       {v.command && (
@@ -151,7 +187,7 @@ export function SelfRow({ status }: { status: UpdatesStatus }) {
           {/* The line with its `cd` into the checkout the RUNNING host is from: pasted in any folder, it updates that host,
               never another checkout (zenbook 2026-11-21: updated the wrong folder, the phone kept the old version). */}
           {v.showUpdate ? "Or by hand: " : ""}<code>{v.shellLine ?? v.command}</code>{" "}
-          <Button title="copy the command" onClick={() => void copyText(v.shellLine ?? v.command!)}>copy</Button>
+          <CopyButton title="copy the command" text={v.shellLine ?? v.command} label="copy" icon={14} />
           {v.shellLine && !core().launch.shellCant() && (
             <> <Button title="put the command in a desktop shell's prompt box — you tap Send" onClick={() => runInShell(v.shellLine!)}><SquareTerminal size={14} /> in shell</Button></>
           )}

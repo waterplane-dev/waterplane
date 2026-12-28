@@ -11,6 +11,8 @@ export { ViewTabs, type ViewTab } from "./ViewTabs";
 export { RadioRows, type RadioOption } from "./RadioRows";
 export { StaleHead } from "./StaleHead";
 export { Button, type ButtonProps } from "./Button";
+export { CopyButton, useCopied, type CopyButtonProps } from "./CopyButton";
+export { useBusy, useFlash, useSent, markSent } from "./tapState.ts";
 export { Hint, type HintProps } from "./Hint";
 export { Tag, type TagProps } from "./Tag";
 export { Row, RowTitle, RowSub, type RowProps } from "./Row";

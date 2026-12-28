@@ -81,8 +81,10 @@ export function fakeHold(maxHoldMs = 8000) {
  * @param {{dialogKeysThenTyped?:boolean}|false} [opts.supports]  `api.supports` (false/absent: member missing, as on an older host)
  * @param {string[]} [opts.omit]        members to DELETE, to emulate an older host (e.g. ["ruleAllows","rules","forgetRules"])
  * @param {object[]} [opts.repoApps]    what `repoApps()` answers (default [])
+ * @param {object[]} [opts.recentWork]  what `recentWork()` answers (default [])
  * @param {(req: {system: string, prompt: string, maxChars?: number}) => any} [opts.askModel]  what `askModel()` answers
  *                                      (default `{ ok:false, why }`: the fake has no model)
+ * @param {object} [opts.modelInfo]     what `modelInfo()` answers (default Claude's haiku)
  */
 export function fakeApi(opts = {}) {
   const manifest = opts.manifest ?? null;
@@ -91,7 +93,7 @@ export function fakeApi(opts = {}) {
   const calls = {
     backend: [], onHook: [], setStatus: [], onSettings: [], on: [], setBadge: [], decision: [], ruleAllows: [], bind: [], log: [],
     seedSettings: [], suggest: [], answer: [], meter: [], askModel: [], notify: [], notifyDone: [], notifyDoneExcept: [], revokeDevice: [], devicePaired: [], handle: [], push: [], handToAgent: [], route: [], stream: [],
-    offerFile: [], screenReader: [], storeReader: [], thermalReader: [], screenCapture: [], tile: [], usageProbe: [], setupCheck: [], setupFinding: [], setupFix: [], optIn: [], sessionOf: [],
+    offerFile: [], write: [], callPlugin: [], screenReader: [], storeReader: [], thermalReader: [], screenCapture: [], tile: [], usageProbe: [], setupCheck: [], setupFinding: [], setupFix: [], optIn: [], sessionOf: [],
   };
   const screens = new Map();
   const sessions = new Map();
@@ -150,6 +152,7 @@ export function fakeApi(opts = {}) {
       calls.askModel.push(req);
       return opts.askModel ? await opts.askModel(req) : { ok: false, why: "No model in the fake host." };
     },
+    modelInfo: () => opts.modelInfo ?? { by: "claude", model: "haiku" },
     notify: (n) => { calls.notify.push(n); },
     notifyDone: (tag) => { calls.notifyDone.push(tag); },
     notifyDoneExcept: (keep) => { calls.notifyDoneExcept.push([...keep]); },
@@ -186,6 +189,13 @@ export function fakeApi(opts = {}) {
     revokeDevice: (deviceId) => { calls.revokeDevice.push(deviceId); return { revoked: false, closedSockets: 0 }; },
     devicePaired: (deviceId) => { calls.devicePaired.push(deviceId); return false; },
     offerFile: (file, o) => { calls.offerFile.push({ file, opts: o }); return { path: `/api/plugin-file/${id}/fake`, size: 0, expiresAt: Date.now() + 60_000, withdraw() {} }; },
+    // 2.26, in-repo extensions only: on a real host these THROW for a plugin from outside it.
+    recentWork: async () => (opts.recentWork ?? []).map((w) => ({ ...w })),
+    sessionsNow: () => [],
+    lastAnswer: async () => null,
+    write: async (req) => { calls.write.push(req); return { ok: false, why: "No model in the fake host." }; },
+    writerInfo: () => ({ why: "No model in the fake host." }),
+    callPlugin: async (pluginId, method, args) => { calls.callPlugin.push({ pluginId, method, args }); return { ok: false, error: `no plugin "${pluginId}" is installed` }; },
     // ── test helpers, not part of the contract ──
     _calls: calls,
     _root: root,

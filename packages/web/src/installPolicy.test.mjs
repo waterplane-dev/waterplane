@@ -225,3 +225,12 @@ test("a signing-key conflict is never offered as a retry: it names the uninstall
   assert.equal(installVerbText("failed", err), "install after uninstalling the old copy");
   assert.equal(installVerbText("failed", "signatures do not match"), "install after uninstalling the old copy");
 });
+
+test("an app an extension handed over goes on only by a tap: no switch, and the list does not count", () => {
+  const r = row({ tapOnly: true }), listed = [r.pkg];
+  assert.equal(allowToggle(r, PHONE, []), null);
+  assert.equal(allowToggle(r, PHONE, listed), null);
+  assert.equal(isAllowed(r, listed), false);
+  assert.match(autoInstallText(r, PHONE, listed), /only when you tap install/);
+  assert.equal(installOffer(r, PHONE).verb, "install", "the tap itself stays");
+});

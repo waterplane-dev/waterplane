@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CloudDownload, Download, Loader2, Smartphone, TriangleAlert } from "lucide-react";
-import { api, copyText, isOffline } from "../api";
+import { api, isOffline } from "../api";
 import { track } from "../usage";
 import { isHtml, isImage } from "../docKind";
 import { artifactMark } from "../artifactMarks";
@@ -24,7 +24,6 @@ import { useGalleryPick } from "./useGalleryPick";
 export function useGallery(props: GalleryProps) {
   const { repoId, openFile, onClose } = props;
   const { open, showFile, refreshOpen, closeDoc } = useGalleryOpen({ openFile, onClose });
-  const [copied, setCopied] = useState<string | null>(null);
   // Transient confirmation for actions the app hands off and can no longer see —
   // a browser download is the case that matters: on a slow link the tap has no
   // visible effect at all until the browser's own UI catches up, so it reads as
@@ -192,16 +191,10 @@ export function useGallery(props: GalleryProps) {
   // Picking pictures to combine (`useGalleryPick`).
   const pick = useGalleryPick({ onCombine: props.onCombine, singleRepo: lst.singleRepo, files, repoOf, urlFor });
 
-  async function copy(p: string) {
-    const ok = await copyText(p);
-    setCopied(ok ? p : null);
-    setTimeout(() => setCopied(null), 1500);
-  }
-
   return {
-    props, ...lst, ...vw, open, showFile, closeDoc, copied, note, badSrc, markBad, busyMark,
+    props, ...lst, ...vw, open, showFile, closeDoc, note, badSrc, markBad, busyMark,
     repoOf, urlFor, thumbFor, canFullRes, isInboxFile, markOf, pullOf, dlTarget, pullBadge,
-    localUrl, mediaSrc, fileSrc, htmlLive, imgs, openIdx, nav, removeInbox, del, copy,
+    localUrl, mediaSrc, fileSrc, htmlLive, imgs, openIdx, nav, removeInbox, del,
     ...pick,
   };
 }

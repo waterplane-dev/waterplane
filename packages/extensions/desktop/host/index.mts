@@ -7,8 +7,8 @@
  * - the stream `overview`: the whole desktop small and slow beside a zoomed view, its own helpers
  *   and cap, never any input;
  * - the screenshot's second way (`api.screenCapture`, `still.mts`), for when macOS refuses node;
- * - `probe`, `windows` and `grant` (`plugin.call`; `grant` is the view's button for a missing
- *   grant, the same fix the checklist row runs);
+ * - `probe`, `windows`, `grant` and `unlock` (`plugin.call`; `grant` is the view's button for a
+ *   missing grant, the same fix the checklist row runs; `unlock` its button on a locked Linux desktop);
  * - the setup rows (helper built, Screen Recording, Accessibility, who macOS asks, control) on the
  *   desktop's own checklist, and their fixes (build now, ask macOS, else open the right pane);
  * - the `control` setting: off until the person turns it on, and with it off every input is
@@ -18,17 +18,17 @@
  * exists only while a view is open.
  */
 import { spawn } from "node:child_process";
-import type { HostPluginApi } from "@waterplane/shared";
+import type { HostPluginApi, PluginCaller } from "@waterplane/shared";
 import { OVERVIEW_STREAM, STREAM_NAME, type DesktopMethods } from "../shared/wire.mjs";
 import { createDesktop, type Desktop } from "./desktop.mjs";
-import { HELPER, detectDesktopOs, helperSourceDir, prebuiltHelper, syntheticMode } from "./knobs.mjs";
+import { HELPER, UNLOCK_BY_HAND, detectDesktopOs, helperSourceDir, prebuiltHelper, syntheticMode } from "./knobs.mjs";
 import { FIX_ACCESSIBILITY, FIX_SCREEN, desktopFixes, desktopRows } from "./setup.mjs";
 
 export { createDesktop } from "./desktop.mjs";
 
 let current: { desktop: Desktop; offs: (() => void)[] } | null = null;
 
-const ROW_IDS = ["desktop-helper", "desktop-screen-recording", "desktop-accessibility", "desktop-responsible", "desktop-control"] as const;
+const ROW_IDS = ["desktop-helper", "desktop-screen-recording", "desktop-accessibility", "desktop-responsible", "desktop-video", "desktop-control"] as const;
 
 /** `open <url>` on this desktop: a System Settings pane a person asked for with a tap. */
 function openUrl(url: string): void {
@@ -56,7 +56,11 @@ export function activate(api: HostPluginApi): void {
   // `DesktopMethods` is an interface (no index signature), so each method is registered by name.
   const probe: () => Promise<DesktopMethods["probe"]["result"]> = () => desktop.prober.probe();
   const windows: () => Promise<DesktopMethods["windows"]["result"]> = () => desktop.prober.windows();
-  offs.push(api.handle("probe", probe), api.handle("windows", windows));
+  // A person's tap on a phone, never another extension's idea: `callPlugin` arrives as an unknown caller without a
+  // device (a signed-in phone is "unknown" too where it came by a name that only the local network answers for).
+  const unlock = async (_a: unknown, caller: PluginCaller): Promise<DesktopMethods["unlock"]["result"]> =>
+    (caller.kind === "unknown" && !caller.deviceId ? { ok: false, note: UNLOCK_BY_HAND } : desktop.unlock());
+  offs.push(api.handle("probe", probe), api.handle("windows", windows), api.handle("unlock", unlock));
   offs.push(api.onSettings((v) => {
     const next = v.control === true;
     if (next === controlOn) return;

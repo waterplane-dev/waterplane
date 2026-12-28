@@ -342,7 +342,10 @@ export function autoFireBlocker(core: SessionCore, id: string, quietMs: number):
   if (wall === "awaitingAnswer") return "the session is waiting for an answer";
   // …and ONLY claude's (`derive.ts`'s `trustRule`): another CLI's trust box is a person's call,
   // never walked into by auto-fire (delivery would refuse it anyway, but nothing should try).
-  if (s.info.prompt?.kind === "trust") { const t = trustRule(s.backend); if (!t.autoAccept) return t.refusal; }
+  if (s.info.prompt?.kind === "trust") {
+    const no = trustRule(s.backend).refuses(s.info.prompt.options.map((o) => o.label).join("\n"));
+    if (no) return no;
+  }
   // Hook-driven: the Stop hook is the authoritative "turn finished, at the
   // prompt, ready for input" signal — no silence guessing, no fixed threshold,
   // and it never reads a mid-task pause (long bash, thinking) as ready.

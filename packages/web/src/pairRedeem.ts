@@ -31,10 +31,11 @@ import {
   type HostLan, type NetState, type PairRedeemError, type PairRedeemResponse, type PairTarget, type PakeSealedReply, type SavedHost,
 } from "@waterplane/shared";
 import { activeHostId, addHost, readHosts, setHostPins, setHostTlsOff, setHostUpdateKey, updateHost, type KV } from "./hosts.ts";
-import { forgetHeldLanIdentity, forgetHeldToken, heldToken, holdLanIdentity, holdToken, isDeviceToken } from "./deviceToken.ts";
+import { forgetHeldLanIdentity, forgetHeldToken, heldLanIdentities, heldToken, holdLanIdentity, holdToken, isDeviceToken } from "./deviceToken.ts";
 import type { PairAsk } from "./pairPake.ts";
 import { parseLanIdentity } from "./lanRoute.ts";
 import { LS } from "./storage.ts";
+import { collectIdentities } from "./tokenVault.ts";
 
 /** The pair form's two fields, as typed. */
 export interface PairFields { address: string; code: string }
@@ -114,10 +115,11 @@ export function scopedKeys(bareKey: string, id: string, activeId: string | null)
 /**
  * The device token this phone already holds for the desktop at `base`, if it
  * is a saved host AT EXACTLY that address — sent with a re-pair so the host
- * retires this phone's old ledger row instead of leaving it as a ghost in
- * Paired devices. Never sent anywhere but the address that host is saved at.
- * `lanToo`: its LAN address counts as well, for a `box` only, because there the token is sealed;
- * a plain redeem would put it in a header on that address.
+ * retires this phone's old ledger row, once the new sign-in is used, instead of
+ * leaving it as a ghost in Paired devices. Never sent anywhere but the address
+ * that host is saved at.
+ * `lanToo`: its LAN address counts as well, for a `box` only, which holds the token's hash
+ * (`pairBox`); a plain redeem would put it in a header on that address.
  */
 export function heldTokenFor(kv: KV, base: string, lanToo = false): string | null {
   const host = readHosts(kv).find((h) => h.base === base || (lanToo && h.lan?.base === base));
@@ -225,45 +227,92 @@ const shown = (base: string): string => base.replace(/^https?:\/\//, "");
 export const PAIR_SEALED_KEPT =
   "Nothing changed: this device kept the desktop as it was saved and dropped the new sign-in. That code is spent, so pairing again needs a new one.";
 
+/**
+ * Whether a seal is from the desktop a row stands for. Its id is public, so any desktop can state it, at its own
+ * pairing or in this one. The secret made with it (`lanid.ts`) leaves that desktop only in a seal or over the
+ * tailnet: the same secret is a `yes`, another one under the same id a `no`. `unknown`: this device holds none for
+ * the row, or the seal states none (a passive pairing).
+ */
+function sameDesktop(kv: KV, row: SavedHost, reply: PakeSealedReply): "yes" | "no" | "unknown" {
+  if (row.hostId && row.hostId !== reply.hostId) return "no";
+  const held = (heldLanIdentities()[row.id] ?? collectIdentities(kv, [row.id])[row.id])?.secret;
+  const said = reply.lanIdentity?.secret;
+  if (!held || !said) return "unknown";
+  if (held === said) return "yes";
+  return row.hostId ? "no" : "unknown";
+}
+
 /** The row a seal lands on: the one with its desktop id, else one at the address asked, so one
- *  desktop never gets two rows. Null: a new desktop to this phone. */
+ *  desktop never gets two rows. Null: a new desktop to this phone. The row at that very address comes
+ *  first unless it states another id. A row that states this id and is not this desktop is passed over,
+ *  so the desktop gets a row of its own unless that row is at the address asked. Of several, one the
+ *  secret proves comes first, then one with this address as its LAN address: the row `heldTokenFor` names. */
 function sealedRow(kv: KV, reply: PakeSealedReply, base: string): SavedHost | null {
   const rows = readHosts(kv);
-  return rows.find((h) => h.hostId === reply.hostId) ?? rows.find((h) => h.base === base) ?? rows.find((h) => h.lan?.base === base) ?? null;
+  const here = rows.find((h) => h.base === base);
+  if (here && (!here.hostId || here.hostId === reply.hostId)) return here;
+  const at = (list: SavedHost[]) => list.find((h) => h.lan?.base === base);
+  const its = rows.filter((h) => h.hostId === reply.hostId && sameDesktop(kv, h, reply) !== "no");
+  const proven = its.filter((h) => sameDesktop(kv, h, reply) === "yes");
+  const best = proven.length ? proven : its;
+  return at(best) ?? best[0] ?? here ?? at(rows) ?? null;
 }
+
+/** The way to have both, said where answering no would leave the person with only one. `no` is that button's label. */
+const ifTwo = (no: string): string => `Two different desktops? Tap "${no}". Then add this one by its address and pair it there.`;
 
 /**
  * The second question a seal needs, or null. A `hostId` is public and a seal proves only "the host
  * that knew the code", so a row moves to a new address only when the person sees both addresses,
- * and an id that changed under an address is a new desktop, said in words.
+ * and an id that changed under an address is a new desktop, said in words. A row's sign-in goes to its
+ * `base`, so at its LAN address, which its desktop may have made up, it is asked about too, unless
+ * the secret shows it is that desktop.
  */
 export function sealedAsk(kv: KV, reply: PakeSealedReply, asked: PairTarget): PairAsk | null {
   const base = normalizeHostBase(asked.base);
   const row = base ? sealedRow(kv, reply, base) : null;
   if (!base || !row) return null;
-  if (row.hostId && row.hostId !== reply.hostId) {
+  const same = sameDesktop(kv, row, reply);
+  if (same === "no") {
     return {
       title: `A different desktop at ${shown(base)}`,
       lines: [
         `${row.name} was saved at this address, and the desktop answering now is not the same one.`,
-        "That is expected after reinstalling the desktop. If you did not, keep the old one.",
+        row.hostId === reply.hostId
+          ? "Both say they are the same desktop, but they are not, so one of them is pretending. Keep the old one unless you know why."
+          : "That is expected after reinstalling the desktop. If you did not, keep the old one.",
+        ...(row.base !== base ? [ifTwo("keep the old one")] : []),
       ],
       confirmLabel: "replace it",
       cancelLabel: "keep the old one",
     };
   }
-  if (row.hostId === reply.hostId && row.base !== base && row.lan?.base !== base) {
+  if (row.base === base) return null;
+  if (row.lan?.base === base) {
+    if (same === "yes") return null;
     return {
-      title: `Move ${row.name} to this address?`,
+      title: `Is this ${row.name}?`,
       lines: [
-        `${row.name} is saved at ${shown(row.base)}. This pairing was made at ${shown(base)}.`,
-        "A code shows who held it, not where the desktop is. Go on only if the desktop's own screen shows the new address.",
+        `${row.name} is saved at ${shown(row.base)}, with ${shown(base)} as its address on the Wi-Fi. This pairing was made there.`,
+        `This device cannot check that the desktop there really is ${row.name}. If you say yes, its new sign-in is also sent to ${shown(row.base)}.`,
+        ifTwo("no"),
       ],
-      confirmLabel: "use the new address",
-      cancelLabel: "keep the old one",
+      confirmLabel: `yes, it is ${row.name}`,
+      cancelLabel: "no",
     };
   }
-  return null;
+  const otherKey = same !== "yes" && !!reply.updateKey && !!row.updateKey && reply.updateKey !== row.updateKey.key;
+  return {
+    title: `Move ${row.name} to this address?`,
+    lines: [
+      `${row.name} is saved at ${shown(row.base)}. This pairing was made at ${shown(base)}.`,
+      ...(otherKey ? [`It signs app updates with a different key than ${row.name} does. It may be another desktop pretending to be ${row.name}.`] : []),
+      `The code proves only that this is the desktop that showed it. Go on only if ${row.name}'s own screen shows the new address.`,
+      ifTwo("keep the old one"),
+    ],
+    confirmLabel: "use the new address",
+    cancelLabel: "keep the old one",
+  };
 }
 
 /** The LAN side after a seal: what it stated, keeping the person's own choices; never the row's base. */
@@ -275,15 +324,16 @@ function lanAfter(prev: HostLan | undefined, said: HostLan | null, base: string)
 /**
  * Store a reply a seal authenticated, after `sealedAsk` was answered. The caller has checked the
  * seal and any `k=`. **Rule 1 still holds:** the address is `asked.base`, and `reply.host.base` is
- * never read. What a seal adds over `storeRedeemed`: the desktop's id, TLS pin, update key and LAN
- * identity, and the right to touch a row holding proof.
+ * never read. What a seal adds over `storeRedeemed`: the desktop's id, TLS pin and LAN identity, and
+ * the right to touch a row holding proof. Its update key is `pinSealed`'s, which may have to ask; here
+ * a row only loses the key of a desktop it no longer stands for.
  *
  * **Asked at the LAN address of a row with another `base`, the row keeps that `base`.** The address
  * asked is one the row already holds, so nothing moved, and writing it over `base` would lose the
  * tailnet address. No reply supplies anything here either. A new desktop at that LAN address is the
  * exception: the old `base` is the old desktop's, so the person's "replace it" takes the address asked.
  *
- * `tlsOff` goes first because `setHostPins` refuses a pin while it is on. Native pins are
+ * `tlsOff` goes first because `setHostPins` refuses a pin while it is on. The shell's half is
  * `pinSealed`'s (`pairNative.ts`), which the caller runs next. A row whose address is a vouched
  * proxy takes no TLS pin (`isProxyBase`), and loses one it holds.
  */
@@ -293,7 +343,7 @@ export function storeSealed(kv: KV, reply: PakeSealedReply, asked: PairTarget): 
   const lanBase = reply.host.lanBase ? normalizeHostBase(reply.host.lanBase) : null;
   const said = lanBase && isPlainRoute(lanBase) ? { base: lanBase, ssids: reply.host.lanSsids ?? [], auto: false } : null;
   const row = sealedRow(kv, reply, base);
-  const newDesktop = !!row?.hostId && row.hostId !== reply.hostId;
+  const newDesktop = !!row && sameDesktop(kv, row, reply) === "no";
   const rowBase = row && !newDesktop && row.lan?.base === base ? row.base : base;
   let host: SavedHost;
   if (row) {
@@ -315,11 +365,8 @@ export function storeSealed(kv: KV, reply: PakeSealedReply, asked: PairTarget): 
   const pins = setHostPins(kv, host.id, { hostId: reply.hostId, tls: isProxyBase(host.base) ? null : reply.tls ?? null });
   if (!pins.ok) return pins;
   host = pins.host;
-  const key = reply.updateKey
-    ? { key: reply.updateKey, gen: !newDesktop && row?.updateKey?.key === reply.updateKey ? row.updateKey.gen : 0 }
-    : newDesktop ? null : undefined;
-  if (key !== undefined) {
-    const r = setHostUpdateKey(kv, host.id, key);
+  if (newDesktop) {
+    const r = setHostUpdateKey(kv, host.id, null);
     if (!r.ok) return r;
     host = r.host;
   }

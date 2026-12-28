@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   NAME_WORDS, BROWSER_CANT_INSTALL, aboutBytes, answersFrom, artifactFile, checklist, clockText, consentRows, consentToSend,
   defaultPath, existingReposLine, firstRunCard, firstRunWays, fixLabel, neverRanSession, goBlocker, handOff, initialTicks, plannedSteps, progressHead, questionsBlocker,
-  suggestName, withAllowed,
+  suggestName, withAllowed, installLabel,
 } from "./logic.ts";
 
 const facts = (over = {}) => ({ online: true, sessions: 0, recent: 0, closed: 0, job: null, dismissed: false, demo: false, ...over });
@@ -165,4 +165,9 @@ test("existingReposLine: repos listed below are pointed at in words, with their 
 test("R-onboarding-037: firstRunWays: no repos offers the ways to get one, in order; repos listed keep the two ways in", () => {
   assert.deepEqual(firstRunWays(0), ["build", "project", "clone", "folder", "demo"]);
   assert.deepEqual(firstRunWays(3), ["build", "demo"]);
+});
+
+test("R-ui-149: the install button says where the download has got to", () => {
+  assert.equal(installLabel("a.apk", { phase: "idle", label: "download" }), "install a.apk");
+  assert.equal(installLabel("a.apk", { phase: "downloading", label: "downloading · 40%" }), "downloading · 40%");
 });

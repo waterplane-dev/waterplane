@@ -1,13 +1,14 @@
 import type { JSX } from "react";
-import { useState } from "react";
-import { Copy, FileText, SquareTerminal } from "lucide-react";
-import { FILE_REF_SRC, bareFileRef, docImageRef, docLinkTarget, headingSlug, linkedImages, parseFileRef, stripHtmlComments, wholeFileRef, type FileRef } from "./fileRefs";
+import { createContext, useContext, useState } from "react";
+import { FileText, SquareTerminal } from "lucide-react";
+import { FILE_REF_DIR_SRC, bareFileRef, docImageRef, docLinkTarget, dropLayoutTags, fileRefAt, headingSlug, linkedImages, parseFileRef, splitNames, stripHtmlComments, wholeFileRef, type FileRef } from "./fileRefs";
 import { pickThumbWidth, viewerWidth } from "./media";
 import { useFileMtime } from "./fileMtime";
 import { cacheThumb } from "./thumbCache";
 import { useThumbSrc } from "./thumbSrc";
 import { useWide } from "./core/layout/layout";
 import { Button } from "./kit/Button";
+import { CopyButton } from "./kit/CopyButton";
 import { bangLine, shellBlock } from "./bangLine";
 import { MdTable } from "./MdTable";
 
@@ -134,17 +135,50 @@ function FileRefNode({ fref: r, ctx, q, wide, opens }: { fref: FileRef; ctx: Fil
 // inbox/outbox file paths. The file-ref branch is LAST so a URL that happens to
 // contain `.claude/outbox/` still renders as the link it is (alternation picks
 // the leftmost match, and a URL starts earlier than the path inside it).
+// A link and a file path are only SPOTTED here, by their `[` and their dir, and read by
+// `inlineMarks`: spelled out in the regex, both were tried again at every `[` and every
+// letter, to the far end each time.
 const INLINE_RE = new RegExp(
   "`([^`\\n]+)`" +
   // Emphasis and link labels may cross a soft line break: a paragraph holds
   // no blank line, and a hard-wrapped README splits them anywhere.
   "|\\*\\*([^*]+)\\*\\*" +
   "|\\*([^*\\s](?:[^*]*[^*\\s])?)\\*" +
-  "|\\[([^\\]]+)\\]\\(([^)\\s]+)\\)" +
+  "|(\\[)" +
   "|(https?://[^\\s<>()\"']+)" +
-  `|(${FILE_REF_SRC})`,
+  `|(${FILE_REF_DIR_SRC})`,
   "g",
 );
+
+/** One inline mark: where it stands, and the one field that says which it is (`href` comes with `label`). */
+interface InlineMark { at: number; end: number; code?: string; bold?: string; italic?: string; label?: string; href?: string; url?: string; file?: string }
+
+/** Every inline mark of a paragraph, in order. Exported for `fileRefsLinear.test.mjs`. */
+export function* inlineMarks(text: string): Generator<InlineMark> {
+  // Own copy: emphasis recurses into this function, and a shared global
+  // regex's lastIndex would be reset under the outer loop.
+  const re = new RegExp(INLINE_RE), hrefEnd = /[)\s]/g;
+  // The first `]` after a `[`, and the first `)` or blank after a `](`: kept, because every `[` before it has the same one.
+  let close = -1, stop = -1;
+  for (let m = re.exec(text), last = 0; m; m = re.exec(text)) {
+    const at = m.index;
+    let mark: InlineMark | null = null;
+    if (m[4] !== undefined) {
+      if (close <= at) { close = text.indexOf("]", at); if (close < 0) close = text.length; }
+      const href = close + 2;
+      if (close > at + 1 && text[close + 1] === "(") {
+        if (stop < href) { hrefEnd.lastIndex = href; stop = hrefEnd.exec(text)?.index ?? text.length; }
+        if (stop > href && text[stop] === ")") mark = { at, end: stop + 1, label: text.slice(at + 1, close), href: text.slice(href, stop) };
+      }
+    } else if (m[6] !== undefined) {
+      const run = fileRefAt(text, at, re.lastIndex, last);
+      if (run) mark = { ...run, file: text.slice(run.at, run.end) };
+    } else mark = { at, end: re.lastIndex, code: m[1], bold: m[2], italic: m[3], url: m[5] };
+    if (!mark) continue; // the search goes on behind the `[` or the dir
+    yield mark;
+    re.lastIndex = last = mark.end;
+  }
+}
 
 /**
  * A markdown href, rendered only where following it can lead somewhere.
@@ -194,12 +228,28 @@ function jumpToHeading(from: HTMLElement, slug: string) {
   }
 }
 
+/** Names in the prose a tap opens, name to tap (`features/fanout/LeadLinks.tsx`). Null = plain words, every other reader. */
+export const NameLinks = createContext<ReadonlyMap<string, () => void> | null>(null);
+
+/** Plain words, with any known name in them drawn as the link it is. */
+function Words({ text, q }: { text: string; q: string }) {
+  const links = useContext(NameLinks);
+  if (!links?.size) return <span>{hl(text, q)}</span>;
+  return <span>{splitNames(text, links.keys()).map((p, i) => p.name
+    ? <button key={i} type="button" className="md-link" title={`open the session in ${p.name}`} onClick={links.get(p.name)}>{hl(p.text, q)}</button>
+    : <span key={i}>{hl(p.text, q)}</span>)}</span>;
+}
+
+/** A code span; one that is exactly a known name is a link too. */
+function CodeWord({ text, q }: { text: string; q: string }) {
+  const tap = useContext(NameLinks)?.get(text.trim());
+  const code = <code>{hl(text, q)}</code>;
+  return tap ? <button type="button" className="md-link" title={`open the session in ${text.trim()}`} onClick={tap}>{code}</button> : code;
+}
+
 function inline(text: string, q: string, key: string, files?: FileRefCtx): (string | JSX.Element)[] {
   const out: (string | JSX.Element)[] = [];
   let last = 0, n = 0;
-  // Own copy: emphasis recurses into this function, and a shared global
-  // regex's lastIndex would be reset under the outer loop.
-  const re = new RegExp(INLINE_RE);
   // A parsed ref drops trailing sentence punctuation ("…/a.png." → "…/a.png"),
   // so the caller gets back what still has to be emitted as plain text.
   const fileNode = (raw: string, k: string): { node: JSX.Element; rest: string } | null => {
@@ -208,26 +258,26 @@ function inline(text: string, q: string, key: string, files?: FileRefCtx): (stri
     if (!r) return null;
     return { node: <FileRefNode key={k} fref={r} ctx={files} q={q} />, rest: raw.slice(r.raw.length) };
   };
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    const bang = m[4] !== undefined && text[m.index - 1] === "!" && m.index > last;
-    if (m.index > last) {
+  for (const m of inlineMarks(text)) {
+    const bang = m.label !== undefined && text[m.at - 1] === "!" && m.at > last;
+    if (m.at > last) {
       // `![alt](path)` — the bang belongs to the image syntax, not the prose.
-      let pre = text.slice(last, m.index);
+      let pre = text.slice(last, m.at);
       if (bang) pre = pre.slice(0, -1);
-      if (pre) out.push(<span key={`${key}t${n++}`}>{hl(pre, q)}</span>);
+      if (pre) out.push(<Words key={`${key}t${n++}`} text={pre} q={q} />);
     }
-    if (m[1] !== undefined) {
+    if (m.code !== undefined) {
       // A code span that is ONLY a transport path is a file mention too — agents
       // write them in backticks about as often as bare.
       // …and a code span holding a bare media filename IS one too, when the
       // repo's listing says that file exists (bareFileRef) — the "dir named
       // once, then the files" list agents write constantly.
-      const bare = wholeFileRef(m[1]) ? null : bareFileRef(m[1], files?.known);
-      const asFile = wholeFileRef(m[1]) ? fileNode(m[1].trim(), `${key}f${n++}`)
+      const bare = wholeFileRef(m.code) ? null : bareFileRef(m.code, files?.known);
+      const asFile = wholeFileRef(m.code) ? fileNode(m.code.trim(), `${key}f${n++}`)
         : bare && files ? { node: <FileRefNode key={`${key}f${n++}`} fref={bare} ctx={files} q={q} />, rest: "" }
         : null;
-      const cmd = !asFile && files?.toShell ? bangLine(m[1]) : null;
-      out.push(asFile ? asFile.node : <code key={`${key}c${n++}`}>{hl(m[1], q)}</code>);
+      const cmd = !asFile && files?.toShell ? bangLine(m.code) : null;
+      out.push(asFile ? asFile.node : <CodeWord key={`${key}c${n++}`} text={m.code} q={q} />);
       // `! cmd` — a line the agent asks the person to run: one tap puts it in
       // the session's shell box, never runs it.
       if (cmd && files?.toShell) {
@@ -236,31 +286,31 @@ function inline(text: string, q: string, key: string, files?: FileRefCtx): (stri
       }
     }
     // Emphasis holds inline forms of its own: **[a link](…)**, **`code` in bold**.
-    else if (m[2] !== undefined) out.push(<b key={`${key}b${n++}`}>{inline(m[2], q, `${key}b${n}`, files)}</b>);
-    else if (m[3] !== undefined) out.push(<i key={`${key}i${n++}`}>{inline(m[3], q, `${key}i${n}`, files)}</i>);
-    else if (m[4] !== undefined) {
+    else if (m.bold !== undefined) out.push(<b key={`${key}b${n++}`}>{inline(m.bold, q, `${key}b${n}`, files)}</b>);
+    else if (m.italic !== undefined) out.push(<i key={`${key}i${n++}`}>{inline(m.italic, q, `${key}i${n}`, files)}</i>);
+    else if (m.label !== undefined) {
       // ![alt](.claude/outbox/x.png) / [label](…) pointing at a transport file.
-      const m5 = m[5] ?? "";
-      const asFile = wholeFileRef(m5) ? fileNode(m5, `${key}f${n++}`) : null;
+      const href = m.href ?? "";
+      const asFile = wholeFileRef(href) ? fileNode(href, `${key}f${n++}`) : null;
       // An IMAGE link in a document (a README's hero) is the picture itself,
       // resolved against that document's folder; the alt text is its label.
-      const img = !asFile && bang && files?.docPath != null ? docImageRef(m5, files.docPath) : null;
+      const img = !asFile && bang && files?.docPath != null ? docImageRef(href, files.docPath) : null;
       out.push(asFile ? asFile.node
-        : img && files ? <FileRefNode key={`${key}f${n++}`} fref={{ ...img, raw: m[4] }} ctx={files} q={q} wide />
-        : linkNode(m5, m[4], q, `${key}a${n++}`, files));
+        : img && files ? <FileRefNode key={`${key}f${n++}`} fref={{ ...img, raw: m.label }} ctx={files} q={q} wide />
+        : linkNode(href, m.label, q, `${key}a${n++}`, files));
     }
-    else if (m[6] !== undefined) out.push(<a key={`${key}u${n++}`} href={m[6]} target="_blank" rel="noreferrer">{hl(m[6], q)}</a>);
+    else if (m.url !== undefined) out.push(<a key={`${key}u${n++}`} href={m.url} target="_blank" rel="noreferrer">{hl(m.url, q)}</a>);
     else {
-      const m7 = m[7] ?? "";
-      const asFile = fileNode(m7, `${key}f${n++}`);
+      const raw = m.file ?? "";
+      const asFile = fileNode(raw, `${key}f${n++}`);
       if (asFile) {
         out.push(asFile.node);
         if (asFile.rest) out.push(<span key={`${key}t${n++}`}>{hl(asFile.rest, q)}</span>);
-      } else out.push(<span key={`${key}t${n++}`}>{hl(m7, q)}</span>);
+      } else out.push(<span key={`${key}t${n++}`}>{hl(raw, q)}</span>);
     }
-    last = m.index + m[0].length;
+    last = m.end;
   }
-  if (last < text.length) out.push(<span key={`${key}t${n++}`}>{hl(text.slice(last), q)}</span>);
+  if (last < text.length) out.push(<Words key={`${key}t${n++}`} text={text.slice(last)} q={q} />);
   return out;
 }
 
@@ -271,11 +321,10 @@ function inline(text: string, q: string, key: string, files?: FileRefCtx): (stri
 // this repo (the viewer plays it with controls), the picture itself otherwise.
 // Split out before `inline` because its link pattern would take the outer
 // brackets for a label, and it prints HTML tags as text. The layout tags a
-// README wraps them in (`<p align="center">`, `<div>`, `<br>`) say nothing on a
-// phone and are dropped, never printed.
+// README wraps them in say nothing on a phone and are dropped, never printed.
 function inlineDoc(text: string, q: string, key: string, files?: FileRefCtx): (string | JSX.Element)[] {
   if (files?.docPath == null || !/\[!\[|<(?:a|img|p|div|br|center)\b|<\/(?:p|div|center)>/i.test(text)) return inline(text, q, key, files);
-  text = text.replace(/<\/?(?:p|div|center)\b[^>]*>|<br\s*\/?>/gi, " ").trim();
+  text = dropLayoutTags(text);
   const out: (string | JSX.Element)[] = [];
   let last = 0, n = 0;
   for (const m of linkedImages(text)) {
@@ -330,7 +379,7 @@ function delimAligns(line: string): Align[] | null {
  * with a toggle back to the source. Nesting is bounded: a fence inside a fence
  * would have closed the outer one, so the recursion can't run away.
  */
-function MdSnippet({ src, q, onCopy, files }: { src: string; q: string; onCopy: (text: string) => void; files?: FileRefCtx }) {
+function MdSnippet({ src, q, files }: { src: string; q: string; files?: FileRefCtx }) {
   const [raw, setRaw] = useState(false);
   return (
     <div className="tr-code tr-mdsnip">
@@ -338,12 +387,12 @@ function MdSnippet({ src, q, onCopy, files }: { src: string; q: string; onCopy: 
         <span>markdown</span>
         <span className="tr-code-acts">
           <Button onClick={() => setRaw((v) => !v)}>{raw ? "rendered" : "source"}</Button>
-          <Button title="copy" onClick={() => onCopy(src)}><Copy size={12} /></Button>
+          <CopyButton title="copy" text={src} icon={12} />
         </span>
       </div>
       {raw
         ? <pre>{hl(src, q)}</pre>
-        : <div className="tr-mdsnip-body"><Markdown src={src} q={q} onCopy={onCopy} files={files} /></div>}
+        : <div className="tr-mdsnip-body"><Markdown src={src} q={q} files={files} /></div>}
     </div>
   );
 }
@@ -353,7 +402,7 @@ function docSlugs(parts: string[]): Set<string> {
   const out = new Set<string>();
   parts.forEach((p, i) => {
     if (i % 2) return;
-    for (const m of p.matchAll(/^#{1,6}\s+(.*?)\s*$/gm)) out.add(headingSlug(m[1] ?? ""));
+    for (const m of p.matchAll(/^#{1,6}\s+(.*)$/gm)) out.add(headingSlug(m[1] ?? ""));
   });
   return out;
 }
@@ -371,8 +420,8 @@ export interface LineTag {
  * actually writes, with no dependency and no HTML injection path (everything
  * is React nodes, never dangerouslySetInnerHTML).
  */
-export function Markdown({ src, q, onCopy, files, lineTag }: {
-  src: string; q: string; onCopy: (text: string) => void; files?: FileRefCtx;
+export function Markdown({ src, q, files, lineTag, subLines }: {
+  src: string; q: string; files?: FileRefCtx;
   /**
    * Tag every top-level block with the SOURCE lines it was drawn from
    * (`data-l0`/`data-l1`, 1-based, inclusive) plus whatever this returns — the
@@ -381,6 +430,10 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
    * here changes.
    */
   lineTag?: (l0: number, l1: number) => LineTag;
+  /** With `lineTag`: a nested list's items carry their OWN lines as well, inside the item that holds them (whose lines
+   *  still cover its whole sublist). The reader asks for it, where one sub-item can be picked or marked; the review mode
+   *  does not, because a remark there names the whole item. */
+  subLines?: boolean;
 }) {
   const nodes: JSX.Element[] = [];
   // HTML comments are hidden, as on GitHub — outside fenced code only.
@@ -403,7 +456,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
       const lang = nl === -1 ? "" : part.slice(0, nl).trim();
       const code = (nl === -1 ? part : part.slice(nl + 1)).replace(/\n$/, "");
       if (/^(md|markdown|mdx)$/i.test(lang)) {
-        const snip = <MdSnippet key={`m${pi}`} src={code} q={q} onCopy={onCopy} files={files} />;
+        const snip = <MdSnippet key={`m${pi}`} src={code} q={q} files={files} />;
         nodes.push(lineTag ? <div key={`m${pi}`} {...tag(start, base, "tr-mdsnip-wrap")}>{snip}</div> : snip);
         return;
       }
@@ -415,7 +468,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
             <span>{lang || "code"}</span>
             <span className="tr-code-acts">
               {block && toShell && <Button title="put these lines in the shell" onClick={() => toShell(block)}><SquareTerminal size={12} /> shell</Button>}
-              <Button title="copy code" onClick={() => onCopy(code)}><Copy size={12} /></Button>
+              <CopyButton title="copy code" text={code} icon={12} />
             </span>
           </div>
           <pre>{hl(code, q)}</pre>
@@ -430,7 +483,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
     // sub-item of the item above, never a list of its own — Claude writes
     // `1.` items with `   -` bullets under them, and splitting there restarted
     // every `<ol>` at 1. `start` keeps the written number when a list resumes.
-    type Sub = { ordered: boolean; start: number; items: string[] };
+    type Sub = { ordered: boolean; start: number; items: string[]; at: number[]; to: number[] };
     let list: { ordered: boolean; start: number; indent: number; items: string[]; subs: Sub[][]; at: number[]; to: number[] } | null = null;
     const flushPara = (k: string) => {
       if (!para.length) return;
@@ -442,7 +495,9 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
       if (!list) return;
       const L = list;
       const subList = (S: Sub, key: string) => {
-        const lis = S.items.map((it, j) => <li key={j}>{inlineDoc(it, q, `${key}-${j}`, files)}</li>);
+        const lis = S.items.map((it, j) => (
+          <li {...(lineTag && subLines ? tag(start + (S.at[j] ?? 0), start + (S.to[j] ?? 0), "") : {})} key={j}>{inlineDoc(it, q, `${key}-${j}`, files)}</li>
+        ));
         return S.ordered
           ? <ol className="tr-list tr-sub" start={S.start === 1 ? undefined : S.start} key={key}>{lis}</ol>
           : <ul className="tr-list tr-sub" key={key}>{lis}</ul>;
@@ -460,7 +515,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
     };
     for (let li = 0; li < lines.length; li++) {
       const k = `${pi}-${li}`;
-      const line = (lines[li] ?? "").replace(/\s+$/, "");
+      const line = (lines[li] ?? "").trimEnd();
       const aligns = line.includes("|") ? delimAligns(lines[li + 1] ?? "") : null;
       if (aligns) {
         // header row + delimiter + body rows until a line without a pipe
@@ -494,8 +549,8 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
           const n = list.items.length - 1;
           const subs = list.subs[n] ?? [];
           const last = subs[subs.length - 1];
-          if (last && last.ordered === isOrdered) last.items.push(item);
-          else subs.push({ ordered: isOrdered, start: n0, items: [item] });
+          if (last && last.ordered === isOrdered) { last.items.push(item); last.at.push(li); last.to.push(li); }
+          else subs.push({ ordered: isOrdered, start: n0, items: [item], at: [li], to: [li] });
           list.to[n] = li;
           continue;
         }
@@ -512,10 +567,10 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
         flushPara(`p${k}`); flushList(`l${k}`);
         const body = [quote[1] ?? ""];
         let j = li + 1;
-        for (let m; j < lines.length && (m = /^>\s?(.*)$/.exec((lines[j] ?? "").replace(/\s+$/, ""))); j++) body.push(m[1] ?? "");
+        for (let m; j < lines.length && (m = /^>\s?(.*)$/.exec((lines[j] ?? "").trimEnd())); j++) body.push(m[1] ?? "");
         nodes.push(
           <blockquote {...tag(start + li, start + j - 1, "tr-quote")} key={`q${k}`}>
-            <Markdown src={body.join("\n")} q={q} onCopy={onCopy} files={files} />
+            <Markdown src={body.join("\n")} q={q} files={files} />
           </blockquote>,
         );
         li = j - 1;
@@ -527,7 +582,7 @@ export function Markdown({ src, q, onCopy, files, lineTag }: {
         const n = list.items.length - 1;
         const subs = list.subs[n] ?? [];
         const last = subs[subs.length - 1];
-        if (last) last.items[last.items.length - 1] += "\n" + line.trim();
+        if (last) { last.items[last.items.length - 1] += "\n" + line.trim(); last.to[last.to.length - 1] = li; }
         else list.items[n] += "\n" + line.trim();
         list.to[n] = li;
       } else {

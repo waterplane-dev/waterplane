@@ -17,7 +17,7 @@ import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BRAND } from "@waterplane/shared";
-import { HELPER, NO_SOURCE, NO_TOOLCHAIN, NO_TOOLCHAIN_WIN, type DesktopOs } from "./knobs.mjs";
+import { HELPER, NO_SOURCE, NO_TOOLCHAIN, NO_TOOLCHAIN_LINUX, NO_TOOLCHAIN_WIN, type DesktopOs } from "./knobs.mjs";
 
 export type HelperKind = "unknown" | "missing" | "stale" | "current" | "building" | "failed" | "no-toolchain" | "no-source" | "prebuilt";
 
@@ -71,7 +71,7 @@ export interface HelperBinOpts {
   /** A binary to run as it is (`WATERPLANE_DESKTOP_HELPER`); nothing is built then. */
   prebuilt?: string | null;
   log(msg: string): void;
-  /** Which helper: the Swift one (default) or the Windows one (`helper-win/`, `wp-desktop.exe`). */
+  /** Which helper: the Swift one (default), the Windows one (`helper-win/`, `wp-desktop.exe`) or the Linux one (`helper-linux/`). */
   os?: DesktopOs;
   run?: Runner;
   now?(): number;
@@ -86,14 +86,14 @@ export class HelperBin {
   private readonly run: Runner;
   private readonly now: () => number;
 
-  /** Windows keys no grant on the binary, so a rebuild there forgets nothing. */
+  /** Only macOS keys a grant on the binary: elsewhere a rebuild forgets nothing. */
   private readonly grants: boolean;
   private readonly noToolchain: string;
 
   constructor(private readonly o: HelperBinOpts) {
     const os = o.os ?? "mac";
     this.grants = os === "mac";
-    this.noToolchain = os === "windows" ? NO_TOOLCHAIN_WIN : NO_TOOLCHAIN;
+    this.noToolchain = os === "windows" ? NO_TOOLCHAIN_WIN : os === "linux" ? NO_TOOLCHAIN_LINUX : NO_TOOLCHAIN;
     this.path = o.prebuilt || join(o.stateDir, "bin", HELPER[os].bin);
     this.run = o.run ?? runFile;
     this.now = o.now ?? Date.now;
@@ -145,7 +145,7 @@ export class HelperBin {
     const signedBefore = readText(this.path + ".signing");
     this.o.log(replacing
       ? this.grants && !this.certSigned() ? "rebuilding wp-desktop: its source changed. It was signed ad-hoc, which ties Screen Recording and Accessibility to the exact binary, so both must be granted again afterwards" : "rebuilding wp-desktop: its source changed"
-      : `building wp-desktop into ${this.path} (about a minute)`);
+      : `building wp-desktop into ${this.path}${this.grants ? " (about a minute)" : ""}`);
     const prev = this.st;
     this.st = { kind: "building", path: this.path, ...(prev.hash ? { hash: prev.hash } : {}), ...(prev.rebuiltAt ? { rebuiltAt: prev.rebuiltAt } : {}) };
     const t0 = this.now();

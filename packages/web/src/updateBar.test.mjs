@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { updateBarView, RESULT_FRESH_MS } from "./updateBar.ts";
+import { updateBarView, RESULT_FRESH_MS, checkWords } from "./updateBar.ts";
 
 const NOW = 1_700_000_000_000;
 const base = { available: false, running: false };
@@ -77,4 +77,12 @@ test("after a clean upgrade the bar says so without offering the upgrade again",
   // A run that moved nothing (cask lagging npm) still has something to apply.
   const lagging = { ...done, available: true, latest: "2.1.270" };
   assert.equal(updateBarView(lagging, "", NOW).canApply, true);
+});
+
+test("R-ui-149: the update check says it is running, then what became of it", () => {
+  const at = new Date(2026, 0, 2, 14, 5).getTime();
+  assert.equal(checkWords(true, false, { lastChecked: at }), "checking…");
+  assert.match(checkWords(false, true, { lastChecked: at }), /^checked .*:05/);
+  assert.equal(checkWords(false, true, { lastChecked: at, lastError: "x" }), "check failed");
+  assert.equal(checkWords(false, false, { lastChecked: at }), "");
 });

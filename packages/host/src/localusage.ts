@@ -390,6 +390,11 @@ export function psSample(at: number, body: unknown): PsSample & { sizes: Record<
 
 // ── The ledger ──────────────────────────────────────────────────────────────
 
+/** One request the log closed: the second it ended in, its wall time, and the model it was tied to. */
+export interface RunnerSpan { at: number; wallMs: number; model: string | null }
+/** What `localcallers.ts` steers by. `known` = every model this runner was ever seen holding. */
+export interface RunnerState { reachable: boolean | null; loaded: string[]; known: string[]; log: LocalUsageLog }
+
 interface Cursor { id: string; offset: number }
 /** `drain`: the ROTATED file still being caught up on, one `CHUNK` per tick
  *  (absent in files written before it existed — nothing to drain). */
@@ -509,6 +514,7 @@ export class LocalUsageLedger {
    *  get one (too old for the ring, or the host was not watching) goes to null. */
   private resolve(now: number): void {
     const keep: RunnerEvent[] = [];
+    const spans: RunnerSpan[] = [];
     const lastAt = this.samples.at(-1)?.at ?? -Infinity;
     for (const e of this.unresolved) {
       const endAt = e.kind === "load" ? e.at : e.at + 1000;
@@ -517,9 +523,11 @@ export class LocalUsageLedger {
         ? pickLoad(e.at, this.samples, this.intervalMs)
         : pickModel(e.at, e.ctxSlot, this.samples, this.loadAts, this.intervalMs);
       foldEvent(this.days, e, model);
+      if (e.kind === "request" && e.wallMs != null) spans.push({ at: e.at, wallMs: e.wallMs, model });
       this.dirty = true;
     }
     this.unresolved = keep;
+    if (spans.length) requestsSlot.peek()?.(spans);
     this.capUnresolved();
     const oldest = this.samples[0]?.at ?? now;
     this.loadAts = this.loadAts.filter((t) => t >= oldest - 60_000);
@@ -612,6 +620,13 @@ export class LocalUsageLedger {
     } catch { /* the next tick tries again; nothing is lost while the process lives */ }
   }
 
+  state(): RunnerState {
+    const loaded = this.reachable ? (this.samples.at(-1)?.models ?? []).map((m) => m.name) : [];
+    const known = new Set(loaded);
+    for (const d of this.days) for (const m of d.models) if (m.model !== null) known.add(m.model);
+    return { reachable: this.reachable, loaded, known: [...known], log: this.log };
+  }
+
   doc(): LocalUsageDoc {
     const last = this.samples.length ? this.samples[this.samples.length - 1] : null;
     return {
@@ -633,6 +648,9 @@ async function defaultFetchPs(): Promise<unknown> {
 // ── The one instance ────────────────────────────────────────────────────────
 
 const ledgerSlot = slot<LocalUsageLedger>("localusage");
+/** Who is told about each request as it is read (`localcallers.ts`). Unset = nobody. */
+const requestsSlot = slot<(spans: RunnerSpan[]) => void>("localusage.requests");
+export function onRunnerRequests(fn: ((spans: RunnerSpan[]) => void) | null): void { requestsSlot.set(fn); }
 
 /** Called once at boot (never under `--doctor`). Off ⇒ nothing is started. */
 export function startLocalUsage(root: string): void {
@@ -642,11 +660,19 @@ export function startLocalUsage(root: string): void {
   ledger.start();
 }
 
+/** Why nothing local is recorded here, or null while it is. */
+export const localUsageOff = (): string | null => localUsageEnabled() ? null
+  : `The local runner's ledger is switched off on this desktop (${envName("LOCAL_USAGE")}=0 or ${envName("LOCAL_RUNTIME")}=0).`;
+
+/** The runner as the ledger last saw it. */
+export function localUsageState(): RunnerState {
+  return ledgerSlot.peek()?.state() ?? { reachable: null, loaded: [], known: [], log: { readable: false, file: null, reason: "the runner's ledger has not started." } };
+}
+
 /** What `GET /api/localusage` answers. */
 export function localUsageDoc(): LocalUsageDoc {
-  if (!localUsageEnabled()) {
-    return { available: false, reason: `The local runner's ledger is switched off on this desktop (${envName("LOCAL_USAGE")}=0 or ${envName("LOCAL_RUNTIME")}=0).` };
-  }
+  const off = localUsageOff();
+  if (off) return { available: false, reason: off };
   const ledger = ledgerSlot.peek();
   if (!ledger) return { available: false, reason: "The local runner's ledger has not started on this desktop." };
   return ledger.doc();

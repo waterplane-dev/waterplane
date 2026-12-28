@@ -625,13 +625,26 @@ to both paths, and the whisper daemon's own `heard_no_speech` (a transcript that
 is CLI only; `WATERPLANE_WHISPERD_MODEL` picks the model (the benchmark in
 that daemon's own benchmark report is what the default rests on). The GET the phone asks
 before opening the microphone (`dictateStatusLive`) also says yes when only
-the whisper daemon is there; `doctor.ts` keeps the synchronous CLI check.
+the whisper daemon is there, and names the model of whichever engine would
+answer; `dictateStatus()` is the synchronous CLI check on its own.
 
 `WATERPLANE_DICTATE_KEEP=1` is the one deliberate exception to "nothing is written
 anywhere": each successful clip and its text are saved to
 `~/.local/share/waterplane/dictations` (outside every repo, 0600) so real dictations
 accumulate for re-running that benchmark. Off unless set, and the log still
 never carries the words.
+
+### Which model, and who decides
+
+A host setting (`WATERPLANE_WHISPERD_MODEL`, `WATERPLANE_WHISPER_MODEL`) beats the model a person
+chose in Settings, and that beats the automatic rule (`turbo` on the whisper daemon, the
+unquantized turbo file for the CLI). The choice is kept per engine in
+`<state dir>/dictate-models.json` (`dictatechoice.ts`), because the daemon names its models and the
+CLI reads files. A chosen model that is gone is no choice: the automatic one reads the clip, since a
+refused dictation costs more than a different model. The list the phone draws
+(`GET /api/host/dictate/models`) is what the engine that would answer now has, plus the models
+`dictatesetup.ts` can download for the CLI; an id is compared with that list and never becomes a path.
+A download changes no choice, so using the new model is a second tap.
 
 ### The person's vocabulary — `shared/dictateterms.ts`
 

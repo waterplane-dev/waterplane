@@ -133,7 +133,7 @@ const ORDER = [
   "useEffect:setCanInstall[]", "useEffect:startLinkReporting[]",
   "useEffect:noteSessionTabs[sessions,activeId,repos,backends]", "useEffect:idOfevery-render", "useAgentCountBridge",
   "useEffect:send[overlay,active,status]", "useEffect:setRepoNamer[]", "useEffect:viewerHandles[]",
-  "useEffect:attach[sessions]", "useEffect:onShellOpenSession[]",
+  "useEffect:leaveTyped[sessions]", "useEffect:onShellOpenSession[]",
   "useEffect:setShellWant[sessions,shellWant]", "useEffect:noteStuckSends[stuckSends]",
   "useEffect:setReloadGuard[]", "useEffect:bootFeatures[]",
 ];

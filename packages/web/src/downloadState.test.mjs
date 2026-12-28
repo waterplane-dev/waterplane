@@ -15,7 +15,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PLAIN_ROUTE_NO_APK } from "@waterplane/shared";
-import { apkHeld, saveFolder, apkFetchRefusal, autoSaveEligible, browserPullAsk, deleteAllLines, downloadAction, downloadStatus, fileMatch, needsFetch, pumpEligible, stripRows, syncKeeps } from "./downloadState.ts";
+import { checkedLine, apkHeld, saveFolder, apkFetchRefusal, autoSaveEligible, browserPullAsk, deleteAllLines, downloadAction, downloadStatus, fileMatch, needsFetch, pumpEligible, stripRows, syncKeeps } from "./downloadState.ts";
 
 const rec = (over = {}) => ({
   item: { id: "l_x", repoId: "r", repoDir: "", repoName: "repo", name: "app.apk", relPath: ".claude/outbox/app.apk", size: 1000, mtime: 5, ts: 5, source: "manual" },
@@ -404,4 +404,10 @@ test("delete all names the folder the shell said a save landed in: Downloads, or
 
 test("delete all: installed and cleared rows hold nothing, so only the standing line is said", () => {
   assert.equal(deleteAllLines([rec({ state: "done", evicted: true, cleanedAt: 1 })]).length, 1);
+});
+
+test("R-ui-149: a tap that re-asked the folder answers on its row", () => {
+  assert.equal(checkedLine(true, {}), "checked, it is in Downloads");
+  assert.equal(checkedLine(false, {}), null);
+  assert.match(checkedLine(undefined, { saveVia: "browser" }), /cannot be checked/);
 });

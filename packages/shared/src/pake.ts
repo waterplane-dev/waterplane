@@ -224,7 +224,7 @@ async function decryptJson(k: Uint8Array, th: Uint8Array, raw: unknown): Promise
   } catch { return null; }
 }
 
-/** The phone's words to the host: `{deviceName, presented}`, under `K_box`. */
+/** The phone's words to the host (`PakeBoxBody`), under `K_box`. */
 export const pakeBox = (kBox: Uint8Array, th: Uint8Array, value: unknown, rand: RandomBytes = defaultRandomBytes): Promise<string> => encryptJson(kBox, th, value, rand);
 export const pakeOpenBox = (kBox: Uint8Array, th: Uint8Array, raw: unknown): Promise<unknown> => decryptJson(kBox, th, raw);
 /** The host's reply, under `K_seal`. A random 96-bit nonce, `TH` as the additional data. */

@@ -20,6 +20,9 @@
  * installs nothing. `<PREFIX>INSECURE_SKIP_SIG=1` skips that, loudly — the same
  * escape hatch, with the same meaning, as the installer's.
  *
+ * A desktop that waits before new versions (`updates/wait.ts`, the switch in the updates view) is held to
+ * it here too: `update` takes the newest version that has waited, and `--now` the newest there is.
+ *
  * Exit codes: 0 done / already current · 1 failed or refused · 2 usage ·
  * 3 this install does not update itself · 10 `--check` found a newer release.
  */
@@ -32,7 +35,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BRAND, DEFAULT_HOST_PORT, envName } from "@waterplane/shared";
+import { BRAND, DEFAULT_HOST_PORT, envName, waitDays } from "@waterplane/shared";
 import { env, STATE_DIR } from "../env.js";
 import { identity } from "./index.js";
 import { sigPolicy, sigRefusal, type SigPolicy } from "./releasesig.js";
@@ -40,6 +43,8 @@ import { plistEnv, unitEnv } from "./service.js";
 import { readJsonGuarded, writeJsonAtomic } from "../jsonstore.js";
 import { writeAll } from "../writeall.js";
 import { newerSchemaNote, readSnapshot, restoreState, scrubSnapshot, snapshotState } from "./statesnap.js";
+import { askGithubNow } from "../updates/github.js";
+import { NO_DATE, readWait, versionSteps, waitCut, waitRefusal } from "../updates/wait.js";
 
 // ── pure parts (pinned by packages/host/test/selfupdate.test.mjs) ──────────
 
@@ -149,16 +154,27 @@ export function releaseSource(from: string | null): string {
   return from || env("RELEASE_URL") || DEFAULT_RELEASE_URL;
 }
 
+/** The source answered, and holds no such file: a release that was never there, or was taken back. */
+class NotThere extends Error {}
+
 async function fetchBytes(base: string, name: string, timeoutMs: number): Promise<Buffer> {
   if (/^https?:\/\//.test(base)) {
     const url = new URL(name, base.endsWith("/") ? base : `${base}/`);
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
-    if (!res.ok) throw new Error(`${url.href}: HTTP ${res.status}`);
+    if (!res.ok) throw new (res.status === 404 || res.status === 410 ? NotThere : Error)(`${url.href}: HTTP ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
   }
   const dir = base.startsWith("file:") ? fileURLToPath(base) : base;
-  return readFileSync(join(dir, name));
+  try { return readFileSync(join(dir, name)); } catch (e) {
+    throw (e as NodeJS.ErrnoException).code === "ENOENT" ? new NotThere((e as Error).message) : e;
+  }
 }
+
+/** Where one named version is: its own release beside GitHub's `latest`, else (a mirror, a folder) the same place. */
+export const versionSource = (source: string, version: string): string =>
+  source.replace(/\/releases\/latest\/download\/?$/, `/releases/download/v${version}/`);
+
+const archiveName = (version: string): string => `${BRAND.slug}-${version}.tar.gz`;
 
 /** A download whose publisher signature is missing or wrong — a refusal, not a network hiccup. */
 export class SignatureRefused extends Error {}
@@ -200,6 +216,19 @@ export async function latestRelease(source: string, timeoutMs = 10_000, policy: 
     node: typeof raw.node === "string" ? raw.node.replace(/^v/, "") : undefined,
     protocolVersion: typeof raw.protocolVersion === "number" ? raw.protocolVersion : undefined,
   };
+}
+
+/** The archive checksum the publisher signed for `version`, or null when the source has no such release (any more). */
+export async function releaseDigest(source: string, version: string, policy: SigPolicy = currentSigPolicy()): Promise<string | null> {
+  const file = archiveName(version);
+  let text: string;
+  try { text = (await fetchSigned(versionSource(source, version), `${file}.sha256`, 30_000, policy)).toString("utf8"); } catch (e) {
+    if (e instanceof NotThere) return null;
+    throw e;
+  }
+  const sum = parseShaLines(text).get(file);
+  if (!sum) throw new Error(`${file}.sha256 names no checksum for ${file}`);
+  return sum;
 }
 
 const sha256 = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
@@ -492,7 +521,12 @@ let say: Say = console;
 
 // ── commands ───────────────────────────────────────────────────────────────
 
+/** The wait of the host this install runs (`updates/wait.ts`), read off its state dir; this process never writes it. */
+const waitHere = (mode: InstallMode): ReturnType<typeof readWait> => readWait(mode.kind === "tarball" ? stateDirFor(mode.dataDir) : STATE_DIR);
+
 function notSelfUpdating(mode: InstallMode): number {
+  const { days } = waitHere(mode);
+  if (days > 0 && mode.kind !== "unknown") say.log(`This desktop waits ${waitDays(days)} before a new version; the commands below do not. The updates view on the phone shows what has waited.`);
   switch (mode.kind) {
     case "npm":
       say.log(`This is an npm global install. Update it with:\n  npm i -g ${BRAND.slug}@latest\nthen restart the host.`);
@@ -523,21 +557,46 @@ async function check(mode: InstallMode, source: string, policy: SigPolicy): Prom
   const cmp = compareVersions(current, latest.version);
   if (cmp === null) { say.log(`${current} → ${latest.version} (cannot compare these versions)`); return 1; }
   if (cmp >= 0) { say.log(`${current} is current (latest ${latest.version}).`); return 0; }
-  say.log(`${current} → ${latest.version} available.`);
-  if (mode.kind === "tarball") say.log(`Run \`${BRAND.slug} update\` to install it.`);
-  else notSelfUpdating(mode);
+  if (mode.kind !== "tarball") {
+    say.log(`${current} → ${latest.version} available.`);
+    notSelfUpdating(mode);
+    return 10;
+  }
+  const held = await heldBack(mode, current, latest.version);
+  if (held) say.log(held.why);
+  if (held && !held.want) return 0;
+  say.log(`${current} → ${held?.want?.version ?? latest.version} available.`);
+  say.log(`Run \`${BRAND.slug} update\` to install it.`);
   return 10;
 }
 
-async function update(mode: Extract<InstallMode, { kind: "tarball" }>, source: string, noRestart: boolean, policy: SigPolicy): Promise<number> {
+/** One exact version to install. `digest` = the checksum signed for it when this desktop first saw it. */
+export interface WantedVersion { version: string; digest?: string }
+
+/** What a desktop that waits does about `latest`: why it does not take it, and what it takes instead (null = nothing yet). Null = `latest` may be taken. */
+export async function heldBack(mode: InstallMode, current: string, latest: string, date = askGithubNow): Promise<{ why: string; want: WantedVersion | null } | null> {
+  const { days, self } = waitHere(mode);
+  if (days <= 0) return null;
+  const now = await date();
+  if (now === null) return { why: `This desktop waits ${waitDays(days)} before it takes a new version. ${NO_DATE}.`, want: null };
+  const { offer } = waitCut(self, days, now, versionSteps(current, latest, compareVersions));
+  const want = offer && { version: offer.id, ...(offer.digest ? { digest: offer.digest } : {}) };
+  // Newest and waited: still by its checksum, so it is the one that waited.
+  if (want?.version === latest) return { why: `${latest} has waited its ${waitDays(days)} here.`, want };
+  return { why: waitRefusal(latest, days, self.find((s) => s.id === latest)?.at), want };
+}
+
+/** `want` = exactly that version, never what is newest when this runs. Exported for the tests, which are no tarball install themselves. */
+export async function update(mode: Extract<InstallMode, { kind: "tarball" }>, from: string, noRestart: boolean, policy: SigPolicy, want?: WantedVersion): Promise<number> {
   const { dataDir } = mode;
   const versionsDir = join(dataDir, "versions");
   const current = currentVersion(dataDir) ?? mode.version;
-  let latest: ReleaseInfo;
-  try { latest = await latestRelease(source, 10_000, policy); } catch (e) {
-    sayLatestFailed(source, e, current);
+  let latest: Pick<ReleaseInfo, "version" | "node">;
+  try { latest = want ?? await latestRelease(from, 10_000, policy); } catch (e) {
+    sayLatestFailed(from, e, current);
     return 1;
   }
+  const source = want ? versionSource(from, want.version) : from;
   const cmp = compareVersions(current, latest.version);
   if (cmp === null) { say.error(`Cannot compare ${current} with ${latest.version}; not updating.`); return 1; }
   if (cmp >= 0) { say.log(`${current} is current (latest ${latest.version}). Nothing to do.`); return 0; }
@@ -547,11 +606,12 @@ async function update(mode: Extract<InstallMode, { kind: "tarball" }>, source: s
   if (typeof release === "string") { say.error(release); return 1; }
   try {
     const target = join(versionsDir, latest.version);
-    if (existsSync(target) && readRelease(target)?.version === latest.version) {
+    // A desktop that waits takes the files that waited: what an earlier update unpacked under this number can be others.
+    if (!want?.digest && existsSync(target) && readRelease(target)?.version === latest.version) {
       say.log(`  ${latest.version} is already unpacked (kept from an earlier update) — reusing it.`);
     } else {
       rmSync(target, { recursive: true, force: true });
-      const file = `${BRAND.slug}-${latest.version}.tar.gz`;
+      const file = archiveName(latest.version);
       say.log(`  downloading ${file}…`);
       let tar: Buffer, shaText: Buffer;
       try {
@@ -560,15 +620,20 @@ async function update(mode: Extract<InstallMode, { kind: "tarball" }>, source: s
           fetchSigned(source, `${file}.sha256`, 30_000, policy),
         ]);
       } catch (e) {
-        if (!(e instanceof SignatureRefused)) throw e;
-        say.error(`${String(e.message)}. Nothing was installed; ${current} is untouched.`);
+        if (want && e instanceof NotThere) say.error(`${want.version} is not published any more, so it was not installed. ${current} is untouched.`);
+        else if (e instanceof SignatureRefused) say.error(`${String(e.message)}. Nothing was installed; ${current} is untouched.`);
+        else throw e;
         return 1;
       }
       if (policy.kind === "verify") say.log(`  verified the publisher's signature on ${file}.sha256`);
-      const want = parseShaLines(shaText.toString("utf8")).get(file);
-      if (!want) { say.error(`${file}.sha256 names no checksum for ${file} — refusing.`); return 1; }
+      const signed = parseShaLines(shaText.toString("utf8")).get(file);
+      if (!signed) { say.error(`${file}.sha256 names no checksum for ${file} — refusing.`); return 1; }
+      if (want?.digest && signed !== want.digest) {
+        say.error(`The files of ${want.version} were replaced since this desktop first saw it, so it was not installed. ${current} is untouched. Check for updates: its days start again.`);
+        return 1;
+      }
       const got = sha256(tar);
-      if (got !== want) { say.error(`Checksum mismatch for ${file} (expected ${want}, got ${got}) — refusing; nothing changed.`); return 1; }
+      if (got !== signed) { say.error(`Checksum mismatch for ${file} (expected ${signed}, got ${got}) — refusing; nothing changed.`); return 1; }
       say.log("  checksum ok");
       extractInto(tar, versionsDir, latest.version, latest.version);
       const unpacked = readRelease(target);
@@ -789,9 +854,10 @@ function restoreCurrent(mode: Extract<InstallMode, { kind: "tarball" }>): number
   }
 }
 
-const USAGE = `usage: ${BRAND.slug} update [--check | --rollback | --restore-state] [--from <dir-or-url>] [--no-restart]
+const USAGE = `usage: ${BRAND.slug} update [--check | --rollback | --restore-state] [--now] [--from <dir-or-url>] [--no-restart]
 
   (no flag)     download, verify (checksum + publisher signature) and switch to the latest release
+  --now         on a desktop that waits before new versions: take the latest release today
   --check       print current → latest; exit 0 when current, 10 when an update is available
   --rollback    switch back to the previous installed version, and the state it had before the update
   --restore-state
@@ -801,13 +867,14 @@ const USAGE = `usage: ${BRAND.slug} update [--check | --rollback | --restore-sta
 `;
 
 export async function run(args: string[]): Promise<number> {
-  let from: string | null = null, wantCheck = false, wantRollback = false, wantRestore = false, noRestart = false;
+  let from: string | null = null, wantCheck = false, wantRollback = false, wantRestore = false, noRestart = false, now = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--check") wantCheck = true;
     else if (a === "--rollback") wantRollback = true;
     else if (a === "--restore-state") wantRestore = true;
     else if (a === "--no-restart") noRestart = true;
+    else if (a === "--now") now = true;
     else if (a === "--from" && args[i + 1]) from = args[++i]!;
     else if (a.startsWith("--from=")) from = a.slice("--from=".length);
     else if (a === "--help" || a === "-h") { say.log(USAGE); return 0; }
@@ -827,7 +894,20 @@ export async function run(args: string[]): Promise<number> {
   if (wantCheck) return check(mode, source, policy);
   if (mode.kind !== "tarball") return notSelfUpdating(mode);
   if (wantRestore) return restoreCurrent(mode);
-  return wantRollback ? rollback(mode, noRestart) : update(mode, source, noRestart, policy);
+  return wantRollback ? rollback(mode, noRestart) : now ? update(mode, source, noRestart, policy) : updateWaited(mode, source, noRestart, policy);
+}
+
+/** `update` by hand on a desktop that may wait: the newest version that has, or why there is none and how to take it anyway. */
+export async function updateWaited(mode: Extract<InstallMode, { kind: "tarball" }>, source: string, noRestart: boolean, policy: SigPolicy, date = askGithubNow): Promise<number> {
+  if (waitHere(mode).days <= 0) return update(mode, source, noRestart, policy);
+  const current = currentVersion(mode.dataDir) ?? mode.version;
+  let latest: ReleaseInfo;
+  try { latest = await latestRelease(source, 10_000, policy); } catch (e) { sayLatestFailed(source, e, current); return 1; }
+  if (compareVersions(current, latest.version) !== -1) return update(mode, source, noRestart, policy, { version: latest.version });
+  const held = (await heldBack(mode, current, latest.version, date))!;
+  if (held.want) { say.log(held.why); return update(mode, source, noRestart, policy, held.want); }
+  say.error(`${held.why} \`${BRAND.slug} update --now\` takes it today.`);
+  return 1;
 }
 
 /**
@@ -837,7 +917,7 @@ export async function run(args: string[]): Promise<number> {
  */
 export async function applyInProcess(
   what: "update" | "rollback", lines: Say, source = releaseSource(null),
-  opts: { deferRestore?: boolean } = {},
+  opts: { deferRestore?: boolean; want?: WantedVersion } = {},
 ): Promise<{ code: number; version: string | null; warning?: string }> {
   const mode = currentMode();
   if (mode.kind !== "tarball") { lines.error("This install cannot update itself: only the release tarball install can."); return { code: 1, version: null }; }
@@ -853,7 +933,7 @@ export async function applyInProcess(
   try {
     // A rollback with a snapshot needs its state restored AFTER the host's last write: only the shutdown
     // path of a supervised restart can do that (`deferRestore`); otherwise it is refused in words.
-    const code = what === "rollback" ? rollback(mode, true, opts.deferRestore ? "defer" : "refuse") : await update(mode, source, true, policy);
+    const code = what === "rollback" ? rollback(mode, true, opts.deferRestore ? "defer" : "refuse") : await update(mode, source, true, policy, opts.want);
     return { code, version: currentVersion(mode.dataDir), ...(warning ? { warning } : {}) };
   } finally { say = prev; }
 }

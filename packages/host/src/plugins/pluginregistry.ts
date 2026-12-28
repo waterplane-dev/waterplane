@@ -178,6 +178,8 @@ export interface RegistryDeps {
   findRepo?(repoId: string): Promise<RepoTarget | null>;
   /** Test seam: a repo by its worktree's REALPATH. Absent ⇒ `discoverTargets(root)` realpath-compared. */
   findRepoByPath?(realPath: string): Promise<RepoTarget | null>;
+  /** Test seam: every checkout the host lists. Absent ⇒ `discoverTargets(root)`. */
+  targets?(): Promise<RepoTarget[]>;
   /** Test seam over `handToAgentVia(host, …)`. */
   handToAgent?(p: HandToAgentArgs): Promise<HandToAgentResult>;
   /** The daemon's port, for `api.hookSink()` (loopback). Absent ⇒ the default port. */
@@ -957,16 +959,17 @@ export class PluginRegistry {
   /**
    * Call a method a plugin registered with `api.handle`. The ONE entry point
    * the generic `plugin.call` wire message routes to; nothing else reaches a
-   * handler. Every failure is a sentence, never a throw.
+   * handler. Every failure is a sentence, never a throw. `capMs`: longer for one
+   * in-repo extension asking another (`api.callPlugin`), where nobody holds a phone.
    */
-  async call(pluginId: string, method: string, args: unknown, caller: PluginCaller = IN_PROCESS_CALLER): Promise<PluginCallResult> {
+  async call(pluginId: string, method: string, args: unknown, caller: PluginCaller = IN_PROCESS_CALLER, capMs = ACTION_MS): Promise<PluginCallResult> {
     const e = this.byId(pluginId);
     if (!e) return { ok: false, error: `no plugin "${pluginId}" is installed` };
     if (e.state !== "active") return { ok: false, error: `${e.manifest.name} is ${e.state === "off" ? "turned off" : `not running: ${e.error ?? "error"}`}` };
     const fn = e.methods.get(method);
     if (!fn) return { ok: false, error: `${e.manifest.name} has no method "${method}"` };
     try {
-      const result = await within(fn(args, caller), ACTION_MS, `${e.manifest.name} "${method}"`);
+      const result = await within(fn(args, caller), capMs, `${e.manifest.name} "${method}"`);
       let size = 0;
       try { size = Buffer.byteLength(JSON.stringify(result ?? null), "utf8"); } catch { return { ok: false, error: `${e.manifest.name} "${method}" answered something that is not JSON` }; }
       if (size > CALL_RESULT_MAX) return { ok: false, error: `${e.manifest.name} "${method}" answered ${Math.round(size / 1024)} KB — over the ${CALL_RESULT_MAX / 1024} KB a call may carry` };

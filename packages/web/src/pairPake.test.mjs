@@ -5,15 +5,18 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   PAIR_TTL_MS, pairCommit, pakeDecode, pakeEncode, pakeErrorText, pakeHostOffer, pakeOpenBox, pakeSeal, pakeSecret,
 } from "@waterplane/shared";
 
 import {
   PAIR_ASK_OLD, PAIR_COMMIT_WRONG, PAIR_NO_PAKE_PHONE, PAIR_NO_PASSWORD_PLAIN, PAIR_REDEEM_CANCELLED, PAIR_SEAL_WRONG, PAIR_SECURE_ONLY, PAIR_SECURE_ONLY_PHONE,
-  codeMark, codeWentPlain, markCodePlain, pairStep, pairUnreachable, readSealedReply, redeemProblem,
+  codeMark, codeWentPlain, markCodePlain, pairBox, pairStep, pairUnreachable, readSealedReply, redeemProblem,
 } from "./pairPake.ts";
 import { pinSealed } from "./pairNative.ts";
+import { addHost, readHosts, setHostPins, setHostUpdateKey } from "./hosts.ts";
+import { createUpdateTrust } from "./updatePins.ts";
 import { LS } from "./storage.ts";
 
 const CODE = "ABCDEFGH";
@@ -26,9 +29,20 @@ const SEALED = {
   ok: true, host: { name: "studio", base: "http://203.0.113.9:8770", httpsUrl: null }, token: "tok_abc", hostId: "abcd1234",
   lanIdentity: { hostId: "abcd1234", secret: "s".repeat(32) }, tls: { port: 8771, spki: SPKI }, updateKey: UPDATE_KEY,
 };
-const BOX = { deviceName: "pixel", presented: "tok_old" };
+const BOX = { deviceName: "pixel", retire: "c".repeat(64) };
 
 const target = (extra = {}) => ({ base: LAN, code: CODE, ...extra });
+
+// R-connection-033. A box opens for whoever made the code, so what is in it may reach another desktop than the one
+// the old sign-in is for.
+test("a box names the old sign-in by its hash and never holds the sign-in itself", async () => {
+  const old = "tok_old_0123456789abcdef";
+  const d = desktop();
+  await pairStep(target(), true, await pairBox("pixel", old), d);
+  assert.deepEqual(d.boxes, [{ deviceName: "pixel", retire: createHash("sha256").update(old, "utf8").digest("hex") }], "the desktop's own `hashToken`");
+  assert.ok(!JSON.stringify(d.boxes).includes(old));
+  assert.deepEqual(await pairBox("pixel", null), { deviceName: "pixel" });
+});
 
 /** A desktop offering `codes`, holding what the last `finish` put in its `box`. */
 function desktop(codes = [CODE], reply = SEALED) {
@@ -277,31 +291,96 @@ test("a sealed pairing pins TLS under the ROW id and asks about the update key u
       removePin: async (o) => { calls.push(["removePin", o]); },
       list: async () => ({ pins: [] }), lastRefusal: async () => ({}),
     },
-    ShellUpdate: { pinUpdateKey: async (o) => { calls.push(["pinUpdateKey", o]); return { pinned: false }; } },
+    ShellUpdate: { info: async () => ({ updateKeys: [] }), pinUpdateKey: async (o) => { calls.push(["pinUpdateKey", o]); return { pinned: false }; } },
   });
-  await pinSealed(HOST, SEALED);
+  await pinSealed(null, HOST, SEALED);
   assert.deepEqual(calls, [
     ["setPin", { hostId: "row1", spki: SPKI, origins: ["https://192.168.1.20:8771"] }],
-    ["pinUpdateKey", { hostId: "abcd1234", name: "studio", key: UPDATE_KEY }],
+    ["pinUpdateKey", { hostId: "abcd1234", name: "studio", key: UPDATE_KEY, address: "192.168.1.20:8770" }],
   ]);
   calls.length = 0;
   const { tls: _t, updateKey: _u, ...bare } = SEALED;
   const { tls: _r, ...noPin } = HOST;
-  await pinSealed(noPin, bare);
+  await pinSealed(null, noPin, bare);
   assert.deepEqual(calls, [["removePin", { hostId: "row1" }]], "a desktop that stopped offering TLS has no pin left");
   calls.length = 0;
-  await pinSealed(noPin, { ...SEALED, updateKey: undefined });
+  await pinSealed(null, noPin, { ...SEALED, updateKey: undefined });
   assert.deepEqual(calls, [["removePin", { hostId: "row1" }]], "the pin follows the row: a proxy's row held none, whatever the seal carried");
+});
+
+/** A saved desktop, a shell that keeps keys (`pins`; null: one from before that) and the answers it gets. */
+function paired(t, pins) {
+  const kv = kvShim(), session = kvShim(), was = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", { value: session, configurable: true });
+  t.after(() => { Object.defineProperty(globalThis, "sessionStorage", was ?? { value: undefined, configurable: true }); });
+  setHostPins(kv, addHost(kv, { name: "studio", base: LAN }).host.id, { hostId: "abcd1234" });
+  const s = { kv, pins, said: { pinned: true }, asked: 0, row: () => readHosts(kv)[0] };
+  shell(t, { ShellUpdate: {
+    info: async () => (s.pins ? { updateKeys: s.pins } : {}),
+    pinUpdateKey: async (o) => {
+      s.asked++;
+      if (s.said.pinned) s.pins = [...s.pins.filter((p) => p.hostId !== o.hostId), { hostId: o.hostId, key: o.key, gen: 0 }];
+      return s.said;
+    },
+  } });
+  return s;
+}
+
+// R-apk-031
+test("the row gets the desktop's update key with the yes, and a no is kept: pairing again does not ask again", async (t) => {
+  const s = paired(t, []);
+  await pinSealed(s.kv, s.row(), SEALED);
+  assert.deepEqual([s.asked, s.row().updateKey], [1, { key: UPDATE_KEY, gen: 0 }]);
+  const n = paired(t, []);
+  n.said = { pinned: false, said: "no" };
+  await pinSealed(n.kv, n.row(), SEALED);
+  assert.deepEqual([n.row().updateNo, n.row().updateKey], [true, undefined]);
+  n.said = { pinned: true };
+  await pinSealed(n.kv, n.row(), SEALED);
+  assert.deepEqual([n.asked, n.row().updateNo, n.row().updateKey], [1, true, undefined]);
+});
+
+// R-apk-031
+test("a desktop paired under an id allowed for another one is not asked about and gets no key", async (t) => {
+  for (const key of [UPDATE_KEY, Buffer.alloc(91, 8).toString("base64")]) {
+    const s = paired(t, [{ hostId: "abcd1234", key, gen: 3 }]);
+    await pinSealed(s.kv, s.row(), SEALED);
+    assert.deepEqual([s.asked, s.row().updateKey, s.row().updateNo], [0, undefined, undefined]);
+  }
+});
+
+test("a question put off while pairing is not put again by the first greeting", async (t) => {
+  const s = paired(t, []);
+  s.said = { pinned: false, said: "later" };
+  await pinSealed(s.kv, s.row(), SEALED);
+  const trust = createUpdateTrust({
+    kv: () => s.kv, activeRow: s.row, shell: () => globalThis.Capacitor.Plugins.ShellUpdate, shellKeys: async () => s.pins,
+    visible: () => true, hasSocket: () => true, confirm: async () => false,
+  });
+  trust.offer(s.row().id, { hostId: "abcd1234", key: UPDATE_KEY });
+  assert.deepEqual([await trust.learn(), s.asked], ["later", 1]);
+});
+
+test("where no shell keeps keys the pairing is the word for this one, and the same key keeps its count", async (t) => {
+  const s = paired(t, null);
+  await pinSealed(s.kv, s.row(), SEALED);
+  assert.deepEqual([s.asked, s.row().updateKey], [0, { key: UPDATE_KEY, gen: 0 }]);
+  setHostUpdateKey(s.kv, s.row().id, { key: UPDATE_KEY, gen: 7 });
+  await pinSealed(s.kv, s.row(), SEALED);
+  assert.equal(s.row().updateKey.gen, 7);
+  const next = Buffer.alloc(91, 8).toString("base64");
+  await pinSealed(s.kv, s.row(), { ...SEALED, updateKey: next });
+  assert.deepEqual(s.row().updateKey, { key: next, gen: 0 }, "a new one starts its own");
 });
 
 test("a shipped APK has neither plugin, and a shell that refuses cannot fail the pairing", async (t) => {
   shell(t, {});
-  await pinSealed(HOST, SEALED);
+  await pinSealed(null, HOST, SEALED);
   shell(t, {
     ShellTls: { setPin: async () => { throw new Error("bad"); }, removePin: async () => {}, list: async () => ({}), lastRefusal: async () => ({}) },
-    ShellUpdate: { pinUpdateKey: async () => { throw new Error("bad"); } },
+    ShellUpdate: { info: async () => ({ updateKeys: [] }), pinUpdateKey: async () => { throw new Error("bad"); } },
   });
-  await pinSealed(HOST, SEALED);
+  await pinSealed(null, HOST, SEALED);
 });
 
 test("redeemProblem: `used` after a send the person agreed to is the desktop's cancel, anywhere else a spent code", () => {

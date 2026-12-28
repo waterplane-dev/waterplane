@@ -207,7 +207,7 @@ export interface SendSeed {
   /** An existing schedule being edited: `schedule.save` upserts on this id. */
   scheduleId?: string;
   /** One line saying where this came from ("From the pad", "not delivered"). */
-  origin?: string;
+  origin?: string; /** No tap here opened the sheet, another app did: its Send is deaf for a moment (`core/send/settle.ts`). */ settle?: true;
   /** The ask button + subject that opened this: the session the send reaches is remembered under it (`lastAsk.ts`). A list when one send answers several subjects (the Setup check's bulk ask): each remembers it. */
   askKey?: string | readonly string[];
   /** Check the files the text names, and offer to repair each one. */

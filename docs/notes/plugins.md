@@ -12,7 +12,7 @@ Two things that sound alike and are kept apart on purpose:
   `waterplane` skill, `reposkill.ts`, handed to every spawned `claude` via `--plugin-dir`). No plugin adds
   to that, and a plugin never instructs a repo's agent. The one exception is the person's own tick: a
   setup fix offered as `newProject` may write a paragraph into a project they are creating (the
-  vault's note), visible in its first commit.
+  note of the extension that offered it), visible in its first commit.
 
 ## Where plugins come from
 
@@ -106,8 +106,8 @@ config dir crosses no boundary the daemon has not. What the API buys is not a sa
 **the core's rules cannot be skipped by accident**: a plugin that answers a box goes through
 `answergate.ts`; a file it reads through the API goes through the containment guard; a model call it
 makes through the API is metered. Nothing stops it going around the API: it shares the daemon's heap and
-`process.env` and can import `fs` itself, so it can read the vault key while the daemon holds it during an
-approval (SECURITY.md, "Plugins").
+`process.env` and can import `fs` itself, so it can read a key another plugin holds while it is in
+use (SECURITY.md, "Plugins").
 
 **The phone runs plugin UI only as bundle code: never loaded lazily, never outside the SDK.** This
 replaces the older "the phone never runs plugin code". Its stated reason, that the APK's verified
@@ -170,11 +170,35 @@ external plugin needs UI. The contract as requirements: `docs/requirements/plugi
 
 **Which session asked (`sessionOf`, since 2.4).** A process that asks a plugin for something (a secret, an approval) names itself only by claims — its `TMUX_PANE`, pid and cwd, all forgeable by anything running as the same user. `sessionOf` believes a claim only where the desktop's own reading agrees, and stops at the first rung naming exactly ONE live session: the pane is on OUR tmux server AND a ppid walk (1–12 hops; a pid that IS a pane's pid — the pane's own shell or CLI — never matches) from the pid reaches that pane's pid (`pane`; a walk reaching a different pane of ours wins as `pid`), the walk alone (`pid`), a cwd segment equal to a live session's `claudeSessionId` — the CLI's scratchpad (`scratchpad`), the realpath'd cwd under exactly one session's directory (`cwd`), else null. Every probe failure (tmux down, `ps` failing) drops a rung, never lands on a wrong session; a liar can at most point at another of the same person's sessions. **It hands the plugin a ≤200-char copy of the person's last (and pinned) prompt** for that live session — a new reach for a plugin, accepted because the only caller is first-party in-repo code that shows it back to the same person on an approval card; an outside plugin declaring 2.4 gets it too, so this is the line to revisit before any third-party plugin is trusted with it.
 
-**Who wrote the last prompt (`lastPromptBy`, since 2.19).** The vault's card may say "you asked" only for words the person sent, so the history entry `lastPrompt` quotes carries an author (`promptby.ts`), and an ABSENT one means unknown, never the person. `person`: a composed send or a new session's first prompt from the person's device. `person-earlier`: the exact text that device stored (backlog item, intent, schedule, fan-out, rescued words), typed later. `agent`: a row posted through the agent route or proposed by a script. Everything else is absent: a review finding or other row the host wrote, a peer's job, a plugin's handover, the host's own `continue` or re-send, `session.record`, a tapped proposal of claude's or a plugin's, anything from before a restart. Words typed in the terminal never enter the history, so `lastPrompt` stays the prompt before them. "The person's device" is proven, not claimed (`personlink.ts`): a full device token AND a connection from another machine, where for `tailscale serve` the kernel is asked whether Tailscale holds the other end, since a local process can send the same headers and mint itself a token. The author lives in memory only, because the state files are writable by the same user. **Not covered**: a process of that user that drives Tailscale's own client, has another machine send for it, or changes the daemon; text an app screen filled in and the person sent unchanged counts as theirs.
+**Who wrote the last prompt (`lastPromptBy`, since 2.19).** A plugin's card may say "you asked" only for words the person sent, so the history entry `lastPrompt` quotes carries an author (`promptby.ts`), and an ABSENT one means unknown, never the person. `person`: a composed send or a new session's first prompt from the person's device. `person-earlier`: the exact text that device stored (backlog item, intent, schedule, fan-out, rescued words), typed later. `agent`: a row posted through the agent route or proposed by a script. Everything else is absent: a review finding or other row the host wrote, a peer's job, a plugin's handover, the host's own `continue` or re-send, `session.record`, a tapped proposal of claude's or a plugin's, anything from before a restart. Words typed in the terminal never enter the history, so `lastPrompt` stays the prompt before them. "The person's device" is proven, not claimed (`personlink.ts`): a full device token AND a connection from another machine, where for `tailscale serve` the kernel is asked whether Tailscale holds the other end, since a local process can send the same headers and mint itself a token. The author lives in memory only, because the state files are writable by the same user. **Not covered**: a process of that user that drives Tailscale's own client, has another machine send for it, or changes the daemon; text an app screen filled in and the person sent unchanged counts as theirs.
 
 **Which apps a repo builds (`repoApps`, since 2.5).** Read-only facts about each Android app module in every PRIMARY checkout under the root: package, targetSdk, key kind, the outbox APK, the build rows, the auto-download rule and whether it would take the newest APK — core's readiness walk (`appready.ts`, bounded async walks, one repo at a time), so the extension that owns the Apps screen (docs/notes/android-apps-architecture.md) never re-derives it. It has no builtin gate: **a new reach for a plugin, accepted because** a host module already runs in-process with the daemon's rights and could walk the same repos with `fs` (Trust, above), and the facts are absolute repo paths, package names and build names, not secrets; an outside plugin declaring 2.5 gets it too, so this is the line to revisit before any third-party plugin is trusted. Its companion is the manifest's `autoOn` (in-repo optional extensions only — `loadAll` ignores it for an outside plugin): the release default narrowed per desktop by a host probe, never written to `plugins.json`, and `PluginView.auto` carrying the sentence while no choice exists (`plugins/pluginauto.ts`).
 
-**Who called (`handle`'s second argument, since 1.8).** `fn(args, caller)` gets `caller: PluginCaller = { kind, deviceId, deviceName }`: `kind` is the socket's trust tier (`loopback`/`tailscale`/`lan`/...), `deviceId`/`deviceName` are the paired device's from the device ledger (`routes/system.ts`'s `callerOf`), null for a socket with no token (a tailscale-trusted browser) and for an in-process call, whose `kind` is `unknown` (never `loopback`: no socket, so never a local browser). It is never a proof beyond pairing: a name the person typed at pairing, on a tier the network decided. A handler that ignores it is unchanged. Since 2.9 a passive (kids') device's call adds `scope: "passive"` (absent for every other caller): such a device reaches a plugin only while a PIN has unlocked it, and a plugin holding credentials refuses it — the vault refuses every method (`gatedHandle`).
+**Who called (`handle`'s second argument, since 1.8).** `fn(args, caller)` gets `caller: PluginCaller = { kind, deviceId, deviceName }`: `kind` is the socket's trust tier (`loopback`/`tailscale`/`lan`/...), `deviceId`/`deviceName` are the paired device's from the device ledger (`routes/system.ts`'s `callerOf`), null for a socket with no token (a tailscale-trusted browser) and for an in-process call, whose `kind` is `unknown` (never `loopback`: no socket, so never a local browser). It is never a proof beyond pairing: a name the person typed at pairing, on a tier the network decided. A handler that ignores it is unchanged. Since 2.9 a passive (kids') device's call adds `scope: "passive"` (absent for every other caller): such a device reaches a plugin only while a PIN has unlocked it, and a plugin holding credentials refuses it.
+
+## The work on this desktop (`PluginWorkApi`, since 2.26)
+
+Six methods for in-repo extensions only (`plugins/pluginwork.ts`); an external plugin's call throws, because they hand out
+every project's words at once.
+
+- **`recentWork`** (`recentwork.ts`): finished turns, commits and decision records per project since a moment, worktrees
+  folded into their primary. Session logs reach 150 MB and this runs in the daemon that pumps every PTY, so
+  `recentwork/logread.ts` finds where the time starts by galloping back from the end, streams from there in 1 MB reads and
+  gives the loop back every 20 ms, two logs at once. `recentwork/turnlog.ts` folds records into turns: the answer is the
+  text after the last tool call. A turn that a compaction cut in half is one turn; words sent while it worked belong to it;
+  a message from another session or a background report opens one with `byPerson: false`; a headless call's log is skipped.
+  Since 2.27 `conversations` names each conversation behind the turns (the tab's name, else its first prompt) and the checkout whose
+  archive has it, so that an extension can offer the way back (`conversationWay` in the web SDK).
+- **`sessionsNow`** and **`lastAnswer`** read what the phone already reads. `box.fingerprint` is the phone's `expectPrompt`,
+  `box.personOnly` is the answer gate's `isBlocked`: a caller that answers a box still sends an ordinary `session.input`.
+- **`write`** and **`writerInfo`** (`plugins/pluginwrite.ts`): one long text through the completion seam, on Opus unless
+  `WATERPLANE_WRITER_MODEL` names another model. It asks Claude or nobody. `askModel` follows the desktop's summary route,
+  which may be a local server; for a text that costs up to a dollar and carries days of a person's words, a silent change of
+  reader is worse than a refusal.
+  Since 2.28 `onText` hands over the text while it is written (`sidecar/sidecarstream.ts` reads the CLI's stream), for a person who waits for the first line. Such a call may take
+  90 s instead of six minutes, and has its own lane and its own count (40 started an hour): it neither waits for a long text of
+  the same extension nor uses up its six.
+- **`callPlugin`**: another in-repo extension's method, in process, 10 minutes instead of the 90 s a phone's call gets.
 
 ## Contributed readers (`api.screenReader`, `api.storeReader`, since 1.1)
 
@@ -463,7 +487,7 @@ checkout either way.
 verbatim, so moving one out is a folder move, not a rewrite. One folder holding the whole extension
 also means a diff confined to it is visibly confined. The first
 is `requirements` (the setup row and its set-up fix, moved out of `host/src/requirements.ts`; the
-row's words are pinned by `packages/host/test/requirementsrow.test.mjs`). The second is `token-stats`, **web-only** (no `host/`): the token statistics screen, reading the ledgers through `@waterplane/sdk`'s `ledgers`; see [token-stats-architecture.md](token-stats-architecture.md). `scorecard` is optional and shows a repo's public OpenSSF Scorecard (host reads the API, phone draws a chip and a sheet; README in its folder). `android-apps` is optional and **on by itself when this desktop has an Android repo** (`autoOn`, probed once and cached; switchable in plugin settings): the phone's Apps screen (one card per app: build, download, install) and the install log, which it owns over plugin methods and reads the readiness walk through `api.repoApps()` — [android-apps-architecture.md](android-apps-architecture.md). `opencode` is **private** (a host half, plus a token-stats view in `web/` and readers in `shared/`; left out of the public snapshot, `deploy/public-allowlist.txt`): the opencode BACKEND on `api.backend()` — the descriptor, the hybrid and its `serve` children, and its two readers on `api.screenReader`/`api.storeReader` (above) — the first extension that is `optional` and `experimental`. Its tests, e2e and stubs live in its folder (`test/`, `e2e/`, `scripts/`); core finds them by glob, and builds and tests without them (`tools/publictree.test.mjs`, `scripts/verify-public-tree.mjs`). The rest (`copilot-usage`, `desktop`, `diskspace`, `links`, `ocr`, `permissions`, `vault`) each say what they are in their folder's README.
+row's words are pinned by `packages/host/test/requirementsrow.test.mjs`). The second is `token-stats`, **web-only** (no `host/`): the token statistics screen, reading the ledgers through `@waterplane/sdk`'s `ledgers`; see [token-stats-architecture.md](token-stats-architecture.md). `scorecard` is optional and shows a repo's public OpenSSF Scorecard (host reads the API, phone draws a chip and a sheet; README in its folder). `android-apps` is optional and **on by itself when this desktop has an Android repo** (`autoOn`, probed once and cached; switchable in plugin settings): the phone's Apps screen (one card per app: build, download, install) and the install log, which it owns over plugin methods and reads the readiness walk through `api.repoApps()` — [android-apps-architecture.md](android-apps-architecture.md). `opencode` is **private** (a host half, plus a token-stats view in `web/` and readers in `shared/`; left out of the public snapshot, `deploy/public-allowlist.txt`): the opencode BACKEND on `api.backend()` — the descriptor, the hybrid and its `serve` children, and its two readers on `api.screenReader`/`api.storeReader` (above) — the first extension that is `optional` and `experimental`. Its tests, e2e and stubs live in its folder (`test/`, `e2e/`, `scripts/`); core finds them by glob, and builds and tests without them (`tools/publictree.test.mjs`, `scripts/verify-public-tree.mjs`). The rest (`copilot-usage`, `desktop`, `diskspace`, `links`, `ocr`, `permissions`, `read-aloud`, `vault`) each say what they are in their folder's README.
 
 **What a backend extension needed from the API** (additive, `PLUGIN_API_VERSION` unchanged): `PluginLaunchRequest.cwd`/`hostSessionId`/`forkAtTurn`, `PluginLaunchPlan.exec`, `delivery`/`caps`/`sources` read THROUGH a def's getters (`pluginDescriptor` never copies them), and `HostPluginModule.shutdown()` — synchronous, run by `PluginRegistry.shutdownAll()` as the daemon exits, for every loaded module, the place to kill child processes (`deactivate` is a switch-off, which must not kill a running session's server). Manifest: `optional`, `experimental` (→ `BackendInfo.experimental`).
 
@@ -489,7 +513,13 @@ and `plugins/builtin.ts` → `<id>/host/index` (a dynamic `import()` of a resolv
   chunked with the sheets. It may import only `@waterplane/sdk`, `@waterplane/kit`, `@waterplane/shared`, react,
   lucide-react and its own folder. Its points: `sheets` (ids `feature:<id>/<name>`, never persisted),
   `repoActions`, `repoChips`, `setupRows` (words for a row the host half contributes), `pushes`
-  (`plugin.push` by event, only for its own id), and `pluginClient<M>(id)` for calls.
+  (`plugin.push` by event, only for its own id), `docks` (a strip at the top of every screen, for something that goes
+  on while the person is elsewhere), `turnActions` (a button in a turn's head row in the reader), `readerActions` (a line
+  in the reader's long-press menu and a key in its pick bar, handed the chosen blocks of the answer), `firstScreens` (what
+  an app with no desktop offers on Welcome, with no `core()` under it), and `pluginClient<M>(id)` for calls. What it may
+  read of core is the SDK's: `micOpen()` / `watchMic(fn)` (is any microphone of the app recording) and
+  `readTurns(sessionId)` (a session's turns, or this phone's saved copy with its age, or a sentence) among it. What it may
+  set there: `setReaderMark(mark | null)`, the one block of an answer the reader marks and goes along with.
 - **A host half imports `@waterplane/shared` and node only**, never a host module (the lint above).
 - **How it is compiled without moving `dist/main.js`:** the sources are `.mts` (the folder is not a
   package, so a `.ts` would compile to CommonJS, where `import.meta` does not exist) and a second
@@ -605,7 +635,8 @@ in a repo — an extension's encrypted backup file is the first. **Rules** (`plu
 lies inside the realpath of `dataDir`, the path is not a symlink, the name is a plain file name; the
 token is 24 random bytes; the core DELETES the file once the delivered bytes run unbroken from 0 to the last byte (every
 response reports what it got out, a drop-cut one included, so a resumed download counts), at its TTL (10 min default, 1 h at most), on
-`withdraw`, or when the plugin stops — `onGone` says which. Its own `/api/plugin-file/` prefix, so no
+`withdraw`, or when the plugin stops — `onGone` says which. With `keep` (2.23) delivered bytes end nothing: they left the
+desktop, not reached the phone, so the plugin withdraws once the phone says it has the file (an encrypted backup). Its own `/api/plugin-file/` prefix, so no
 plugin route can shadow it; behind the same origin/Host and token gates as every `/api` route and
 NOT in `OPAQUE_READ_ROUTES`. Memory only: a restart forgets the offers and the plugin sweeps its own
 leftovers. `packages/host/test/pluginfiles.test.mjs`.
@@ -704,7 +735,7 @@ It was the oracle's log, and it also held the usage-limit auto-continue events. 
 
 Plan: [plugin-manager-and-self-update.md](../plans/plugin-manager-and-self-update.md). Code:
 `packages/host/src/updates/`; wire: `shared/src/wire/updates.ts`. The phone lists, installs and
-updates plugins from Settings → Tools → updates.
+updates plugins from Settings → Updates.
 
 - **Discovery is a read.** `catalog.ts` lists the PUBLIC repos of the `waterplane-dev` org
   (`BRAND.githubOrg`) that carry the `waterplane-plugin` topic (`PLUGIN_TOPIC`), then reads each repo's

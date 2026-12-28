@@ -8,6 +8,7 @@
  */
 import { BRAND } from "@waterplane/shared";
 import { env } from "../env.js";
+import { slot } from "../slot.js";
 
 export const DEFAULT_GITHUB_API = "https://api.github.com";
 export const DEFAULT_GITHUB_RAW = "https://raw.githubusercontent.com";
@@ -20,6 +21,30 @@ export const githubRaw = (): string => (env("GITHUB_RAW") || DEFAULT_GITHUB_RAW)
 export class GithubError extends Error {
   constructor(message: string, readonly status: number | null) { super(message); }
 }
+
+const heard = slot<{ at: number; mono: number }>("updates.githubTime");
+/**
+ * What time it is by GitHub, asked now: the date header of its API's answer, whatever the answer (this one
+ * costs none of the hourly limit). Null = it did not answer. A desktop that waits before new versions counts
+ * its days with it (`wait.ts`).
+ */
+export async function askGithubNow(): Promise<number | null> {
+  try {
+    const res = await fetch(`${githubApi()}/rate_limit`, { headers: headers("application/vnd.github+json"), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+    void res.body?.cancel();
+    const at = Date.parse(res.headers.get("date") ?? "");
+    if (!Number.isFinite(at)) return null;
+    heard.set({ at, mono: performance.now() });
+    return at;
+  } catch { return null; }
+}
+
+/**
+ * The last answer carried on by this process's steady clock, or null before one. That clock can stand still
+ * while a machine sleeps, so this can be behind and never ahead: good enough to say that something HAS
+ * waited, never to write down when it was first seen.
+ */
+export const githubNow = (): number | null => { const h = heard.peek(); return h && h.at + performance.now() - h.mono; };
 
 const headers = (accept: string): Record<string, string> => ({ "user-agent": `${BRAND.slug}/update-check`, accept });
 

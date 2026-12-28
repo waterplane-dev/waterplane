@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { BRAND, HOST_PARK_PREFIX, addressNeedsConfirm, bareKeyFor, cleanSavedHost, lsKey, parkedKeyFor, parseHostList, serializeHostList, vouchedAfter } from "@waterplane/shared";
 
 import {
-  addHost, allKeys, bootHosts, dropInactiveHost, finishSwitch, planRemove, readGone, readHosts, stallTail, takeSwitchFailure, updateHost, writeSwitch, setHostPins, setHostTlsOff, setHostUpdateKey,
+  addHost, allKeys, bootHosts, dropInactiveHost, finishSwitch, planRemove, readGone, readHosts, stallTail, takeSwitchFailure, updateHost, writeSwitch, setHostPins, setHostTlsOff, setHostUpdateKey, setHostUpdateNo,
 } from "./hosts.ts";
 import { pickSavedBase } from "./hostUrl.ts";
 import { LS } from "./storage.ts";
@@ -475,7 +475,7 @@ test("a switch in sealed mode leaves the blob and its flag where they are, and p
 
 const PIN = { port: 8771, spki: "a".repeat(64) };
 const UKEY = { key: "A".repeat(124), gen: 3 };
-const FULL = { id: "abcd1234", name: "desk", base: "https://me.example", hostId: "efgh5678", tls: PIN, vouched: true, updateKey: UKEY };
+const FULL = { id: "abcd1234", name: "desk", base: "https://me.example", hostId: "efgh5678", tls: PIN, vouched: true, updateKey: UKEY, updateNo: true };
 
 test("the route fields survive a parse, and anything unreadable is dropped, never defaulted", () => {
   assert.deepEqual(parseHostList(serializeHostList([FULL])), [FULL]);
@@ -484,6 +484,7 @@ test("the route fields survive a parse, and anything unreadable is dropped, neve
   for (const tls of [{ port: 0, spki: PIN.spki }, { port: 8771.5, spki: PIN.spki }, { port: 8771, spki: "ABC" }, { port: 8771 }, "x"]) assert.equal(bad({ tls }).tls, undefined);
   for (const updateKey of [{ key: "short", gen: 1 }, { key: UKEY.key, gen: -1 }, { key: UKEY.key }, { key: "not base64 !!!!!!!!!!!", gen: 1 }]) assert.equal(bad({ updateKey }).updateKey, undefined);
   assert.equal(bad({ vouched: "yes" }).vouched, undefined);
+  assert.equal(bad({ updateNo: "yes" }).updateNo, undefined);
   assert.equal(bad({ base: "http://192.168.1.5:8770" }).vouched, undefined, "vouched exists for https only");
   assert.deepEqual([bad({ tlsOff: true }).tlsOff, bad({ tlsOff: true }).tls], [true, undefined], "a row on plain HTTP holds no pin");
 });
@@ -493,8 +494,10 @@ test("updateHost carries every field it was not told about", () => {
   const a = addHost(kv, { name: "x", base: "100.64.0.1" });
   setHostPins(kv, a.host.id, { hostId: "efgh5678", tls: PIN });
   setHostUpdateKey(kv, a.host.id, UKEY);
+  setHostUpdateNo(kv, a.host.id, true);
   const r = updateHost(kv, a.host.id, { name: "renamed", base: "100.64.0.2", lan: { base: "192.168.1.5" } });
   assert.ok(r.ok);
+  assert.equal(r.host.updateNo, true, "a no outlives a new name and a new address");
   assert.deepEqual([r.host.hostId, r.host.tls, r.host.updateKey, r.host.name, r.host.base], ["efgh5678", PIN, UKEY, "renamed", "http://100.64.0.2:8770"]);
   assert.equal(r.host.lan.base, "http://192.168.1.5:8770");
   assert.deepEqual(readHosts(kv)[0], r.host, "and it reads back");
@@ -560,4 +563,6 @@ test("the setters: pins replace, tlsOff takes the pin and refuses a new one, a b
   assert.deepEqual(setHostPins(kv, id, { tls: PIN }).host.tls, PIN);
   assert.deepEqual(setHostUpdateKey(kv, id, UKEY).host.updateKey, UKEY);
   assert.equal(setHostUpdateKey(kv, id, null).host.updateKey, undefined);
+  assert.equal(setHostUpdateNo(kv, id, true).host.updateNo, true);
+  assert.equal(setHostUpdateNo(kv, id, false).host.updateNo, undefined);
 });

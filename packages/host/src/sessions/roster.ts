@@ -532,7 +532,7 @@ export class RosterSlice {
       const s = this.core.sessions.get(id);
       if (!s) continue;
       // Attaching = you've now seen it → clear the "new since you left" flag.
-      if (ids.has(id)) s.info.newActivity = false;
+      if (ids.has(id) && s.info.newActivity) { s.info.newActivity = false; const m = this.core.loadLive(id); if (m) this.core.persistLive(m); }
       // Opening a session is the moment its agent list has to be RIGHT: the
       // reader is the view that cannot see the CLI's own footer, and the poll
       // is only armed while agents are running, so a session that acquired one

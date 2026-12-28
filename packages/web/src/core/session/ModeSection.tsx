@@ -22,13 +22,15 @@ import type { BackendInfo, ClientMessage, PermissionMode, SessionInfo } from "@w
 import { effortChoices, isShellBackend, liveModesHere, modesReason, permModeChoices, runsClaudeTui, backendInfo } from "../../backendCaps";
 import { askConfirm } from "../../Confirm";
 import {
-  MODE_DEFS, fastCommand, fastText, fastWarning, modeNow, modeNowText, modeRows, modeTap, modeTitle, ultraCommand, ultraState, ultraText,
+  MODE_DEFS, fastCommand, footerWaiting, fastText, fastWarning, modeNow, modeNowText, modeRows, modeTap, modeTitle, ultraCommand, ultraState, ultraText,
   type ModeIcon,
 } from "./modePick";
 import { showToast } from "../../toast";
 import { track } from "../../usage";
 import { RISKY_PERM_WARNING } from "../settings/permModes";
 import { beginModeSwitch, useModeSwitch } from "./modeSwitch";
+import { markAsked, useAsked } from "./modeAsked";
+import { useQueueEntries } from "../../sdk/hooks";
 import { Button } from "../../kit/Button";
 import { Hint } from "../../kit/Hint";
 
@@ -78,6 +80,12 @@ export interface ModeSectionProps {
 
 export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onClose }: ModeSectionProps): ReactNode {
   const switching = useModeSwitch(cur.id);
+  const queue = useQueueEntries();
+  const ultraAsked = useAsked(`ultra:${cur.id}`), fastAsked = useAsked(`fast:${cur.id}`);
+  // "queued" is read off the outbox, never off the tap's clock: it lasts as long as the row does, or a second tap queues it twice.
+  const held = (cmd: (on: boolean) => string) => queue.some((e) => e.sessionId === cur.id && (e.text === cmd(true) || e.text === cmd(false)) && e.offline && e.status === "queued");
+  const ultraWait = footerWaiting(ultraAsked, held(ultraCommand), cur.ultracode);
+  const fastWait = cur.fastRefused ? null : footerWaiting(fastAsked, held(fastCommand), cur.fastMode);
   const { rows, ultraOk, fastOk } = parts(backends, cur, canSlash);
   const now = modeNow(cur);
   const words = backendInfo(backends, cur.backend)?.caps.modeWords;
@@ -111,7 +119,7 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
   const ultra = (on: boolean) => {
     const cmd = ultraCommand(on);
     track(`action:ultracode.${on ? "on" : "off"}`);
-    if (submitInput(cur.id, cur.cwd, cmd, "command")) showToast(cmd);
+    if (submitInput(cur.id, cur.cwd, cmd, "command")) markAsked(`ultra:${cur.id}`, cur.ultracode);
   };
   const ust = ultraState(cur.ultracode);
   // Turning fast mode ON is a cost decision, so it asks first with the price on
@@ -128,7 +136,7 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
     }
     const cmd = fastCommand(on);
     track(`action:fast.${on ? "on" : "off"}`);
-    if (submitInput(cur.id, cur.cwd, cmd, "command")) showToast(cmd);
+    if (submitInput(cur.id, cur.cwd, cmd, "command")) markAsked(`fast:${cur.id}`, cur.fastMode);
   };
   const fst = ultraState(cur.fastMode);
 
@@ -164,13 +172,13 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
           <span className="mode-ico"><Sparkles size={16} aria-hidden /></span>
           <span className="mode-txt">
             <span className="mode-title">Ultracode</span>
-            <span className="mode-desc muted">{ultraText(cur.ultracode)}</span>
+            <span className="mode-desc muted">{ultraWait ?? ultraText(cur.ultracode)}</span>
           </span>
           <span className="mode-acts">
             {/* Unknown gets BOTH verbs: neither is "the toggle" when nobody
                 knows which side it is on. */}
-            {ust !== "on" && <Button onClick={() => ultra(true)}>turn on</Button>}
-            {ust !== "off" && <Button onClick={() => ultra(false)}>turn off</Button>}
+            {!ultraWait && ust !== "on" && <Button onClick={() => ultra(true)}>turn on</Button>}
+            {!ultraWait && ust !== "off" && <Button onClick={() => ultra(false)}>turn off</Button>}
           </span>
         </div>
       )}
@@ -179,13 +187,13 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
           <span className="mode-ico"><Rabbit size={16} aria-hidden /></span>
           <span className="mode-txt">
             <span className="mode-title">Fast mode</span>
-            <span className="mode-desc muted">{fastText(cur.fastMode, cur.fastRefused)}</span>
+            <span className="mode-desc muted">{fastWait ?? fastText(cur.fastMode, cur.fastRefused)}</span>
           </span>
           <span className="mode-acts">
             {/* Unknown gets both verbs, as ultracode's do. Refused gets none for
                 ON: the CLI would only refuse again, and the text says why. */}
-            {fst !== "on" && !cur.fastRefused && <Button onClick={() => void fast(true)}>turn on</Button>}
-            {fst !== "off" && <Button onClick={() => void fast(false)}>turn off</Button>}
+            {!fastWait && fst !== "on" && !cur.fastRefused && <Button onClick={() => void fast(true)}>turn on</Button>}
+            {!fastWait && fst !== "off" && <Button onClick={() => void fast(false)}>turn off</Button>}
           </span>
         </div>
       )}

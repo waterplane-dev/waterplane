@@ -5,6 +5,7 @@
 // the landing page's content are pinned in `packages/host/test/pairing.test.mjs` and `pairpake.test.mjs`.
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,6 +63,26 @@ bootWait(PORT, 600, async () => {
     mgr.send(JSON.stringify({ t: "auth.set", password: "e2e-pair-password" }));
     await sleep(300);
     mgr.close();
+    const old = await redeem(m0.json.code);
+    check(old.status === 410 && !old.json?.token, "R-security-041: a code made before the password was set pairs nothing after it");
+
+    // ── a token request let in before a password change, whose body arrives after it ──
+    const late = await new Promise((done, fail) => {
+      const req = httpRequest(`${B}/api/auth/token`, { method: "POST", headers: { "content-type": "application/json", "transfer-encoding": "chunked" } }, (r) => {
+        let s = ""; r.on("data", (d) => { s += d; }); r.on("end", () => done({ status: r.statusCode, body: s }));
+      });
+      req.on("error", fail);
+      req.write("{");
+      sleep(200).then(async () => {
+        const w = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+        await new Promise((r) => w.once("open", r));
+        w.send(JSON.stringify({ t: "auth.set", password: "e2e-pair-password" }));
+        await sleep(300);
+        w.close();
+        req.end('"deviceName":"late"}');
+      }).catch(fail);
+    });
+    check(late.status === 401 && !/"token"/.test(late.body), "R-security-041: a token request under way when the password changes gets no token");
 
     const m1 = await mint();
     const code = m1.json?.code;

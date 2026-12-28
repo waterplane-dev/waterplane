@@ -70,13 +70,21 @@ export const LS_PREFS = {
   /** Close an AUTOMATIC session once its work is done — `"1"` on, else OFF. The HOST reads it
    *  (`closeWhenDoneSetting`); a row's own `closeWhenDone` overrides it either way. Synced. */
   closeWhenDone: lsKey("backlog.closeWhenDone"),
+  /** Any finished session closes itself: absent = on (`closeFinishedSetting`, read by the host). Synced. */
+  closeFinished: lsKey("closeFinished"),
   /** LOCAL-model sessions working at once; `"0"` no cap, absent = desktop default (host: `localSessionsSetting`). Synced. */
   localSessions: lsKey("local.maxSessions"),
   /** Tokens at which a RUNNING subagent is called large (`agentWindowWarnSetting`); the host pushes on it too. Synced. */
   agentWindowWarn: lsKey("agentWindowWarn"),
   /** `"1"` once the star question was answered, whichever way (`features/starAsk`). Synced: one answer for every device. */
   starAsked: lsKey("starAsked"),
+  /** What a phone kept of its own before its app was cleared (`keep/`): written by one phone, read and emptied once by the same phone's next pairing. */
+  phoneKept: lsKey("phoneKept"),
+  /** When this app's storage began, ms; "0" = before anybody asked. Tells an app that was just cleared from one in use. */
+  phoneSince: lsKey("phoneSince"),
+  phoneTaken: lsKey("phoneTaken"),
   /** Parallel-agent count's amber/red marks (`agentCount.ts`). Synced. */ agentWarn: lsKey("agentWarn"),
+  /** Free disk space (GB) under which the desktop strip shows it (`localRt.ts` `cleanDiskMark`). Synced. */ diskMarkGb: lsKey("diskMarkGb"),
 
   // ── This device's identity and its pairing ─────────────────────────────
   /** What makes this device this device, in the usage/netlog docs. */

@@ -37,11 +37,11 @@
  * per model (`overhead.ts`) for the picker's window sentence.
  */
 import { env } from "../env.js";
-import { ollamaUrl, warmLocalModel } from "../localrt.js";
+import { isLoopbackUrl, ollamaUrl, runsElsewhere, warmLocalModel } from "../localrt.js";
 import { ACCOUNTLESS_CLAUDE_FACTS, claudeBackend, CLAUDE_SPAWN_ENV } from "./claude.js";
 import { measuredOverhead } from "./overhead.js";
 import { workspaceInstructions } from "../reposkill.js";
-import type { CoreBackendDescriptor, BackendModels, LaunchPlan, LaunchRequest } from "./types.js";
+import type { CoreBackendDescriptor, BackendModels, LaunchPlan, LaunchRequest, OneShotRoute } from "./types.js";
 
 /**
  * The built-in tools a lean launch keeps: enough to read, change and run a repo — and `Skill`,
@@ -154,6 +154,14 @@ export function claudeLocalEnv(window?: number | null): Record<string, string> {
   };
 }
 
+/** The model the session has, on the Ollama it runs on. One on another machine is reached as the session reaches it. */
+function oneShot(model: string | undefined): OneShotRoute | { readonly refused: string } {
+  if (!model) return { refused: "This session does not say which local model it runs on." };
+  const url = claudeLocalUrl();
+  const at = { model, origin: new URL(url).origin };
+  return isLoopbackUrl(url) ? { ...at, via: "local", baseURL: `${url}/v1` } : { ...at, via: "claude", env: claudeLocalEnv(measuredWindow.get(model)) };
+}
+
 function prepare(req: LaunchRequest): LaunchPlan {
   // Without --model the CLI asks for its own default (a `claude-*` id) and
   // Ollama answers not_found_error minutes into the first turn. Refuse here.
@@ -253,9 +261,11 @@ export const measuredWindowOf = (model: string): number | undefined => measuredW
 async function models(): Promise<BackendModels> {
   const url = claudeLocalUrl();
   let names: string[];
+  const elsewhere = new Set<string>();
   try {
     const tags = (await getJson(`${url}/api/tags`)) as { models?: Array<{ name?: unknown }> };
     names = (tags.models ?? []).map((m) => m.name).filter((n): n is string => typeof n === "string" && n !== "");
+    for (const m of tags.models ?? []) if (runsElsewhere(m)) elsewhere.add(String(m.name));
   } catch {
     return { aliases: [], ids: [], unavailable: `Ollama not reachable at ${url}` };
   }
@@ -267,25 +277,26 @@ async function models(): Promise<BackendModels> {
     // An embedding model cannot chat. Judged only on Ollama's OWN capability list; unmeasured is kept.
     if (Array.isArray(caps) && !caps.includes("completion")) return;
     kept.set(name, windowFromPs(ps, name) ?? windowFromShow(show));
+    if (runsElsewhere(show)) elsewhere.add(name);
   }));
   const ids = names.filter((n) => kept.has(n));
   const contextWindow: Record<string, number> = {};
   for (const id of ids) { const w = kept.get(id); if (w) contextWindow[id] = w; }
   measuredWindow.clear();
   for (const [id, w] of Object.entries(contextWindow)) measuredWindow.set(id, w);
-  // Loopback is local; anything else is hosted — parsed, never substring-matched.
+  // Loopback is local, unless Ollama itself passes the model on; anything else is hosted — parsed, never substring-matched.
   let host = "";
   try { host = new URL(url).hostname; } catch { /* leave unknown */ }
   const local = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
   const where: Record<string, "local" | "hosted"> = {};
-  if (host) for (const id of ids) where[id] = local ? "local" : "hosted";
+  if (host) for (const id of ids) where[id] = local && !elsewhere.has(id) ? "local" : "hosted";
   const overheadTok = await measuredOverhead(ids);
   return {
     aliases: [], ids,
     ...(host ? { where } : {}),
     ...(Object.keys(overheadTok).length ? { overheadTok } : {}),
     // Runs on this machine: no money changes hands. Only measured for loopback.
-    ...(local ? { zeroCost: [...ids] } : {}),
+    ...(local ? { zeroCost: ids.filter((id) => !elsewhere.has(id)) } : {}),
     contextWindow,
   };
 }
@@ -305,5 +316,6 @@ export const claudeLocalBackend: CoreBackendDescriptor = {
   facts: ACCOUNTLESS_CLAUDE_FACTS,
   models,
   localRunner: "ollama",
+  oneShot,
   healthScope: false,
 };

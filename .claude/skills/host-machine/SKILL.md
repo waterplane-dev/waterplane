@@ -20,49 +20,48 @@ This desktop as a resource the phone reaches: its files and worktrees, its build
   `missing` (already gone) is split from `failed` (still on disk), which needs `contained()` not
   `resolveInTree()`. `sweepfiles.test.mjs`.
 - `transportsurvey.ts` + `hoststore.ts` — **what the DESKTOP is holding, one level above the sweep.**
-  The survey is every discovered worktree ranked by its two transport dirs and it **walks nothing of its own** — every tally is `listTransport`, the same
-  function the per-repo sweep serves (`e2e-storage.mjs` asserts byte-equality).
+  The survey is every discovered worktree ranked by its two transport dirs and it **walks nothing of its own** — every tally is `listTransport`, as
+  the per-repo sweep serves.
   Past an entry budget a repo's tally is **`null`, never a partial count**, plus a yield between
-  repos (this runs on the loop pumping every PTY); the budget is NOT an env knob. No host-side cache.
-  `hoststore.ts` reports the state dir (`<state dir>`) by owner and by BOUND — almost every row carries a `cant`
-  naming the ring/row-cap/rotation that already holds it. Only two things are ever cleared: `thumbs/` (via its OWNER, `thumbs.ts`'
+  repos (the loop pumps every PTY); the budget is NOT an env knob. No host-side cache.
+  `hoststore.ts` reports the state dir (`<state dir>`) by owner and by BOUND (a row's `cant` names the cap that already holds it). Only two things are ever cleared: `thumbs/` (via its OWNER, `thumbs.ts`'
   `clearThumbCache` — a foreign `rmSync` races the rename-in) and `*.json.{bak,migrated}`. A file the
   catalogue does not name is `unknown`: counted, shown, never touched, and the FALLBACK is `unknown`
   so a new store is never deleted by default. **Containment is NOT `contained()`** — this dir is
   outside every worktree: no path arrives from the client, names are **matched never sanitised**
-  (`..json.bak` is a non-match), symlinks skipped, plus `inRoot()` as the realpath belt. **`at` is
-  the contract** . **Lost stores** (`jsonstore.ts`): a corrupt/unreadable read or a swallowed save (`recordWriteLoss(path, e)` from that catch) is ONE record in `store-losses.json` (last 50; persisted only inside the bound state dir, else `memoryOnly`), listed as the report's `losses` and as the owning reading's `loss` (`budget.state`, `sent.log`, `GET /api/ui-usage`); `POST …/host/loss/dismiss` (in `apistats.ts`) hides one, never touches bytes. `GET /api/storage/transport` · `GET /api/storage/host` · `POST …/host/clear`, outside the
+  symlinks skipped, plus `inRoot()` as the realpath belt. **`at` is
+  the contract**. **Lost stores** (`jsonstore.ts`): a corrupt/unreadable read or a swallowed save (`recordWriteLoss(path, e)` from that catch) is ONE record in `store-losses.json` (last 50; persisted only inside the bound state dir, else `memoryOnly`), listed as the report's `losses` and as the owning reading's `loss` (`budget.state`, `sent.log`, `GET /api/ui-usage`); `POST …/host/loss/dismiss` (in `apistats.ts`) hides one, never touches bytes. `GET /api/storage/transport` · `GET /api/storage/host` · `POST …/host/clear`, outside the
   `/api/repos/` prefix, clear **200 even when it refuses**. `hoststore.test.mjs` ·
   `transportsurvey.test.mjs` · `e2e-storage.mjs`.
 - `localrt.ts` — **what the LOCAL model runner is holding**, off ollama's `/api/ps` + the OS.
-  **`reachable:false` is NOT an empty model list** . Every `parsePs` field degrades alone (no name ⇒ dropped, bad size ⇒
+  **`reachable:false` is NOT an empty model list**. Every `parsePs` field degrades alone (no name ⇒ dropped, bad size ⇒
   0 never NaN, bad `expires_at` ⇒ ABSENT). Watching is a **LEASE not a subscription** (no
-  socket-close hook, so watch state must not outlive its socket); polls only while a lease is live,
-  **stops with its last watcher**; `WATERPLANE_LOCAL_RUNTIME=0` ⇒ one-shot `disabled` frame, a different
-  sentence from unreachable. **Host keeps NO ring** — the phone does. **Tokens/sec ABSENT and stays absent.**
-  `localrt.test.mjs`.
-- `sysstat.ts` + `wincpu.ts` (Windows-wide CPU under WSL2) — **the machine, the way `top` would have told you**, sampled inside that same poll:
-  the CPU split, where the memory went, which programs hold it, temperature and fans. Every reader is
-  independent and every failure is an ABSENT field. **CPU is a DELTA** (`cpuBusyFrom`, pure): `nice`
-  goes in with user and `irq` with system, a changed core count or a counter that went backwards is
-  `null`, and the FIRST reading of a process has no interval and so no split — the load average is a
-  QUEUE LENGTH and never stands in for it. **`vm_stat`'s page size is READ, never assumed**  and `used` is app + wired + what the
+  socket-close hook); polls only while a lease is live; `WATERPLANE_LOCAL_RUNTIME=0` ⇒ one-shot `disabled` frame, a different
+  sentence from unreachable. **Host keeps NO ring** — the phone does. **Tokens/sec stays ABSENT.** `localrt.test.mjs`.
+- `sysstat.ts` + `wincpu.ts` (Windows-wide CPU under WSL2) — **the machine as `top` tells it**, in that same poll:
+  CPU split, memory and who holds it, temperature, fans. A failed reader is an ABSENT field. **CPU is a DELTA** (`cpuBusyFrom`, pure): `nice`
+  goes in with user and `irq` with system; a changed core count, a counter that went backwards or a FIRST
+  reading is `null` (the load average never stands in for it). **`vm_stat`'s page size is READ, never assumed**; `used` is app + wired + what the
   compressor OCCUPIES, never what is STORED in it. Linux gets `MemAvailable` and **no invented
-  app/wired split**. Processes are **FOLDED BY PROGRAM** , a `pid` survives only a fold of one, and `rssSumBytes` ships because
-  RSS counts a shared page once per process. **macOS temperature is ABSENT with a sentence**:
-  `powermetrics` is root-only, this daemon must never prompt for a password; **a PLUGIN contributes
-  the reader** (`api.thermalReader` → `registerThermalReader`) and core names no helper tool, only
+  app/wired split**. Processes are **FOLDED BY PROGRAM**, a `pid` survives only a fold of one, and `rssSumBytes`
+  double-counts shared pages. **macOS temperature is ABSENT with a sentence**:
+  `powermetrics` is root-only and this daemon never prompts for a password; **a PLUGIN contributes
+  the reader** (`api.thermalReader` → `registerThermalReader`) and core only
   checks figures (`cleanThermal`: a temperature not in (0, 150) °C, or non-finite ⇒ DROPPED); none ⇒
-  `MAC_THERMAL_NOTE` . The
+  `MAC_THERMAL_NOTE`. The
   two expensive readers run on `WATERPLANE_SYSSTAT_SLOW_MS` (15 s, floored) and **carry their own
-  timestamp** so a repeat is visibly a repeat. `sysstat.test.mjs`.
+  timestamp**. `sysstat.test.mjs`.
 - `localusage.ts` — **what the local runner DID, kept** (`GET /api/localusage`): compute time,
   tokens and memory per model per day, read PASSIVELY off ollama's `server.log` (`print_timing` +
-  the `[GIN]` access line) and `/api/ps` — never a request path. Off-switches: `WATERPLANE_LOCAL_USAGE=0`, `WATERPLANE_LOCAL_RUNTIME=0` (also switches `localrt.ts` off). **Runner time and time to answer
+  the `[GIN]` access line) and `/api/ps` — never a request path. Off: `WATERPLANE_LOCAL_USAGE=0`, `WATERPLANE_LOCAL_RUNTIME=0` (`localrt.ts` too). **Runner time and time to answer
   are never one number**; the log names no model, so a request is tied to one only by the ps
-  samples around it, else `model: null` with its sentence — never the last-loaded guess, and no
-  back-fill. Commit-point parsing + the cursor saved with the data (restart neither loses nor
-  re-counts). `localusage.test.mjs`.
+  samples around it, else `model: null` with its sentence — never the last-loaded guess, no
+  back-fill. Commit-point parsing + the cursor saved with the data (a restart re-counts nothing). `localusage.test.mjs`.
+- `localcallers.ts` — **which sessions and programs used it** (`GET /api/localusage/callers`): `lsof` on the
+  runner's port, tied to a session by the walk to our pane or its inherited `WATERPLANE_SESSION_ID`. **Connected
+  is not "used"**: a reading counts only inside a request the runner LOGGED, with no more callers than requests
+  (else dropped); a program only for a proven use. The host's own model calls go through `ownRunnerCall`
+  (`localrt.ts`). Of an environment only the id is kept, of a command only the program.
 - `tree.ts` — the worktree as a tree, and the one place that WRITES a file back. **A save must present
   `baseSha`** (the second writer is an AGENT in the same repo); mismatch ⇒ `stale` (409), nothing
   written. **A body we could not show in full carries NO `sha`.** Creates nothing, refuses `.env` both
@@ -133,7 +132,7 @@ This desktop as a resource the phone reaches: its files and worktrees, its build
   `thumbs.ts`: **null ⇒ serve original**. `httpio.ts`: never on 206. `tailnetpeers.ts`: read-only discovery; `DISCOVER_MAX_PEERS` 40; a 401 with `authRequired` is listed as `gated`. `ptycap.ts`: why a PTY could not be allocated, as a sentence; degrades to the raw message, never to a wrong number. `scaffold.ts`, `auth.ts` and `origin.ts` are the security boundary, argued in CLAUDE.md; the screen readers and the VT replay (`render.ts`) are the `heuristics` skill's.
 - `optins.ts` + `setupprefs.ts`' `optInChoices` — **offers, not findings**: one row per shared `OPT_INS` entry, answered by filesystem + local-repo probes only (never paid, never the network, never the repo's code), `unknown` rather than a guess, and never in the setup checklist, its badge or `summarize()`. `GET`/`POST /api/repos/:id/optins[/choice|/seen]`; `picks` (an agent's suggestions, the repo's own file) are shown, never applied. `optins.test.mjs`.
 - `collect.ts` + `readers.ts` + `store.ts` (`setupcheck/`) + `efficiencywrite.ts` — **Setup check collectors**: a throwing source is an ABSENT fact ("not checked"), never a pass. `GET /api/setupcheck/repos`: `sweepRepos` reads machine sources once (`sharedOnce`), a repo that throws is "not checked"; auto-compact from user level is one machine finding. The efficiency-rules write needs a confirm token, refuses symlinks, a stale sha and a hand-edited block, never commits.
-- `dictate.ts` + `dictatesetup.ts` (set up on a person's tap) — **speech the phone recorded, words back, on this desktop** (whisperd, else `whisper-cli`; `WATERPLANE_DICTATE_KEEP=1` keeps clips). `ocrlocal.ts`' posture: it DECIDES nothing, writes nothing, has no repo, and the audio lives only in a buffer plus a `tmpdir()` file removed in a `finally` — the failure log carries the duration, NEVER the words. **The phone writes 16 kHz mono WAV so the host needs NO transcoder.** `dictateStatus()` is asked BEFORE the mic opens, and every no-engine case is its own SENTENCE at a 200; model in XDG, turbo preferred, `WATERPLANE_WHISPER_MODEL` taken as said including its absence; language `auto` or whisper TRANSLATES the other one.
+- `dictate.ts` + `dictatesetup.ts` (on a person's tap) + `dictatechoice.ts` — **speech the phone recorded, words back** (whisperd, else `whisper-cli`; `WATERPLANE_DICTATE_KEEP=1` keeps clips). `ocrlocal.ts`' posture: DECIDES and writes nothing, no repo; audio lives only in a buffer and a `tmpdir()` file removed in a `finally`; the log has the duration, NEVER the words. **The phone writes 16 kHz mono WAV: NO transcoder.** `dictateStatus()` is asked BEFORE the mic opens; each no-engine case is a SENTENCE at a 200. **Model (XDG): env, taken as said even when missing > a person's choice, per engine > turbo**; a chosen one that is gone falls back, never refuses; an id is never a path. `auto` or whisper TRANSLATES the other one.
 - `repohealth.ts` + `repohealthapproval.ts` — **the zero-token metric series over git history, reached from the phone**
   (`GET /api/repos/:id/repohealth`, `POST …/repohealth/refresh`, running `update` → `narrate` →
   `html`). Its own module  — it must be **provably

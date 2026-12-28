@@ -46,7 +46,7 @@ import { padAddVerdict, padRemoveRefusal, padUpdateVerdict } from "./core/queue/
 import { rescueStranded } from "./core/queue/outboxStranded";
 import { noteAskAdopted } from "./lastAsk";
 import { rescuedFiledToast } from "@waterplane/shared";
-import { rescueWords, RESCUE_WHY, type RescueFiler, type RescueOutcome } from "./rescueFile";
+import { rescueQueue, rescueWords, RESCUE_WHY, type Reaim, type RescueFiler, type RescueOutcome } from "./rescueFile";
 
 const DRAFTS_KEY = LS.composeDrafts;
 const OUTBOX_KEY = LS.composeOutbox;
@@ -501,8 +501,8 @@ let rescueFile: RescueFiler | null = null;
 let rescueFallbackCwd: () => string | null | undefined = () => null;
 let rescueRepoName: (cwd: string) => string = (cwd) => cwd.split("/").filter(Boolean).pop() ?? cwd;
 /** Bound by `useQueue` every render (latest `queueBacklog`); `null` unbinds. */
-export function bindRescue(file: RescueFiler | null, fallbackCwd: () => string | null | undefined, repoName?: (cwd: string) => string): void {
-  rescueFile = file;
+export function bindRescue(file: RescueFiler | null, fallbackCwd: () => string | null | undefined, repoName?: (cwd: string) => string, reaim: Reaim | null = null): void {
+  rescueFile = file; rescueQueue.reaim = reaim;
   rescueFallbackCwd = fallbackCwd;
   if (repoName) rescueRepoName = repoName;
 }

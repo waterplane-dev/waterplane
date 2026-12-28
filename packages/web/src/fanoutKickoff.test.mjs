@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { kickoff, kickoffSent, targetSubline } from "./fanoutKickoff.ts";
+import { kickoff, kickoffSent, leadLine, leadNames, openLeads, targetSubline } from "./fanoutKickoff.ts";
 
 test("kickoff counts what the host wrote and leaves zero buckets unsaid", () => {
   const t = (status, sessionId) => ({ status, sessionId });
@@ -68,4 +68,30 @@ test("the fan-out sheet and its action use the tracked fire, not a Set of known 
   const act = readFileSync(new URL("./features/fanout/actions.ts", import.meta.url), "utf8");
   assert.match(act, /track: true/);
   assert.match(act, /return ackId/);
+});
+
+test("the lead's line: what it is for, that its brief may be missing, or nothing at all (R-automation-080)", () => {
+  assert.equal(leadLine(undefined), null, "one repo, switched off, or an older host");
+  assert.match(leadLine({ status: "done", sessionId: "L" }), /ask it/);
+  assert.match(leadLine({ status: "failed", sessionId: "L", error: "typed but not confirmed — check before re-running" }), /press Return/);
+  assert.doesNotMatch(leadLine({ status: "failed", sessionId: "L", error: "check before re-running" }), /re-run/);
+  assert.equal(leadLine({ status: "pending" }), "waiting to start");
+});
+
+test("an open lead is linked at the head of the sheet, unless the strip already links it (R-automation-080)", () => {
+  const runs = [{ id: "new", lead: { sessionId: "A" } }, { id: "old", lead: { sessionId: "B" } }, { id: "closed", lead: { sessionId: "gone" } }, { id: "starting", lead: {} }, { id: "none" }];
+  const isOpen = (id) => id !== "gone";
+  assert.deepEqual(openLeads(runs, isOpen).map((r) => r.id), ["new", "old"]);
+  assert.deepEqual(openLeads(runs, isOpen, "new").map((r) => r.id), ["old"]);
+});
+
+test("a lead's repos by name: only open sessions, never a name two sessions share, nothing outside a lead (R-automation-080)", () => {
+  const runs = [{ id: "r1", targets: [
+    { title: "vehicle-service · main", sessionId: "V" }, { title: "child-paint · repo-health", sessionId: "gone" },
+    { title: "trading · main", sessionId: "U1" }, { title: "trading · fix", sessionId: "U2" }, { title: "Tiptoi" },
+  ] }];
+  const isOpen = (id) => id !== "gone";
+  assert.deepEqual([...leadNames("r1#lead", runs, isOpen)], [["vehicle-service", "V"]]);
+  assert.equal(leadNames("r1#0", runs, isOpen).size, 0);
+  assert.equal(leadNames(undefined, runs, isOpen).size, 0);
 });

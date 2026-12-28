@@ -32,6 +32,16 @@ test("by default the report is the first approval line's attestation", () => {
   }
 });
 
+test("before App has rendered the prompt still opens: the registry's throw is no report, never a refusal", () => {
+  // The sealed sign-ins' card is drawn instead of App, so nothing has bound `core()` yet.
+  bindApprovalLines(() => { throw new Error("core() before App bound it"); });
+  try {
+    assert.deepEqual(withMachineEnvelope({ alias: "signin" }, NEW_SHELL), { alias: "signin", machineEnvelope: null });
+  } finally {
+    bindApprovalLines(() => []);
+  }
+});
+
 test("an older shell is handed the prompt text unchanged", () => {
   bindMachineEnvelope(() => "ENV");
   try {
@@ -117,5 +127,19 @@ test("pin and verify pass only their own argument; pin is sealed on a plain rout
   } finally {
     delete globalThis.Capacitor;
     delete globalThis.location;
+  }
+});
+
+test("unpin passes only the machine's id, and an older shell says unavailable", async () => {
+  const seen = [];
+  globalThis.Capacitor = { Plugins: { ShellKeystore: { ...NEW_SHELL, wrap: async () => ({}),
+    machineUnpin: async (o) => { seen.push(o); return { removed: true, pinned: false }; } } } };
+  try {
+    assert.deepEqual(await nativeKeystore.machineUnpin("aaaaaaaa-1111"), { removed: true, pinned: false });
+    assert.deepEqual(seen, [{ hostId: "aaaaaaaa-1111" }]);
+    globalThis.Capacitor = { Plugins: { ShellKeystore: { ...NEW_SHELL, wrap: async () => ({}) } } };
+    await assert.rejects(nativeKeystore.machineUnpin("aaaaaaaa-1111"), (e) => e.code === "unavailable");
+  } finally {
+    delete globalThis.Capacitor;
   }
 });

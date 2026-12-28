@@ -21,7 +21,7 @@ import type { SessionInfo, SessionNetRetry } from "@waterplane/shared";
 import { cleanSessionBudget, logTag, netRetryStalls, sessionBudgetVerdict } from "@waterplane/shared";
 import { hostStateDir } from "../branddirs.js";
 import { spawnFailure } from "../ptycap.js";
-import { ptyEnv, userBinEnv } from "../ptyenv.js";
+import { loopbackDirectEnv, ptyEnv, userBinEnv } from "../ptyenv.js";
 import { SESSION_ID_ENV } from "../reposkilltext.js";
 import { inCopyModeSync } from "../tmuxscroll.js";
 import { derive, knownBackend, resolveBackend, type BackendDescriptor } from "../backends/index.js";
@@ -87,8 +87,8 @@ export function droppedEnvNames(patterns: readonly string[] | undefined, names: 
  * pane goes to the server `$TMUX` names, and `TMUX_TMPDIR` does not override it:
  * on 2026-10-22 an agent tearing down its own scratch tmux that way killed this
  * host's server and every session on it at once. Without `TMUX` the same
- * command reaches the user's default server (or none). `TMUX_PANE` stays: the
- * vault extension attributes a `wp-secret` call to its session by it, and tmux
+ * command reaches the user's default server (or none). `TMUX_PANE` stays: an
+ * extension attributes a local program's call to its session by it, and tmux
  * never picks a server from it. Claude still knows it is under tmux — tmux also
  * sets `TERM_PROGRAM=tmux`, which the CLI checks first.
  */
@@ -279,9 +279,9 @@ export function reclaimStaleLive(core: SessionCore, tmuxNames: ReadonlySet<strin
 // ── tmux substrate: spawn / re-attach / discover ────────────────────
 
 
-/** What the binary must be spawned WITH: the descriptor's `spawnEnv`, then this launch's (`LaunchPlan.env`) over it. */
+/** What the binary must be spawned WITH: this machine kept off any proxy, the descriptor's `spawnEnv`, then this launch's (`LaunchPlan.env`) over it. */
 export function backendPaneEnv(backend: Pick<BackendDescriptor, "spawnEnv">, launchEnv?: Readonly<Record<string, string>>): Record<string, string> {
-  return { ...backend.spawnEnv, ...launchEnv };
+  return { ...loopbackDirectEnv(), ...backend.spawnEnv, ...launchEnv };
 }
 
 /** A pane in an already-running tmux server takes the SERVER's environment, so a
@@ -476,6 +476,7 @@ export function reattach(core: SessionCore, m: LiveMeta): void {
   // …and a sign-out (the auth wall and the hold behind it); the episode membership
   // (`signInSince`) is re-formed by the slice (`SignInSlice.restored`, after this returns).
   if (re && m.signedOut === true) re.info.signedOut = true;
+  if (re && m.unread === true) re.info.newActivity = true;
   // The record carries the LAUNCH model — often an alias ("opus") — and the
   // hooks that read the running one back only fire on the next turn. Every
   // idle session came back from a restart wearing the alias beside siblings
@@ -528,7 +529,7 @@ export function persistLive(core: SessionCore, m: LiveMeta): void {
   // checks before it believes a listing that lacks the name.
   const rec: LiveMeta = live
     ? { ...m, budget: live.info.budget?.cfg, budgetTripped: live.budgetTripped ? true : undefined, budgetEscOwed: live.budgetEscOwed ? true : undefined, askDismissed: live.askDismissed?.text, netGaveUp: netGaveUpOf(live.info.netRetry), tmuxSocket: TMUX_SOCKET_ID,
-      signedOut: live.info.signedOut ? true : undefined, signInSince: live.info.signInWait?.since,
+      signedOut: live.info.signedOut ? true : undefined, unread: live.info.newActivity ? true : undefined, signInSince: live.info.signInWait?.since,
       // …and the launch's own answers, which those writers do not name either.
       told: live.info.told, askRulesVia: live.info.askRulesVia, askRules: live.info.askRulesVia === "gate" ? (m.askRules ?? heldAskRules(m.id)) : undefined }
     : { ...m, tmuxSocket: TMUX_SOCKET_ID };

@@ -72,5 +72,6 @@ test("refreshWords: unchanged, new, local", () => {
   assert.equal(refreshWords("2026-10-01T00:00:00Z", { date: "2026-10-08T00:00:00Z" }), "New scan from 2026-10-08.");
   assert.match(refreshWords("x", { date: "x", local: true }), /exposure watch/);
   assert.match(refreshWords("a", { date: "b", local: true }), /^New local reading from b/);
-  assert.equal(refreshWords(undefined, {}), null);
+  // R-ui-149: an answer with no scan is still said.
+  assert.match(refreshWords(undefined, { slug: "a/b" }), /names no scan of a\/b/);
 });

@@ -1,7 +1,7 @@
 /**
  * The view's toolbar row: the input-mode segment (Touch · Trackpad · View only), the two screenshot buttons, fullscreen, and the stats
  * chip — then, under it, every line that says why something is not happening: control blocked, the
- * cellular start, stills instead of video. Each says what to do about it; nothing is greyed.
+ * cellular start, stills instead of video, what the desktop itself says about the picture. Each says what to do about it; nothing is greyed.
  */
 import { useState } from "react";
 import { Eye, Hand, Maximize, MousePointer2, Power, ShieldCheck } from "lucide-react";
@@ -10,9 +10,10 @@ import { ConfirmButton, Button, Hint, RowSub } from "@waterplane/kit";
 import type { InputMode } from "./gestures.ts";
 import { chipText, detailLines } from "./stats.ts";
 import { presetLabel } from "./quality.ts";
-import { askGrant, choice, grantNote, setChoice, turnOnControl } from "./state.ts";
-import { controlBlock, controlSteps, stepsHead } from "./words.ts";
+import { askGrant, choice, grantNote, probe, setChoice, turnOnControl } from "./state.ts";
+import { controlBlock, controlSteps, runningNote, stepsHead } from "./words.ts";
 import type { DesktopController, Ui } from "./controller.ts";
+import { RunThis } from "./RunThis.tsx";
 import { ClipShotButton, ShotButton } from "./Shot.tsx";
 import "./desktop.css";
 
@@ -33,6 +34,8 @@ export function Toolbar({ ctl, ui, onFull }: { ctl: DesktopController; ui: Ui; o
   const block = controlBlock(ui.mode, ui.status);
   const steps = controlSteps(ui.mode, ui.status);
   const asked = useStore(grantNote);
+  const p = useStore(probe);
+  const said = runningNote(ui.status, p.k === "ok" ? p.r.os : undefined);
   return (
     <>
       <div className="desk-bar"><div className="segmented" style={SEG}>
@@ -81,6 +84,7 @@ export function Toolbar({ ctl, ui, onFull }: { ctl: DesktopController; ui: Ui; o
         </Hint>
       )}
       {ui.noVideo && <Hint tone="warn" style={LINE}>{ui.noVideo}</Hint>}
+      {said && <Hint tone="warn" style={LINE}>{said}{ui.status?.run && <RunThis cmd={ui.status.run} />}</Hint>}
     </>
   );
 }

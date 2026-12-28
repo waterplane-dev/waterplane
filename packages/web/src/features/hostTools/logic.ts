@@ -3,8 +3,9 @@
  * host load, the `tailscale serve` command, and the list of ways to reach this
  * host. Each takes the welcome frame's facts (`ConnInfo`) and nothing else.
  */
-import { BRAND, type HostStat, type SavedHost } from "@waterplane/shared";
+import { type HostStat, type SavedHost } from "@waterplane/shared";
 import type { ConnInfo } from "../../sdk";
+import { allowedHere, type NativePin } from "../../updateTrust.ts";
 
 /** The desktop's CPU/memory load, as the toast says it. */
 /** What the notifications screen says on a native shell with no background
@@ -58,23 +59,32 @@ export function loginCodeProblem(code: string): string | null {
   return null;
 }
 
+type Pin = Pick<NativePin, "hostId" | "key">;
+
 /**
- * Settings › app version, on a shell that takes an update only from a desktop whose key it holds
- * (`ShellUpdate.info().requiresPin`, the iPhone): why no update is coming, for the real state.
- * Null when updates do come from the desktop in use (its key is held) or the shell needs no key.
- * `pins` are the desktop ids whose key the shell holds; `active` is the desktop in use.
+ * Settings › app version, on a shell that takes an update only from a desktop a person allowed
+ * (`ShellUpdate.info().requiresPin`): may the desktop in use update the app, and the tap that
+ * changes it. Null where there is nothing to say: no desktop, or a shell that needs no key.
+ * `pins` are the keys the shell holds; `active` is the desktop in use. No tap for a desktop that says
+ * it is another one saved here: it was never allowed, and the Allow it leans on is the other one's.
+ * That line is a warning, and says the way out. `stop`: the button's words where "it" would not say which.
  */
-export function updatePinLine(requiresPin: boolean, pins: readonly { hostId: string }[] | null, hosts: readonly SavedHost[], active: SavedHost | null): string | null {
-  if (!requiresPin || pins === null) return null;
-  const held = new Set(pins.map((p) => p.hostId));
-  if (active?.hostId && held.has(active.hostId)) return null;
-  const how = `a pairing code hands over the key that signs updates (on the desktop run "${BRAND.slug} pair", or on a phone already paired to it open Desktops and tap its QR icon)`;
-  const keeps = "Until then the app keeps the build it has.";
-  const pinned = hosts.filter((h) => h.hostId && held.has(h.hostId)).map((h) => h.name);
-  if (!active) return `This app takes updates only from a desktop paired with a pairing code: ${how}. ${keeps}`;
-  if (active.updateKey) {
-    return `${active.name} offered the key that signs its updates, but this phone has not taken it yet, so no update comes from it. The app asks again the next time it connects. ${keeps}`;
+export function updatePinLine(requiresPin: boolean, pins: readonly Pin[] | null, hosts: readonly SavedHost[], active: SavedHost | null): { line: string; tap: "allow" | "stop" | null; stop?: string; warn?: true } | null {
+  if (!requiresPin || pins === null || !active) return null;
+  if (allowedHere(active, pins)) return { line: `Updates come from ${active.name}, which you allowed.`, tap: "stop" };
+  const others = hosts.filter((h) => allowedHere(h, pins));
+  if (pins.some((p) => p.hostId === active.hostId)) {
+    const real = others.find((h) => h.hostId === active.hostId)?.name;
+    return real
+      ? { line: `${active.name} says it is ${real}, but you have not allowed ${active.name}. It can only pass on updates that ${real} signed. If you did not expect this, remove ${active.name} under Desktops.`, tap: null, warn: true }
+      : { line: `${active.name} says it is a desktop you allowed before. The app takes only updates signed with that one's key.`, tap: "stop", stop: "stop allowing that one" };
   }
-  const others = pinned.length ? ` Updates come only from ${pinned.join(", ")} now.` : "";
-  return `${active.name} was added without a pairing code, so this app takes no update from it: ${how}.${others} ${keeps}`;
+  const from = others.length ? `Updates come only from ${others.map((h) => h.name).join(", ")}.` : "The app keeps the build it has.";
+  const may = active.updateNo ? `You chose not to let ${active.name} update the app.` : `${active.name} may not update the app until you allow it.`;
+  return { line: `${may} ${from}`, tap: "allow" };
+}
+
+/** Desktops the shell still allows and no row here is known to be: removed or replaced with the key kept, or added again. */
+export function strayPins(pins: readonly Pin[] | null, hosts: readonly SavedHost[]): string[] {
+  return (pins ?? []).filter((p) => !hosts.some((h) => h.hostId === p.hostId && allowedHere(h, [p]))).map((p) => p.hostId);
 }

@@ -7,14 +7,13 @@ import { dateTimeText } from "../../dateFmt";
 import { PromptPair } from "../../PromptPair";
 import { ContextSparkline, SpendSparkline } from "../../ContextGraph";
 import { useState } from "react";
-import { Archive, Ban, Bot, Camera, ChevronDown, ChevronRight, CircleCheck, Eye, History, RotateCw, Search, Star, Trash2, X, XCircle, ZapOff } from "lucide-react";
+import { Archive, Ban, Bot, Camera, ChevronDown, ChevronRight, CircleCheck, Eye, History, Loader, RotateCw, Search, Star, Trash2, X, XCircle, ZapOff } from "lucide-react";
 import { branchLabel, repoShown, trimDefaultBranch } from "@waterplane/shared";
 import { ConfirmButton } from "../../Confirm";
 import { SessionName } from "../../SessionName";
 import { ago, repoAccentStyle } from "../../format";
 import { launchLabel, resumeHint, resumeIdOf } from "../../sessionFacts";
 import { backendMark, hasCap, isShellBackend } from "../../backendCaps";
-import { showToast } from "../../toast";
 import { track } from "../../usage";
 import { pickImageFor } from "../../features/images";
 import { statusTags } from "../sessions/tags";
@@ -35,12 +34,12 @@ const ICON = 16;
 
 export function ClosedRows({ p, m }: { p: LauncherProps; m: LauncherModel }) {
   const { backends, openGitFor } = p;
-  const { send, liveSend } = p.conn;
+  const { liveSend } = p.conn;
   const { setOverlay } = p.route;
   const { hiddenRepos, toggleHideRepo } = p.view;
   const { openCwd, openRepo, reopenCant } = p.launchCore;
   const { attach } = p.term;
-  const { closeSession } = p.verbs;
+  const { closeSession, closing } = p.verbs;
   const { repoForCwd, sessionRepo, visibleRecent, hiddenRecent, hiddenSessions, hiddenCount, showHidden, setShowHidden } = m;
   // The filters on this list (`CLOSED_FILTERS`). Ephemeral, like
   // the launcher's status filter: a cut that survived a reload would hide rows
@@ -119,7 +118,7 @@ export function ClosedRows({ p, m }: { p: LauncherProps; m: LauncherModel }) {
               title="clear the recently-closed shortlist (the conversations stay, in the archive)"
               confirmTitle="tap again to clear the shortlist — the conversations stay on disk and remain resumable from the archive"
               confirm={<><Trash2 size={ICON} /> clear?</>}
-              onConfirm={() => { send({ t: "closed.clear" }); showToast("shortlist cleared — conversations kept"); }}>
+              onConfirm={() => { liveSend({ t: "closed.clear" }, "shortlist cleared — conversations kept"); }}>
               <Trash2 size={ICON} />
             </ConfirmButton>
           </span>
@@ -284,7 +283,7 @@ export function ClosedRows({ p, m }: { p: LauncherProps; m: LauncherModel }) {
             title="clear the recent-sessions list"
             confirmTitle="tap again to clear the recent-sessions list"
             confirm={<><Trash2 size={ICON} /> clear?</>}
-            onConfirm={() => { send({ t: "recent.clear" }); showToast("recent cleared"); }}>
+            onConfirm={() => { liveSend({ t: "recent.clear" }, "recent cleared"); }}>
             <Trash2 size={ICON} />
           </ConfirmButton>
         </span>
@@ -322,7 +321,9 @@ export function ClosedRows({ p, m }: { p: LauncherProps; m: LauncherModel }) {
               </Row>
               {countBadges(sessionRepo(s), openGitFor)}
               {sessionRepo(s) && <button className="row-act" title="send image to this session" onClick={() => pickImageFor(sessionRepo(s)!.id)}><Camera size={ICON} /></button>}
-              <button className="row-act danger" title={s.running ? "close" : "remove"} onClick={() => closeSession(s)}><X size={ICON} /></button>
+              {closing[s.id]
+                ? <button className="row-act" title="closing…" aria-label="closing…"><Loader size={ICON} className="spin" /></button>
+                : <button className="row-act danger" title={s.running ? "close" : "remove"} onClick={() => closeSession(s)}><X size={ICON} /></button>}
             </Row>
           ))}
           {hiddenRecent.map((r) => (

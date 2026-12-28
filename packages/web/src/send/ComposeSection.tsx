@@ -14,9 +14,9 @@ export function ComposeSection({ m }: { m: SendSheetModel }) {
   return (
     <>
       <Hint>
-        {seed.origin ? `${seed.origin} · ` : ""}
+        {seed.origin ? `${seed.origin}${online ? "" : " · "}` : ""}
         {online
-          ? "Write it, check the two lines below, send."
+          ? !seed.origin && "Write it, check the two lines below, send."
           : <><CloudOff size={12} /> No connection — this is queued and goes out the moment the link is back.</>}
       </Hint>
 

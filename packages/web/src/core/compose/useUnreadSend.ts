@@ -44,6 +44,7 @@ import { unreadLanding } from "./composeGates.ts";
 import type { ComposeAim } from "./composeAim.ts";
 import { armAimOf, hiddenFlush, unreadAnswer, type UnreadSend } from "./composeUnread.ts";
 import { composeNow } from "./draftStore.ts";
+import { useDraftMoved } from "./useDraftMoved.ts";
 
 type Ref<T> = { readonly current: T };
 
@@ -170,6 +171,7 @@ export function useArmedSeam(o: {
   repoForCwd: (cwd: string) => RepoTarget | null;
 }): void {
   const { setCompose } = o;
+  useDraftMoved(o.activeIdRef, setCompose);
   useEffect(() => {
     bindArmedSend({
       file: (f) => o.queueBacklog(f),

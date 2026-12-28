@@ -6,9 +6,9 @@
  * from here; Ask Claude only files a backlog row that waits for a tap.
  */
 import { useState } from "react";
-import { BookOpen, ExternalLink, ShieldCheck } from "lucide-react";
+import { BookOpen, ExternalLink, Loader, ShieldCheck } from "lucide-react";
 import { useConnStatus, useStore } from "@waterplane/sdk";
-import { Button, FilterBar, Hint, RowSub, StaleHead, Tag, ago, askConfirm, useNow } from "@waterplane/kit";
+import { Button, FilterBar, Hint, RowSub, StaleHead, Tag, ago, askConfirm, useBusy, useNow } from "@waterplane/kit";
 import { REASON_MAX, type CheckView, type ScoreView } from "../shared/wire.mts";
 import { cutChecks, openChecks, refreshWords, reasonKey, reasonProblem, sections, SLUG_RULE, slugKey, slugProblem } from "./logic.ts";
 import { ScoreHistoryChart } from "./ScoreHistoryChart.tsx";
@@ -113,11 +113,12 @@ export function ScorecardSheet() {
   const v = read?.view ?? null;
   // What the person's own refresh found: set only after a tap that answered, cleared when the repo changes.
   const [asked, setAsked] = useState<{ repo: string; words: string | null } | null>(null);
-  const askAgain = async (id: string) => {
+  const [asking, run] = useBusy();
+  const askAgain = (id: string) => run(async () => {
     const before = views.get().get(id)?.view.date;
     setAsked(null);
     if (await refresh(id)) { const nv = views.get().get(id)?.view; setAsked({ repo: id, words: nv ? refreshWords(before, nv) : null }); }
-  };
+  }, id);
   const head = (
     <StaleHead title={<><ShieldCheck size={16} /> {repo ? `${repo.repoName} · scorecard` : "scorecard"}</>} onClose={closeScorecard}
       onRefresh={() => repo && void askAgain(repo.id)} refreshTitle="read the Scorecard API again" at={v?.readAt ?? null} />
@@ -130,6 +131,7 @@ export function ScorecardSheet() {
     <div className="sheet">
       {head}
       <div className="sheet-scroll">
+        {asking === repo?.id && <Hint style={{ padding: "0 14px" }}><Loader size={14} className="spin" /> asking the Scorecard API…</Hint>}
         {s.err && <Hint tone="warn" style={{ padding: "0 14px" }}>{s.err}</Hint>}
         {asked && repo && asked.repo === repo.id && asked.words && !s.err && <Hint style={{ padding: "0 14px" }}>{asked.words}</Hint>}
         {v.problem && <Hint tone="warn" style={{ padding: "0 14px" }}>{v.problem}</Hint>}

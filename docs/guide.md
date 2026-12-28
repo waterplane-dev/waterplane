@@ -97,6 +97,33 @@ screenshot of the app is marked up in the annotator and sent as the prompt; the 
 there is a scripted stand-in (no model, no tokens) that places the logo at the circle's position, and
 the build, the download and the install are the real ones.
 
+## Have the answer read to you
+
+<a href="https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4"><img src="media/read-aloud.gif" width="270" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></a>
+
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), with pause and seek and without sound; the demo speaks.*
+
+Tap the headphones on an answer. The first time,
+one tap sets the voice up on your desktop. An answer of more than 90 words starts as a
+**Summary**: the main point in at most 75 words, then the question the answer ends with, word for word.
+**As written** reads the answer itself and names code blocks and large tables instead of reading them.
+**Reworded** says the whole answer in words made for listening. Press and hold a paragraph and tap
+**Listen from here** to start there.
+
+The strip at the top stays on every screen while it reads; tap its words for the player, where a tap on
+a sentence jumps to it. Opening the microphone pauses the reading, and a tap on play goes on.
+
+The sound is made on your desktop. A summary or a rewording is an extra model call. It is written by the
+assistant the session runs on: Claude Haiku for a Claude session, the same local model or server for a session
+on one of those. An assistant that cannot be asked a question outside its session says so, and you choose who
+writes instead. The player's settings can also fix it to Claude Haiku or to one model on your desktop, and say
+how the two compare. Before the first one, the player tells you who writes it, where the text goes and what it
+costs; nothing is sent until you tap **OK, write it**. It tells you again if another service would write. A summary
+can leave a detail out or get one wrong, so use **As written** when it matters. The **?** in the player
+explains all of this in the app.
+
+Try it: `?demo=read-aloud`, in the session about the slow sync.
+
 ## When the usage limit hits, it carries on
 
 <a href="https://waterplane-dev.github.io/media/limit-and-budget-6ae8cffb81.mp4"><img src="media/limit-and-budget.gif" width="270" alt="Claude stops at the 5-hour usage wall; at the reset waterplane types continue and the turn finishes"></a>

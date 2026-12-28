@@ -51,9 +51,9 @@ import java.util.List;
  * `applyNow` again from the `signed` and `sig` kept beside the bundle, and
  * {@link #maybeRecover} at every launch, because Capacitor's own `WebView` plugin
  * lets a page write the stored path without coming through here. A launch that
- * fails the check starts on the APK's bundle, never on a blank page. With no pin
- * stored at all there is nothing to check against: an older desktop still
- * updates as it always did.
+ * fails the check starts on the APK's bundle, never on a blank page. While no
+ * desktop was allowed nothing can verify, so nothing is taken and nothing stored
+ * is served.
  *
  * The mechanism is Capacitor's own: `Bridge.setServerBasePath` plus the
  * `serverBasePath` preference the bridge restores at boot. Two of its properties
@@ -143,9 +143,16 @@ public class ShellUpdatePlugin extends Plugin {
     /**
      * A tap this soon after the dialog appears is ignored. Page code picks the
      * moment the dialog opens, so it could otherwise put a button under the
-     * person's finger and let the tap land on Allow.
+     * person's finger and let the tap land on Allow, or on the refusal the page
+     * then keeps for good.
      */
     private static final long DIALOG_TAP_GUARD_MS = 700;
+
+    /** From forgetting a desktop to leaving its code: time for the page to write the answer down. */
+    private static final long LEAVE_FORGOTTEN_MS = 1_500;
+
+    /** {@link #pinUpdateKey}'s refusal where the owner has to be proven and the phone has no screen lock. */
+    private static final String NO_SCREEN_LOCK = "NO_SCREEN_LOCK";
 
     /**
      * On-screen time a downloaded bundle gets to call `markHealthy` before the
@@ -166,6 +173,8 @@ public class ShellUpdatePlugin extends Plugin {
 
     /** The dialog on screen, if any: one at a time, so a page cannot stack them. UI thread only. */
     private AlertDialog asking;
+    /** The owner is being asked for after a dialog's yes: no other dialog meanwhile. UI thread only. */
+    private boolean proving;
 
     /** Downloaded bundles live here, one directory per build id. */
     private static File bundlesDir(Context ctx) {
@@ -181,17 +190,26 @@ public class ShellUpdatePlugin extends Plugin {
         return new File(new File(ctx.getFilesDir(), "bundle-manifests"), id + ".manifest");
     }
 
+    /** The pin store as text: {@link ShellUpdatePins#ask} tells an emptied one from none. Under {@link #PIN_LOCK}. */
+    private static String pinStore(Context ctx) {
+        return ours(ctx).getString(KEY_UPDATE_KEYS, "");
+    }
+
     private static List<ShellUpdatePins.Pin> pins(Context ctx) {
         synchronized (PIN_LOCK) {
-            return ShellUpdatePins.parse(ours(ctx).getString(KEY_UPDATE_KEYS, ""));
+            return ShellUpdatePins.parse(pinStore(ctx));
         }
     }
 
-    /** `commit`, not `apply`: a crash must not undo a pin or lower the high-water mark. */
+    /** `commit`, not `apply`: a crash must not undo a pin or lower the high-water mark. @return it is on disk */
+    private static boolean savePinStore(Context ctx, String store) {
+        if (ours(ctx).edit().putString(KEY_UPDATE_KEYS, store).commit()) return true;
+        com.getcapacitor.Logger.warn("shell-update", "could not save the update keys");
+        return false;
+    }
+
     private static void savePins(Context ctx, List<ShellUpdatePins.Pin> rows) {
-        if (!ours(ctx).edit().putString(KEY_UPDATE_KEYS, ShellUpdatePins.serialize(rows)).commit()) {
-            com.getcapacitor.Logger.warn("shell-update", "could not save the update keys");
-        }
+        savePinStore(ctx, ShellUpdatePins.serialize(rows));
     }
 
     private static SharedPreferences ours(Context ctx) {
@@ -276,7 +294,6 @@ public class ShellUpdatePlugin extends Plugin {
     private static boolean servable(Context ctx, String path) {
         try {
             List<ShellUpdatePins.Pin> rows = pins(ctx);
-            if (rows.isEmpty()) return true;
             File dir = new File(path);
             String id = dir.getName();
             if (badId(id) || !dir.getCanonicalFile().equals(new File(bundlesDir(ctx).getCanonicalFile(), id))) {
@@ -429,6 +446,9 @@ public class ShellUpdatePlugin extends Plugin {
             keys.put(row);
         }
         ret.put("updateKeys", keys);
+        // No update before a desktop is allowed. A page reads its absence as an older shell, which
+        // takes an unsigned bundle while it holds no key.
+        ret.put("requiresPin", true);
         // The APK's OWN version, which is a different question from the bundle's
         // build id and had no answer at all. The web layer updates itself over
         // the air; the shell around it does not, so "is the binary current?"
@@ -532,10 +552,11 @@ public class ShellUpdatePlugin extends Plugin {
             call.reject("bundle has no index.html");
             return;
         }
+        List<ShellUpdatePins.Pin> judged = pins(ctx);
         ShellBundleVerify.Manifest verified;
         try {
-            verified = ShellUpdatePins.admit(pins(ctx), id, signed, sig, part);
-            if (verified != null) ShellUpdatePins.writeStored(kept, signed, sig);
+            verified = ShellUpdatePins.admit(judged, id, signed, sig, part);
+            ShellUpdatePins.writeStored(kept, signed, sig);
         } catch (ShellBundleVerify.Refused e) {
             deleteRecursive(part);
             call.reject(e.getMessage(), e.code);
@@ -545,17 +566,14 @@ public class ShellUpdatePlugin extends Plugin {
             call.reject("cannot keep the bundle's signature", ShellBundleVerify.NOT_VERIFIED, e);
             return;
         }
-        if (verified == null) deleteRecursive(kept);   // an unsigned bundle replaces a signed one of this id
         deleteRecursive(dest);
         if (!part.renameTo(dest)) {
             deleteRecursive(kept);
             call.reject("cannot finalise bundle");
             return;
         }
-        if (verified != null) {
-            synchronized (PIN_LOCK) {
-                savePins(ctx, ShellUpdatePins.raise(pins(ctx), verified.hostId, verified.gen));
-            }
+        synchronized (PIN_LOCK) {
+            savePins(ctx, ShellUpdatePins.raise(pins(ctx), judged, verified.hostId, verified.gen));
         }
         JSObject ret = new JSObject();
         ret.put("path", dest.getAbsolutePath());
@@ -615,9 +633,13 @@ public class ShellUpdatePlugin extends Plugin {
      */
     @PluginMethod
     public void revertToBuiltIn(PluginCall call) {
+        call.resolve();
+        toBuiltIn();
+    }
+
+    private void toBuiltIn() {
         capacitor(getContext()).edit().remove(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH).apply();
         ours(getContext()).edit().putInt(KEY_BOOT_FAILS, 0).apply();
-        call.resolve();
         // "public" is Capacitor's default asset directory — the copy `cap sync`
         // put in the APK.
         bridge.setServerAssetPath("public");
@@ -625,11 +647,19 @@ public class ShellUpdatePlugin extends Plugin {
 
     // ── pins: only a person's tap writes these ───────────────────────────
     /**
-     * Pin a desktop's update key. Resolves `{pinned}`. Every new key needs a yes
-     * in a native dialog, which page code cannot tap, so the first pin asks too;
-     * the key already pinned for this desktop asks nothing. Declined, or with no
-     * resumed activity to ask on: `{pinned:false}`, nothing stored, and the page
-     * can ask again on a later connect.
+     * Allow a desktop to update this app: keep its key. Every new key needs a yes
+     * in a native dialog, which page code cannot tap. The first one ever takes
+     * that tap; each later one, a changed key included, also takes the phone's
+     * owner, by fingerprint or screen lock ({@link ShellUpdatePins.Ask#owner}).
+     * The key already kept for this desktop asks nothing.
+     *
+     * Resolves `{pinned:true}`, or `{pinned:false, said}` with nothing stored.
+     * `said` is "no" only for a tap on the refusing button: an answer, which the
+     * page keeps for good. Everything else is "later": Back, a tap beside the
+     * dialog, no resumed activity, another dialog up, a fingerprint cancelled.
+     *
+     * Where the owner has to be proven and the phone has no screen lock there is
+     * nobody to prove, so nothing is asked: rejected with {@link #NO_SCREEN_LOCK}.
      */
     @PluginMethod
     public void pinUpdateKey(PluginCall call) {
@@ -640,24 +670,63 @@ public class ShellUpdatePlugin extends Plugin {
             return;
         }
         Context ctx = getContext();
-        ShellUpdatePins.Ask ask = ShellUpdatePins.ask(pins(ctx), hostId, key);
+        ShellUpdatePins.Ask ask;
+        synchronized (PIN_LOCK) {
+            ask = ShellUpdatePins.ask(pinStore(ctx), hostId, key);
+        }
         if (ask == ShellUpdatePins.Ask.ALREADY_PINNED) { answer(call, "pinned", true); return; }
+        ShellKeystorePlugin lock = ask.owner ? screenLock() : null;
+        if (ask.owner && (lock == null || !lock.canProveOwner())) {
+            call.reject("this phone has no screen lock, and allowing one more desktop needs it", NO_SCREEN_LOCK);
+            return;
+        }
         String name = ShellUpdatePins.safeName(call.getString("name"), hostId);
-        askPerson(ShellUpdatePins.pinWords(ask, name, key), yes -> {
-            if (yes) {
-                synchronized (PIN_LOCK) {
-                    savePins(ctx, ShellUpdatePins.accept(pins(ctx), hostId, key));
-                }
-            }
-            answer(call, "pinned", yes);
+        String address = ShellUpdatePins.safeAddress(call.getString("address"));
+        askPerson(ShellUpdatePins.pinWords(ask, name, address, key), said -> {
+            if (said != Said.YES) { notPinned(call, said); return; }
+            if (lock == null) { settlePin(call, hostId, key, ask, false); return; }
+            proving = true;
+            String[] w = ShellUpdatePins.ownerWords(ask, name, address);
+            lock.proveOwner(w[0], w[1], w[2], owner -> {
+                proving = false;
+                if (owner) settlePin(call, hostId, key, ask, true);
+                else notPinned(call, Said.LATER);
+            });
         });
     }
 
+    /** The fingerprint sheet, and its one busy latch, are the keystore plugin's. */
+    private ShellKeystorePlugin screenLock() {
+        com.getcapacitor.PluginHandle h = bridge.getPlugin("ShellKeystore");
+        Object p = h == null ? null : h.getInstance();
+        return p instanceof ShellKeystorePlugin ? (ShellKeystorePlugin) p : null;
+    }
+
+    /** Write a yes down, where {@link ShellUpdatePins#accept} finds it is enough for the store as it is now. */
+    private void settlePin(PluginCall call, String hostId, String key, ShellUpdatePins.Ask answered, boolean owner) {
+        Context ctx = getContext();
+        boolean kept;
+        synchronized (PIN_LOCK) {
+            String next = ShellUpdatePins.accept(pinStore(ctx), hostId, key, answered, owner);
+            kept = next != null && savePinStore(ctx, next);
+        }
+        if (kept) answer(call, "pinned", true);
+        else notPinned(call, Said.LATER);
+    }
+
+    private static void notPinned(PluginCall call, Said said) {
+        JSObject ret = new JSObject();
+        ret.put("pinned", false);
+        ret.put("said", said == Said.NO ? "no" : "later");
+        call.resolve(ret);
+    }
+
     /**
-     * Forget a desktop's update key, through the same kind of dialog: dropping a
-     * pin loosens what this phone accepts, so page code cannot do it alone.
-     * Resolves `{forgotten}`, true when no pin for this desktop remains, which
-     * includes one that never had any. Its `gen` goes with the row.
+     * Forget a desktop's update key, through the same kind of dialog: its `gen`
+     * goes with the row, so an older build could come back under the same key, and
+     * page code cannot do that alone. Resolves `{forgotten}`, true when no pin for
+     * this desktop remains, which includes one that never had any. Its code does not
+     * stay on screen either ({@link #leaveForgotten}).
      */
     @PluginMethod
     public void forgetUpdateKey(PluginCall call) {
@@ -667,14 +736,31 @@ public class ShellUpdatePlugin extends Plugin {
         List<ShellUpdatePins.Pin> rows = pins(ctx);
         if (ShellUpdatePins.forget(rows, hostId).size() == rows.size()) { answer(call, "forgotten", true); return; }
         String name = ShellUpdatePins.safeName(call.getString("name"), hostId);
-        askPerson(ShellUpdatePins.forgetWords(name, rows.size() == 1), yes -> {
+        askPerson(ShellUpdatePins.forgetWords(name, rows.size() == 1), said -> {
+            boolean yes = said == Said.YES;
             if (yes) {
                 synchronized (PIN_LOCK) {
                     savePins(ctx, ShellUpdatePins.forget(pins(ctx), hostId));
                 }
+                leaveForgotten();
             }
             answer(call, "forgotten", yes);
         });
+    }
+
+    /**
+     * Back to the build inside the APK where the launch check would now refuse the running one.
+     * A question still open may allow the same desktop again (the page's way to take a restored
+     * one), so this waits for its answer.
+     */
+    private void leaveForgotten() {
+        ui.postDelayed(() -> {
+            AppCompatActivity activity = getActivity();
+            if (activity == null || activity.isDestroyed()) return;   // the next launch checks
+            if (asking != null || proving) { leaveForgotten(); return; }
+            String base = downloadedBase(bridge);
+            if (base != null && !servable(getContext(), base)) toBuiltIn();
+        }, LEAVE_FORGOTTEN_MS);
     }
 
     private static void answer(PluginCall call, String field, boolean value) {
@@ -683,24 +769,26 @@ public class ShellUpdatePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private enum Said { YES, NO, LATER }
+
     private interface Answer {
-        void got(boolean yes);
+        void got(Said said);
     }
 
     /**
-     * Put the question on screen. Answers exactly once: yes only from the
-     * positive button; no from the other button, Back, an outside tap, the
-     * activity going away, or there being no resumed activity to ask on.
+     * Put the question on screen. Answers exactly once, on the UI thread once a
+     * dialog was up: yes and no only from their buttons; "later" from Back, an
+     * outside tap, the activity going away, or there being nothing to ask on.
      *
      * @param words title, message, yes, no
      */
     private void askPerson(String[] words, Answer then) {
         AppCompatActivity activity = getActivity();
-        if (activity == null) { then.got(false); return; }
+        if (activity == null) { then.got(Said.LATER); return; }
         activity.runOnUiThread(() -> {
             boolean resumed = !activity.isFinishing()
                     && activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
-            if (!resumed || asking != null) { then.got(false); return; }
+            if (!resumed || asking != null || proving) { then.got(Said.LATER); return; }
             boolean[] said = { false };
             AlertDialog dialog = new AlertDialog.Builder(activity)
                     .setTitle(words[0])
@@ -709,22 +797,31 @@ public class ShellUpdatePlugin extends Plugin {
                     .setNegativeButton(words[3], null)
                     .setOnDismissListener(d -> {
                         asking = null;
-                        if (!said[0]) then.got(false);
+                        if (!said[0]) then.got(Said.LATER);
                     })
                     .create();
             asking = dialog;
+            // Counted from the first frame: `show()` returns before anything is drawn.
+            long[] shownAt = { SystemClock.uptimeMillis() };
+            dialog.setOnShowListener(d -> shownAt[0] = SystemClock.uptimeMillis());
             dialog.show();
-            long shownAt = SystemClock.uptimeMillis();
-            Button allow = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            // Another app drawing over the dialog must not be able to pass a tap through it.
-            allow.setFilterTouchesWhenObscured(true);
-            allow.setOnClickListener(v -> {
-                if (SystemClock.uptimeMillis() - shownAt < DIALOG_TAP_GUARD_MS) return;
-                said[0] = true;
-                dialog.dismiss();
-                then.got(true);
-            });
+            answersOn(dialog, AlertDialog.BUTTON_POSITIVE, shownAt, said, then, Said.YES);
+            answersOn(dialog, AlertDialog.BUTTON_NEGATIVE, shownAt, said, then, Said.NO);
         });
+    }
+
+    private static void answersOn(AlertDialog dialog, int which, long[] shownAt, boolean[] said, Answer then, Said answer) {
+        Button b = dialog.getButton(which);
+        // Another app drawing over the dialog must not be able to pass a tap through it.
+        b.setFilterTouchesWhenObscured(true);
+        b.setOnClickListener(v -> tapped(dialog, shownAt, said, then, answer));
+    }
+
+    private static void tapped(AlertDialog dialog, long[] shownAt, boolean[] said, Answer then, Said answer) {
+        if (said[0] || SystemClock.uptimeMillis() - shownAt[0] < DIALOG_TAP_GUARD_MS) return;
+        said[0] = true;
+        dialog.dismiss();
+        then.got(answer);
     }
 
     /** An open dialog dies with the window, so answer its call now. */

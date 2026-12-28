@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { Bot, CloudOff, ScrollText, Send, Square, SquareCheck } from "lucide-react";
 import { answerTextProblem, type AnswerSuggestion, type DetectedPrompt } from "@waterplane/shared";
-import { copyText } from "./api";
 import { Markdown } from "./Markdown";
-import { showToast } from "./toast";
 import { track } from "./usage";
 import { useLink } from "./link";
 import { queuedAnswerNote } from "./answerQueued";
@@ -265,7 +263,6 @@ function TypedAnswer({ intro, placeholder, send, without }: { intro: string; pla
  * long plan otherwise puts the buttons a whole document below the question.
  */
 function PlanBody({ plan }: { plan: NonNullable<DetectedPrompt["plan"]> }) {
-  const copy = (text: string) => void copyText(text).then((ok) => showToast(ok ? "copied" : "copy failed"));
   const lines = plan.text.split("\n").length;
   return (
     <details className="approve-plan" open>
@@ -273,7 +270,7 @@ function PlanBody({ plan }: { plan: NonNullable<DetectedPrompt["plan"]> }) {
         <ScrollText size={13} style={{ verticalAlign: "-2px" }} /> the plan · {lines} lines
       </summary>
       <div className="approve-plan-body">
-        <Markdown src={plan.text} q="" onCopy={copy} />
+        <Markdown src={plan.text} q="" />
       </div>
       {planHint(plan) && <div className="approve-hint">{planHint(plan)}</div>}
     </details>

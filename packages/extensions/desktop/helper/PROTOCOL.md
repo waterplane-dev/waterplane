@@ -35,6 +35,7 @@ which spawns it. Change both sides together. Plan: `docs/analysis/desktop-stream
 | `wp-desktop windows` | one JSON line: `{windows:[{id,pid,owner,name?,bounds:{x,y,w,h}}]}`. Metadata only; titles appear only where the system hands them out. Never prompts. Not part of `probe`. |
 | `wp-desktop whoami` | `{pid, ppid, responsiblePid, responsibleSelf, disclaimed, path}` (`disclaimed` is `""`, `"exec"` or `"child"`). Diagnoses TCC attribution. |
 | `wp-desktop request [screen\|accessibility]` | **ASKS macOS for the grant** (below), then one JSON line. Both kinds when none is named. The only command that can raise a dialog. |
+| `wp-desktop unlock` | Linux only (see "Linux"): lifts the lock screen, then `{"ok":true}` or `{"ok":false,"reason":"…"}`. |
 | `wp-desktop version` | `0.1.0` |
 
 Test-only flags:
@@ -369,3 +370,61 @@ same stdin lines, same records, same status and stats fields. What differs:
 - **Clock.** `ptsMicros` is QueryPerformanceCounter in µs: increasing within the process, but not
   the host's clock (the host does not compare them).
 - Not built for Windows: `--force-disclaim*`, `--no-disclaim` (nothing to disclaim).
+
+## Linux (`../helper-linux/`, `wp-desktop`)
+
+The same contract, kept by a third helper in Python. The host picks it on a Linux that is not WSL. It
+shows **GNOME** desktops; on any other it says so in a sentence. What differs:
+
+- **Build.** `helper-linux/build.sh OUT` packs `src/*.py` into one executable zip application that
+  `/usr/bin/python3 -I` runs: under a second, nothing compiled, nothing downloaded. It needs
+  `python3-gi`, `gir1.2-gstreamer-1.0` and `gstreamer1.0-pipewire`, which a desktop install of Ubuntu
+  26.04 has; without the first two it exits 3. `selftest.sh` runs it like the Mac's.
+- **Which desktop.** Mutter's own D-Bus interfaces (`org.gnome.Mutter.ScreenCast` and
+  `.RemoteDesktop`, one session for both), not the desktop portal, so no dialog asks at the machine.
+  The signed-in session comes from logind (`User.Display`, type `wayland` or `x11`), so a host that
+  systemd started before anybody signed in finds it too.
+- **Grants.** None exist. `screenRecording` in `probe` means "there is a desktop to show"; when false,
+  `reason` says why, and `waits` that this can change without the phone (nobody is signed in, another
+  desktop is, GNOME did not answer): the host then answers `available:true`, and the view opens, says it
+  and looks again every two seconds. Without `waits` it is `available:false`. `accessibility` and
+  `responsibleSelf` are always true; `request` asks nothing. `probe` can also carry `locked` (still
+  available: the view offers to unlock) and `noVideo`, the sentence for the setup row when no H.264
+  encoder is installed.
+- **Capture.** PipeWire, whole displays only: GNOME tells no program which windows are open, so
+  `windows` answers `{"windows":[],"reason":"…"}` and a `front` or `window` source is the whole display
+  with that sentence as `reason`. A still screen sends nothing. A display's `id` is a hash of its
+  connector's name, so it survives a restart; a machine without a monitor has one display, id 0,
+  1920×1080, that GNOME makes for the view. A changed scale or resolution opens the session again.
+- **H.264.** The first of `x264enc`, `vah264enc`, `vah264lpenc`, `openh264enc` that is installed and
+  works. A crop or size change is a new encoder. **With none, the helper sends stills in place of
+  video**, spaced by the bitrate limit: status `codec:"jpeg"`, `state:"running"`, a `reason`, and in
+  `run` the command that installs one (where `apt` is).
+- **Input.** `cmd` is the Super key. Keys and text go in as keysyms, and Mutter presses only what the
+  active keyboard layout has, so `status.keyboard` names the layout and every character it can type,
+  dead keys included. The phone checks a text against it before sending. A text that gets here
+  anyway with a character outside it is refused whole, and the rest of the same send with it (no
+  Return after half a password); one single character, as a hardware keyboard sends them, is refused
+  alone. Caps Lock that is on at the machine is switched off when the typing of a text or a letter
+  begins. Scroll units are a quarter of the phone's points, because programs make several pixels of one.
+- **`notice`** in the status is a sentence about the last keys (refused, cut off, Caps Lock). It stands
+  for 8 s beside any `state` and `reason`.
+- **`{"t":"drop"}`** on stdin: control was switched off. What is still to be typed is not typed
+  (`notice` says so) and a held button comes up. The other two hand a text over in one piece, so the
+  host writes this line only here.
+- **Locked, or nobody signed in.** `state:"error"` with `waits:true`: the picture returns by itself, so
+  the phone offers no retry. The same reason is not sent twice. A lock screen adds `locked:true` (GNOME ends the
+  session and refuses another) and ends with an unlock, whoever does it. `unlock` is `loginctl unlock-session`, which any
+  program of the same user may call; the host runs it only on a person's tap with control on.
+- **An error takes the input with it** (one session carries both): `noInput:true`, so the phone sends
+  nothing. A text that is being typed is cut off there, and `notice` says so; also when GNOME closes the
+  session and it comes back at once (a dark screen), because the last keys may have gone nowhere. Where
+  the helper itself reopens it (a new scale, another monitor), the rest of the text waits.
+- **Stopped at the machine.** GNOME's top bar shows that the screen is shared and can end it, which
+  ends every open view. That is an `error` with `ended:true`: this process shows nothing again,
+  whatever it is told, and the phone opens another view only on a tap. A phone whose link was down just
+  then opens the view again by itself: the host answers it with this status in place of a picture.
+- **Keeping awake.** `org.gnome.SessionManager.Inhibit` (no suspend, not idle) only while a source runs;
+  the same `activity: held/released` log lines.
+- **Exit.** stdin EOF, a failed stdout write, or a new parent (looked at twice a second).
+- **Clock.** `ptsMicros` is `CLOCK_MONOTONIC` in µs, node's `process.hrtime` on Linux.

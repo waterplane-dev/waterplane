@@ -1,4 +1,4 @@
-import { parseWaitingSummary, timedFetch, type DictateAnswer, type DictateSetupState, type DictateStatus, type HostStat, type ReachOutageReport, type WaitingSummary } from "@waterplane/shared";
+import { parseWaitingSummary, timedFetch, type DictateAnswer, type DictateModels, type DictateSetupState, type DictateStatus, type HostStat, type ReachOutageReport, type WaitingSummary } from "@waterplane/shared";
 import { nfetch, jget, jpost } from "./webapiFetch";
 import { rootApi } from "./webapiRoot";
 import type { FileEntry, UploadError } from "./webapiTypes";
@@ -85,6 +85,26 @@ export const hostApi = {
       try { const j = (await r.json()) as { error?: unknown }; if (typeof j.error === "string") error = j.error; } catch { /* no body */ }
       return { ok: false, error };
     } catch { return { ok: false, error: "the desktop could not be reached" }; }
+  },
+  /** The dictation model in use on the desktop and what else it can use. `null` for a desktop that cannot
+   *  dictate (409), an older host (404) and one out of reach: the caller then offers no choice. */
+  dictateModels: async (): Promise<DictateModels | null> => {
+    try {
+      const r = await nfetch("/api/host/dictate/models");
+      return r.ok ? ((await r.json()) as DictateModels) : null;
+    } catch { return null; }
+  },
+  /** Choose the dictation model, or `null` for the desktop's own pick. The new list, or the sentence why not. */
+  dictateModelChoose: async (model: string | null): Promise<{ ok: true; models: DictateModels } | { ok: false; error: string }> => {
+    try {
+      const r = await nfetch("/api/host/dictate/models", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model }),
+      });
+      if (r.ok) return { ok: true, models: (await r.json()) as DictateModels };
+      let error = "The desktop refused the choice.";
+      try { const j = (await r.json()) as { error?: unknown }; if (typeof j.error === "string") error = j.error; } catch { /* no body */ }
+      return { ok: false, error };
+    } catch { return { ok: false, error: "The desktop did not answer, so the choice may not be saved." }; }
   },
   /**
    * One recording, transcribed on the desktop.

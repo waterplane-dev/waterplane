@@ -12,7 +12,7 @@ import { lstat, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { CANDIDATE_ID_RE, PENDING_NOTE, type CodeWalk, type DiskDeleteResult, type DiskEntry, type DiskScan, type DiskSide, type DiskState, type DiskVolume, type LargeScan } from "../shared/wire.mjs";
 import {
-  buildCandidates, codeOnTap, driveForm, resolveDocker, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveTmp, resolveWinCaches,
+  buildCandidates, codeOnTap, driveForm, resolveDocker, dockerElsewhere, DOCKER_ELSEWHERE, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveTmp, resolveWinCaches,
   resolveWinTemp, showOnly, sideOfPath, tilde, walkRoot, winHomeOf, type Candidate, type Category, type Roots,
 } from "./candidates.mjs";
 import { findLarge } from "./large.mjs";
@@ -396,7 +396,11 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
       const p = buildPaths.get(id);
       const got = p ? await recheckBuild(r, p) : null;
       c = got?.c && got.c.id === id ? got.c : undefined;
-    } else c = (await resolve(cat)).list.find((x) => x.id === id);
+    } else {
+      const got = await resolve(cat);
+      c = got.list.find((x) => x.id === id);
+      if (!c && got.notes.includes(DOCKER_ELSEWHERE)) { await record(false, `${DOCKER_ELSEWHERE} Nothing was deleted.`); return; }
+    }
     // A row's disk follows its PATH (build output under /mnt/c is on C:), which only the fresh candidate knows.
     if (c && prof === "wsl" && c.side && c.side !== side) {
       side = c.side;
@@ -414,6 +418,7 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
         // Images no container uses (a stopped one keeps its image), then the build cache. Never
         // `system prune`: that also removes stopped containers, whose writable layer can be data.
         if (!r.dockerBin) throw new Error("no docker on this desktop");
+        if (await dockerElsewhere(r.dockerBin)) throw new Error(`${DOCKER_ELSEWHERE} Nothing was deleted.`);
         for (const args of [["image", "prune", "-a", "-f"], ["builder", "prune", "-a", "-f"]]) {
           const res = await run(r.dockerBin, args, { timeoutMs: 10 * 60_000 });
           if (res.code !== 0) throw new Error(`docker ${args.slice(0, 2).join(" ")} failed: ${res.stderr.trim().split("\n").at(-1) || res.error || (res.timedOut ? "no answer within 10 min" : `exit ${res.code}`)}`);

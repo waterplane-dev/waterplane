@@ -11,7 +11,6 @@ import type { SendSeed } from "./sendIntent";
 import { fence } from "./gitFailPrompt.ts";
 
 export const BUILD_LOG_COPY_LABEL = "copy log";
-export const BUILD_LOG_COPIED = "Copied: the run's log.";
 export const BUILD_LOG_COPY_FAILED = "Couldn't reach the clipboard. Select the log below instead.";
 /** A seed, so the ellipsis: the Send sheet comes next. */
 export const BUILD_LOG_SEND_LABEL = "send to a session…";

@@ -84,6 +84,7 @@ const BACKLOG_SPLIT_FILES = {
   "backlogFilter/runAgain.ts": 355,
   "backlogFilter/scheduleWords.ts": 60,
   "backlogFilter/badgeCut.ts": 45,
+  "backlogFilter/queuedOps.ts": 25,
 };
 const BACKLOG_SPLIT_DIRS = ["backlog", "backlogFilter"];
 
@@ -200,6 +201,7 @@ const TV_SPLIT_FILES = {
   "transcript/tvRows.ts": 80,
   "transcript/tvTypes.ts": 170,
   "transcript/turnWhen.ts": 20,
+  "transcript/useReread.ts": 30,
   "transcript/useTranscriptView.ts": 500,
 };
 
@@ -572,7 +574,7 @@ const WEBCLIENT_SPLIT_FILES = {
   "webapi/webapiFetch.ts": 130, // +jgetBody, a GET whose refusal is an answer; +jpostAnswer, its POST twin
   "webapi/webapiFiles.ts": 153, // +fileBlob, the gallery combine's bytes; +abortXhr, the stall record
   "webapi/webapiGit.ts": 94, // +pull, +log/show/fetch, +blob progress, +explain, +the PR card (lease, merge, auto-merge, close, log), +the explain job's state, +check, +push up to
-  "webapi/webapiHost.ts": 180, // +screenshot into the desktop clipboard, +dictate setup start/state (local whisper on a tap), +on-device whole-picture OCR, +plugin README (About fold), +handleAt (done on another desktop's alerts)
+  "webapi/webapiHost.ts": 200, // +screenshot into the desktop clipboard, +dictate setup start/state (local whisper on a tap), +the dictation model list and choice (R-voice-015), +on-device whole-picture OCR, +plugin README (About fold), +handleAt (done on another desktop's alerts)
   "webapi/webapiNet.ts": 157, // +the iOS shell's APNs token (register, unsubscribe)
   "webapi/webapiPlugins.ts": 62, // the plugin README, asset, tile and per-repo tile switch routes (moved out of webapiHost.ts); +the tile's choose (2.14); +the tile's history list and one past picture (2.18, R-plugins-068)
   "webapi/webapiRepoOps.ts": 151, // +the set-up page's seen mark; earlier: +the Setup check (read, all repos, waive) and the efficiency-rules write (plan P1); earlier: // +skills switch (read, write, recommend); +opt-ins (read, choice, and the row cleaner); +compliance accept (exposure watch); +exposure re-run; +repo-health re-cut; +agent readings; +agent points and markers; +own readings read back (R-metrics-065); +setup block to the outbox (R-metrics-073); +lookup probe view, results, start (R-metrics-074)

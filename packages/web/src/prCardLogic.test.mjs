@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardVisible, checkCounts, checksState, checksWords, mergeMethod, pickedMethod, pushLabel, reviewWords } from "./prCardLogic.ts";
+import { cardVisible, checkCounts, checksState, checksWords, mergeMethod, pickedMethod, pushLabel, reviewWords, applyActed } from "./prCardLogic.ts";
 
 const rules = (mode, o = {}) => ({ mode, requiredChecks: [], requiredApprovals: 0, allowedMerge: ["squash", "merge"], autoMerge: false, ...o });
 
@@ -79,4 +79,11 @@ test("a slow PR action waits the slow-op fuse, and a timeout says it may still h
   assert.match(prActionFailWords(new TypeError("Failed to fetch")), /^Did not reach the desktop: /);
   const card = readFileSync(new URL("./PrCard.tsx", import.meta.url), "utf8");
   assert.match(card, /prActionFailWords\(e\)/);
+});
+
+test("R-ui-149: a tapped close or auto-merge shows at once, until a newer reading says otherwise", () => {
+  const prs = [{ number: 1, autoMerge: false }, { number: 2 }];
+  const acted = [{ n: 1, since: 5, autoMerge: true }, { n: 2, since: 5, closed: true }];
+  assert.deepEqual(applyActed(prs, 5, acted), [{ number: 1, autoMerge: true }]);
+  assert.deepEqual(applyActed(prs, 9, acted), prs);
 });

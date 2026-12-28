@@ -1,8 +1,8 @@
 /**
  * App glossary guard (whole-app journey spec D1, glossary §4): one word per thing on every phone
  * screen, the README and the guide. Scans only what a person READS (`tools/glossaryscan.mjs`): JSX
- * text and string literals in packages/web/src and every in-repo extension's web/ (the vault keeps
- * its own list, `tools/vaultglossary.test.mjs`), plus README.md and docs/guide.md prose outside code.
+ * text and string literals in packages/web/src and every in-repo extension's web/ (one with
+ * an own list says so: `ownrules.mjs`), plus README.md and docs/guide.md prose outside code.
  * Not scanned: tests, the demo's recorded scenarios (a transcript is Claude's words, not the app's).
  *
  * RATCHET: tools/appglossary.baseline.json (file -> hits). A count may only go DOWN: a file over its
@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { makeGlossary } from "./glossaryscan.mjs";
+import { hasOwnRule } from "./ownrules.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const BASELINE = join(ROOT, "tools/appglossary.baseline.json");
@@ -86,7 +87,7 @@ function walk(dir, out = []) {
 function sources() {
   const out = walk(join(ROOT, "packages/web/src"));
   const ext = join(ROOT, "packages/extensions");
-  if (existsSync(ext)) for (const e of readdirSync(ext).sort()) if (e !== "vault") walk(join(ext, e, "web"), out);
+  if (existsSync(ext)) for (const e of readdirSync(ext).sort()) if (!hasOwnRule(e, "appglossary")) walk(join(ext, e, "web"), out);
   return out.sort();
 }
 const PROSE = ["README.md", "docs/guide.md"];

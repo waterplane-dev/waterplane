@@ -6,18 +6,22 @@
  *
  * Outcomes: `ok` (a body), `unreachable` (no answer, a timeout or a 5xx — never a verdict about
  * the job), `mismatch` (409: the sentence naming both versions), `denied` (403: not paired) and
- * `rejected` (any other 4xx, with the peer's own sentence). Nothing here retries or keeps state
- * except the 10-minute `hello` cache.
+ * `rejected` (any other 4xx, with the peer's own sentence; also a redirect, which is never followed,
+ * and an answer past the size cap: `capped.ts`). Nothing here retries or keeps state except the
+ * 10-minute `hello` cache.
  */
 import {
+  BRAND,
   PEER_API_HEADER,
   PEER_API_VERSION,
+  PEER_ARTIFACT_MAX_BYTES,
   peerVersionMismatchText,
   type PeerHello,
   type PeerJobRequest,
   type PeerJobView,
   type PeerWeekSpend,
 } from "@waterplane/shared";
+import { PEER_JSON_MAX_BYTES, isRedirect, readCapped } from "./capped.js";
 
 export type PeerReply<T> =
   | { kind: "ok"; body: T }
@@ -26,8 +30,9 @@ export type PeerReply<T> =
   | { kind: "denied"; text: string }
   | { kind: "rejected"; status: number; text: string };
 
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) =>
-  Promise<{ status: number; ok: boolean; json(): Promise<any>; arrayBuffer(): Promise<ArrayBuffer> }>;
+/** `body` is what the size cap reads; a stand-in without one (a test's) is read through `json`/`arrayBuffer`. */
+export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; redirect: "manual" }) =>
+  Promise<{ status: number; ok: boolean; body?: ReadableStream<Uint8Array> | null; json(): Promise<any>; arrayBuffer(): Promise<ArrayBuffer> }>;
 
 export interface PeerTarget { name: string; addr: string; token: string }
 
@@ -54,15 +59,25 @@ export class PeerClient {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(timeout),
+        redirect: "manual",
       });
     } catch (e) { return { kind: "unreachable", error: String((e as Error)?.message || e) }; }
     if (r.status >= 500) return { kind: "unreachable", error: `${t.name} answered ${r.status}` };
+    if (isRedirect(r.status)) return { kind: "rejected", status: r.status, text: `${t.name} answered with a redirect, which a ${BRAND.name} desktop never does; it was not followed` };
+    const tooBig = (max: number): PeerReply<T> => ({ kind: "rejected", status: r.status, text: `${t.name}'s answer was larger than ${max >> 20} MB, so it was not read` });
     if (r.ok && raw) {
-      try { return { kind: "ok", body: (await r.arrayBuffer()) as unknown as T }; }
-      catch (e) { return { kind: "unreachable", error: String((e as Error)?.message || e) }; }
+      try {
+        if (!r.body) return { kind: "ok", body: (await r.arrayBuffer()) as unknown as T };
+        const b = await readCapped(r.body, PEER_ARTIFACT_MAX_BYTES);
+        return b ? { kind: "ok", body: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as unknown as T } : tooBig(PEER_ARTIFACT_MAX_BYTES);
+      } catch (e) { return { kind: "unreachable", error: String((e as Error)?.message || e) }; }
     }
     let j: any = null;
-    try { j = await r.json(); } catch { /* a body that is not JSON says nothing */ }
+    try {
+      const b = r.body ? await readCapped(r.body, PEER_JSON_MAX_BYTES) : undefined;
+      if (b === null) return tooBig(PEER_JSON_MAX_BYTES);
+      j = b ? JSON.parse(b.toString("utf8")) : await r.json();
+    } catch { /* a body that is not JSON says nothing */ }
     if (r.status === 409) {
       const theirs = Number(j?.peerApi);
       const text = Number.isInteger(theirs) && theirs !== PEER_API_VERSION

@@ -15,7 +15,7 @@ import { WebSocket } from "ws";
 import { isSetupFinding } from "../packages/shared/dist/index.js";
 import { CONVENTIONS, E, SLUG, rootEnv } from "./lib-brand.mjs";
 
-const PORT = 8799;
+const PORT = 8909;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-setup-`));
 // Isolated config dir so the host doesn't load the real ~/.config/<app>/.env, and
 // drop GEMINI_API_KEY so a key on this desktop cannot change what is checked.

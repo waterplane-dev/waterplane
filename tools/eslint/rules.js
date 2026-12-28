@@ -113,7 +113,7 @@ const oneCopyPath = {
       direct:
         "Write the clipboard through `copyText()` (`webapi/webapiClipboard.ts`, `api.ts`; `@waterplane/sdk` for an extension). " +
         "A webview such as a VS Code tab denies `navigator.clipboard.writeText` but allows its execCommand fallback, " +
-        "and a direct write skips `scrubTickets`. Only a secret that must not be altered is excepted (see eslint.config.js).",
+        "and a direct write skips `scrubTickets`. Only a secret that must not be altered is excepted (an eslint-disable that says so).",
     },
   },
   create(ctx) {

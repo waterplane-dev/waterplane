@@ -4,9 +4,9 @@
  * `NetHealthSheet.tsx`, `ArchiveSheet.tsx`, …) are unchanged; what moved here
  * from App's `overlayViews` is only the props each was handed.
  */
-import type { LaunchOpts } from "@waterplane/shared";
+import { lastLocalUse, type LaunchOpts } from "@waterplane/shared";
 import { useEffect, useMemo } from "react";
-import { useCore, useQueueEntries, useStore } from "../../sdk";
+import { liveSessionFor, useCore, useQueueEntries, useStore } from "../../sdk";
 import { ArchiveSheet, type ArchiveBackendTab } from "../../ArchiveSheet";
 import { showBackendPicker } from "../../backendCaps";
 import { Empty } from "../../Empty";
@@ -20,9 +20,9 @@ import { SheetHead } from "../../Sheet";
 import { StorageSheet } from "./StorageSheet";
 import { toolbarItems } from "../../toolbar";
 import { UsageSheet } from "./UsageSheet";
-import { archiveBackendHint, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds, liveSessionFor } from "./logic";
+import { archiveBackendHint, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds } from "./logic";
 import { localRtFocus, netFocus } from "./store";
-import { archiveOpen } from "../../archiveOpen";
+import { archiveOpen, conversationWay } from "../../archiveOpen";
 
 export function SecretToolSheet() {
   const core = useCore();
@@ -51,11 +51,18 @@ export function StorageToolSheet() {
 export function LocalRtToolSheet() {
   const core = useCore();
   const focus = useStore(localRtFocus);
-  return <LocalRtSheet focus={focus} onClose={() => core.nav.close("localrt")}
-    onOpenSession={(id) => {
-      const s = core.world.sessions.find((x) => x.id === id);
-      if (s) { core.nav.close("localrt"); core.nav.attach(s); } else core.say.toast("that session is no longer open");
-    }} />;
+  const openSession = (id: string) => {
+    const s = core.world.sessions.find((x) => x.id === id);
+    if (s) { core.nav.close("localrt"); core.nav.attach(s); } else core.say.toast("that session is no longer open");
+  };
+  return <LocalRtSheet focus={focus} onClose={() => core.nav.close("localrt")} onOpenSession={openSession}
+    callers={{ repos: core.world.repos, door: (c) => {
+      const id = c.sessionId;
+      if (c.live && id) return { open: () => openSession(id), title: `open ${c.title ?? "this session"}` };
+      // An ended one is read, not reopened: starting it again is the archive's own button.
+      const way = c.conversationId ? conversationWay({ id: c.conversationId, dir: c.cwd ?? null, title: c.title ?? "", at: lastLocalUse(c) ?? 0 }) : null;
+      return way ? { open: way.open, title: "read what was said in it" } : { cant: c.conversationId ? "its folder is not in your repos" : "nothing left to open" };
+    } }} />;
 }
 
 /** The Connection screen. The two old ids (`nethealth`, `speedtest`) stay registered for Settings rows, saved routes and

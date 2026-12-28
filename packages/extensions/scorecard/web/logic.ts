@@ -69,8 +69,8 @@ export function remedyWords(check: string, r: { existing: boolean; state?: strin
 export const reasonKey = (repo: string, check: string): string => `${repo}\u0000reason\u0000${check}`;
 export const slugKey = (repo: string): string => `${repo}\u0000slug`;
 
-/** After a refresh the person asked for: did the scan behind the numbers change? Null = nothing to say. */
-export function refreshWords(before: string | undefined, v: Pick<ScoreView, "date" | "local" | "slug">): string | null {
+/** After a refresh the person asked for: did the scan behind the numbers change? */
+export function refreshWords(before: string | undefined, v: Pick<ScoreView, "date" | "local" | "slug">): string {
   const day = (d?: string) => (d ? d.slice(0, 10) : "");
   const same = before === v.date;
   if (v.local) {
@@ -78,7 +78,7 @@ export function refreshWords(before: string | undefined, v: Pick<ScoreView, "dat
       ? `Asked again just now — the local reading${v.date ? ` is still from ${day(v.date)}` : " has not changed"}. It updates when the exposure watch runs.`
       : `New local reading${v.date ? ` from ${day(v.date)}` : ""}.`;
   }
-  if (!v.date) return null;
+  if (!v.date) return `Asked again just now — Scorecard names no scan${v.slug ? ` of ${v.slug}` : ""}.`;
   if (!same) return `New scan from ${day(v.date)}.`;
   return `Asked again just now — Scorecard's newest scan${v.slug ? ` of ${v.slug}` : ""} is still from ${day(v.date)}. The score changes only after a new scan: when the repo's Scorecard workflow runs (a push to main, its weekly run, or by hand).`;
 }

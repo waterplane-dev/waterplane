@@ -38,10 +38,13 @@ export interface UpdateBody {
   files: { path: string; size: number; sha256: string }[];
 }
 
-/** `signed`: base64 of the JSON a phone reads. `sig`: base64 P1363 `r‖s` over those decoded bytes. */
+/** `signed`: base64 of the JSON a phone reads. `sig`: base64 P1363 `r‖s` over those decoded bytes.
+ *  `hostId` and `updateKey`: whose signature it is, as the welcome states them. */
 export interface UpdateSignature {
   signed: string;
   sig: string;
+  hostId: string;
+  updateKey: string;
 }
 
 interface StoredKey {
@@ -164,7 +167,7 @@ export function signUpdate(root: string, body: UpdateBody): UpdateSignature | un
     const bytes = Buffer.from(JSON.stringify({ v: 1, hostId, buildId: body.buildId, gen, total: body.total, files }), "utf8");
     const sig = sign("sha256", bytes, { key: k.privateKey, dsaEncoding: "ieee-p1363" });
     said.clear();
-    return { signed: bytes.toString("base64"), sig: sig.toString("base64") };
+    return { signed: bytes.toString("base64"), sig: sig.toString("base64"), hostId, updateKey: k.publicKey };
   } catch (e) {
     return refused(root, "web bundle served unsigned", e);
   }

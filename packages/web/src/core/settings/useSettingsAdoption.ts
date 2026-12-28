@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { installSettingsSync, onSettingsChange } from "../../settings";
+import { installKeptBack } from "../../keep/keepThings.ts";
 import { loadHiddenRepos, loadLaunch } from "../../localState";
 import { adoptRepoColors } from "../../repoColors";
 import { adoptDateFmt, useDateFmt } from "../../dateFmt.ts";
+import { adoptDiskMark } from "../../localRt";
 import { LS } from "../../storage";
 import type { Connection } from "../conn/useConnection";
 
@@ -33,6 +35,7 @@ export function useSettingsAdoption(ctx: SettingsAdoptionCtx) {
    */
   useEffect(() => {
     installSettingsSync((msg) => connRef.current.send(msg));
+    installKeptBack();
     return onSettingsChange((key) => {
       switch (key) {
         case LS.launch: setLaunch(loadLaunch()); break;
@@ -46,6 +49,7 @@ export function useSettingsAdoption(ctx: SettingsAdoptionCtx) {
         // both. Nothing here holds the value.
         case LS.repoColors: adoptRepoColors(); break;
         case LS.dateFormat: adoptDateFmt(); break;
+        case LS.diskMarkGb: adoptDiskMark(); break;
         // The pad's CONTENT is read at sheet-mount time by PadSheet, which
         // subscribes itself; App needs nothing from it.
         // the fanout presets key is read at sheet-mount time by FanoutSheet.

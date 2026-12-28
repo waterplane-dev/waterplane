@@ -21,7 +21,7 @@ import {
   repoHealthPlotUnavailableText, repoHealthUnavailableText,
 } from "@waterplane/shared";
 import { BRAND, type RepoHealthPlotSeries, type RepoHealthView, type RepoTarget } from "@waterplane/shared";
-import { api, copyText } from "./api";
+import { api } from "./api";
 import { track } from "./usage";
 import { useRemoteResource } from "./useRemoteResource";
 import { useNow } from "./useNow";
@@ -182,6 +182,7 @@ export function SeriesRegion({ repo, res, view, onRemedy, scope, onScope, onOpen
   const candidates = (view?.measure?.groups ?? []).filter((g) => g && g !== ".");
   const [picking, setPicking] = useState(false);
   const [savingScopes, setSavingScopes] = useState(false);
+  const [tapped, setTapped] = useState<string | null>(null);
 
   async function setScopes(next: string[]) {
     if (!repo || savingScopes) return;
@@ -464,10 +465,10 @@ export function SeriesRegion({ repo, res, view, onRemedy, scope, onScope, onOpen
                   the kit's ×, never the old solid `.key.on`. */}
               <div className="fchips wrap rh-filter-chips" role="group" aria-label="subtrees to measure">
                 {candidates.map((g) => (
-                  <FilterChip key={g} on={scopes.includes(g)} busy={savingScopes && scopes.includes(g)}
-                    onClick={() => void setScopes(
+                  <FilterChip key={g} on={scopes.includes(g) || (savingScopes && tapped === g)} busy={savingScopes && tapped === g}
+                    onClick={() => { if (!savingScopes) setTapped(g); void setScopes(
                       scopes.includes(g) ? scopes.filter((x) => x !== g) : [...scopes, g],
-                    )}>
+                    ); }}>
                     {g}
                   </FilterChip>
                 ))}
@@ -668,7 +669,7 @@ export function SeriesRegion({ repo, res, view, onRemedy, scope, onScope, onOpen
           onToggle={(e) => setShowPreamble((e.currentTarget as HTMLDetailsElement).open)}>
           <summary>how to read this</summary>
           <div className="tr-say rh-doc">
-            <Markdown src={split.preamble} q="" onCopy={(t) => void copyText(t)} />
+            <Markdown src={split.preamble} q="" />
           </div>
         </details>
       ) : null}

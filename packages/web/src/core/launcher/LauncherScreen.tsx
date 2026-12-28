@@ -58,7 +58,7 @@ import { ClosedRows } from "./ClosedRows";
 import { PlainFolders, scanPlainFolders } from "./PlainFolders";
 import { CloseSheet } from "./CloseSheet";
 import { LauncherItemKeys, LauncherItems, LauncherMenuBadge, MenuGroup } from "./LauncherItems";
-import { questionsWords } from "./homeWords";
+import { findReposWords, questionsWords } from "./homeWords";
 import { Button } from "../../kit/Button";
 import { AttentionChip } from "./AttentionChip";
 import { Row, RowTitle, RowSub } from "../../kit/Row";
@@ -226,7 +226,7 @@ export function LauncherScreen(p: LauncherProps) {
               <button className="more-act" title="search words across all sessions"
                 onClick={() => { setNavMenu(false); openSearch(null); }}><Search size={ICON} />Search</button>
               <button className="more-act" title="find repos — look again for repos and branch copies under the code folder"
-                onClick={() => { setNavMenu(false); refreshRepos(); void scanPlainFolders().then((n) => showToast(n ? `Looked for repos: ${n} folder${n === 1 ? "" : "s"} without git, see above the list` : "Looked for repos: the list is up to date")); }}><RotateCw size={ICON} />Find repos</button>
+                onClick={() => { setNavMenu(false); void Promise.all([scanPlainFolders(), refreshRepos()]).then(([n, listed]) => showToast(findReposWords(n, listed))); }}><RotateCw size={ICON} />Find repos</button>
               <button className="more-act" onClick={() => { setNavMenu(false); setOverlay("gallery"); }}><Images size={ICON} />Images &amp; documents</button>
               {/* The route to the downloads when nothing is downloading: the
                   PullBar strip is drawn only while a transfer is ACTIVE. The 2px

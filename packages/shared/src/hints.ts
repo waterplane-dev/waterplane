@@ -356,6 +356,11 @@ export const HINTS: Record<string, HintDef> = {
     when: "The sweep that is otherwise N taps and N retypings (“/init everywhere”, “what did this cost this month?”). Each target is a real agent process, so pick the repos deliberately.",
     confirm: true,
   },
+  "fanout.lead": {
+    title: "Lead session",
+    what: "Opens one more session beside the repos' own. It reads all of them, sends them words, answers their simple questions and stops them, and it is told when one asks, fails or finishes.",
+    when: "Talk to it instead of opening every session. Permissions, plans and anything destructive still come to you. It is a real agent session and costs like one; a run in a single repo has none.",
+  },
   "fanout.followup": {
     title: "Follow up",
     what: "Sends a second instruction into the sessions this run ALREADY opened.",
@@ -537,8 +542,13 @@ export const HINTS: Record<string, HintDef> = {
   },
   "localrt.agents": {
     title: "Agents running at once",
-    what: "Every session whose turn is running, plus every subagent running under any session on this desktop, added up. Amber past your warning mark, red past your limit — both set in Settings → Appearance (default 10 and 30). Crossing a mark on the way up also says so once.",
+    what: "Every session whose turn is running, plus every subagent running under any session on this desktop, added up. Amber past your warning mark, red past your limit — both set in Settings › Look and feel (default 10 and 30). Crossing a mark on the way up also says so once.",
     when: "Past a mark the strip shows itself even when it is switched off; its × hides it until the count passes your next mark. Tap for the count over time and which sessions hold the agents — a row opens that session. It only counts and colours: nothing here stops an agent or refuses a launch.",
+  },
+  "localrt.disk": {
+    title: "Free disk space on the desktop",
+    what: "Here only while the disk your repos and home folder are on has less free space than your limit (20 GB unless you changed it). With more than one such disk it is the one with the least room.",
+    when: "Tap for every disk and how full it is. Change the limit, or switch this off, in Settings › Look and feel. Nothing is deleted or refused over it.",
   },
   // ── The session-tab strip (`SessionTabsBar.tsx`) ────────────────────────
 

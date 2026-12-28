@@ -55,7 +55,8 @@ export function lanIdentityPresent(root: string): boolean {
 
 /** The identity, created (0600) the first time anything asks. A corrupt file is
  *  replaced: every phone then re-learns it over the trusted path, which is the
- *  same thing that happens the first time. */
+ *  same thing that happens the first time. App updates are held to the id a phone
+ *  saved (`web/updateTrust.ts`), so they wait until it is paired again. */
 export function lanIdentity(root: string): LanIdentity {
   const hit = cache.get(root);
   if (hit) return hit;

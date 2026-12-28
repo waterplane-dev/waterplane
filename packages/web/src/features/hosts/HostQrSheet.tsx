@@ -23,16 +23,16 @@
 import { useEffect, useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
 import { PASSIVE_PAIR_NOTE, PAIR_TTL_MS, formatPairCode, type PairMintResponse } from "@waterplane/shared";
-import { Baby, Check, Clock, Copy, ExternalLink, Loader2, QrCode, RotateCw, Smartphone } from "lucide-react";
+import { Baby, Clock, ExternalLink, Loader2, QrCode, RotateCw, Smartphone } from "lucide-react";
 import { Sheet } from "../../Sheet";
-import { api, copyText } from "../../api";
+import { api } from "../../api";
 import { isNativeShell } from "../../hostUrl";
 import { openExternal } from "../../openExternal";
 import { PairCopyRows } from "./PairCopyRows";
 import { pairLanOnly, pairLinkOf, pairModes, pairTypedBase, pairWebUrl, type PairQrMode } from "./pairShare";
 import { useCore } from "../../sdk";
 import { codeLeftText, qrPath } from "./logic";
-import { Button, RadioRows, type RadioOption } from "../../kit";
+import { Button, RadioRows, type RadioOption, CopyButton } from "../../kit";
 import { SetNote, SetWarn } from "../../SettingsKit";
 
 const ICON = 16;
@@ -62,7 +62,6 @@ function modeOption(mode: PairQrMode, lanOnly: boolean): RadioOption<PairQrMode>
  * nor takes the passive scope, and the sheet shows neither for it.
  */
 function WebQrCard({ url, passwordSet }: { url: string; passwordSet: boolean }) {
-  const [copied, setCopied] = useState<boolean | null>(null);
   const shown = url.replace(/^https?:\/\/|\/$/g, "");
   return (
     <section className="pair-card pair-card-qr">
@@ -82,10 +81,7 @@ function WebQrCard({ url, passwordSet }: { url: string; passwordSet: boolean }) 
         This is plain http, not encrypted: another device on the same Wi-Fi could read the password or pose as
         this desktop. On your own home Wi-Fi that is usually fine; on shared Wi-Fi use the app or Tailscale.
       </SetWarn>
-      <Button onClick={() => void copyText(url).then((ok) => setCopied(ok))}>
-        {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "copied" : "copy address"}
-      </Button>
-      {copied === false && <SetNote>Copy did not work here — press and hold the address to select it.</SetNote>}
+      <CopyButton text={url} label="copy address" icon={13} />
     </section>
   );
 }

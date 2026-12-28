@@ -1,6 +1,6 @@
 import { useMemo, useState, type ComponentType } from "react";
 import { TITLE } from "./sheetNames";
-import { CalendarClock, ChevronDown, ChevronUp, CircleAlert, CircleCheck, CornerDownRight, Flag, Loader, Pencil, Play, Send, Split, Square, SquareCheck, Trash2, Undo2 } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronUp, CircleAlert, CircleCheck, CornerDownRight, Flag, Loader, MessagesSquare, Pencil, Play, Send, Split, Square, SquareCheck, Trash2, Undo2 } from "lucide-react";
 import type { BackendInfo, FanoutRun, FanoutTarget, LaunchOpts, RepoTarget } from "@waterplane/shared";
 import { track } from "./usage";
 import { PromptComposer } from "./PromptComposer";
@@ -16,7 +16,7 @@ import { SyncMark } from "./SyncMark";
 import { LaunchPicker, launchOf, type LaunchPick } from "./LaunchPicker";
 import { backendUnavailable, launchAskStart } from "./backendCaps";
 import { CantInline } from "./Unavailable";
-import { fanoutFireLine, fanoutMine, kickoff, targetSubline } from "./fanoutKickoff";
+import { fanoutFireLine, fanoutMine, kickoff, leadLine, openLeads, targetSubline } from "./fanoutKickoff";
 import { useFireFate } from "./core/queue/useFireFate";
 import { Button } from "./kit/Button";
 import { ConfirmButton } from "./Confirm";
@@ -36,7 +36,7 @@ interface Props {
   /** Fire the sweep. App routes it through the durable send queue, so this is
    *  never lost to a dead tunnel — it just runs later. `launch` is the sweep's
    *  own pick (backend, model, effort) over the new-session defaults. */
-  onRun: (dirs: string[], text: string, launch: LaunchOpts, flagWhenDone?: boolean) => string;
+  onRun: (dirs: string[], text: string, launch: LaunchOpts, flagWhenDone?: boolean, noLead?: boolean) => string;
   /** Send another instruction into the sessions a run already spawned. */
   onFollowUp: (runId: string, text: string, dirs: string[]) => void;
   /** Hand the composed sweep to the schedule editor instead of running it now.
@@ -47,6 +47,8 @@ interface Props {
   online?: boolean;
   /** Open a spawned session (tap a target row). */
   onOpen: (sessionId: string) => void;
+  /** Is that session still open? Only an open lead gets a link. */
+  isOpen: (sessionId: string) => boolean;
   /** A line of words above Run (what the last similar sweep cost). Never a gate. */
   CostHint?: ComponentType<{ text: string }>;
   onClose: () => void;
@@ -112,7 +114,7 @@ const STATUS_TAG: Record<FanoutTarget["status"], string> = {
  *
  * Each target is an ordinary session afterwards: tap it to open the terminal.
  */
-export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, onSchedule, onOpen, CostHint, onClose, online = true }: Props) {
+export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, onSchedule, onOpen, isOpen, CostHint, onClose, online = true }: Props) {
   const [text, setText] = useState<string>(() => load(TEXT_KEY, ""));
   const [sel, setSel] = useState<Set<string>>(() => new Set(load<string[]>(SEL_KEY, [])));
   /** One-tap routine sweeps. User-owned: editable, reorderable, extendable. */
@@ -182,12 +184,14 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
   // "Flag for follow up when done" (R-sessions-043): this run only, off unless
   // ticked — never remembered, there is no global setting for it.
   const [flagWhenDone, setFlagWhenDone] = useState(false);
+  // The lead is part of a fan-out: on every time the sheet opens, off for this run only.
+  const [noLead, setNoLead] = useState(false);
   function go() {
     const dirs = chosen.map((r) => r.worktreePath);
     if (!dirs.length || !text.trim()) return;
     track("action:fanout.run");
     save(TEXT_KEY, text);
-    const ackId = onRun(dirs, text.trim(), sweep, flagWhenDone || undefined);
+    const ackId = onRun(dirs, text.trim(), sweep, flagWhenDone || undefined, noLead || undefined);
     setFired({ ackId, repos: dirs.length, offline: !online });
   }
 
@@ -197,6 +201,9 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
   const fireLine = fired && fate && !mine ? fanoutFireLine(fate, fired.offline, fired.repos) : null;
   const shown = mine ?? (fired ? undefined : runs.find((r) => !r.finishedAt));
   const kick = shown ? kickoff(shown.targets) : null;
+  // One place for a run's link: the strip while it stands, else the head of the sheet.
+  const leads = openLeads(runs, isOpen, shown?.id);
+  const openLead = (id: string) => { track("action:fanout.lead.open"); onOpen(id); };
 
   /** Targets of a run that can still be typed into (they have a session). */
   const addressable = (run: FanoutRun) => run.targets.filter((t) => t.sessionId);
@@ -253,6 +260,18 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
           list and each run's list are sibling `flex:1` boxes, so a few recorded
           runs squeeze the repo checklist to nothing and no repo can be picked. */}
       <div className="sheet-scroll">
+      {leads.length > 0 && (
+        <div className="list">
+          {leads.map((run) => (
+            <Row key={run.id} kind="wrap">
+              <Row as="button" kind="grow" onClick={() => openLead(run.lead!.sessionId!)}>
+                <RowTitle><MessagesSquare size={12} /> Open the lead session</RowTitle>
+                <RowSub>{run.targets.length} repos · {run.text.length > 90 ? `${run.text.slice(0, 90)}…` : run.text}</RowSub>
+              </Row>
+            </Row>
+          ))}
+        </div>
+      )}
       <Hint>
         One prompt, a fresh CLI session per selected repo, all at once. Slash commands work (<span className="mono">/init</span>, <span className="mono">/cost</span>). Each session is a normal session afterwards — tap a result row to open it, or follow up in all of them at once.
       </Hint>
@@ -299,12 +318,19 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
             </SetNote>
           )}
         </LaunchPicker>
-        <div className="annot-tools wrap">
+        <div className="annot-tools wrap fanout-opts">
+          <button className={`row-chip${noLead ? "" : " on"}`} aria-pressed={!noLead} data-hint="fanout.lead"
+            onClick={() => { track("action:fanout.lead"); setNoLead((v) => !v); }}>
+            <MessagesSquare size={13} /> Lead session
+          </button>
           <button className={`row-chip${flagWhenDone ? " on" : ""}`} aria-pressed={flagWhenDone} data-hint="session.followup"
             onClick={() => setFlagWhenDone((v) => !v)}>
             <Flag size={13} fill={flagWhenDone ? "currentColor" : "none"} /> Flag for follow up when done
           </button>
         </div>
+        {chosen.length < 2 ? !noLead && <Hint>A lead session starts when you pick two repos or more.</Hint> : <Hint>{noLead
+          ? "No lead for this run: each repo's session reports to you itself. A run on a clock always opens one."
+          : "One more session follows all of them. It answers what it can, asks you the rest, and sums up at the end."}</Hint>}
         {flagWhenDone && <Hint>Each session this run opens gets the follow-up flag once it is done — not if it failed or stopped on a usage limit. Not carried to “later”.</Hint>}
       </div>
 
@@ -360,6 +386,14 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
                 </div>
               )}
               <div className="list">
+                {run.lead && (
+                  <Row kind="wrap">
+                    <Row as={run.lead.sessionId ? "button" : "div"} kind="grow" onClick={run.lead.sessionId ? () => openLead(run.lead!.sessionId!) : undefined}>
+                      <RowTitle><MessagesSquare size={12} /> Lead session{run.lead.status === "failed" && <> <Tag className={STATUS_TAG.failed ?? ""}>failed</Tag></>}</RowTitle>
+                      <RowSub>{leadLine(run.lead)}</RowSub>
+                    </Row>
+                  </Row>
+                )}
                 {run.targets.map((t) => (
                   <Row key={t.dir} kind="wrap">
                     <Row as={t.sessionId ? "button" : "div"} kind="grow" onClick={t.sessionId ? () => onOpen(t.sessionId!) : undefined}>
@@ -399,6 +433,7 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
           {kick && shown ? <>
             {kick.waiting + kick.starting > 0 ? <Loader size={14} className="spin" /> : kick.failed ? <CircleAlert size={14} /> : kick.working ? <Loader size={14} className="spin" /> : <CircleCheck size={14} />}
             <span className="grow">{kick.line}</span>
+            {shown.lead?.sessionId && isOpen(shown.lead.sessionId) && <button className="link-btn" onClick={() => openLead(shown.lead!.sessionId!)}>open the lead</button>}
             <button className="link-btn" onClick={() => document.getElementById(`fanout-run-${shown.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
               show the {kick.total}
             </button>
