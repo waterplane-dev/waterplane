@@ -28,7 +28,8 @@
  * Recurring rules (`isScheduleRow` — a standing schedule is a rule, not one
  * piece of work), untimed rows, rows not yet armed (`nextAt` absent: a
  * `window` rule before the first usage scrape has no reset to compare), and
- * rows that are not WAITING (running, settled, archived) are in no slot.
+ * rows that are not WAITING (running, settled, archived, or held for a
+ * person's tap: no clock starts those) are in no slot.
  *
  * ── Deterministic, and never a chain ───────────────────────────────────────
  *
@@ -70,7 +71,7 @@ export interface SlotRow {
   rule: ScheduleRule;
   /** The armed instant; absent/null = not armed, in no slot. */
   nextAt?: number | null;
-  /** Still to run: not started, not settled, not archived. */
+  /** Still to run BY ITSELF: not started, not settled, not archived, not held for a tap. */
   waiting: boolean;
 }
 
@@ -93,7 +94,7 @@ export function slotRowOfIntent(i: Intent): SlotRow | null {
     id: i.id,
     rule: i.trigger.rule,
     nextAt: i.nextAt,
-    waiting: !i.archived && (i.state === "queued" || i.state === "blocked"),
+    waiting: !i.archived && !i.manual && (i.state === "queued" || i.state === "blocked"),
   };
 }
 
@@ -101,11 +102,11 @@ export function slotRowOfIntent(i: Intent): SlotRow | null {
  *  row, or null when it carries no clock. `queued` is the item's only waiting
  *  status. */
 export function slotRowOfItem(b: {
-  id: string; status: string; archived?: boolean;
+  id: string; status: string; archived?: boolean; manual?: boolean;
   at?: { rule: ScheduleRule; nextAt: number | null };
 }): SlotRow | null {
   if (!b.at) return null;
-  return { id: b.id, rule: b.at.rule, nextAt: b.at.nextAt, waiting: !b.archived && b.status === "queued" };
+  return { id: b.id, rule: b.at.rule, nextAt: b.at.nextAt, waiting: !b.archived && !b.manual && b.status === "queued" };
 }
 
 interface Anchored {

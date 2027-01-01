@@ -55,8 +55,9 @@ interface Props {
   /** A tapped PICTURE opens the annotator on it rather than the viewer, so a
    *  picture already in the draft (or recalled with an old prompt) can be
    *  marked again in one tap (owner, 2026-12-07). The session's compose box
-   *  only: what the annotator sends lands in that box. */
-  markOnTap?: boolean;
+   *  (what the annotator sends lands in that box), and `"send"`: the Send sheet, whose
+   *  words get the marked picture in the old one's place. */
+  markOnTap?: boolean | "send";
 }
 
 const ICON: Record<AttachStatus["state"], typeof Paperclip> = {
@@ -88,7 +89,7 @@ const ICON: Record<AttachStatus["state"], typeof Paperclip> = {
  * verdict below already says what it is, the tap says what it holds.
  */
 function AttachThumb({ fref: r, state: s, repoId, localSrc, mark }: {
-  fref: FileRef; state: AttachStatus; repoId: string | null; localSrc?: string; mark?: boolean;
+  fref: FileRef; state: AttachStatus; repoId: string | null; localSrc?: string; mark?: boolean | "send";
 }) {
   const [broken, setBroken] = useState(false);
   // The repo only counts once the file is actually IN it: asking the host for
@@ -208,14 +209,14 @@ export function AttachStrip({ text, repoId, outbox, online, nonce, onStates, onR
         } : null;
         return (
           <div key={r.relPath} className={`attach-item ${s.state}`}>
-            <AttachThumb fref={r} state={s} repoId={repoId} localSrc={src} mark={!!markOnTap && r.image} />
+            <AttachThumb fref={r} state={s} repoId={repoId} localSrc={src} mark={r.image && markOnTap} />
             <div className="attach-body">
               <span className="attach-name" title={r.relPath}>{r.name}</span>
               <span className="attach-state"><Icon size={11} /> {attachLabel(s)}</span>
               {!compact && bad && (
                 <div className="attach-acts">
                   {s.state === "kept" && onReattach && (
-                    <Button title="put this device's copy back in the send queue, under the same path — the message needs no change"
+                    <Button title="send this device's copy again, under the same path — the message needs no change"
                       onClick={() => onReattach(r.relPath)}><RotateCw size={14} /> re-attach</Button>
                   )}
                   {onReplace && (

@@ -53,28 +53,6 @@
  * `opacity: .4`. On this screen that cost more than a dead tap — the row whose
  * accept is refused is a row somebody is trying to agree with.
  *
- * ── A pad note is judged and left — unless the run still wants it ──────────
- *
- * The pad is synced client state the host does not own, so no verdict on a note
- * is applicable: `assessAcceptBlocker` refuses every one of them and the row
- * draws a sentence where its buttons would be. That was the whole rule, and it
- * left `still wanted` — the one verdict meaning the words are worth doing —
- * with nowhere to go at all.
- *
- * `cleanAssessment` now closes it, on the shared side and structurally: a
- * `wanted` note is copied, verbatim, into `proposal.news` as an OFFER carrying
- * the note's id in `AssessNew.fromNote`. "Verbatim" is therefore a property of
- * the code that built the row rather than an instruction the CLI was asked to
- * follow. An offer ticks like any other new item — same `pickedNews` index,
- * same rejected key, no control of its own — and is DRAWN apart, because the
- * one thing a person must be able to do on this screen is tell their own words
- * from words the run invented: a `NotebookPen` head reading *from your pad*, a
- * `file it` verb (`NOTE_ITEM_WORDS`), and its own effect line.
- *
- * The half the host cannot do is the note coming OFF the pad, and `App` does it
- * on the `op.ack` receipt, never on the tick — see `onApply` there. Nothing on
- * this sheet touches the pad.
- *
  * ── Pictures ───────────────────────────────────────────────────────────────
  *
  * An item's words routinely NAME a file — a screenshot of the thing that is
@@ -83,7 +61,7 @@
  * want to see the images and be able to tap them."* So every place this sheet
  * renders somebody's text, `ItemFiles` renders the files that text names
  * underneath it: the same `AttachStrip`, in the same `compact` mode, that the
- * queue, the pad and Activity draw. Not a second thumbnail path and not
+ * queue and Activity draw. Not a second thumbnail path and not
  * `Markdown` — on this screen the words ARE the decision and re-typesetting
  * them would change what is being approved. The strip already owns the hard
  * cases and all three matter here: a file that is gone reads as a stated fact,

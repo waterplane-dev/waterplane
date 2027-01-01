@@ -164,7 +164,7 @@ export function nextPromptView(o: {
    *
    * Offline `pinned` is the last synced copy (`LS.snapBacklog`), so "the
    * desktop is holding it" is asserted from something that may be hours old and
-   * may already have run. The Backlog sheet ages the same snapshot; this strip
+   * may already have run. The Backlog ages the same snapshot; this strip
    * said nothing. A string rather than a timestamp so this module keeps no
    * clock and no formatter.
    */
@@ -253,7 +253,7 @@ export function nextPromptView(o: {
     : !o.online ? "waits for the link"
       : uploadAhead ? "waits for the picture it names to finish uploading"
         : held ? "waits for this turn to end"
-          : "goes in as soon as the queue reaches it";
+          : "goes in as soon as its turn comes";
   return {
     holder: "phone",
     id: next.ackId,

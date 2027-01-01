@@ -3,7 +3,7 @@
  * token screen asks the desktop for the live limit windows, the billing profile and budget, the
  * other backends' ledgers and the past-window grids, and this is where the panel asks the same
  * routes the same questions (`GET /api/usagenow`, `/api/usagelog`, `/api/tokenwindows`,
- * `/api/costwindow`, `/api/tokenstats/<id>`, `/api/localusage`).
+ * `/api/costwindow`, `/api/tokenstats/<id>`, `/api/localusage`, `/api/host/machine` for the local models).
  *
  * OFF until turned on (`waterplane.desktopUrl`): the README's Privacy section promises no network
  * call but those it names, and a loopback read is still a socket. Only a loopback URL is accepted
@@ -37,9 +37,10 @@ export function desktopBase(raw: string): { base: string } | { off: string } {
 /**
  * The phone's token-screen reads, and nothing else: the webview builds each path with the phone's
  * own `webapiStats.ts` (one spelling of every query), and only these routes are forwarded — all
- * GET, all read-only ledgers. Anything else is refused before a socket opens.
+ * GET, all read-only ledgers. `host/machine` is that one path, never the rest of `/api/host/`; of it the panel draws the
+ * local models, not the machine. Anything else is refused before a socket opens.
  */
-const READS = /^\/api\/(usagenow|localusage|usagelog(\/[A-Za-z0-9._%-]+)?|tokenwindows|costwindow|tokenstats\/[a-z][a-z0-9-]*)(\?[^#]*)?$/;
+const READS = /^\/api\/(usagenow|localusage|usagelog(\/[A-Za-z0-9._%-]+)?|tokenwindows|costwindow|tokenstats\/[a-z][a-z0-9-]*|host\/machine)(\?[^#]*)?$/;
 export const forwardable = (p: string): boolean => READS.test(p);
 
 async function getJson<T>(base: string, p: string, ms: number): Promise<T> {
@@ -56,7 +57,8 @@ async function getJson<T>(base: string, p: string, ms: number): Promise<T> {
     let why = "";
     try { why = String(((await res.json()) as { error?: unknown }).error ?? ""); } catch { /* no body */ }
     throw new Error(res.status === 404
-      ? (why || `The ${BRAND.name} desktop at ${base} is older than this panel and has no ${p.split("?")[0]}.`)
+      // "not found" is the desktop's answer to a path it does not know: it is older, which that word does not say.
+      ? (why && !/^not found$/i.test(why) ? why : `The ${BRAND.name} desktop at ${base} is older than this panel and has no ${p.split("?")[0]}.`)
       : `The ${BRAND.name} desktop answered ${res.status}${why ? `: ${why}` : ""}.`);
   }
   return await res.json() as T;

@@ -193,7 +193,7 @@ export function capOnBackend(
  * sets a cap aside is often *at a time*, made with *When* open, and a sentence inside the collapsed
  * *To* row left the cap vanishing from the summary unexplained (review r4-2b L1; `ux` §1).
  */
-export const keptNoteAt = (open: "to" | "when" | null): "budget" | "summary" => (open === "to" ? "budget" : "summary");
+export const keptNoteAt = (open: "to" | "when" | "details" | "more" | null): "budget" | "summary" => (open === "to" ? "budget" : "summary");
 
 /**
  * **The cap the Send sheet was holding aside when it last unmounted** (`SendResume.kept`): the
@@ -362,13 +362,13 @@ export type BudgetMode = "soft" | "hard";
 export const BUDGET_MODES: readonly { key: BudgetMode; label: string; note: string }[] = [
   {
     key: "soft",
-    label: "soft (default) — hold queued work, never block me",
-    note: "At the cap, queued and scheduled sends to this session wait and you are told. What you send yourself still goes, without a question. The switch below decides whether the turn running at that moment gets one Esc; later turns are left to run.",
+    label: "soft (default) — what starts by itself waits, never block me",
+    note: "At the cap, whatever would start by itself in this session waits and you are told. What you send yourself still goes, without a question. The switch below decides whether the turn running at that moment gets one Esc; later turns are left to run.",
   },
   {
     key: "hard",
     label: "hard — ask before my sends, stop every other turn",
-    note: "At the cap, queued and scheduled sends wait and you are told. Each send you make yourself asks “send anyway?” first, and that one turn then runs. Every turn you did not send yourself — a subagent reporting back, a chained prompt — is stopped with one Esc, turn after turn.",
+    note: "At the cap, whatever would start by itself waits and you are told. Each send you make yourself asks “send anyway?” first, and that one turn then runs. Every turn you did not send yourself — a subagent reporting back, a chained prompt — is stopped with one Esc, turn after turn.",
   },
 ];
 

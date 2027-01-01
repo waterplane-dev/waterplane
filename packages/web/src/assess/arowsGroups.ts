@@ -3,7 +3,7 @@
  * Pure, and its imports carry `.ts` because `node --test` loads it straight off the source.
  * Map of the slices: docs/notes/assess-architecture.md.
  */
-import { ASSESS_VERDICTS, assessVerdictLabel, assessRowSentence, typedName, type AssessItem, type AssessMerge, type AssessProposal, type AssessRow, type AssessSource, type AssessVerdict, type ItemCategory } from "@waterplane/shared";
+import { ASSESS_VERDICTS, assessVerdictLabel, assessRowSentence, typedName, type AssessItem, type AssessMerge, type AssessProposal, type AssessRow, type AssessVerdict, type ItemCategory } from "@waterplane/shared";
 import { assessRetires, type AssessDisplayRow } from "./arowsDisplay.ts";
 import { assessAcceptBlocker } from "./arowsAccept.ts";
 
@@ -135,12 +135,10 @@ export function assessGroups(proposal: AssessProposal, items: readonly AssessIte
 
   const display = (row: AssessRow): AssessDisplayRow => {
     const it = byId.get(row.id);
-    const source: AssessSource = it?.source ?? "intent";
     const by = row.supersededBy ? byId.get(row.supersededBy) : undefined;
     return {
       id: row.id,
       verdict: row.verdict,
-      source,
       text: it?.text ?? "",
       missing: !it,
       failed: it?.state === "failed",
@@ -154,7 +152,7 @@ export function assessGroups(proposal: AssessProposal, items: readonly AssessIte
       supersededBy: row.supersededBy,
       supersededByText: by?.text,
       gid: row.gid,
-      acceptBlocked: assessAcceptBlocker(row.verdict, source, !it),
+      acceptBlocked: assessAcceptBlocker(row.verdict, !it),
       row,
     };
   };
@@ -238,14 +236,13 @@ function mergeCard(
  * `AssessDisplayRow`, so the wrapper is not the reachable half; the 40 is
  * `add()`'s cut and is the caller's fact either way.
  *
- * `kind` is always said because the two stores are applied to differently and
- * the difference is the row's whole refusal (`assessAcceptBlocker`). `id` is
+ * `kind` is the word for a row nothing names. `id` is
  * drawn only for a `missing` row, where it is genuinely the only handle a
  * person has on words this device cannot show — everywhere else it is a
  * database key over a sentence.
  */
 export interface AssessRowHead {
-  kind: "backlog item" | "pad note";
+  kind: "backlog item";
   /** A name somebody typed, never the first forty characters of the words. */
   name?: string;
   /** Only when the words are not on this phone. */
@@ -275,15 +272,12 @@ export interface AssessRowHead {
  * `kind` survives only where there is no headline at all. It is the weakest
  * thing the head can say — *backlog item* over a list of backlog items — and it
  * was the only thing there because there was nothing better; a title, whoever
- * wrote it, is strictly more use. Where it still matters it still appears:
- * a `pad note` with nothing to call it reads as a pad note, which is the one
- * case the word is doing work (the accept on such a row is refused, and the
- * refusal is about the store).
+ * wrote it, is strictly more use.
  */
 export function assessRowHead(r: AssessDisplayRow): AssessRowHead {
   const name = typedName(r.label, r.text, 40);
   const head: AssessRowHead = {
-    kind: r.source === "note" ? "pad note" : "backlog item",
+    kind: "backlog item",
     suggested: !name && !!r.headline,
   };
   if (name) head.name = name;

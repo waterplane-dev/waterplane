@@ -2,7 +2,7 @@
 import "../../../../../scripts/lib-tsload.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { isCreateOp, isEditableEntry, isSerializable } = await import("./outboxEntry.ts");
+const { isCreateOp, isEditableEntry } = await import("./outboxEntry.ts");
 const outbox = await import("../../outbox.ts");
 
 const row = (over = {}) => ({ ackId: "a1", sessionId: "s1", cwd: "/r", text: "hi", ts: 1, status: "queued", ...over });
@@ -10,7 +10,6 @@ const row = (over = {}) => ({ ackId: "a1", sessionId: "s1", cwd: "/r", text: "hi
 test("outbox.ts still exports the very same predicates", () => {
   assert.equal(outbox.isEditableEntry, isEditableEntry);
   assert.equal(outbox.isCreateOp, isCreateOp);
-  assert.equal(outbox.isSerializable, isSerializable);
 });
 
 test("only a QUEUED row may be rewritten", () => {
@@ -39,13 +38,4 @@ test("isCreateOp names the session.create op and nothing else", () => {
   assert.equal(isCreateOp(row({ mode: "op", op: { t: "session.create" } })), true);
   assert.equal(isCreateOp(row({ op: { t: "session.create" } })), false, "mode input");
   assert.equal(isCreateOp(row({ mode: "op", op: { t: "fanout.run" } })), false);
-});
-
-test("only a create CARRYING A PROMPT in a known repo is serialized; a bare open never waits", () => {
-  const create = (op, cwd = "/r") => row({ mode: "op", op: { t: "session.create", ...op }, cwd });
-  assert.equal(isSerializable(create({ prompt: "do it" })), true);
-  assert.equal(isSerializable(create({})), false, "a bare open");
-  assert.equal(isSerializable(create({ prompt: "" })), false);
-  assert.equal(isSerializable(create({ prompt: "do it" }, "")), false, "no repo");
-  assert.equal(isSerializable(row({ mode: "op", op: { t: "fanout.run", prompt: "x" } })), false);
 });

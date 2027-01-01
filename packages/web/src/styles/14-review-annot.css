@@ -1,4 +1,4 @@
-/* 14-review-annot.css: file review mode, annotator body. */
+/* 14-review-annot.css: file review mode, annotator body, pull request checks, notes left on the pad. */
 /* ── Review mode of the file viewer (FileReview.tsx) ───────────────────────
    Mark lines (source) or blocks (rendered markdown), say what should change,
    send every remark as one message. A marked run is tinted with the accent
@@ -154,9 +154,6 @@
 .explain-chip.open { color: var(--fg); }
 .explain-label { font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-12); }
 .explain-body { flex-basis: 100%; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); margin-top: var(--sp-4); }
-/* A `manual` row's hold (`MANUAL_HOLD_TEXT`): the row's STATE — nothing but its
-   own `fire` starts it — so it is read, not skimmed past like a footnote. */
-.bl-hold { display: block; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--fg); font-weight: var(--fw-semibold); margin-top: var(--sp-4); }
 
 /* The PR card (features/prs): PR-mode repos only, above the history. */
 .pr-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border, rgba(128,128,128,.25)); }
@@ -170,3 +167,43 @@
 .pr-failed { align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; }
 .pr-methods { align-items: center; }
 .pr-log { display: flex; flex-direction: column; gap: 6px; }
+
+/* Notes that could not leave the retired pad (features/padleft): the launcher's line, and each note whole. */
+.padleft-line { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.padleft-line > .row-title { flex: none; white-space: normal; }
+.padleft-line > .row-sub { overflow-wrap: anywhere; }
+.padleft-note { padding: var(--sp-12) var(--gutter); border-bottom: 1px solid var(--line); }
+.padleft-note > .form-hint { padding: var(--sp-6) 0; }
+.padleft-text { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.padleft-foot { margin-top: var(--sp-8); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+
+/* ── An item of the Backlog: its page, and "More" in the Send sheet ── */
+.wi-page { padding-bottom: var(--sp-12); }
+.wi-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding: var(--sp-10) var(--gutter); overflow-wrap: anywhere; }
+.wi-top > span { flex: 1 1 12em; min-width: 0; }
+.wi-net { padding: 0 var(--gutter); }
+.wi-words {
+  margin: var(--sp-4) var(--gutter) var(--sp-8); padding: var(--sp-10) var(--sp-12); background: var(--panel); border-radius: var(--r-10);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
+.wi-cmd, .wi-broke { font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.wi-cmd { display: block; margin-top: var(--sp-6); color: var(--muted); }
+.wi-broke { max-height: 40vh; overflow-y: auto; }
+.wi-note { padding: var(--sp-4) var(--gutter); color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.wi-page > .attach-strip { padding-left: var(--gutter); padding-right: var(--gutter); }
+.wi-line { display: flex; gap: var(--sp-10); min-height: 40px; align-items: center; padding: var(--sp-6) var(--gutter); border-top: 1px solid var(--line); }
+.wi-fact-k { flex: 0 0 auto; min-width: 4.6em; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.wi-fact-v { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+/* In "More" the name of a fact stands over it: a sentence beside a name has half a phone to break in. */
+.wi-fact { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-6) 0; }
+.wi-fact-long { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.wi-more-text > summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer; }
+.wi-verbs { display: flex; flex-wrap: wrap; gap: var(--sp-8); padding: var(--sp-6) 0; }
+.wi-page > .wi-verbs { padding-left: var(--gutter); padding-right: var(--gutter); }
+.wi-cant { padding: var(--sp-4) 0; }
+.wi-rows { border-top: 1px solid var(--line); margin-bottom: var(--sp-6); }
+.wi-row { display: flex; align-items: center; gap: var(--sp-8); min-height: 48px; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); }
+button.wi-row { width: 100%; background: none; border-width: 0 0 1px; color: var(--fg); text-align: left; cursor: pointer; }
+.wi-row-open { flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; background: none; border: 0; padding: var(--sp-6) 0; color: var(--fg); text-align: left; }
+button.wi-row-open { cursor: pointer; }
+.wi-more .wi-row, .wi-more .wi-rows { padding-left: 0; padding-right: 0; }

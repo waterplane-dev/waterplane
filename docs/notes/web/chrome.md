@@ -7,8 +7,8 @@ _Moved verbatim out of [web.md](../../web.md) (theme, routing and Back, link sto
   terminal corner group's full-screen button does the same job better — it hides the whole chrome,
   keeps the special-key row, and is drawn on both surfaces. Mentions of `headerCollapsed` above are
   history. A stale `waterplane.headerCollapsed = "1"` on a phone is simply no longer read.
-- **The `?` chip asks once, then may go (2026-10-07).** `HintToggle` is on the launcher BAR now
-  (it was inside the nav menu) as well as the session header. The first time explain mode is LEFT,
+- **The `?` chip asks once, then may go (2026-10-07).** `HintToggle` is on the launcher BAR
+  (it was inside the nav menu); in a session, explain mode is the ☰ menu's Help line (2027-01-01). The first time explain mode is LEFT,
   `HintLayer` asks *keep the ? button?* — asked on leaving because only then does the person know
   what it does. "remove it" sets `hintChip = "hidden"` and the one component renders nothing in both
   headers; the backdrop answers nothing (asked again, like a hint card). Settings has the switch back
@@ -255,8 +255,8 @@ no stop button, never a greyed one.
   dead step keeps going. A close that leaves the condition true RE-ARMS, which is how one call walks a
   folder tree up a level per Back. The depth and keys live in `backStep.ts`'s `routeStack`, shared by
   both hooks, because the Android shell is told ONE depth. `tools/backstep.test.mjs` fails a file
-  that draws two sheet heads closing differently without `useBackStep`; `PadSheet` is exempt because
-  its editor's arrow DISCARDS the draft, and a swipe must never delete typed words.
+  that draws two sheet heads closing differently without `useBackStep`; one whose arrow DISCARDS typed
+  words would be listed there as exempt, for a swipe must never delete them.
   **What is drawn OVER the screen is a step too (`useDialogStep(open, dismiss)`).** A confirm, an ask
   dialog, a hint card, explain mode, the session's popovers: their hosts sit beside `App`, so Back moved
   the screen underneath and left the question up, and on the repo list it left the app. Back is the
@@ -774,6 +774,14 @@ cannot say anything about CVD: 12° and 40° of hue are the same colour to a deu
 
 ### The session header is two rows, and the break is stated
 
+**Since 2027-01-01** row one is the name over repo · model with `.hdr-ctl` (bell, ×, ☰) beside it, and
+`.hdr-row2` is `.hdr-view` (tabs, still) plus the scrolling `.hdr-cmds`. The story below is why a row is
+a child of its own; where it says the controls share the SECOND row, they now share the first.
+`core/session/statusFacts.ts` is what the status line reads: the context number (the CLI's gauge, else the
+curve's last reading, else none), and whether the reader's own strip already names the shells, asked of
+`liveReading` itself so the two cannot drift. `core/session/ZoomPop.tsx` is the popover behind `Aa`: it
+stays open while the two sizes are tapped, and both the scrim and Back close it.
+
 The session screen's header was four rows of chrome over the output you came to read: the title,
 the derived name under it, the chip strip, and the five icon buttons that could not fit beside the
 chips. The last of those is the one worth understanding, because it was not a sizing accident that
@@ -914,6 +922,59 @@ wherever you are.
   than blank when nothing has been derived, and dropped with the model subtext in a collapsed
   header, because both are context and the collapse exists to give the rows to the output.
 
+### The logo at the top left (`HomeButton.tsx`)
+
+On a phone the start page was reached by the back arrow of whatever was open, once per screen, and the count
+of open tabs was a small number at the right end of the machine strip that did not look like a button. The
+owner asked (2026-12-28) for one place that is the same on every screen: today's logo, with its number, at the
+top left, leading to the start page.
+
+- **Mounted beside `App`, like the strips.** So it cannot call `App`'s setters. A tap only counts (`homeAsked` in `core/route/home.ts`),
+  `useRoute` answers it with the two setters every close uses. There is no second writer of the route, and the
+  start page can read the same count to know it was asked for by hand.
+- **It is a picture, not an icon** (`LogoScene`, `brand/corner*.svg`). The framed tile, on a second card, with a pill for the
+  number, was three outlines in a cell of 56 x 44 and looked pasted on (owner, 2026-12-29). The plane over the water fills
+  the cell instead and the number stands on the water, with no outline of its own.
+- **It lands on the start page itself.** A close is one Back and the header arrow returns to the sheet a session was
+  started from (`routeStep`). Both would stop on the way here: from Settings over Connection the button would have
+  shown Connection. `routeStep`'s `home` skips those two rules and searches for the bare launcher, which is what the arrow
+  does wherever no sheet lies under the session, so Back afterwards is the same in both cases.
+- **One height for the strips and the button, `--ui-bars-h`.** Eleven rules added the two strips up by themselves. With
+  a third thing of a least height beside them that sum is a `max()`, and one place that forgot it would lie under the
+  logo. Each strip takes what the sum leaves it: 22 px each with both on, the whole 40 with one, so no
+  empty half-line stands beside the logo.
+- **What the connection strip gave up.** It is 56 px narrower. The graph is cut at its old end and the words after
+  a check, a count, a volume or the delay go. While bytes move on a narrow phone, their rate stands in for that direction's
+  total, which the health sheet still has (`09-strips.css`).
+- **The open-tabs list keeps Ctrl+E, the main menu's line and the tab strip's button.** The machine strip holds a
+  button only on a wide window with the tab strip off, where it is the one way left.
+
+### The Agents view (`core/launcher/AgentsView.tsx`, `agentsWords.ts`)
+
+- **One array per list.** `agentLists` buckets by `sessionStatus`; the sentence counts those arrays, so it cannot disagree with the cards.
+- **A list's order never follows activity** (working: newest session first), or a card moves under the finger.
+- **The CPU is "at its limit" after six readings of 90 % in a row**, not for one: a build's spike is not news. A gap in the readings breaks the row.
+- **"Busiest session" is only about sessions.** `procs.bySession` leaves out programs outside every session, so the line says *busiest session*, never *what uses the CPU*, and says nothing under one whole core.
+- **It holds the desktop's watch lease while it is up**, so the tiles fill with the strip switched off.
+- **`LocalRtSheet` draws one subject when it was opened at one** (`subjectOf`, `cut`): the same parts, minus `why(…)`. The whole screen is the sheet without a focus.
+
+### The start page's views (`core/launcher/startView.ts`, `SessionsView.tsx`)
+
+The page of repos answers every question at once, and a person who only wants to start something reads all of it first
+(owner, 2026-12-28). So the start page opens on **Sessions**: `core/start/`'s box and the open tabs. **Cockpit** is the
+page of repos, whole; nothing was taken out of it, because all of it is in use.
+
+- **One pure rule** (`startViewOf`): a repo focus is always Cockpit (only it can show one repo), then the view used last,
+  then the default (phone Sessions, wide Cockpit). The demo's first cue counts as a default: it points at a repo's button.
+  A forced view is not remembered; a tap and the logo are.
+- **The two views are two files over one model** (`useLauncherModel`), and what both draw is `LauncherHead.tsx`: the menu,
+  the usage chip, the offline card, the standing rows. The strip is at one place and one height on both, so a tap on it
+  moves nothing under the finger. A mark that is there only sometimes takes a second line of the header.
+- **The rows are the open-tabs list itself** (`core/sessions/TabList.tsx`, `page`), not a second list. On the page it takes
+  no caret and highlights nothing until something is typed: a highlight says "Return opens this", which is false there.
+- **Each view keeps its own scroll** (`useKeptScroll.ts`), and the filter typed over the tabs is kept with it.
+- **The view is read from storage when drawn, not as the bundle loads**, so the demo's own storage is asked.
+
 ### The launcher list
 
 - **The launcher is ONE list** (`repoGroups`, from `repoGroupsOf` in `core/launcher/model.ts`): a repo group header per repo, whether or
@@ -1014,6 +1075,14 @@ every time, to every device. Split react / xterm / icons / sheets / app, an ordi
 Nothing is lazily loaded, and that is deliberate — this only changes which file a module is packaged
 in, never when it is fetched. The app shell has to be complete on first paint because the common case
 is a phone opening it with the tunnel already bad.
+
+**`boot` is a chunk for order, not for size.** `hostBoot.ts` moves the keys of a desktop switch before any store reads one,
+and is `main.tsx`'s first import for that. Chunks run in the order they need each other, though: packaged with `features`,
+it ran after `ext-vault` had read some 40 per-desktop keys. Traced 2026-12-28 in the built demo, whose own
+storage is swapped in at the same moment: the journey that reloads with words in the box found an empty one. By the same
+order, a switch in the app would show the other desktop's typed words and auto-send setting until the next reload, and the
+first change would write them over this one's (read from the code, not seen on a phone). The group takes `storage.ts` along, so any chunk that reads a
+key loads this one first.
 
 ### `updateBar.ts` — the × that did nothing, and the two bars named the same thing
 

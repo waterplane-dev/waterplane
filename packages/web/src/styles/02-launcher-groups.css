@@ -14,7 +14,7 @@
    to the fallback, computes to a flat transparent and inherits that down to
    every tab. The symptom is a strip of colourless blocks and nothing in the
    stylesheet that looks wrong. */
-.repo-group, .repo-group-block, .row-wrap, .stab, .stab-row, .sess-top, .rc-row, .rc-swatch, .rc-dot {
+.repo-group, .repo-group-block, .row-wrap, .stab, .stab-row, .ag-card, .sess-top, .rc-row, .rc-swatch, .rc-dot {
   --repo-fill: color-mix(in srgb, var(--repo-accent, transparent) var(--repo-veil), var(--repo-card, transparent));
   --repo-fill-on: color-mix(in srgb, var(--repo-accent, transparent) var(--repo-veil-on), var(--repo-card-on, transparent));
   --repo-edge: color-mix(in srgb, var(--repo-accent, transparent) var(--repo-edge-mix, 38%), var(--repo-hair, transparent));
@@ -51,14 +51,12 @@
   margin: var(--sp-10) var(--card-edge) 0;
   border-radius: var(--r-12);
   border: 1px solid var(--repo-edge);
-  /* The edge is an inset BAND, never a thick border-left: a 7px border meets a
-     rounded corner and the 1px borders beside it on a slant, which cut notches
-     into the card at every corner and every row (owner's screenshots, 2026-11-18). */
-  /* The right side mirrors the band's 7px, so text sits the same distance from
+  /* The repo's hue is a slim BAR inside the card (`::after`; the block's `::before` carries it down the
+     rows), as on the open tabs' rows: a band along the rounded edge drew a thick crescent (owner, 2026-12-29). */
+  /* The right side mirrors the bar's 7px, so text sits the same distance from
      each side of the frame (owner's screenshot, 2026-11-19: chips ran to within
      10px of the right border while the left held 15px). */
   padding-left: calc(var(--sp-8) + 7px); padding-right: calc(var(--sp-8) + 7px);
-  box-shadow: inset 7px 0 0 var(--repo-stripe, var(--repo-accent, transparent));
   /* DOCKED: a repo with twelve sessions is taller than the screen, so scrolling
      into its rows scrolled its name away — and the rows are titled by their own
      branch, so "main · done · 3h ago" three times over says nothing about WHICH
@@ -244,13 +242,13 @@
   border-bottom: 1px solid var(--line); border-left: 3px solid var(--repo-accent, transparent);
 }
 .repo-group-empty svg { color: var(--muted); }
-/* A repo's rows hang under its card. The frame and the 7px edge down them are drawn
+/* A repo's rows hang under its card. The frame and the bar down them are drawn
    ONCE, by the block, over its rows: painted per row, every row border cut the edge
    (the top line, the 8px gap, the header's divider) and the gap's thick border met
    the thin side frame on a slant (owner's screenshots, 2026-11-19; R-ui-142). */
 .repo-group-block { position: relative; }
 .repo-group-block .row-wrap, .repo-group-block > :is(.repo-group-empty, .wt-leftover-head) {
-  /* Room for the 1px frame and the 7px band, mirrored on the right; the block paints both. */
+  /* Room for the 1px frame and the bar, mirrored on the right; the block paints both. */
   margin: 0 var(--card-edge); padding-left: 7px; padding-right: 7px;
   border-left: 1px solid transparent; border-right: 1px solid transparent; box-shadow: none;
 }
@@ -259,8 +257,13 @@
   /* Starts behind the header (z-index 2, opaque, always taller than this). */
   content: ""; position: absolute; z-index: 1; top: var(--sp-24); bottom: 0; left: var(--card-edge); right: var(--card-edge);
   border: 1px solid var(--repo-edge); border-top: 0; border-radius: 0 0 var(--r-12) var(--r-12);
-  box-shadow: inset 7px 0 0 var(--repo-stripe, var(--repo-accent, transparent)); pointer-events: none;
+  pointer-events: none;
 }
+.repo-group::after, .repo-group-block:has(> :is(.row-wrap, .repo-group-empty, .wt-leftover-head))::before {
+  content: ""; position: absolute; left: 5px; top: var(--sp-10); bottom: var(--sp-10); width: 4px; pointer-events: none;
+  border-radius: var(--r-2); background: var(--repo-stripe, var(--repo-accent, transparent));
+}
+.repo-group-block::before { z-index: 1; margin-left: calc(var(--card-edge) + 1px); }
 /* Inside the card the frame already holds the text off the screen edge; a row's own
    padding is the card's inner padding, not a second page gutter. */
 .repo-group-block .row-wrap .row { padding-left: var(--sp-10); padding-right: var(--sp-10); }
@@ -269,14 +272,10 @@
    first row brings no second line. */
 .repo-group-block:has(> :is(.row-wrap, .repo-group-empty, .wt-leftover-head)) > .repo-group {
   border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: calc(var(--sp-8) + 1px);
-  box-shadow: inset 7px 0 0 var(--repo-stripe, var(--repo-accent, transparent)), inset 0 -1px 0 var(--repo-edge);
+  box-shadow: inset 0 -1px 0 var(--repo-edge);
 }
-/* The header's lower edge lands between device pixels at a fractional ratio: its edge
-   laps the rows' by a pixel, or a pale seam crosses the stripe there. */
-.repo-group-block:has(> :is(.row-wrap, .repo-group-empty, .wt-leftover-head)) > .repo-group::after {
-  content: ""; position: absolute; left: 1px; bottom: -1px; width: 6px; height: 3px; pointer-events: none;
-  background: var(--repo-stripe, var(--repo-accent, transparent));
-}
+/* Open, the bar runs on into the rows, a pixel past the header: its lower edge lands between device pixels. */
+.repo-group-block:has(> :is(.row-wrap, .repo-group-empty, .wt-leftover-head)) > .repo-group::after { bottom: -1px; }
 .repo-group-block > .repo-group + :is(.row-wrap, .repo-group-empty, .wt-leftover-head) { border-top: 0; }
 .repo-group-block > :is(.row-wrap, .repo-group-empty, .wt-leftover-head):nth-last-child(2):not(:first-child) { border-bottom: 0; border-bottom-left-radius: var(--r-12); border-bottom-right-radius: var(--r-12); }
 .repo-group-toggle:disabled { cursor: default; }
@@ -291,9 +290,9 @@
 .repo-group-stat.warn { color: var(--warn); }
 /* The overflow line inside a group header. `order: 3` puts it after the chip row
    (order 2); without it the line would land between the name and its chips and
-   push the header apart. Negative margins undo the header's own padding so the
-   line spans the full width, as it does under a row. */
-.repo-group .row-more { order: 3; flex: 1 0 100%; margin: var(--sp-8) -10px -9px -12px; }
+   push the header apart. Negative margins undo the header's own padding so the line spans
+   the full width, as it does under a row. Brought into view, its header stays above it. */
+.repo-group .row-more { order: 3; flex: 1 0 100%; margin: var(--sp-8) -10px -9px -12px; scroll-margin-top: 132px; }
 /* Focused-window topbar: brand shows the repo name in its accent + an exit ×. */
 .brand-focus span { color: var(--repo-accent, var(--fg)); overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .focus-clear { background: none; border: none; color: var(--muted); cursor: pointer; padding: var(--sp-2); display: flex; align-items: center; }
@@ -446,7 +445,7 @@
 .screen.typing { position: relative; }
 .screen.typing .topbar {
   position: absolute; z-index: 8;
-  top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + 2px); right: 8px; left: auto;
+  top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px) + 2px); right: 8px; left: auto;
   padding: 0; background: transparent; border-bottom: none;
   justify-content: flex-end; flex-wrap: nowrap;
   /* The hue stripe goes with it: in this mode the header is two buttons
@@ -503,9 +502,9 @@
 html[data-typing="1"] .net-pulse,
 html[data-typing="1"] .sess-tabs,
 html[data-typing="1"] .stab-all,
-html[data-typing="1"] .localrt-bar,
+html[data-typing="1"] .localrt-bar, html[data-typing="1"] .home-bar,
 html[data-typing="1"] .demo-line { display: none; }
-html[data-typing="1"] .screen { padding-top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px)); } /* `.dock` alone stays up */
+html[data-typing="1"] .screen { padding-top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px)); } /* `.dock` alone stays up */
 
 /* Recovery bar above the composer: unsent text that never reached a live PTY. */
 /* The min-height is one `.key` row plus the padding, and it is load-bearing:
@@ -599,7 +598,7 @@ html[data-typing="1"] .screen { padding-top: calc(env(safe-area-inset-top) + var
    bar itself, so the rows are named under it: full width (`flex-basis: 100%`
    inside the wrapping bar), one line each, ellipsised rather than wrapped — the
    bar sits above the terminal and a growing bar is a resize, which repaints the
-   whole TUI. Each row is a tap into Activity showing that one row. */
+   whole TUI. Each row is a tap into the Backlog on that one item. */
 .outbox-which { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
 .outbox-which-row {
   display: flex; align-items: baseline; gap: var(--sp-6); width: 100%;
@@ -628,8 +627,6 @@ html[data-typing="1"] .screen { padding-top: calc(env(safe-area-inset-top) + var
   background: transparent; color: var(--on-accent); border: 1px solid var(--on-accent-line);
   border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-8); font: inherit; cursor: pointer;
 }
-/* A proposal's own mark on its backlog row: the same hue, as words. */
-.bl-proposed { display: flex; align-items: center; gap: var(--sp-4); margin-top: var(--sp-4); color: var(--accent); font-weight: var(--fw-semibold); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
 
 /* Where the pinned repos end (`UnpinnedHead.tsx`): a dashed rule with the count
    of the rest and their order as two tap targets. Drawn only once a repo is

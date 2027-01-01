@@ -19,11 +19,6 @@
       "count": 2
     }
   },
-  "packages/host/src/apkcheck.ts": {
-    "regexp/no-super-linear-backtracking": {
-      "count": 4
-    }
-  },
   "packages/host/src/artifacts.ts": {
     "regexp/no-super-linear-backtracking": {
       "count": 2
@@ -382,11 +377,6 @@
     }
   },
   "packages/web/src/Terminal.tsx": {
-    "regexp/no-super-linear-move": {
-      "count": 1
-    }
-  },
-  "packages/web/src/activity/activityTriage.ts": {
     "regexp/no-super-linear-move": {
       "count": 1
     }

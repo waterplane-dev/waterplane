@@ -15,7 +15,8 @@
  */
 import { cleanIntentRow, laneStateOf, intentVerdict, sessionBudgetHeld } from "@waterplane/shared";
 import type { BacklogItem, Intent, IntentFacts } from "@waterplane/shared";
-import { backlogFrame, findSession, sessions, submit } from "./desk.ts";
+import { findSession, sessions, submit } from "./desk.ts";
+import { sayBacklog } from "./twins.ts";
 import type { Desk } from "./model.ts";
 
 /** The twin intent of a *when it's free* item, as `backlogDraft` makes it. */
@@ -82,7 +83,7 @@ export function tickWaiting(d: Desk): void {
     delete i.blockDetail;
     d.broadcast({ t: "intent.changed", intent: i });
     const b = item(d, i.id);
-    if (b) { Object.assign(b, { status: "running", sessionId: s.id, startedAt: now }); d.broadcast(backlogFrame(d.m)); }
+    if (b) { Object.assign(b, { status: "running", sessionId: s.id, startedAt: now }); sayBacklog(d); }
     const first = i.payload.steps[0];
     if (first !== undefined) submit(d, s.id, first);
   }

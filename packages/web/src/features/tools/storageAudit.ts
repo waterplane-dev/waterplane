@@ -32,7 +32,7 @@
  */
 import { forgetKept, isKeptKey } from "../../attachments";
 import { forgetDictations } from "../../dictateQueue";
-import { idbClear, idbMeasure } from "../../idb";
+import { idbClear, idbMeasure, isStartHeld } from "../../idb";
 import { forgetCacheStore } from "../../offlineCache";
 import { readStorageState } from "../../persist";
 import { pulls } from "../../pull";
@@ -169,15 +169,21 @@ const ROWS: readonly RowSpec[] = [
     cost: "Pictures held so you can re-attach them after a send died. They exist here and nowhere else.",
   },
   {
+    id: "startfiles", store: "uploads", label: "pictures in the start box", kind: "keep",
+    include: isStartHeld,
+    cost: "Pictures and files picked on the start page for something not started yet. They exist here and nowhere else.",
+    cant: "they are part of what you are writing on the start page. Start it, or take them out there.",
+  },
+  {
     id: "queueduploads", store: "uploads", label: "photos waiting to send", kind: "keep",
-    include: (k) => !isKeptKey(k),
-    cost: "The pictures of messages still in the send queue.",
+    include: (k) => !isKeptKey(k) && !isStartHeld(k),
+    cost: "The pictures of messages not sent yet.",
     // Not a dimmed control — a sentence saying where the verb IS
     // (`Unavailable.tsx`). Deleting these bytes from here would leave a queued
     // message that sends its words without the photo they are about, and the
     // one screen where that decision can be made with the words in front of
     // you is the queue.
-    cant: "these belong to messages still queued — remove the message on the queue screen and its photo goes with it.",
+    cant: "these belong to messages not sent yet — remove the message in the Backlog, under Not sent yet, and its photo goes with it.",
   },
 ];
 
@@ -285,6 +291,7 @@ export async function clearRow(row: StoreUse): Promise<{ ok: boolean; note?: str
     }
     case "extassets":
     case "devblobs":
+    case "startfiles":
     case "queueduploads":
       // Has a `cant`; the sheet draws no button for it. Refused here too, so a
       // second caller cannot route around the sentence.

@@ -110,8 +110,10 @@
  * for a way back to it. A 2.26 host sends none, so an extension using it declares 2.27. 2.26 plugins load as-is.
  * **2.28** (additive): `PluginWriteRequest.onText` — a text handed over while it is written, for a person who waits. A 2.27
  * host never calls it, so an extension using it declares 2.28. 2.27 plugins load as-is.
+ * **2.29** (additive): `notify({attention})` — something is wrong and a person should look, with nothing to approve. A 2.28
+ * host files it as plain information, which most phones never push, so a plugin relying on it declares 2.29. 2.28 plugins load as-is.
  */
-export const PLUGIN_API_VERSION = "2.28.0";
+export const PLUGIN_API_VERSION = "2.29.0";
 
 /** Where the 2.0 backend contract is written down; the 1.x refusal names it. */
 export const PLUGIN_API_V2_DOC = "docs/plans/backend-contract-v2.md";

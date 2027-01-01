@@ -46,9 +46,8 @@ export interface PadNote {
   /**
    * When this note was last WRITTEN — not when it was first thought of.
    *
-   * `PadSheet.commit()` stamps `Date.now()` on every save, an edit of an
-   * existing note included, so this is a per-note edit stamp and that is what
-   * `mergePad` compares. A field that only recorded creation could not decide
+   * Every save stamped it, an edit of an existing note included, so this is a
+   * per-note edit stamp and that is what `mergePad` compares. A field that only recorded creation could not decide
    * which of two copies of one id is the newer one, which is the whole merge.
    */
   ts: number;
@@ -75,19 +74,6 @@ export interface PadTombstone { id: string; gone: number }
 export interface PadDoc { notes: PadNote[]; tombs: PadTombstone[] }
 
 /**
- * Hard bounds on the pad — a COUNT that rarely binds and a BYTE budget that does.
- *
- * The pad is not a scratch list. It holds words that have no target yet, which
- * is the one kind this app cannot reconstruct from anywhere else. Both bind on
- * a LOCAL ADD only, and an add past them is REFUSED rather than silently
- * shedding the oldest note — a refusal leaves the words in the editor, where
- * their author can see them; shedding deleted a note precisely because it was
- * old, and a note is old exactly when nobody has dealt with it yet.
- */
-export const PAD_CAP = 400;
-export const PAD_BYTES = 512 * 1024;
-
-/**
  * How long a tombstone suppresses the note it names: 30 days.
  *
  * The argument is "how long may a device be offline before its stale copy is
@@ -102,10 +88,8 @@ export const PAD_BYTES = 512 * 1024;
  * ever a guess about.
  */
 export const PAD_TOMB_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** Tombstones are capped like notes, newest `gone` kept. Same number, because
- *  the worst case is one tombstone per note and there is no reason for the two
- *  halves of one value to have different ceilings. */
-export const PAD_TOMB_CAP = PAD_CAP;
+/** Tombstones are capped, newest `gone` kept: one per note of the fullest pad a phone could hold. */
+export const PAD_TOMB_CAP = 400;
 
 // ── Parse and serialize ──────────────────────────────────────────────
 
@@ -203,8 +187,7 @@ export function serializePad(doc: PadDoc): string {
  *     the tombstone**: those are words somebody typed after the delete, and the
  *     delete was made on a device that had not seen them.
  *  4. **Then** the newest `PAD_TOMB_CAP` tombstones are kept.
- *  5. **No note is ever dropped for size here.** The caps bind on a local add,
- *     where a person is present to be told. A merge that shed notes would
+ *  5. **No note is ever dropped for size here.** A merge that shed notes would
  *     delete words on the device that was merely receiving them.
  *
  * ── Why the TTL is cut on the DATA and not on a clock ─────────────────────
@@ -314,9 +297,53 @@ export function upsertNote(doc: PadDoc, note: PadNote): PadDoc {
  * is an EMPTY doc rather than "no opinion", so a removal on the wire cannot
  * take this device's notes with it: they survive the merge and go back up.
  */
-export function adoptPad(incomingRaw: string, currentRaw: string | null, now: number): { value: string; changed: boolean } {
-  const value = serializePad(mergePad(parsePad(currentRaw), parsePad(incomingRaw), now));
-  return { value, changed: value !== incomingRaw };
+export function adoptPad(incomingRaw: string, currentRaw: string | null, now: number): { value: string; changed: boolean; dropped: PadNote[] } {
+  const mine = parsePad(currentRaw), merged = mergePad(mine, parsePad(incomingRaw), now);
+  const value = serializePad(merged);
+  return { value, changed: value !== incomingRaw, dropped: droppedWords(mine, merged) };
+}
+
+const wordsOf = (n: PadNote): string[] => [n.text, ...(n.steps ?? [])].map((s) => s.trim()).filter(Boolean);
+/** Does `now` hold every word of `was`? Then `now` may stand for it and nothing is lost. */
+export function padCovers(now: PadNote, was: PadNote): boolean {
+  const has = wordsOf(now).join("\f");
+  return wordsOf(was).every((s) => has.includes(s));
+}
+
+/**
+ * The notes of this device whose words the merge did not keep: deleted elsewhere, or replaced by a
+ * version that no longer has them. A tombstone cannot say whether its author had SEEN these words (the
+ * pad's move stamps many at once, and a phone may have been offline for months), and an older bundle would
+ * strip a field that says so. So the merge stays as it is, and the caller asks the desktop about these
+ * (`web/core/queue/padKeep.ts`), which knows what it has filed.
+ */
+function droppedWords(mine: PadDoc, merged: PadDoc): PadNote[] {
+  const kept = new Map(merged.notes.map((n) => [n.id, n]));
+  return mine.notes.filter((n) => {
+    const now = kept.get(n.id);
+    return wordsOf(n).length > 0 && !(now && padCovers(now, n));
+  });
+}
+
+/** Has `theirs` been merged into `mine`? No: a note deleted or edited there may still stand here with its old words. */
+export function padHoldsAllOf(mine: PadDoc, theirs: PadDoc): boolean {
+  const notes = (d: PadDoc): string => serializePad({ notes: d.notes, tombs: [] });
+  return notes(mergePad(mine, theirs)) === notes(mine);
+}
+
+/**
+ * What `parsePad` leaves out of a stored value, as text a person can read and copy; null = nothing.
+ * The whole string when it is no list at all (a write cut short), else the elements that are neither a
+ * note nor a delete. The next write of the pad would drop these without a word.
+ */
+export function unreadablePad(raw: string | null | undefined): string | null {
+  if (!raw?.trim()) return null;
+  let list: unknown;
+  try { list = JSON.parse(raw); } catch { return raw; }
+  if (list === null) return null;
+  if (!Array.isArray(list)) return raw;
+  const odd = list.filter((el) => { if (!el) return false; const d = parsePad(JSON.stringify([el])); return !d.notes.length && !d.tombs.length; });
+  return odd.length ? JSON.stringify(odd, null, 2) : null;
 }
 
 // ── Words ────────────────────────────────────────────────────────────
@@ -324,53 +351,10 @@ export function adoptPad(incomingRaw: string, currentRaw: string | null, now: nu
 // sentences are part of what the app MEANS, they are pinned by a node test, and
 // this file already owns everything else about the pad that is not pixels.
 
-/** What the pad IS, at the top of the sheet. */
-export const PAD_HINT =
-  "Notes with no target yet — write them anywhere, offline included, and aim them later. " +
-  "A note that names a repo can be filed straight onto that repo's backlog. " +
-  "Sending or filing one uses the normal queue, so it survives a dead tunnel like anything else you type.";
-
-/** The refusal: the add did not happen, and the words are still where you can
- *  see them. Never a shed note — that deleted somebody's words to make room for
- *  somebody's words. */
-export function padFullText(n: number, kb: number): string {
-  return `the pad is full (${n} notes, ${kb} KB) — your text is still in the editor; send, file or clear a note first`;
-}
-
-/** The other refusal: this browser refused the write outright (private mode, an
- *  origin at quota). Same promise — the words did not move. */
-export const PAD_WRITE_REFUSED =
-  "this phone's storage refused the note — your text is still in the editor; free some space, or send or clear a note first";
-
-/** The retired device-local rescue store, handed back to the pad it was
- *  guarding. Said once, on the boot that moves them. */
-export function padMigratedToast(n: number): string {
-  return n === 1
-    ? "one note that was kept on this phone is back on the pad"
-    : `${n} notes that were kept on this phone are back on the pad`;
-}
-
-/** A half-written prompt about to be replaced by words nobody typed, parked
- *  where there is a listing to find it again. */
-export const DRAFT_KEPT_TOAST = "kept your unfinished prompt — it is a note on the pad";
-/** …and when the pad could not take it. The draft is NOT overwritten: a rescue
- *  that failed must not also be a delete. */
+/** When nothing could take the draft a new seed was about to replace (`rescueFile.ts`). The draft is
+ *  NOT overwritten: a rescue that failed must not also be a delete. */
 export const DRAFT_REFUSED_TOAST =
-  "the pad could not take your unfinished prompt, so it was left in the box — nothing was replaced";
-
-/** *file it* — the verb for a note that already knows which repo it is for. */
-export const FILE_WORDS = {
-  label: "file it",
-  title: (repo: string) => `put it on ${repo}'s backlog as it is — it waits there, nothing runs now`,
-};
-
-/** What filing did. Offline is its own sentence: the row is durable either way,
- *  and a promise about "when the link is back" is the honest half. */
-export function padFiledToast(repo: string, offline: boolean): string {
-  return offline
-    ? `filed offline — it reaches ${repo}'s backlog when the link is back`
-    : `filed — on ${repo}'s backlog`;
-}
+  "your unfinished prompt could not be put aside, so it was left in the box: nothing was replaced";
 
 /**
  * A draft about to be replaced by words nobody typed — what, if anything, to

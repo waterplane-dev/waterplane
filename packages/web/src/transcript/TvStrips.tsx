@@ -10,7 +10,7 @@ import type { TvModel } from "./useTranscriptView";
  *  answer and the other is an honesty marker. */
 export function TvStrips({ m }: { m: TvModel }) {
   const {
-    status, live, stale, liveTitle, work, shellFirstWords, now, onOpenShells, asking, onAnswer,
+    status, live, stale, liveTitle, work, shellsTitle, now, onOpenShells, asking, onAnswer,
     offlineAt, cachedAt, rereadWords,
   } = m;
   return (
@@ -21,17 +21,16 @@ export function TvStrips({ m }: { m: TvModel }) {
            honesty marker and stays up in every mode. */
         <div className={`tr-status tr-live tr-${live.kind}${stale ? " tr-linkdown" : ""}`} title={liveTitle}>
           {stale ? <CloudOff size={13} /> : <span className="tr-live-dot" />}
-          <span className="tr-live-what">{stale ? `${live.text} — last known` : live.text}</span>
+          {/* The shells' line is its own door: the whole of it opens the sheet that says what each one is
+              and stops it. Said here once: the header's shells chip steps aside (`shellsInStrip`). */}
+          {live.kind === "shells" && onOpenShells
+            ? <button className="tr-live-what tr-live-see" aria-label={`${live.text} — see the background shells`}
+                title={shellsTitle ? `${shellsTitle}\ntap to see what each one is doing` : "tap to see what each background shell is doing"}
+                onClick={onOpenShells}>{stale ? `${live.text} — last known` : live.text} <b>see</b></button>
+            : <span className="tr-live-what">{stale ? `${live.text} — last known` : live.text}</span>}
           {work && <span className="tr-live-line">{work.text}</span>}
-          {/* The first shell's own sentence — one row of `shellWords`, never
-              "hung"/"stuck"/"dead". Every shell, and the door to stop one, is
-              the sheet this strip only OPENS. */}
-          {live.kind === "shells" && shellFirstWords && <span className="tr-live-line">{shellFirstWords}</span>}
           {status?.lastOutputAt != null && (stale || live.kind === "busy") && (
             <span className="tr-live-ago">out {since(status.lastOutputAt, now)}</span>
-          )}
-          {live.kind === "shells" && onOpenShells && (
-            <button className="tr-live-go" onClick={onOpenShells}>see shells</button>
           )}
           {/* The card is answered where it sits, at the TAIL, and the reader
               scrolls there once when the question appears — so the one state

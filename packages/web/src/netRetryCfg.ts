@@ -7,7 +7,7 @@
  *
  * TOP-LEVEL rather than in `features/limits`, because three places that are not
  * that feature draw these: the stalled backlog row (`backlog/`), the stalled
- * Activity row (`activity/`) and the session's retry line (`core/session/
+ * Backlog item (`activity/`) and the session's retry line (`core/session/
  * BlockBar.tsx`) — and a feature is imported only by App and core.
  * `features/limits` re-exports the store and keeps its ONE writer
  * (`onNetRetryConfig`). Both sends are live-only: a switch or a retry delivered

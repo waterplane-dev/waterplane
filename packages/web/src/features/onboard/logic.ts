@@ -63,8 +63,10 @@ export function neverRanSession(f: { sessions: number; recent: number; closed: n
  * effect is pointing at the thing beside it. So the card SAYS it, with the count, and the button
  * exists only when there is nothing to point at (it then says how to make one).
  */
-export function existingReposLine(repos: number): string | null {
+export function existingReposLine(repos: number, box = false): string | null {
   if (repos <= 0) return null;
+  // On the Sessions view the repos are not under the card; the box that starts work in one of them is.
+  if (box) return `Or write in the box below what should be done in ${repos === 1 ? "your repo" : `one of your ${repos} repos`}.`;
   return `Or tap New session on one of your ${repos} repo${repos === 1 ? "" : "s"} below to open a session in it.`;
 }
 

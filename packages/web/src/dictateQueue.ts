@@ -56,7 +56,6 @@ import {
   holdNews,
   holdRefusal,
   landRefusedWords,
-  landedAwayWords,
   nextDue,
   saidNothing,
   nextWakeAt,
@@ -83,7 +82,7 @@ const STALL_MS = 45_000;
  * on the pad. The clip is kept, because the words are still recoverable; it
  * simply asks again at a human interval.
  */
-const PAD_FULL_WAIT_MS = 5 * 60_000;
+const REFUSED_WAIT_MS = 5 * 60_000;
 
 /** The store in `idb.ts` these bytes live in. */
 const STORE = "dictations";
@@ -360,24 +359,21 @@ async function landWords(clip: HeldClip, text: string): Promise<void> {
   const armed = load().find((c) => c.id === clip.id)?.armed;
   if (armed && landArmed(clip, armed, said)) return;
   // Automatic rescue: a marked, held row in the repo's backlog (the active / last-visited
-  // session's — a clip does not carry its own), the pad only where no repo is known or the
-  // filing was refused (`rescueFile.ts`). A crash between the queue write and `drop` can
+  // session's — a clip does not carry its own), else the workspace's (`rescueFile.ts`). A crash between the queue write and `drop` can
   // file the same words twice; that is the cheaper side of "never lost".
   const out = rescueAuto({ text: said, why: RESCUE_WHY.dictation });
-  const refusal = out.where === "pad" ? out.refusal : null;
-  if (refusal) {
-    // The pad refuses rather than sheds when it is full, and so does this: the
-    // clip STAYS, on the ladder, so the words can still be recovered once
-    // there is room. Nothing is destroyed for being late.
+  if (out.where === "kept") {
+    // Nothing took the words, so the clip STAYS, on the ladder, and they are
+    // tried again. Nothing is destroyed for being late.
     // An armed clip down here was not sent as the person's Send: unarmed, so the box that waits on it settles.
     save(load().map((c) => (c.id === clip.id
-      ? { ...c, tries: c.tries + 1, retryAt: Date.now() + PAD_FULL_WAIT_MS, told: true, armed: undefined }
+      ? { ...c, tries: c.tries + 1, retryAt: Date.now() + REFUSED_WAIT_MS, told: true, armed: undefined }
       : c)));
-    if (!clip.told) showToast(landRefusedWords(refusal));
+    if (!clip.told) showToast(landRefusedWords(out.refusal));
     return;
   }
   drop(clip.id);
-  showToast(out.where === "backlog" ? `${rescueFiledToast(out.cwd, out.offline)} (dictation, ${clip.seconds}s)` : landedAwayWords(clip.seconds));
+  showToast(`${rescueFiledToast(out.cwd, out.offline)} (dictation, ${clip.seconds}s)`);
 }
 
 /**
@@ -390,7 +386,7 @@ function landArmed(clip: HeldClip, armed: ArmedSend, said: string): boolean {
   const row = armedRow(armed, said, Date.now());
   if (row.stale) {
     const out = rescueAuto({ text: row.text, cwd: armedCwd(armed), why: RESCUE_WHY.dictation });
-    if (out.where === "pad" && out.refusal) return false; // the ordinary path keeps the clip and says why
+    if (out.where === "kept") return false; // the ordinary path keeps the clip and says why
     filedArmed.add(clip.id); // said here; the box that armed it says nothing more
     drop(clip.id);
     showToast(armedStaleWords(clip.seconds));

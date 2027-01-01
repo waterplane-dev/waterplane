@@ -32,9 +32,11 @@ const drawn = (cls) => Number(/height:\s*(\d+)px/.exec(css.slice(css.indexOf(`${
 
 test("the height a strip takes is the height it is drawn at", () => {
   assert.equal(drawn(".dock"), DOCK_H);
-  // The strip above it on a phone: it kept 18 px for 22, so its lower edge lay over whatever stood below.
-  const bar = readFileSync(join(WEB_SRC, "LocalRtBar.tsx"), "utf8");
-  assert.equal(Number(/"--ui-localrt-h", enabled \? "(\d+)px"/.exec(bar)?.[1]), drawn(".localrt-bar"));
+  // The two strips above it once drew 22 px and kept 18, so the lower edge lay over whatever stood below. Both now draw
+  // what the sum everybody clears (`--ui-bars-h`) leaves them, so neither height can be stated twice.
+  const rule = (cls) => css.slice(css.indexOf(`${cls} {`), css.indexOf("}", css.indexOf(`${cls} {`)));
+  assert.match(rule(".net-pulse"), /height: calc\(var\(--ui-bars-h\) - var\(--ui-localrt-h, 0px\)\)/);
+  assert.match(rule(".localrt-bar"), /height: calc\(var\(--ui-bars-h\) - var\(--ui-pulse-h, 0px\)\)/);
 });
 
 test("whatever makes room for the session tabs makes room for the docks", () => {
@@ -42,6 +44,13 @@ test("whatever makes room for the session tabs makes room for the docks", () => 
   const sums = css.match(/[^;{}]*var\(--ui-tabs-h[^;{}]*/g).filter((d) => !d.includes("--dock-at"));
   assert.ok(sums.length >= 8, `${sums.length} sums found`);
   assert.deepEqual(sums.filter((d) => !d.includes("var(--ui-dock-h, 0px)")), []);
+});
+
+test("whatever makes room for the docks makes room for the halt banner under them", () => {
+  // Every sum but the banner's own place: a screen, a sheet or a layer that left it out would lie under the banner.
+  const sums = css.match(/[^;{}]*var\(--ui-dock-h[^;{}]*/g).filter((d) => !/\+ 4px\)/.test(d));
+  assert.ok(sums.length >= 8, `${sums.length} sums found`);
+  assert.deepEqual(sums.filter((d) => !d.includes("var(--ui-halt-h, 0px)")), []);
 });
 
 test("typing room and full screen hide core's strips and keep the dock: their own offsets clear it", () => {

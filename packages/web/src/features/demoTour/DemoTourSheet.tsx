@@ -5,7 +5,7 @@
  * them, so a person can see how much of the app they have seen.
  */
 import {
-  Activity, BellRing, BookOpen, Check, ChevronRight, Clock, Coins, Gauge, Gavel, Hourglass, Images, ListTodo,
+  BellRing, BookOpen, Check, ChevronRight, Clock, Coins, Gauge, Gavel, Hourglass, Images, ListTodo,
   HeartPulse, MousePointerClick, Search, Send, Sparkles, Terminal, type LucideIcon,
 } from "lucide-react";
 import { Sheet } from "../../Sheet";
@@ -16,7 +16,7 @@ import { Button } from "../../kit";
 
 const ICONS: Record<TourIcon, LucideIcon> = {
   terminal: Terminal, pointer: MousePointerClick, book: BookOpen, list: ListTodo, clock: Clock,
-  hourglass: Hourglass, activity: Activity, images: Images, bell: BellRing, send: Send, search: Search,
+  hourglass: Hourglass, images: Images, bell: BellRing, send: Send, search: Search,
   gavel: Gavel, coins: Coins, gauge: Gauge, heart: HeartPulse,
 };
 

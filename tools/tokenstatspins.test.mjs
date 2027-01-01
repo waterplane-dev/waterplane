@@ -153,8 +153,8 @@ const HOOKS = {
   ],
   useSpanSeries: [
     "useSpanSeries", // the signature itself matches the pattern
-    // range, days, daily, running, trend, mixRows, bands, agentDays, hourRows, hourly, the three fills
-    "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo",
+    // range, days, daily, trend, mixRows, bands, agentDays, hourRows, hourly, the three fills
+    "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo", "useMemo",
   ],
   useSpanCost: [
     "useSpanCost", // the signature itself matches the pattern

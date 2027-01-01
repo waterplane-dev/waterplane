@@ -12,8 +12,10 @@
  * Pure: no React, no socket, no storage. Imports carry `.ts` for `node --test`
  * (`dispatchPlan.test.mjs`).
  */
-import type { Intent, IntentDraft, IntentPatch, IntentTarget, LaunchOpts } from "@waterplane/shared";
-import { flagWhenDoneOf, fmtWhen, type SendIntent, type SendTarget, type SendWhen } from "../../sendIntent.ts";
+import { whenAt } from "../../waiting/times.ts";
+import type { ClientMessage, Intent, IntentDraft, IntentPatch, IntentTarget, LaunchOpts } from "@waterplane/shared";
+import { flagWhenDoneOf, type SendIntent, type SendTarget, type SendWhen } from "../../sendIntent.ts";
+import { derivedNames } from "./editPlan.ts";
 
 type Wire = (o: LaunchOpts) => LaunchOpts;
 type AtWhen = Extract<SendWhen, { kind: "at" }>;
@@ -32,21 +34,19 @@ export const kindOf = (t: string) => (t.trimStart().startsWith("/") ? "command" 
 /** ` · N turns` for a chain, nothing for one prompt. */
 const turns = (n: number): string => (n > 1 ? ` · ${n} turns` : "");
 
-export const PATCH_BUDGET_REFUSAL = "a budget can't be changed on a row that is already waiting — remove the budget change, or post this as a new row";
-
 /**
- * `IntentPatch` carries no budget (a cap is set when a row is made, and on a
- * live session by its own sheet), so a changed one here would be dropped
- * silently — the one way this app may not lose an answer. True ⇒ said
- * (`PATCH_BUDGET_REFUSAL`), with nothing sent.
+ * `IntentPatch` carries no budget, so a changed one rides `backlog.update`, sent BEFORE the patch: the patch can
+ * start the row, and a started one is born with the cap it had. Empty when it did not change, and for a session,
+ * whose budget is its own.
  */
-export function budgetChangedOnPatch(i: SendIntent, editing: Intent): boolean {
-  const asked = i.target.kind === "repo" || i.target.kind === "repos" ? i.target.budget : undefined;
-  return JSON.stringify(asked ?? null) !== JSON.stringify(editing.budget ?? null);
+export function budgetFrames(i: SendIntent, editing: Intent): ClientMessage[] {
+  if (i.target.kind !== "repo" && i.target.kind !== "repos") return [];
+  const asked = i.target.budget ?? null;
+  return JSON.stringify(asked) === JSON.stringify(editing.budget ?? null) ? [] : [{ t: "backlog.update", id: editing.id, budget: asked }];
 }
 
-/** The `intent.update` patch that re-decides the row the sheet was opened ON. */
-export function editPatchOf(i: SendIntent, steps: string[], label: string, wireLaunch: Wire): IntentPatch {
+/** The `intent.update` patch that re-decides the schedule the sheet was opened ON (a backlog item is `editPlan.ts`'s). */
+export function editPatchOf(i: SendIntent, steps: string[], editing: Intent, wireLaunch: Wire): IntentPatch {
   return {
     // The whole decision, not just the trigger: the words may have been
     // rewritten in the same breath as the time. Every field is an ABSOLUTE
@@ -57,7 +57,7 @@ export function editPatchOf(i: SendIntent, steps: string[], label: string, wireL
       // A clock reaches this route only aimed at a SESSION (`whenRoute`).
       : i.when.kind === "at"
         ? { kind: "at", rule: i.when.rule, graceMin: i.when.graceMin }
-        : { kind: i.when.kind === "idle" ? "idle" : "now" },
+        : { kind: i.when.kind === "now" ? "now" : "idle" },
     target: i.target.kind === "session" ? { kind: "session", sessionId: i.target.sessionId } : { kind: "repo" },
     cwd: i.target.kind === "session" ? i.target.cwd : i.target.kind === "repo" ? i.target.cwd : undefined,
     resume: i.target.kind === "repo" ? !!i.target.resume : undefined,
@@ -71,7 +71,8 @@ export function editPatchOf(i: SendIntent, steps: string[], label: string, wireL
     // untouched choice re-sends it. Gated like every create (`wireLaunch`).
     launch: i.target.kind === "repo" ? (i.target.launch ? wireLaunch(i.target.launch) : null) : undefined,
     holdForHost: i.when.kind === "at" ? !!i.when.waitUntilFree : undefined,
-    label,
+    // A name somebody gave it is not this form's to change.
+    ...derivedNames(editing, steps[0] ?? ""),
   };
 }
 
@@ -95,10 +96,10 @@ export function clockSessionDraft(t: SessionTarget, w: AtWhen, steps: string[], 
 /** `at` is `previewOf(when)`: null while the window it waits for has no reading. */
 export function clockSessionToast(offline: boolean, steps: number, at: number | null): string {
   const chain = turns(steps);
-  const when = at != null ? fmtWhen(at) : "when its window opens";
+  const when = at != null ? whenAt(at, Date.now()) : "when its window opens";
   return offline
-    ? `Queued offline${chain} — it reaches the desktop when the link is back, then waits for ${when}`
-    : `Queued${chain} for ${when} — it goes to that session, or to its conversation reopened if the session has gone`;
+    ? `Not sent yet${chain} — it reaches the desktop when the link is back, then waits for ${when}`
+    : `It starts by itself${chain}: ${when} — it goes to that session, or to its conversation reopened if the session has gone`;
 }
 
 /**
@@ -111,7 +112,7 @@ export function scheduleCleared(editing: Intent | null, target: SendTarget): { b
     ? { budget: null } : {};
 }
 
-/** What a saved schedule SAYS: a plain toast, or a receipt whose Open lands on the backlog or the Scheduled tab. */
+/** What a saved schedule SAYS: a plain toast, or a receipt whose Open lands on that repo's list or on the group the new item is in. */
 export type ScheduleNote =
   | { kind: "toast"; text: string }
   | { kind: "receipt"; text: string; open: "backlog" | "schedules" };
@@ -125,22 +126,22 @@ export type ScheduleNote =
  */
 export function scheduleNote(o: { sweep: boolean; steps: number; timed: boolean; offline: boolean; where: string; nextAt: number | null | undefined }): ScheduleNote {
   const chain = turns(o.steps);
-  if (o.sweep && o.steps > 1) return { kind: "toast", text: `scheduled the first step — a sweep is ONE prompt, so the other ${o.steps - 1} were dropped` };
+  if (o.sweep && o.steps > 1) return { kind: "toast", text: `the first step starts at its time — a sweep is ONE prompt, so the other ${o.steps - 1} were dropped` };
   if (o.timed) return {
     kind: "receipt",
     text: o.offline
-      ? `Queued${chain}. It is saved to the backlog when the link is back.`
-      : `Queued${o.where}${chain} for ${o.nextAt != null ? fmtWhen(o.nextAt) : "when its window opens"}. It is in the backlog.`,
+      ? `Not sent yet${chain}. It is saved to the backlog when the link is back.`
+      : `It starts by itself${o.where}${chain}: ${o.nextAt != null ? whenAt(o.nextAt, Date.now()) : "when its window opens"}. It is in the backlog.`,
     // The row is a backlog row: Open lands on that repo's backlog.
     open: "backlog",
   };
-  if (o.offline) return { kind: "toast", text: `queued${chain} — the schedule is saved when the link is back` };
+  if (o.offline) return { kind: "toast", text: `not sent yet${chain} — the schedule is saved when the link is back` };
   return {
     kind: "receipt",
     text: o.nextAt != null
-      ? `Scheduled for ${fmtWhen(o.nextAt)}${chain}.`
-      : `Scheduled${chain}. It waits for the first usage reading (about a minute).`,
-    // Open lands on the Scheduled tab with any old cut cleared, so the new row is in view.
+      ? `It starts by itself${chain}: ${whenAt(o.nextAt, Date.now())}.`
+      : `It starts by itself${chain}, once the first usage reading is in (about a minute).`,
+    // Open lands on the group the new item is in, so it is in view.
     open: "schedules",
   };
 }
@@ -190,35 +191,43 @@ export function chainToast(offline: boolean, steps: number, title: string | unde
   const chain = turns(steps);
   const waits = title ? `“${title}”` : "the item before it";
   return offline
-    ? `Queued offline${chain} — it reaches the desktop when the link is back, then waits for ${waits}`
-    : `Queued${chain} — it goes in after ${waits} finishes`;
+    ? `Not sent yet${chain} — it reaches the desktop when the link is back, then waits for ${waits}`
+    : `It starts by itself${chain} — after ${waits} finishes`;
 }
 
 /** A live session's receipt. `queued` = some step went offline, or the link is not open now. */
 export function sessionSendToast(queued: boolean, idle: boolean, steps: number): string {
-  const rest = steps > 1 ? ` · ${steps - 1} more behind it` : "";
-  return queued ? `queued — it reaches the desktop when the link is back${rest}`
-    : idle ? `queued on the desktop — it goes in when this session is free${rest}`
+  const rest = steps > 1 ? ` · ${steps - 1} more after it` : "";
+  return queued ? `not sent yet — it reaches the desktop when the link is back${rest}`
+    : idle ? `on the desktop — it starts by itself when this session is free${rest}`
       : `sent${rest}`;
 }
 
 /** A repo, *when it's free*: one backlog item carrying the whole chain. */
 export function repoIdleToast(offline: boolean, steps: number): string {
   const chain = turns(steps);
-  return offline ? `Queued offline${chain} · it reaches the desktop when the link is back`
+  return offline ? `Not sent yet${chain} · it reaches the desktop when the link is back`
     // The same clause the button used ("when this repo is free").
-    : `Queued${chain} · a new session when this repo is free`;
+    : `It starts by itself${chain} · a new session when this repo is free`;
+}
+
+/** A sweep, all at once: the fan-out's own message. `cols`/`rows`: the size its sessions open at. */
+export function sweepOp(t: Extract<SendTarget, { kind: "repos" }>, when: SendWhen, text: string, launch: LaunchOpts, size: { cols: number; rows: number }) {
+  return {
+    t: "fanout.run" as const, dirs: t.dirs, text, launch, ...(t.budget ? { budget: t.budget } : {}),
+    ...(flagWhenDoneOf(t, when) ? { flagWhenDone: true } : {}), cols: size.cols, rows: size.rows,
+  };
 }
 
 /** A sweep, all at once (the fan-out). */
 export function sweepNowToast(offline: boolean, steps: number, dirs: number): string {
   if (steps > 1) return `a sweep is ONE prompt — the other ${steps - 1} steps were dropped`;
-  return offline ? "queued — the sweep runs when the link is back" : `fanning out to ${dirs} repo${dirs === 1 ? "" : "s"}`;
+  return offline ? "not sent yet — the sweep runs when the link is back" : `fanning out to ${dirs} repo${dirs === 1 ? "" : "s"}`;
 }
 
 /** A sweep, one at a time: one item per REPO, each carrying the whole chain. */
 export function sweepQueuedToast(offline: boolean, added: number, steps: number): string {
   const chain = steps > 1 ? ` · ${steps} turns each` : "";
-  return offline ? `Queued offline · ${added} repo${added === 1 ? "" : "s"}${chain} when the link is back`
-    : `Queued for ${added} repo${added === 1 ? "" : "s"}${chain} — one at a time in each`;
+  return offline ? `Not sent yet · ${added} repo${added === 1 ? "" : "s"}${chain} when the link is back`
+    : `In the backlog of ${added} repo${added === 1 ? "" : "s"}${chain} — one at a time in each`;
 }

@@ -42,7 +42,7 @@ node scripts/e2e-speedtest.mjs  # download stream (exact size, no-store, 256 MB 
 node scripts/e2e-star.mjs        # prima-interest star toggle → persists to .waterplane/stars.json; turn-end while unwatched raises newActivity, attach clears it
 node scripts/e2e-build.mjs       # build buttons: save a repo build config, run a shell build (no session), stream output, detect + download the produced artifact
 node scripts/e2e-ptyleak.mjs     # `main.js --doctor` exits on its own; stub sessions ended by exit AND by session.kill return /api/health's `ptys` gauge (this process's ptmx masters + slave fds) to baseline. Needs free PTYs
-node scripts/e2e-pin.mjs         # overview label: recorded prompts fill firstPrompt/lastPrompt; session.pin overrides the "last" slot + persists to .waterplane/pins.json
+node scripts/e2e-promptlabels.mjs  # overview label: recorded prompts fill firstPrompt/lastPrompt; the first stays, the last advances
 node scripts/e2e-transcript.mjs  # reader view: /api/transcript parses the claude conversation log into turns/blocks (tools, results, thinking), outline fields, 204-on-unchanged, history fallback. A LOCAL command (`/context` + its `<local-command-stdout>`) is a turn of its own, `local: "log"`, its answer a `screen` block — while genuinely synthetic records still open nothing
 node scripts/e2e-search.mjs      # session.search: recent-scope (rendered PTY output) + history-scope (recorded prompts, turn-labelled) find; per-session vs all-sessions scoping
 node scripts/e2e-usagesources.mjs # usage readings per source: readings list (claude first), null probe absent, throw keeps until reset, plugin off drops it, /api/usagelog/:source

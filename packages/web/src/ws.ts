@@ -9,6 +9,7 @@ import {
 } from "@waterplane/shared";
 import { baseOfDial, tokenWithheld, wsUrl } from "./hostUrl";
 import { noteHostSeen, noteLinkStatus, noteReload, noteRtt, noteTraffic } from "./link";
+import { onLinkRetry } from "./link/linkRetry";
 import { SHELL_NUDGE_EVENT } from "./shellLink";
 import { releaseRelay } from "./core/queue/relayOwner";
 import { deviceToken, wsProtocols } from "./deviceToken";
@@ -122,6 +123,7 @@ export class HostConnection {
    *  its wake/verify/watchdog logic and the single-owner rule stay as they are. */
   constructor(private url: string, private readonly dial: Dialer | null = null) {
     this.connect();
+    onLinkRetry(() => this.retryNow());
     // Mobile browsers freeze JS/timers when backgrounded and silently drop the
     // socket; the close-driven 1s timer may never run on resume, leaving the UI
     // stuck on "connection lost" until a manual refresh. Verify liveness (never
@@ -365,6 +367,13 @@ export class HostConnection {
   reconnect(): void {
     this.authPaused = false; // login succeeded (or a manual retry) — resume connecting
     this.armWatchdog();
+    this.forceReconnect();
+  }
+
+  /** A person's tap on a refresh while the link is down (`link/linkRetry.ts`): dial now. It arms no reload watchdog, unlike
+   *  `reconnect()`: a reload would take the screen, and the last copy on it, away from the person who is reading it. */
+  private retryNow(): void {
+    if (this.authPaused || this.ws?.readyState === WebSocket.OPEN) return;
     this.forceReconnect();
   }
 

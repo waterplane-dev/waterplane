@@ -1,5 +1,5 @@
 /**
- * Part of `assessRows.ts`, the barrel every caller imports — after an apply: the backlog route, the receipt, new-item and pad-note words, the filed split.
+ * Part of `assessRows.ts`, the barrel every caller imports — after an apply: the backlog route, the receipt, new-item words.
  * Pure, and its imports carry `.ts` because `node --test` loads it straight off the source.
  * Map of the slices: docs/notes/assess-architecture.md.
  */
@@ -59,7 +59,7 @@ export interface AssessReadyRow {
   id: string;
   /** `BacklogItem.status` — read as a string so this module needs no lifecycle
    *  type. It is the BACKLOG's list and not the intent list on purpose: the ids
-   *  have to be ids the Backlog sheet can filter to, and an intent that is a
+   *  have to be ids the Backlog can filter to, and an intent that is a
    *  build or a schedule is not a row waiting in anybody's backlog. */
   status?: string;
   /** Set aside by hand. Not waiting for anything. */
@@ -173,146 +173,16 @@ export function assessAppliedWords(applied: NonNullable<AssessRun["applied"]>): 
  * `post it` and `will be posted` say where it goes; what a person then wants to
  * know — and what "accept" hid — is that posting is still not running:
  * `assessNewItemNote` says the row lands in the backlog and opens its own
- * session when it fires, which is `Backlog.tsx`'s own sentence about every item
+ * session when it fires, which is the Backlog's own sentence about every item
  * in that list.
  */
 export const NEW_ITEM_WORDS = {
   label: "post it",
   picked: "will be posted",
   title: "add this to the backlog when you Apply — it is not started by this",
-  pickedTitle: "tap to change your mind",
+  pickedTitle: UNPICK_TITLE,
 } as const;
 
 export function assessNewItemNote(repoName: string): string {
   return `becomes a backlog item in ${repoName}, in its own session when it fires`;
-}
-
-/**
- * **The same card, when the words on it are the PERSON's.**
- *
- * An offer (`AssessNew.fromNote`) is a pad note the run said is still wanted,
- * copied verbatim by `cleanAssessment`. It ticks through `choices.news` exactly
- * like a proposed new item, and it must not READ like one: `post it` over
- * somebody's own sentence claims the run wrote it, and the two cards standing
- * side by side with one set of words on each is precisely the moment a person
- * has to be able to tell whose is whose.
- *
- * So the verb is `file it` — the pad's own word for this (`PadSheet`'s third
- * action does the same thing one note at a time) — and the ticked state is
- * `will be filed`, future tense like every other label here, because `Apply` is
- * still the only thing that acts.
- */
-export const NOTE_ITEM_WORDS = {
-  label: "file it",
-  picked: "will be filed",
-  title: "file your own words as a backlog item when you Apply, and take the note off the pad — nothing is started by this",
-  pickedTitle: UNPICK_TITLE,
-} as const;
-
-/**
- * **What filing an offer does, including the half only this phone can do.**
- *
- * The host posts the row; it never reads or writes the pad, which is synced
- * client state. Clearing the note is the phone's job and it happens on the
- * RECEIPT — so the promise is worded as a sequence ("once the desktop has it"),
- * not as a simultaneity. If the link dies in between, the row exists and the
- * note stays: two copies, both visible, and one tap on the pad clears it. That
- * is a duplicate a person can see and fix, which is the direction this app errs
- * in; the sentence must not promise the other one.
- */
-export function assessNoteItemNote(repoName: string): string {
-  return `your note, word for word, becomes a backlog item in ${repoName} — and comes off the pad once the desktop has it`;
-}
-
-/**
- * **The receipt for the half the phone did.**
- *
- * Said only after `op.ack` came back `ok` and `removePadNotes` has run, because
- * it is a claim about the pad being shorter than it was. Singular and plural
- * are worded apart rather than `N note(s)`: this is the sentence that tells
- * somebody their own words moved, and a count they have to parse is a worse
- * receipt than a sentence they can read.
- */
-export function assessNotesFiledWords(n: number): string {
-  return n === 1
-    ? "your note is on the backlog and off the pad"
-    : `${n} notes are on the backlog and off the pad`;
-}
-
-/** Which of the ticked notes may come off the pad, and which may not. */
-export interface AssessFiled {
-  /** The desktop PROVED it posted these: they come off the pad. */
-  clear: string[];
-  /** It did not: they stay, where they can still be read and re-filed. */
-  stay: string[];
-  /** It was able to say at all. `false` ⇒ a host one version behind, and
-   *  nothing is cleared on the strength of a count. */
-  told: boolean;
-}
-
-/**
- * **Clear a filed note only on PROOF that it was filed.**
- *
- * An apply that the host answers `ok` is not an apply that posted every row it
- * was handed: `intents.post` refuses at the pending cap and on a draft it
- * cannot run, the loop carries on, and the receipt still says `ok` with only
- * counts on it. Three ticked offers against a full queue were therefore three
- * notes tombstoned — a tombstone TRAVELS — against no backlog row anywhere.
- * Which is a delete of somebody's own words, done on the strength of a message
- * that said nothing about them.
- *
- * So the ack carries `filed`: the `fromNote` ids that actually posted, and the
- * pad loses exactly `ticked ∩ filed`. The two failure directions are not
- * symmetric and the asymmetry is the whole rule — a note left on the pad
- * against a row that exists is a duplicate a person can see and clear in one
- * tap, while a note cleared against a row that does not exist is words nobody
- * can get back. Hence `told`: an older desktop that cannot answer at all
- * clears NOTHING, and the sentence says so rather than guessing from the count.
- */
-export function assessFiledSplit(ticked: readonly string[], filed: readonly string[] | undefined): AssessFiled {
-  const told = Array.isArray(filed);
-  if (!told) return { clear: [], stay: [...ticked], told: false };
-  const landed = new Set(filed);
-  const clear: string[] = [];
-  const stay: string[] = [];
-  for (const id of ticked) (landed.has(id) ? clear : stay).push(id);
-  return { clear, stay, told: true };
-}
-
-/**
- * The receipt for that split, in one sentence — or `null` when there is nothing
- * to say (nothing was ticked).
- *
- * One function for all four outcomes, because the difference between them is
- * exactly what the person needs to hear and three call sites wording it would
- * be three chances to say "filed" about a note still sitting on the pad. Every
- * one of them names where the words ARE, which is the only fact that matters
- * on a screen somebody is about to leave.
- */
-export function assessFiledWords(split: AssessFiled): string | null {
-  const k = split.clear.length;
-  const s = split.stay.length;
-  if (!k && !s) return null;
-  if (!split.told) {
-    // Never worded as a failure. The rows may well exist — an apply replayed
-    // under a fresh ackId is answered off the host's ledger, which knows the
-    // apply happened and genuinely cannot say which notes the first one filed.
-    // What is TRUE of every such ack is that the words are still on the pad.
-    // Short on purpose: measured at 320×780 with `--ui-font` forced to 1.9, the
-    // longer version ran to twelve lines of toast over the sheet it is about.
-    // Where the words ARE is the fact; the pad's own trash is the next step and
-    // it is one tap away on the screen this sentence is standing on.
-    return s === 1
-      ? "your note is left on the pad — the desktop could not say whether it filed it"
-      : `your ${s} notes are left on the pad — the desktop could not say which it filed`;
-  }
-  if (!s) return assessNotesFiledWords(k);
-  if (!k) {
-    return s === 1
-      ? "nothing was filed — your note is still on the pad"
-      : `nothing was filed — your ${s} notes are still on the pad`;
-  }
-  const filed = k === 1 ? "1 note is on the backlog and off the pad" : `${k} notes are on the backlog and off the pad`;
-  const left = s === 1 ? "1 is still on your pad — the desktop did not file it" : `${s} are still on your pad — the desktop did not file them`;
-  return `${filed}; ${left}`;
 }

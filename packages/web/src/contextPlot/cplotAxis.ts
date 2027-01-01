@@ -58,7 +58,7 @@ export interface TimeScale {
  * can draw the discontinuity rather than hide it. An axis that silently
  * collapses time is a lie; one that says where it did is a convention.
  */
-export function timeScale(marks: number[], x0: number, w: number, t0: number, t1: number): TimeScale {
+export function timeScale(marks: number[], x0: number, w: number, t0: number, t1: number, breakPx = BREAK_PX): TimeScale {
   const pts = [...new Set([t0, ...marks, t1])].filter((t) => t >= t0 && t <= t1).sort((a, b) => a - b);
   const span = t1 - t0;
   const linear = (): TimeScale => ({
@@ -78,7 +78,7 @@ export function timeScale(marks: number[], x0: number, w: number, t0: number, t1
     .sort((a, b) => a.from - b.from);
   if (!dead.length) return linear();
 
-  const breakW = Math.min(BREAK_PX, w / (dead.length * 3 || 1));
+  const breakW = Math.min(breakPx, w / (dead.length * 3 || 1));
   const liveSpan = span - dead.reduce((n, g) => n + (g.to - g.from), 0);
   const liveW = w - dead.length * breakW;
   // Everything is dead time — a session that hit a wall and never came back.
@@ -182,6 +182,8 @@ export interface PlotInput {
    * into break stripes. On the reading axis their peaks are in the y domain.
    */
   agents?: AgentRun[];
+  /** How wide a compressed stretch is drawn, where not `BREAK_PX`. */
+  breakPx?: number;
 }
 
 /** Every dated point of every agent's own window. */
@@ -219,7 +221,7 @@ export function makePlot(inp: PlotInput): Plot {
   // Only the READINGS anchor the axis. An event inside a compressed stretch is
   // drawn inside it — a wall that kept its full proportional width would take
   // the plot over, since being blocked is the longest thing that happens here.
-  const ts = timeScale([...samples.map((s) => s.t), ...aTimes].sort((a, b) => a - b), pad.left, w, t0, t1);
+  const ts = timeScale([...samples.map((s) => s.t), ...aTimes].sort((a, b) => a - b), pad.left, w, t0, t1, inp.breakPx);
 
   return {
     x: pad.left, y: pad.top, w, h, t0, t1, yMax, yTicks, windowTok,

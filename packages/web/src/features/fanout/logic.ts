@@ -18,11 +18,11 @@ export function followUpLane(runId: string): string {
 }
 
 export function fanoutToast(offline: boolean, repos: number): string {
-  return offline ? "queued — the sweep runs when the link is back" : `fanning out to ${repos} repo${repos === 1 ? "" : "s"}`;
+  return offline ? "not sent yet — the sweep runs when the link is back" : `fanning out to ${repos} repo${repos === 1 ? "" : "s"}`;
 }
 
 export function followUpToast(offline: boolean, sessions: number): string {
-  return offline ? "queued — the follow-up goes out when the link is back" : `following up in ${sessions} session${sessions === 1 ? "" : "s"}`;
+  return offline ? "not sent yet — the follow-up goes out when the link is back" : `following up in ${sessions} session${sessions === 1 ? "" : "s"}`;
 }
 
 /** The sentence for one run, or null when its sessions are not in the doc or cost nothing. Pure.

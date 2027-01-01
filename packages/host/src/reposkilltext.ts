@@ -138,7 +138,8 @@ the repo, variant and the project's own version, and older builds of the same
 artifact are removed. **So never copy a build artifact into the outbox by
 hand** — a hand copy is a second copy nothing prunes. The rule is
 \`${D}/artifacts.json\`: \`{ "collect": true, "prune": true, "keep": 3 }\`
-(those are the defaults when the file is absent).
+(those are the defaults when the file is absent). In a repo that makes one app,
+\`"together": true\` counts every variant and label as that app.
 
 **Say which build you made.** Each build entry's row on the phone shows the
 last build it produced — version, commit and build time — and the person
@@ -171,6 +172,33 @@ JSON line to \`${D}/versions.jsonl\`:
   \`n\` counting the builds of the current commit (0 for its first), kept by the
   build script in \`${D}/\`. A lower \`versionCode\` than the installed one never installs.
   The phone flags a build that repeats an older build's version.
+
+## Starting a server, or anything that keeps running
+
+The person sees every program on this desktop in a list, sorted by who started
+it, and has to decide about each one nobody can place. Start things so that it
+is plain where they came from:
+
+- **From this repo, by a script that is committed here** (\`npm run dev\`, a
+  \`scripts/serve.sh\`, a build button), with the repo as its working folder.
+  Never from \`/tmp\`, a scratch folder or \`Downloads\`, and not as a long
+  \`python -c\` or \`node -e\`: those look like malware, and rightly so. A
+  throwaway script is fine while you wait for it to end.
+- **Listen on \`127.0.0.1\` only**, said explicitly (\`--host 127.0.0.1\`): many
+  servers take every network by default, and then anyone on the same Wi-Fi
+  reaches it. For the person's phone, put a front door before it:
+  \`tailscale serve --bg --https=<free port> http://127.0.0.1:<port>\`. Never
+  \`tailscale serve reset\`, and never take a front door that is in use
+  (\`tailscale serve status\`).
+- **Look before you take a port**: \`lsof -nP -iTCP:<port> -sTCP:LISTEN\`. If this
+  repo's own server is there already, use it. If something else is, take another
+  port and say which. Never end a program you did not start to free one.
+- **One of each, and end what you started** when you are done, tests and browsers
+  included; a test ends its servers even when it fails. If something is to stay,
+  say so in your reply: what it is, its address, and how to stop it.
+- **To survive a restart it needs a start item** (launchd, systemd). Add one only
+  when the person asked for that, named after the repo, starting a committed
+  script by its full path, and tell them its name.
 
 ## A reading of this repo's own, on its health charts
 
@@ -239,20 +267,24 @@ device owner") is WRONG here.
    It runs exactly as a tap would and shows on the phone's Builds sheet. \`key\`
    makes it once-only (a retried curl is the same run). Buttons only: an id that
    is not in \`builds.json\` is refused — add the entry first when there is none.
-2. **The phone downloads it by itself** when the repo's auto-download rule is
-   on: \`${D}/autopull.json\` — \`{ "enabled": true, "scope": "outbox", "match":
-   ["*.apk"], "maxBytes": 0, "builds": true, "supersede": true }\` (\`scope\`
+2. **The phone downloads it by itself** when the repo's rule takes it.
+   Installing an app from ${N} once sets that: \`"apps": true\` in
+   \`${D}/autopull.json\` fetches the newest APK of each app whatever the rest
+   of the rule says. The rest is about every other file: \`{ "enabled": true,
+   "scope": "outbox", "match": ["*.pdf"], "maxBytes": 0, "builds": true,
+   "supersede": true }\` (\`scope\`
    \`outbox\` or \`repo\`; \`match\` is name globs, or paths when a pattern has a
    slash; \`maxBytes\` 0 = no cap; \`builds\` also queues build outputs;
    \`supersede\` keeps only the newest of the same artifact). A 90 MB APK is
    then already on the phone when the person looks, and a dead spot resumes.
    Usually set from the phone; change it only when asked.
 3. **The phone installs it by itself — quietly after the first time.** In the
-   sideloaded ${N} app (not the Google Play one), an app the person set to
-   "install by itself" installs at the end of its download. **The first install
-   of an app always shows Android's dialog, once; every later update is
-   silent.** Silent needs all of: "install by itself" on for the app (its card
-   its card in the Android apps extension's screen, on when this desktop has an Android repo), "Install unknown apps" allowed for ${N}, the FIRST install
+   sideloaded ${N} app (not the Google Play one), an app that was installed
+   from ${N} once updates itself at the end of every later download. **The
+   first install always shows Android's dialog, once; every later update is
+   silent.** Silent needs all of: "Updates by itself" on for the app (the switch
+   on its page in the Android apps screen, on from the first install), "Install
+   unknown apps" allowed for ${N}, the FIRST install
    done by ${N} (an app first installed from a file manager, adb or Android
    Studio asks on every update — uninstall it once and let ${N} install it),
    and the same signing key every build (this desktop's one key; see the setup
@@ -261,9 +293,10 @@ device owner") is WRONG here.
 **You cannot see the phone's half** — which apps install by themselves, what is
 installed, which app installed it. Never guess it: say which of the conditions
 above are met on THIS side (a button exists, the rule takes the APK, one
-signing key), and send the person to the Android apps extension's screen: each app's card
-shows the three steps (build, download, install), which happen by themselves,
-and a button for the first one that does not.
+signing key), and send the person to the app's own page: phone menu › Android
+apps › the app. It says which version the phone has, holds the one button that
+is due (Update, Install, Try again) and the "Updates by itself" switch, and can
+build a new version. An app that needs the person is listed there under "Needs you".
 
 ## Work for later: a timed, chained or new-session prompt, or a backlog item
 
@@ -488,6 +521,7 @@ rules apply.** Never use git unless the person asks.
 - **Work inside this topic folder.** Never write into a sibling topic or the folder above:
   each topic is its own subfolder and moves on its own. Say so if a task needs another topic.
 - **No interactive programs, no secrets in files or chat.** Use non-interactive flags.
+- **A server you start** listens on \`127.0.0.1\` only, and you end it when you are done.
 - \`${base}\` names the ${N} host that started this session; empty means none did.
   Keep \`--noproxy '*'\` in every call to it, or a proxy set in this shell gets it.
 - On a local model, web SEARCH is unavailable but WebFetch is: read a page the person

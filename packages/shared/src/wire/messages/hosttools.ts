@@ -17,7 +17,7 @@ import type { BuildRecord } from "../../buildstamp.js";
 import type { OnboardJob } from "../onboard.js";
 import type { SlowJob } from "../slowjob.js";
 import type { LimitResumeMode } from "../session.js";
-import type { HaltState } from "../../halt.js";
+import type { HaltPreview, HaltState } from "../../halt.js";
 import type { NetRetryConfig } from "../../netretrycfg.js";
 import type { MeterSummary } from "../telemetry.js";
 import type { AssessRun, AutoPullConfig, BuildConfig, BuildRun, FanoutRun, PullItem } from "../work.js";
@@ -112,6 +112,8 @@ export type HostToolsMsg =
   | ({ t: "netretry.config" } & NetRetryConfig)
   /** The halt latch (sent on hello and on every change). */
   | { t: "halt.state"; halt: HaltState }
+  /** Answer to `host.haltPreview`, to the asking socket only. */
+  | { t: "halt.preview"; preview: HaltPreview }
   | { t: "pong" } // heartbeat reply to { t: "ping" }
   // ── Build buttons ──
   /** A repo's build config + recent runs (sent on request and on save). `builds` is the
@@ -188,8 +190,10 @@ export type HostToolsMsg =
   | { t: "schedule.list"; entries: ScheduleEntry[] }
   // ── The durable Intent ──
   /** Every intent this host is holding, newest first. Sent on request; a client
-   *  that was off all night learns from this alone what ran and what did not. */
-  | { t: "intent.list"; intents: Intent[] }
+   *  that was off all night learns from this alone what ran and what did not.
+   *  `edits`: this host takes an item's whole edit in one `intent.update` (its hold and its `details`).
+   *  Absent = an older one, which would drop both without a word, so the editor says so instead. */
+  | { t: "intent.list"; intents: Intent[]; edits?: true }
   /**
    * One intent changed state. Pushed the moment it does — the `pull.new` /
    * `delivery.settled` shape, and for the same reason: a row never vanishes on

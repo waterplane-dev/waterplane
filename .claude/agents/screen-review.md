@@ -25,7 +25,7 @@ screen is a code reading, and must call itself one.
 3. Render both at phone width, in dark AND light. `node scripts/ui/run.mjs <filter>` builds to a scratch
    directory and prints it; `node scripts/ui/screens.mjs <scratchDist> <yourScratchDir> <nameFilter>`
    shoots screens listed in `scripts/ui/screenlist.mjs`. For a screen not listed there, write a throwaway
-   Playwright script in your scratch directory on `scripts/ui/lib.mjs` and `scripts/ui/faults.mjs`,
+   Playwright script in your scratch directory (at `VIEWPORT`, 448 x 998) on `scripts/ui/lib.mjs` and `scripts/ui/faults.mjs`,
    the way the journeys do. Look at the frames with Read. Also shoot the states a person actually meets:
    empty, one row, a long list, a long name, an error.
 4. Take Back from the screen, by the arrow and by `history.back()`, from every door the diff adds. Then

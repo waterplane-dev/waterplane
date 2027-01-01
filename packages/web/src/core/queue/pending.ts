@@ -22,7 +22,7 @@ import { showToast } from "../../toast";
 import { track } from "../../usage";
 import { baseName } from "../../format";
 import type { DurableOp } from "../../sdk/types.ts";
-import { isLaterId, isPendingId, laterId, parseLaterId, parsePendingId, pendingLaneId } from "./logic.ts";
+import { isLaterId, isPendingId, laterId, mayHaveLeft, parseLaterId, parsePendingId, pendingLaneId } from "./logic.ts";
 import { noteShellAdopted } from "../launch/shellReturn.ts";
 import { noteAdoption } from "../../backStep.ts";
 import type { PendingFns, PendingKept, QueueCtx } from "./types.ts";
@@ -177,7 +177,7 @@ export function pendingFns(c: QueueCtx): PendingFns {
     const from = pendingLaneId(e.ackId), draft = loadDraft(from);
     if (draft && saveDraft(pendingLaneId(createAck), draft)) saveDraft(from, "");
     enterPending(createAck);
-    showToast(connRef.current.status === "open" ? "trying again…" : "queued — it opens when the link is back");
+    showToast(connRef.current.status === "open" ? "trying again…" : "not sent yet — it opens when the link is back");
   }
   /**
    * The session exists now — move the screen (and the half-written draft on it)
@@ -253,7 +253,7 @@ export function pendingFns(c: QueueCtx): PendingFns {
    * The create for this lane could not be delivered (refused, or given up on) —
    * so the prompts queued behind it have no session to run in, and would
    * otherwise hold that lane forever (a `pendingCreate` entry is never picked).
-   * Fail them with a reason instead: the text stays, and the queue sheet can
+   * Fail them with a reason instead: the text stays, and the Backlog can
    * restore or re-aim it at a session that does exist.
    */
   /**
@@ -345,7 +345,7 @@ export function foldIntoCreate(
   if (!prompt) return null;
   const i = outbox.findIndex((e) => e.ackId === createAck && isCreateOp(e));
   const e = outbox[i];
-  if (!e || e.status !== "queued" || e.attempts || e.tries || e.firstTryAt || e.sentAt) return null;
+  if (!e || e.status !== "queued" || mayHaveLeft(e)) return null;
   const op = e.op as DurableOp & { t: "session.create" };
   if (op.prompt || op.replaceSessionId || op.companionOf) return null;
   if (op.launch?.backend && shellBackends.has(op.launch.backend)) return null;

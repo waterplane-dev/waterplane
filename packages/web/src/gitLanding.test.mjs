@@ -87,7 +87,7 @@ test("wiring: the view reads the screen's state, a tap sets it, the close ends i
   assert.doesNotMatch(ov, /setGitRepoId/, "no repo slot beside the route");
   const route = src("./core/route/landRoute.ts");
   assert.match(route, /routeLanded\(r\.depth, routeStack\.keys\[r\.depth\] \?\? "", r\.adopt \? "push" : "return"\);/, "a pop reads the entry it lands on");
-  assert.match(src("./core/route/useRoute.ts"), /landRoute\(activeId, overlay, focusRepo, first\);\n  \}, \[activeId, overlay, focusRepo, asks\]\);/, "the effect lands through landRoute, and a re-target re-runs it");
+  assert.match(src("./core/route/useRoute.ts"), /landRoute\(activeId, overlay, focusRepo, first, home\);\n  \}, \[activeId, overlay, focusRepo, asks\]\);/, "the effect lands through landRoute, and a re-target re-runs it");
   assert.match(src("./core/route/landRoute.ts"), /routeLanded\(routeStack\.depth, routeStack\.keys\[routeStack\.depth\] \?\? "", plan\.how\);\n  if \(plan\.kind === "go"\) history\.go\(plan\.delta\);\n/, "and files the ask with the entry it lands on (routeLanding)");
 });
 
@@ -143,13 +143,13 @@ test("toolbar diff over Send covering git{X} shows the session's repo, not X", a
   assert.deepEqual(opened, ["git"]);
 });
 
-test("wiring: both toolbar doors to the git view ask for the active repo", async () => {
+test("wiring: the toolbar's one door to the git view asks for the active repo", async () => {
   const { readFileSync } = await import("node:fs");
   const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
   const run = src("./core/session/runToolbar.ts");
   assert.match(run, /case "diff": if \(!openToolbarGit\(activeRepoId, setOverlay\)\) showToast\("not a known repo"\); break;/);
   const menu = src("./core/session/ToolbarMenu.tsx");
-  assert.match(menu, /onClick=\{\(\) => \{ dismiss\(\); openToolbarGit\(activeRepo\.id, setOverlay\); \}\}/);
+  assert.match(menu, /case "diff": \{[^]*?dismiss\(\); runToolbar\("diff"\);/);
   for (const s of [run, menu]) assert.doesNotMatch(s, /setOverlay\("git"\)|openGitPlain/, "the toolbar's one door is openToolbarGit");
 });
 

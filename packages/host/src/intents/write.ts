@@ -24,8 +24,11 @@ import {
   clockKey,
   headlineRefusedText,
   intentPaused,
+  isScheduleRow,
   isTimedWorkRow,
+  ORIGIN_SCHEDULE_WORK,
   ruleRecurs,
+  typedName,
   type BudgetWaiver,
   type Intent,
   type IntentDraft,
@@ -63,6 +66,32 @@ export function carryPause(prevRow: Intent | undefined, incoming: IntentTrigger)
   return ruleRecurs(next.rule) || !ruleRecurs(prev.rule) ? { ...next, paused: true } : next;
 }
 
+const firstStep = (p: { kind: string; steps?: string[] } | undefined): string => (p?.kind === "prompt" ? p.steps?.[0] ?? "" : "");
+
+/** The label a re-save keeps: one a person or an agent gave the row, never the app's own slice of its old words —
+ *  and not once the save itself gives another name, which the editor would show the old one over. */
+function keptLabel(prev: Intent | undefined, draft: IntentDraft): string | undefined {
+  if (!prev?.label) return undefined;
+  if (draft.title && draft.title !== prev.title && typedName(draft.title, firstStep(draft.payload))) return undefined;
+  return typedName(prev.label, firstStep(prev.payload), 40) ?? undefined;
+}
+
+/** `keepAfterRun` rides onto a clock that is silent about it: no sheet states it, and silence is "unchanged". */
+function carryKeep(prev: Intent | undefined, next: IntentTrigger): IntentTrigger {
+  return next.kind === "at" && next.keepAfterRun === undefined && prev?.trigger.kind === "at" && prev.trigger.keepAfterRun === true
+    ? { ...next, keepAfterRun: true } : next;
+}
+
+/**
+ * One at a time in a repo, for a row that is moved: `backlogDraft`'s rule, which only a post applied. An item moved
+ * from a session into a repo started beside whatever queued work already ran in that checkout; one moved the other
+ * way takes its turn in the session and waits for nothing else in the repo.
+ */
+function serialOnMove(row: Intent, target: IntentTarget | undefined): { serial?: boolean } {
+  if (!target || target.kind === row.target.kind) return {};
+  return target.kind === "repo" ? { serial: true } : target.kind === "session" ? { serial: undefined } : {};
+}
+
 /**
  * A trigger off a draft or a patch, with the pause taken off. `trigger.paused`
  * is the pause switch's (`setArmed`) and the disk migration's to write, never
@@ -81,12 +110,12 @@ export function withoutPause(t: IntentTrigger): IntentTrigger {
 
 /**
  * The refusal for a row that could not be written, worded for a person: what
- * failed, in the error's own words, and that nothing was queued — so the words
+ * failed, in the error's own words, and that nothing was added — so the words
  * are still theirs to keep. `readOnly()` is asked first because a read-only
  * store writes nothing by design and already has its own sentence.
  */
 export function notSavedText(core: Pick<IntentCore, "readOnly" | "lastWriteError">): string {
-  return core.readOnly() ?? `could not save to disk: ${core.lastWriteError() ?? "the write failed"} — nothing was queued`;
+  return core.readOnly() ?? `could not save to disk: ${core.lastWriteError() ?? "the write failed"} — nothing was added`;
 }
 
 export class WriteSlice {
@@ -242,11 +271,7 @@ export class WriteSlice {
     // itself" (bughunt 2026-10-29 BLD-1). A carried pause disarms the row in
     // `cleanIntentRow`; `nextAt: null` is no longer pinned here, because on a
     // one-off it means SPENT (review D F1).
-    const kept = draft.trigger?.kind === "at" && draft.trigger.keepAfterRun === undefined
-      && prev?.trigger.kind === "at" && prev.trigger.keepAfterRun === true
-      ? { ...draft.trigger, keepAfterRun: true }
-      : draft.trigger;
-    const trigger = kept ? carryPause(prev, kept) : kept;
+    const trigger = draft.trigger ? carryPause(prev, carryKeep(prev, draft.trigger)) : draft.trigger;
     const row = cleanIntentRow({
       ...draft,
       trigger,
@@ -261,6 +286,9 @@ export class WriteSlice {
       ...(draft.category === undefined
         ? { category: prev?.category, categoryBy: prev?.categoryBy }
         : { category: draft.category, categoryBy: draft.categoryBy }),
+      // A name somebody gave the row. The app's own slice of the words is not one, so it is
+      // left out and named again from the words this save carries.
+      label: draft.label === undefined ? keptLabel(prev, draft) : draft.label,
       // Cost and worth are the person's or the filer's, never a re-save's.
       estimate: draft.estimate === undefined ? prev?.estimate : draft.estimate,
       value: draft.value === undefined ? prev?.value : draft.value,
@@ -396,7 +424,7 @@ export class WriteSlice {
    *    it off; neither is a row whose words are still owed anything, and
    *    reviving one would re-run work that has already happened.
    *  - `isTimedWorkRow` only. A standing rule has no such state to be rescued
-   *    from (it never terminates), and a spent SWEEP is the schedule sheet's,
+   *    from (it never terminates), and a spent SWEEP is the item page's,
    *    which has its own verbs for it.
    *  - the patch must CARRY a trigger. A text-only edit of a failed row is
    *    still refused, exactly as before: rewording a gravestone quietly turns
@@ -410,7 +438,7 @@ export class WriteSlice {
    */
   update(id: string, patch: IntentPatch, now = Date.now()): { ok: boolean; reason?: string } {
     const row = this.core.get(id);
-    if (!row) return { ok: false, reason: "that intent is gone" };
+    if (!row) return { ok: false, reason: "that item is gone" };
     if (row.state === "starting" || row.state === "running") return { ok: false, reason: "it is already running — an edit now would describe something that never happened" };
     const reviving = row.state === "failed" && isTimedWorkRow(row) && patch.trigger !== undefined;
     if (isTerminal(row) && !reviving) return { ok: false, reason: `it is already ${row.state}` };
@@ -442,6 +470,7 @@ export class WriteSlice {
      */
     const merged = cleanIntentRow({
       ...row,
+      ...serialOnMove(row, patch.target),
       ...patch,
       // A new clock is not a resume: the pause rides onto it (or not, onto a
       // one-off) by the same rule as `upsert`. The old clock's armed instant
@@ -451,7 +480,7 @@ export class WriteSlice {
       // rather than reviving, was never armed again (review D2 F1). That
       // spelling is now migrated only at disk load (`stampLegacyPause`). Unread ⇒ the arming below computes it from the new rule; a
       // carried pause is disarmed by `cleanIntentRow`.
-      ...(patch.trigger ? { trigger: carryPause(row, patch.trigger), nextAt: undefined } : {}),
+      ...(patch.trigger ? { trigger: carryPause(row, carryKeep(row, patch.trigger)), nextAt: undefined } : {}),
       state: "queued",
       blockReason: undefined,
       blockDetail: undefined,
@@ -460,22 +489,26 @@ export class WriteSlice {
         : {}),
     }, now);
     if (!merged) return { ok: false, reason: "that edit leaves nothing runnable" };
+    // Given a rule that repeats, a prompt for a repo is what a repeating prompt on the phone is: each run files an item of its
+    // own (`queuesBacklogItem` asks the origin). Without it every run opened a session no list knew about.
+    if (patch.trigger && isScheduleRow(merged) && merged.payload.kind === "prompt" && merged.target.kind === "repo") merged.origin = ORIGIN_SCHEDULE_WORK;
     // A patch may carry a target (a backlog edit moves a row between sessions
     // and repos), so the conversation snapshot is taken here too — and carried
     // from the row where the aim did not move.
     this.snapshotConv(merged, row);
     // ── A resend of the SAME clock is not a new clock ─────────────────────────
-    // The Send sheet's edit of a waiting row always sends the whole trigger,
-    // even when only the words changed. Read as "a new instant", that dropped
+    // An edit that says nothing about the time, or sends the whole trigger back
+    // when only the words changed. Read as "a new instant", that dropped
     // the release rung 3 had given (`clearedOccurrence`) and armed a `once`
     // held past its grace from scratch — to `null`, and the ladder then failed
-    // the row as a spent one-off for an edit to its words. Same rule, same
+    // the row as a spent one-off for an edit to its words; an "at the weekly
+    // reset" that was due and waiting for a place moved to next week. Same rule, same
     // grace ⇒ the row keeps its clock state exactly: `nextAt`, `lastOccurrence`
     // and `clearedOccurrence` (the last two are already the row's, via the
     // spread). Not on a revival (a failed row is re-clocked on purpose), and not
     // for a recurring rule sitting at an unflagged `null` — that one falls
     // through to the arming below, which is how it gets armed again.
-    const sameClock = !reviving && patch.trigger !== undefined
+    const sameClock = !reviving
       && row.trigger.kind === "at" && merged.trigger.kind === "at"
       && clockKey(row.trigger.rule, row.trigger.graceMin) === clockKey(merged.trigger.rule, merged.trigger.graceMin)
       && !(row.nextAt === null && ruleRecurs(merged.trigger.rule));
@@ -545,7 +578,7 @@ export class WriteSlice {
     // did — it carried `repoDir` beside the session — and the phone would
     // otherwise have to send this twice, leaving the row momentarily aimed at
     // a session in a checkout it no longer belongs to.
-    const merged = cleanIntentRow({ ...row, target, cwd: cwd || row.cwd, state: "queued", blockReason: undefined, blockDetail: undefined, sessionId: undefined }, now);
+    const merged = cleanIntentRow({ ...row, ...serialOnMove(row, target), target, cwd: cwd || row.cwd, state: "queued", blockReason: undefined, blockDetail: undefined, sessionId: undefined }, now);
     if (!merged) return { ok: false, reason: "that target names nothing runnable" };
     // Re-aimed AT a session: the conversation it is in is snapshotted here for
     // the same reason it is on the way in, and `snapshotConv` carries the old

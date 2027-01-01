@@ -101,12 +101,11 @@ test("cleanOptInRow drops what it cannot read, never rounds", () => {
   assert.deepEqual(cleanOptInRow({ ...base, sent: { at: 0, status: "open" } }), base);
 });
 
-test("the Android offers are taps: no prompt, and the walk-through names them without posting them", () => {
-  const rows = ["apk-download", "apk-install", "local-ci"].map((id) => ({ id, relevant: true, state: "off", detail: "" }));
-  const p = optInWalkPrompt(rows, "demo");
-  assert.match(p, /- Android app: download by itself: /);
-  assert.match(p, /- Android app: install by itself: /);
-  assert.deepEqual(optInDef("apk-install").action, { kind: "open", to: "install" });
+test("the Android offer is one tap: no prompt, and the walk-through names it without posting it", () => {
+  const rows = ["apk-download", "local-ci"].map((id) => ({ id, relevant: true, state: "off", detail: "" }));
+  assert.match(optInWalkPrompt(rows, "demo"), /- Android app on your phone: /);
+  assert.deepEqual(optInDef("apk-download").action, { kind: "download" });
+  assert.equal(optInDef("apk-install"), undefined, "one offer, not two");
 });
 
 test("installAllowSetting: absent or unreadable is null, never an empty list", () => {

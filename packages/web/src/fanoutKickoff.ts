@@ -55,7 +55,7 @@ export function kickoff(targets: readonly KickoffTarget[]): Kickoff {
 
 /** Before the host has written the run down, the strip says where the tap is. */
 export function kickoffSent(offline: boolean, repos: number): string {
-  return offline ? `Queued — the sweep starts ${repos} session${repos === 1 ? "" : "s"} when the link is back`
+  return offline ? `Not sent yet — the sweep starts ${repos} session${repos === 1 ? "" : "s"} when the link is back`
     : `Sent — waiting for the desktop to start ${repos} session${repos === 1 ? "" : "s"}`;
 }
 

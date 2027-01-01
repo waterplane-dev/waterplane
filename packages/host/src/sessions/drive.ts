@@ -521,6 +521,41 @@ export function supersede(core: SessionCore, from: string, to: string, by?: Clos
   return true;
 }
 
+/**
+ * Where conversation `convId` already is, asked before a plain resume opens it (R-sessions-079).
+ * Two processes on one conversation write one log and work in one folder: on 2026-12-31 an agent
+ * and then the owner reopened the same cut-off sessions, and four conversations ran twice.
+ *
+ * `open`: the session that has it. A row can also say `exited` while its CLI lives on, because only
+ * our tmux CLIENT died (`exitReport`'s "STILL ALIVE"): that one is attached again and is the answer.
+ * `ended`: rows whose process is really gone, for the caller to `supersede` once the new one exists.
+ */
+export function conversationOpen(core: SessionCore, convId: string): { open: string | null; ended: string[] } {
+  const rows = [...core.sessions.values()].filter((s) => s.info.claudeSessionId === convId || s.info.backendSessionId === convId);
+  const live = rows.find((s) => s.info.running);
+  const ended = rows.filter((s) => !s.info.running);
+  if (live) return { open: live.info.id, ended: [] };
+  for (const s of ended) if (core.hasLiveTmux(s.info.id) && rejoin(core, s)) return { open: s.info.id, ended: [] };
+  return { open: null, ended: ended.map((s) => s.info.id) };
+}
+
+/** Attach again to a row marked exited whose pane is alive. False, and the row back, when it cannot be. */
+function rejoin(core: SessionCore, s: Session): boolean {
+  const { id, cwd, title, createdAt, claudeSessionId, backendSessionId, tabTitle, told, askRulesVia, budget } = s.info;
+  // `endSession` dropped the live record, so it is rebuilt from the row, which knows the same facts.
+  const meta = core.loadLive(id) ?? {
+    id, cwd, title, launch: s.launch, createdAt, claudeSessionId, backendSessionId, tabTitle, told, askRulesVia,
+    ...(s.origin ? { origin: s.origin } : {}), ...(budget ? { budget: budget.cfg } : {}),
+  };
+  core.clearResurrectTimer(s);
+  core.sessions.delete(id);
+  try { core.reattach(meta); } catch { core.sessions.set(id, s); return false; }
+  core.persistLive(meta);
+  core.dropClosed(id);
+  core.publishClosed();
+  return true;
+}
+
 /** The live companion shells opened for session `id` (`SessionOrigin.companionOf`). */
 export function companionsOf(core: SessionCore, id: string): string[] {
   const out: string[] = [];

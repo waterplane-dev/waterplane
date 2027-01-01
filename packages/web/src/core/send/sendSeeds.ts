@@ -8,9 +8,9 @@
  * `sessions`, the row itself). Imports carry `.ts` so `node --test` loads it
  * straight off the source (`sendSeeds.test.mjs`).
  */
-import { DEFAULT_GRACE_MIN, scheduleActionText, typedName } from "@waterplane/shared";
+import { DEFAULT_GRACE_MIN, isBacklogRow, scheduleActionText, typedName } from "@waterplane/shared";
 import type { Intent, LaunchOpts, ScheduleEntry, SessionInfo } from "@waterplane/shared";
-import { onceIn, type SendSeed, type SendTarget, type SendWhen } from "../../sendIntent.ts";
+import { editOrigin, itemEditable, itemSteps, onceIn, targetOf, whenOf, type SendSeed, type SendTarget, type SendWhen } from "../../sendIntent.ts";
 
 /**
  * Where a message that already had a destination should be aimed NOW.
@@ -39,16 +39,41 @@ export function retimeSeedWhen(first: Intent | undefined): SendWhen {
 }
 
 /**
+ * **The sheet opened ON a backlog item.** One that waits opens as itself: its words, its real time (a held item is
+ * held, never "now"), its place, and a save that changes only what was changed (`edit`, `sendEdit.ts`). One that is
+ * over cannot be changed on the desktop, so its words open as a NEW item, and `origin` says so.
+ */
+function seedFromItem(i: Intent, openWhen: boolean): SendSeed {
+  const steps = itemSteps(i);
+  const base: SendSeed = { prompts: steps.length ? [...steps] : [""], cwdHint: i.cwd || null, origin: editOrigin(i) };
+  if (!itemEditable(i)) {
+    return { ...base, target: i.target.kind === "session" ? { kind: "repo", cwd: i.cwd } : targetOf(i), when: { kind: "idle" } };
+  }
+  return {
+    ...base, target: targetOf(i), when: whenOf(i), scheduleId: i.id,
+    edit: { kind: "item", row: i, ...(openWhen || i.state === "failed" ? { openWhen: true } : {}) },
+    // The item holds the words, so a copy closed unchanged is nobody's last one.
+    boxKeeps: true,
+  };
+}
+
+/** The sheet opened ON a rule: what it was, for the difference a save is. The rule holds the words, as an item does. */
+const onRule = (s: SendSeed & { target: SendTarget; scheduleId: string }): SendSeed =>
+  (s.when ? { ...s, edit: { kind: "rule", id: s.scheduleId, was: { prompts: s.prompts ?? [""], target: s.target, when: s.when } }, boxKeeps: true } : s);
+
+/**
  * An existing schedule, as a send waiting to be re-decided — from the
  * durable row rather than from its `ScheduleEntry` projection (what an
- * Activity row hands back now that it carries the intent itself).
+ * Backlog item hands back now that it carries the intent itself).
  * `scheduleId` is what makes the save an UPSERT rather than a second copy.
+ * A backlog item is `seedFromItem`'s; `openWhen` is a control about its time.
  */
-export function seedFromIntent(i: Intent): SendSeed {
+export function seedFromIntent(i: Intent, opts: { openWhen?: boolean } = {}): SendSeed {
+  if (isBacklogRow(i)) return seedFromItem(i, !!opts.openWhen);
   const sweep = i.target.kind === "repos";
   const steps = i.payload.kind === "prompt" ? i.payload.steps : [];
   const text = steps[0] ?? "";
-  return {
+  const seed = {
     // The WHOLE chain, for `seedFromSchedule`'s reason: an edit re-posts
     // whatever this seed produced, so seeding one turn of a three-turn row
     // would delete the other two — words somebody typed, thrown away by an
@@ -57,6 +82,8 @@ export function seedFromIntent(i: Intent): SendSeed {
     // The row's own close-when-done answer comes in with it, so the patch
     // (which carries it absolutely) re-sends it rather than clearing it.
     target: sweep && i.target.kind === "repos" ? { kind: "repos", dirs: i.target.dirs, ...(i.budget ? { budget: i.budget } : {}), ...(i.launch ? { launch: i.launch as LaunchOpts } : {}), ...(i.flagWhenDone ? { flagWhenDone: true } : {}) }
+      // A rule for a session stays one: opened as its repo, a save of its words would move it.
+      : i.target.kind === "session" ? { kind: "session", sessionId: i.target.sessionId, cwd: i.cwd }
       : { kind: "repo", cwd: i.cwd, ...(typeof i.closeWhenDone === "boolean" ? { closeWhenDone: i.closeWhenDone } : {}), ...(i.flagWhenDone ? { flagWhenDone: true } : {}), ...(i.budget ? { budget: i.budget } : {}), ...(i.launch ? { launch: i.launch } : {}) },
     // Only a name somebody TYPED is carried into the editor. `title` is the
     // host's `text.slice(0, 120)` whenever nobody typed one, and seeding it
@@ -70,13 +97,13 @@ export function seedFromIntent(i: Intent): SendSeed {
       : undefined,
     cwdHint: i.cwd || null,
     scheduleId: i.id,
-    origin: "Editing a schedule",
-  };
+  } satisfies SendSeed;
+  return i.payload.kind === "prompt" ? onRule(seed) : seed;
 }
 
 export function seedFromSchedule(e: ScheduleEntry): SendSeed {
   const a = e.action;
-  return {
+  const seed = {
     // The WHOLE chain comes back, not its head. An edit re-posts whatever this
     // seed produced, so seeding one turn of a three-turn rule would delete the
     // other two. `[a.text]` is what a rule with no chain means.
@@ -94,6 +121,6 @@ export function seedFromSchedule(e: ScheduleEntry): SendSeed {
     },
     cwdHint: a.kind === "fanout" ? a.dirs[0] ?? null : a.repoDir,
     scheduleId: e.id,
-    origin: "Editing a schedule",
-  };
+  } satisfies SendSeed;
+  return a.kind === "build" ? seed : onRule(seed);
 }

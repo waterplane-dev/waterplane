@@ -136,25 +136,23 @@ function nodeCandidates(): string[] {
   return [...new Set(["/opt/homebrew/bin/node", "/usr/local/bin/node", process.execPath])];
 }
 
-function tailscaleCli(): { cli: string | null; app: boolean } {
-  if (existsSync(CLI)) return { cli: CLI, app: true };
-  const brew = ["/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"].find((p) => existsSync(p)) ?? null;
-  return { cli: brew, app: false };
-}
-
 /** Install (or upgrade) the guard: its scripts, its LaunchAgent, loaded now. */
 export async function installTailscaleWatchdog(): Promise<SetupFixOutcome> {
   const label = watchdogLabel();
   const plist = plistPath(label);
-  const ts = tailscaleCli();
-  const cfg = defaultGuardConfig({ stateDir: reachGuardDir(), logFile: GUARD_LOG(), port: Number(env("PORT") || 8770), tsCli: ts.cli, tsApp: ts.app && !(await standaloneDaemon()), runnersFile: join(configDir(), GUARD_RUNNERS_NAME) });
+  const cfg = defaultGuardConfig({ stateDir: reachGuardDir(), logFile: GUARD_LOG(), port: Number(env("PORT") || 8770), runnersFile: join(configDir(), GUARD_RUNNERS_NAME) });
   try {
     mkdirSync(configDir(), { recursive: true });
     writeTextAtomic(scriptPath(), watchdogScript(), { mode: 0o755 });
     writeTextAtomic(guardPath(), guardScript(cfg), { mode: 0o755 });
     writeTextAtomic(wrapperPath(), guardWrapper(configDir(), nodeCandidates()), { mode: 0o755 });
     mkdirSync(join(os.homedir(), "Library", "LaunchAgents"), { recursive: true });
-    writeTextAtomic(plist, guardPlist(label, wrapperPath(), join(os.homedir(), "Library", "Logs", `${BRAND.name}-reach-guard.err.log`)));
+    const text = guardPlist(label, wrapperPath(), join(os.homedir(), "Library", "Logs", `${BRAND.name}-reach-guard.err.log`));
+    // launchd starts the script afresh every 30 s: with an unchanged job the new files are enough, and the guard never pauses.
+    if ((await readFile(plist, "utf8").catch(() => null)) === text && await launchctl(["print", `${domain()}/${label}`])) {
+      return { applied: true, note: `Reach guard updated to v${REACH_GUARD_VERSION} (${label}); its next check, within 30 s, runs it.` };
+    }
+    writeTextAtomic(plist, text);
   } catch (e) {
     return { applied: false, note: `Could not write the guard: ${(e as Error).message}` };
   }

@@ -15,7 +15,7 @@ import { EXT_DEVICE_PREFIX, LS } from "./storage.ts";
  */
 export const UI_RESET_KEYS: readonly (keyof typeof LS)[] = [
   "theme", "textScale", "iconScale", "termZoom", "readerZoom", "scrollZoom", "gitZoom", "textDumpWrap", "readerTableWrap",
-  "sessionTabs", "sessionTabsPhone", "logoCount", "buttonCounts", "sessionTabsCount", "sessionTabsOrder", "sessionTabsLimit", "tabRowFacts", "homeRowFacts", "sessionTabsSync", "netPulse", "netPulseWhen", "localRtBar", "unfoldToEnd",
+  "sessionTabs", "sessionTabsPhone", "logoCount", "startView", "buttonCounts", "sessionTabsCount", "sessionTabsOrder", "sessionTabsLimit", "tabRowFacts", "homeRowFacts", "tabRowShow", "homeRowShow", "agentRowShow", "tabTiles", "agentTiles", "sessionTabsSync", "netPulse", "netPulseWhen", "localRtBar", "unfoldToEnd",
   "typingRoom", "closeKbOnSend", "shortcutCard", "busySend", "btwToCli", "toolbarOpen", "readMode", "cliMode", "termCostOpen", "termCornerPos",
   "hintChip", "annHintHidden",
 ];
@@ -40,6 +40,8 @@ export const RESET_KEEP_PREFIXES: readonly string[] = [
   // migration has not happened yet. A rename would silently take it off the
   // list.
   LS.padRescue, LS.padRescueMigrated,
+  // The pad as it was before its notes moved to the backlogs, which rows they became, and what could not move.
+  LS.padRaw, LS.padMoved, LS.padAsk, LS.padUnread, LS.padStuck,
   // The RETIRED give-ups ledger. Nothing writes it any more — a failed send
   // keeps its own queue row, with its full words — but a device that has not
   // yet run `migrateGiveUps` still has the only copy of some words in here, and

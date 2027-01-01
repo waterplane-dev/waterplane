@@ -18,7 +18,8 @@ import { demoHealthIndex } from "./healthindex.ts";
 import { findSession, screenLines, sessions } from "./desk.ts";
 import { NOT_IN_DEMO, notInDemo } from "./verdict.ts";
 import { demoGitTree } from "./gitstubs.ts";
-import { demoAgentCount, demoDictateModels, demoOutages } from "./machine.ts";
+import { demoRouteWords } from "./routewords.ts";
+import { demoAgentCount, demoDictateModels, demoMachine, demoOutages } from "./machine.ts";
 import type { DemoModel } from "./model.ts";
 import type { DemoHttpRequest, DemoHttpResponse } from "./types.ts";
 
@@ -307,14 +308,23 @@ export function demoHttp(m: DemoModel, now: number, req: DemoHttpRequest): DemoH
 
   // The reach guard's outage log: two plausible outages, so This desktop shows its section as a Mac would.
   if (path === "/api/host/outages" && method === "GET") return json(demoOutages(now));
-  // Who used the local models: the demo desktop has no runner, so nobody did.
-  if (path === "/api/localusage/callers" && method === "GET") return json({ available: false, reason: "The demo desktop runs no local model." });
+  // Who used the local models: their hours are in the machine record below, a list of who asked is not made up here.
+  if (path === "/api/localusage/callers" && method === "GET") return json({ available: false, reason: "The demo keeps no list of who used a local model." });
   // The agent-count record: three weeks of plausible readings, so the graph steps back as on a real desktop.
   if (path === "/api/host/agentcount" && method === "GET") {
     const to = Math.min(Number(q.to) || now, now);
     const from = Number(q.from) || to - 3_600_000;
     return from < to ? json(demoAgentCount(from, to, now)) : json({ ok: false, error: "from must be before to" }, 400);
   }
+
+  // The machine's own record, over the same three weeks: CPU, memory, disk, GPU and what its local models did.
+  if (path === "/api/host/machine" && method === "GET") {
+    const to = Math.min(Number(q.to) || now, now), from = Number(q.from) || to - 3_600_000;
+    return from < to ? json(demoMachine(from, to, now)) : json({ ok: false, error: "from must be before to" }, 400);
+  }
+
+  // Where typed words should go: read off the words, as the desktop's model would, the same every time.
+  if (path === "/api/routewords" && method === "POST") return json(demoRouteWords((m.repos ?? []) as RepoTarget[], req.body));
 
   // The dictation model: a choice holds for this run. A download is refused in words.
   if (path === "/api/host/dictate/models" && method === "GET") return json(demoDictateModels(m.dictateModel ?? null));

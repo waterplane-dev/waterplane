@@ -172,7 +172,7 @@ export function skipNext(core: IntentCore, id: string): { ok: boolean; reason?: 
   return { ok: true, nextAt: row.nextAt };
 }
 
-/** Arm (or disarm) a rule — the schedule sheet's pause switch, and the only
+/** Arm (or disarm) a rule — the phone's pause switch, and the only
  *  place a pause starts or ends (`trigger.paused`; an edit merely carries it,
  *  `intentPaused` is its one reader). Pausing
  *  stamps the flag and disarms; resuming clears it and re-arms searching from

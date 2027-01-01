@@ -290,7 +290,7 @@ test("daily: stopped by a person, no notice; while another job runs it waits for
 test("a passive device is refused everywhere; another extension on this desktop is answered", async (t) => {
   const d = await desk(t), id = (await d.make()).episodes[0].id, asked = d.api.asked.length;
   const args = { make: { choices: CHOICES }, episode: { id }, remove: { id }, sound: { id, chapter: 0 }, deeper: { id, chapter: 0, question: "" }, daily: { on: true, at: "07:00" }, projects: { span: "week" } };
-  assert.equal(Object.keys(d.m).length, 13);
+  assert.equal(Object.keys(d.m).length, 14);
   for (const m of Object.keys(d.m)) await assert.rejects(d.m[m](args[m] ?? {}, CHILD), /This device cannot use the podcast/, m);
   assert.equal(d.api.asked.length, asked); assert.equal((await d.m.status({}, BESIDE)).episodes.length, 1); assert.equal((await d.m.episode({ id }, BESIDE)).id, id);
 });

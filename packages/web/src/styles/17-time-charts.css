@@ -1,0 +1,100 @@
+/* The charts over time (`kit/chart/time/`): one look for the session view, the desktop's history, the local models and
+   the token pages. Imported by VS Code's panel too, so it names only the app's own tokens. */
+.tc { padding: var(--sp-16) var(--gutter) 0; }
+.tc + .tc { padding-top: var(--sp-24); }
+.tc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-8); }
+.tc-title { margin: 0; font-size: calc(var(--fs-18) * var(--ui-font, 1)); line-height: 1.25; font-weight: var(--fw-semibold); letter-spacing: -.01em; color: var(--fg); text-wrap: pretty; }
+.tc-sub { margin: 3px 0 0; font-size: calc(var(--fs-13) * var(--ui-font, 1)); line-height: 1.4; color: var(--muted); }
+/* The drawing has the width it measured: it must never hold its frame open when the screen gets narrower. */
+.tc-plot { position: relative; padding-top: var(--sp-8); contain: inline-size; }
+/* One of several like charts under one headline: whose it is, and its value. */
+.tc-part { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); padding-top: var(--sp-8); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.tc-part b { font-weight: var(--fw-semibold); color: var(--fg); }
+.tc-svg { display: block; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tc-svg:focus { outline: none; }
+.tc-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-4); }
+.tc-grid { stroke: var(--line); stroke-opacity: .7; }
+.tc-base { stroke: var(--line); }
+.tc-tick { fill: var(--muted); font-size: calc(var(--fs-11) * var(--ui-font, 1)); font-variant-numeric: tabular-nums; }
+.tc-ink { fill: var(--fg); }
+.tc-name { fill: var(--fg); font-size: calc(var(--fs-13) * var(--ui-font, 1)); font-weight: var(--fw-semibold); }
+/* A label over a line keeps a rim of the page's own colour, so the line never runs through the digits. */
+.tc-halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.tc-ring { stroke: var(--bg); stroke-width: 2.5; }
+.tc-line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.tc-line-thin { stroke-width: 1.4; }
+.tc-line-quiet { stroke-width: 1.1; stroke-opacity: .5; }
+.tc-ref { stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; }
+/* Only for a screen reader: what is picked. */
+.tc-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tc-cross { stroke: var(--fg); stroke-opacity: .4; }
+.tc-lane { fill: var(--line); fill-opacity: .55; }
+.tc-on { stroke: var(--fg); stroke-width: 1.5; }
+.tc-sel { fill: var(--accent); fill-opacity: .16; }
+.tc-foot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); min-height: 24px; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--fg); font-variant-numeric: tabular-nums; }
+.tc-whole { flex: none; min-height: 44px; margin: -10px 0; padding: 0 var(--sp-4); background: none; border: 0; font: inherit; color: var(--accent); cursor: pointer; }
+.tc-legend { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); padding-top: var(--sp-4); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); }
+.tc-legend > span { display: inline-flex; align-items: baseline; gap: var(--sp-6); }
+.tc-legend b { font-weight: var(--fw-semibold); color: var(--fg); font-variant-numeric: tabular-nums; }
+.tc-sw { flex: none; width: 10px; height: 10px; border-radius: var(--r-2); background: currentColor; }
+.tc-sw-line { width: 14px; height: 2.5px; align-self: center; }
+.tc-sw-dash { width: 14px; height: 0; align-self: center; border-top: 2px dotted currentColor; background: none; border-radius: 0; }
+.tc-sw-long { width: 16px; height: 0; align-self: center; border-top: 2px dashed currentColor; background: none; border-radius: 0; }
+.tc-sw-dot, .tc-sw-ring { border-radius: 50%; }
+.tc-sw-ring { background: none; border: 1.5px solid currentColor; }
+.tc-sw-down { border-radius: 0; clip-path: polygon(0 10%, 100% 10%, 50% 100%); }
+
+/* The time bar over the desktop's charts: the spans, then back and forward. */
+.tc-span { padding-top: var(--sp-8); }
+.tc-span-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--gutter) 0; }
+/* A line of its own, so stepping back and forward never moves the keys. */
+.tc-span-now { flex-basis: 100%; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* A read that did not arrive: what the charts show instead, and the way to ask again. */
+.tc-doubt { padding: var(--sp-12) var(--gutter) 0; font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); }
+.tc-doubt p { margin: 0 0 var(--sp-8); }
+/* A sentence between charts: no rule under it. */
+.tc-note.set-group { border-bottom: 0; padding-bottom: 0; }
+
+/* ── the session view's own marks (`sessionCharts/`) ── */
+.sc { padding-bottom: var(--sp-16); }
+.sc > .tc + .tc { padding-top: var(--sp-24); }
+.sc .tc-head .tc-whole { margin: -8px 0; font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.sc .agent-top { padding: var(--sp-8) 0 0; }
+/* A row is a tap: its words keep clear of the lines between rows. */
+.sc .agent-top-t tbody th { padding: var(--sp-6) 0; }
+.sc .agent-top .form-hint { padding: var(--sp-6) 0 0; }
+/* What follows the charts stands on their gutter. */
+.sc ~ :is(.ctx-chart-title, .ctx-summary, .ctx-readout, .ctx-legend, .ctx-note, .hint-more) { padding-left: var(--gutter); padding-right: var(--gutter); }
+.sc ~ :is(.ctx-cost, .ctx-panel) { margin-left: var(--gutter); margin-right: var(--gutter); }
+.sc-facts { margin-top: var(--sp-8); }
+.sc-alone { padding: 0 var(--gutter); }
+.sc-doors { display: flex; flex-wrap: wrap; gap: var(--sp-8); padding-top: var(--sp-10); }
+.sc-folds { padding-top: var(--sp-4); }
+.sc-folds .hint-more, .sc-folds .ts-caveat { padding-left: 0; padding-right: 0; }
+.sc-folds .hint-more { padding-bottom: 0; }
+
+/* A limit seen (dashes) against a limit set (`.tc-ref`'s dots). */
+.sc-seen { stroke-width: 1.5; stroke-dasharray: 7 5; }
+.sc-drop { stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }
+.sc-tag { fill: var(--fg); font-weight: var(--fw-semibold); }
+.sc-agent { fill: none; stroke: var(--fg); stroke-opacity: .45; stroke-width: 1.25; stroke-linejoin: round; stroke-linecap: round; }
+.sc-agent-many { stroke-opacity: .22; stroke-width: 1; }
+.sc-break { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-linecap: round; }
+.sc-stand { stroke-width: 1.5; stroke-dasharray: 0.5 4; stroke-linecap: round; stroke-opacity: .7; }
+.sc-lane { fill-opacity: .4; }
+.sc-price { font-weight: var(--fw-regular); fill: var(--muted); }
+
+/* The kinds in money: a row each, dollars and tokens in columns. */
+.sc-mix { padding-top: var(--sp-10); }
+.sc-mix .ts-comp { padding: 0; }
+.sc-mix .ts-bar { height: 16px; background: none; }
+.sc-mix .ts-seg { border-right: 2px solid var(--bg); }
+.sc-mix .ts-seg:first-child { border-radius: var(--r-6) 0 0 var(--r-6); }
+.sc-mix .ts-seg:last-child { border-right: 0; border-radius: 0 var(--r-6) var(--r-6) 0; }
+.sc-mix .ts-legend { font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
+.sc-mix .ts-leg b { font-weight: var(--fw-regular); color: var(--muted); }
+.sc-mix .ts-leg em { opacity: 1; }
+.ts-comp-rows .ts-legend { display: grid; grid-template-columns: auto 1fr auto auto; gap: var(--sp-6) var(--sp-8); }
+.ts-comp-rows .ts-leg { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
+.ts-comp-rows .ts-leg span { color: var(--fg); font-weight: var(--fw-semibold); text-align: right; font-variant-numeric: tabular-nums; }
+.ts-comp-rows .ts-leg em { min-width: 8.5em; text-align: right; font-variant-numeric: tabular-nums; }

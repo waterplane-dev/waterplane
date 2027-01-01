@@ -19,7 +19,7 @@ import { readRange } from "../ctxlog/ctxcursor.js";
 import { feedLoopRow, loopReason, loopVerdict, newLoopState, type LoopState } from "../toolloop.js";
 import { transcriptPath } from "../transcript.js";
 import type { Session, SessionCore } from "./core.js";
-import { TOOL_LOOP_AT } from "./knobs.js";
+import { TOOL_LOOP_AT, TOOL_LOOP_FAIL_AT } from "./knobs.js";
 
 /** Chunks read per tick at most — a burst is caught up over the next ticks. */
 const MAX_CHUNKS = 8;
@@ -50,7 +50,7 @@ export function checkToolLoop(core: SessionCore, s: Session, now = Date.now()): 
     c.offset = r.consumed;
     if (done) break;
   }
-  const v = loopVerdict(c.st, TOOL_LOOP_AT);
+  const v = loopVerdict(c.st, TOOL_LOOP_AT, TOOL_LOOP_FAIL_AT);
   if (!v) return;
   c.st.told = true;
   if (core.followUpOf(s.info.id)) return; // a flag is already up — never overwrite it

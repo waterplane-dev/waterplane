@@ -89,6 +89,11 @@ public class ShellInstallPlugin extends Plugin {
                     JSObject one = new JSObject();
                     one.put("installer", s[0]);
                     one.put("updateOwner", s[1]);
+                    // Which version is on the phone NOW: the log only knows the installs this app did itself.
+                    long code = Installs.installedCode(getContext(), (String) o);
+                    if (code >= 0) one.put("code", code);
+                    String version = Installs.installedVersion(getContext(), (String) o);
+                    if (version != null) one.put("version", version);
                     out.put((String) o, one);
                 }
             } catch (JSONException e) {

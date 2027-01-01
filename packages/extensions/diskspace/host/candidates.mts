@@ -18,6 +18,9 @@
  *   docker  Docker's unused images and build cache, as `docker system df` reports them (deleted by
  *           `docker image prune -a -f` + `docker builder prune -a -f`, never by path; stopped
  *           containers and volumes are never touched — they can hold data nothing regenerates)
+ *   sim     mac only: one shut-down iOS/watchOS simulator, as `simctl list` reports it (emptied by
+ *           `xcrun simctl erase <udid>`, never by path: the simulator and its id stay). `alone`:
+ *           the app data inside does not rebuild itself, so clean all leaves it out
  * Show-only entries get ids too (`show:`/`nm:`), so the phone can key its rows — and no
  * `remove` accepts them (`CANDIDATE_ID_RE`).
  */
@@ -64,6 +67,8 @@ export interface Roots {
   ollamaBin: string | null;
   /** null/absent: no docker CLI on this desktop. */
   dockerBin?: string | null;
+  /** mac: `xcrun`, which runs `simctl`. null/absent: simulators are not listed one by one. */
+  xcrunBin?: string | null;
   /** Tests: the disk list in place of `mount` / /proc/mounts (`volumes.mts`). */
   listVolumes?: () => Promise<import("../shared/wire.mjs").DiskVolume[]>;
   duTimeoutMs: number;
@@ -78,7 +83,7 @@ export interface Roots {
   now: () => number;
 }
 
-export type Category = "cache" | "build" | "tmp" | "hf" | "ollama" | "docker" | "wcache" | "wtemp" | "show" | "nm";
+export type Category = "cache" | "build" | "tmp" | "hf" | "ollama" | "docker" | "sim" | "wcache" | "wtemp" | "show" | "nm";
 
 export interface Candidate {
   id: string;
@@ -94,6 +99,10 @@ export interface Candidate {
   ollamaId?: string;
   /** ollama's own size text, kept for the row. */
   sizeText?: string;
+  /** sim: the simulator's id, for `simctl erase`. */
+  udid?: string;
+  /** Left out of clean all (`DiskEntry.alone`). */
+  alone?: true;
   /** docker: the reclaimable KiB `docker system df` reported (no path to `du`). */
   reportedKb?: number;
   regen?: string;
@@ -612,6 +621,63 @@ export async function resolveDocker(r: Roots): Promise<{ list: Candidate[]; note
   };
 }
 
+// ── sim: iOS and watchOS simulators ────────────────────────────────────────
+
+const simDevices = (r: Roots): string => join(r.home, "Library/Developer/CoreSimulator/Devices");
+/** A simulator's id, and the name of its folder: safe as one argv element and as one path segment. */
+export const UDID_RE = /^[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
+/** Below this there is nothing worth erasing: a simulator never started, or just erased, is ~17 MB. */
+const SIM_MIN_BYTES = 100e6;
+
+export interface SimRow { udid: string; name: string; runtime: string; state: string; bytes: number | null; lastUsed: string | null }
+
+/** `simctl list devices -j` → the simulators whose runtime is installed; null when it does not parse. */
+export function parseSims(out: string): SimRow[] | null {
+  let devices: unknown;
+  try { devices = (JSON.parse(out) as { devices?: unknown } | null)?.devices; } catch { return null; }
+  if (!devices || typeof devices !== "object") return null;
+  const rows: SimRow[] = [];
+  for (const [key, list] of Object.entries(devices)) {
+    if (!Array.isArray(list)) continue;
+    // com.apple.CoreSimulator.SimRuntime.watchOS-27-0 → watchOS 27.0
+    const m = /\.([A-Za-z]+)-([\d-]+)$/.exec(key);
+    const runtime = m ? `${m[1]} ${m[2]!.replace(/-/g, ".")}` : key;
+    for (const d of list as Record<string, unknown>[]) {
+      if (typeof d?.udid !== "string" || !UDID_RE.test(d.udid) || typeof d.name !== "string" || typeof d.state !== "string" || d.isAvailable !== true) continue;
+      rows.push({
+        udid: d.udid, name: d.name, runtime, state: d.state,
+        bytes: typeof d.dataPathSize === "number" ? d.dataPathSize : null,
+        lastUsed: typeof d.lastUsedAt === "string" ? /^\d{4}-\d\d-\d\d/.exec(d.lastUsedAt)?.[0] ?? null : null,
+      });
+    }
+  }
+  return rows;
+}
+
+/** Every shut-down simulator with something in it. One that is on is a note: `simctl` will not erase it. */
+export async function resolveSims(r: Roots): Promise<{ list: Candidate[]; note: string | null }> {
+  // The folder first: without Xcode, `xcrun` opens an install dialog on the desktop.
+  if (profileOf(r) !== "mac" || !r.xcrunBin || !(await isRealDir(simDevices(r)))) return { list: [], note: null };
+  const res = await run(r.xcrunBin, ["simctl", "list", "devices", "-j"], { timeoutMs: 30_000 });
+  const rows = res.code === 0 ? parseSims(res.stdout) : null;
+  if (!rows) {
+    const why = res.timedOut ? "`simctl list` did not answer within 30 s" : res.code === 0 ? "`simctl list` answered in a shape this screen does not read" : (res.stderr.trim().split("\n").at(-1) || res.error || `exit ${res.code}`);
+    return { list: [], note: `Simulators are not listed one by one: ${why}.` };
+  }
+  const on = rows.filter((s) => s.state !== "Shutdown").map((s) => s.name);
+  return {
+    list: rows.filter((s) => s.state === "Shutdown" && (s.bytes == null || s.bytes >= SIM_MIN_BYTES)).map((s): Candidate => {
+      const path = join(simDevices(r), s.udid);
+      return {
+        id: idOf("sim", s.udid), category: "sim", kind: "temp", group: "simulators", label: s.name, path, udid: s.udid, alone: true,
+        note: [s.runtime, s.lastUsed ? `last used ${s.lastUsed}` : ""].filter(Boolean).join(" · "),
+        regen: "The simulator stays and starts empty next time; apps are installed again by the next run from Xcode. Data inside those apps does not come back.",
+      };
+    }),
+    note: on.length ? `Not offered while running: ${on.length === 1 ? "simulator" : "simulators"} ${on.join(", ")}. Shut down first, then scan again.` : null,
+  };
+}
+
 // ── show-only ──────────────────────────────────────────────────────────────
 
 /** wsl: the distros' virtual disks (`ext4.vhdx`), found in the two places WSL keeps them, bounded. */
@@ -656,7 +722,7 @@ export async function showOnly(r: Roots): Promise<Candidate[]> {
       if (row && users) row.note = imageUsersNote(users.get(n) ?? []);
     }
   } catch { /* no SDK */ }
-  if (prof === "mac") await add(join(r.home, "Library/Developer/CoreSimulator"), "Xcode", "`xcrun simctl delete unavailable` drops simulators of runtimes that are gone.");
+  if (prof === "mac") await add(join(r.home, "Library/Developer/CoreSimulator"), "Xcode", "Erase single simulators under Temporary. `xcrun simctl delete unavailable` drops those of runtimes that are gone.");
   await add(join(r.home, ".claude/projects"), "Claude Code", "Every conversation's log — what resume, the token statistics and the archive read. Not regenerable.");
   await add(join(r.home, "Downloads"), "your files", prof === "mac" ? "Your own downloads: look through them in Finder." : "Your own downloads: look through them in a file manager.");
   await add(join(r.home, ".ollama"), "Ollama", "All ollama models together — delete single tags in the models list above.");

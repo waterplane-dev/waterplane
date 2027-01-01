@@ -100,8 +100,13 @@ const BOUNDED_LEDGERS: Record<string, string> = {
   "ui-usage.json": "bounded by its own writer.",
   "netstats.json": "one rolling window, rewritten in place.",
   "usage-meter.json": "one rolling window, rewritten in place.",
+  "own-spend.json": "one small row per hour, feature and model; a few hundred KB a year.",
   "localusage.json": "120 days per local model, rewritten in place.",
   "localcallers.json": "200 callers of the local runner and 60 days, rewritten in place.",
+  // `padmove.ts`: which prompt pad notes became backlog rows, and the raw notes as they came.
+  "pad-moves.json": "the last 5000 notes moved off the prompt pad.",
+  "pad-archive.jsonl": "the prompt pad's notes as they were; turns over at 8 MB and keeps one older file.",
+  "pad-archive.1.jsonl": "the older half of the prompt pad's notes, at most 8 MB.",
   // `jsonstore.ts`' record of stores that were lost; STORE_LOSS_KEEP.
   "store-losses.json": "the last 50 lost-store records — it cannot grow past that.",
 };

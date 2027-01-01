@@ -222,14 +222,14 @@ export function QuestionsSheet({ sessions, cut, outbox, online, seenAt, onAnswer
                 ? <button className="approve-btn" onClick={() => { track("action:questions.ack"); onAck(s); }}>
                     handled — clear it
                   </button>
-                : <span className="approve-hint">no link — “handled” needs the host, it is not queued</span>}
+                : <span className="approve-hint">no link — “handled” needs the host, it is not kept</span>}
             </div>
             {/* What the CLI itself proposes typing next — often the answer to
                 the question above ("push it"). The pen opens the session with
                 the words in its box to edit; the arrow queues them as they
                 are, so it works with no link. */}
             {s.cliSuggestion && (outbox.some((e) => e.sessionId === s.id && e.text === s.cliSuggestion && e.status !== "failed")
-              ? <div className="approve-hint">queued: “{s.cliSuggestion}” — sent when the link is back</div>
+              ? <div className="approve-hint">not sent yet: “{s.cliSuggestion}” — it goes when the link is back</div>
               : <CliSuggestion text={s.cliSuggestion} onTake={(t) => onTakeSuggestion(s, t)} onSend={(t) => onSendSuggestion(s, t)} ev="questions" />)}
           </div>
         ))}

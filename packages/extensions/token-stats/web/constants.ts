@@ -11,6 +11,8 @@ export const CHART_H = 170;
 /** The trend window. Seven days because the thing it exists to see through is
  *  the weekday/weekend cycle, and a mean shorter than the cycle it is smoothing
  *  is the cycle again with a lag. */
+/** Under a chart that is picked at a moment and zoomed: one word for a finger and a mouse. */
+export const PICK_HINT = "pick a moment for its value, drag to zoom";
 export const TREND_DAYS = 7;
 
 /**

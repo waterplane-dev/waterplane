@@ -32,7 +32,7 @@ const check = (cond, label) => { console.log(`${cond ? "PASS" : "FAIL"}: ${label
 // them in the PTY composer and the following Returns submit the mush.
 {
   const q = (ackId, sessionId, extra = {}) => ({ ackId, sessionId, ts: 1000, status: "queued", ...extra });
-  const blockedReasonTextGate = "queued — auto-send is off, tap Send now";
+  const blockedReasonTextGate = "not sent yet — sending by itself is off, tap Send now";
   // No `ttlMs`. There is no clock in this scheduler any more — see the block
   // marked "nothing expires for waiting" below, which is this suite's copy of
   // the complaint that started the rework.
@@ -141,7 +141,7 @@ const check = (cond, label) => { console.log(`${cond ? "PASS" : "FAIL"}: ${label
   check(selectSendable([q("a1", "s1")], opts).blocked.length === 0, "an entry that goes out is not reported as blocked");
 
   // The sentence. Offline still says offline; online never does.
-  check(queueIdleReason([], { online: false, queued: 1 }) === "still offline — staying queued",
+  check(queueIdleReason([], { online: false, queued: 1 }) === "still offline — it stays on this phone",
     "a genuinely dead link still says offline");
   const onlineReason = (blocked) => queueIdleReason(blocked, { online: true, queued: blocked.length || 1 });
   check(!/offline/.test(onlineReason([{ ackId: "a1", sessionId: "s1", reason: "held" }]) ?? ""),

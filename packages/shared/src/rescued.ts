@@ -3,7 +3,7 @@
  *
  * When the phone saves words nobody sent (a draft stranded under a pending id
  * that never opened, a draft about to be seeded over, a dictation whose box was
- * gone) they used to land on the pad, where nothing counts them. They now land
+ * gone) they land
  * on the backlog of the repo they belong to, marked `rescued` with a one-line
  * reason: never auto-fired (the row is `manual`), counted on the launcher's
  * repo row ("N rescued"), and cleared from that count the moment the row is
@@ -61,6 +61,7 @@ export const RESCUE_WHY = {
   replaced: "A draft that was about to be replaced by new words.",
   dictation: "A dictation that could not reach the box it was said for.",
   cleared: "Not sent yet when the storage of the phone's app was about to be cleared.",
+  editRefused: "A change to an item that the desktop could not take any more.",
 } as const;
 
 /** The receipt, saying where the words went. */
@@ -70,8 +71,13 @@ export function rescuedFiledToast(repo: string, offline: boolean): string {
     : `kept in ${repo}'s backlog as rescued`;
 }
 
-/** The pad fallback's receipt: nowhere to file it, so it is on the pad. */
-export const RESCUED_PAD_TOAST = "no repo to file them under — kept on the pad";
+/** Why nothing could take them. The caller keeps the words where they are and says this; it tries again. */
+export const RESCUE_REFUSED = {
+  "no-repo": "no repo and no workspace is known to file it under yet",
+  "no-filer": "the app was not ready yet",
+  refused: "it names a file that never arrived",
+} as const;
+export type RescueRefusal = keyof typeof RESCUE_REFUSED;
 
 /** The chip on a repo row. */
 export function rescuedChipText(n: number): string {

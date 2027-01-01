@@ -116,7 +116,7 @@
 @media (max-height: 520px) { .term-pending-more { display: none; } }
 .term-pending .term-overlay-acts { margin-top: var(--sp-4); }
 .term-pending > .key { flex: 0 0 auto; }
-/* The words a pending open carries (`features/activity/PendingPrompts.tsx`): the Activity rows, under the line. */
+/* The words a pending open carries (`features/waiting/PendingPrompts.tsx`), under the line. */
 .term-pending-words { flex: 0 1 auto; max-height: 55%; overflow-y: auto; }
 /* Where the toolbar would be: the verbs that need a PTY, as prose. Same border
    as the toolbar so the row it replaces keeps its place in the column. */
@@ -172,7 +172,7 @@
   height: 100%;
   overflow: auto;
   padding: var(--sp-24) var(--sp-16) calc(24px + env(safe-area-inset-bottom));
-  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px));
+  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--sp-14);
@@ -208,7 +208,7 @@
    answers ("did my tap do anything?") is asked from whatever view the tap
    was made in. Pointer-events off — it must never eat a tap of its own. */
 .net-activity {
-  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px)); left: 0; right: 0; z-index: 60;
+  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px)); left: 0; right: 0; z-index: 60;
   display: flex; flex-direction: column; align-items: center;
   pointer-events: none;
 }
@@ -365,37 +365,9 @@
    glyphs — padded to a real target, negative-margined so nothing moves. */
 .sheet .link-btn { min-height: 40px; padding: var(--sp-10) var(--sp-6); margin: -10px -6px; }
 
-/* ── Queue-style rows: text above, actions below ──────────────────────────
-   `.queue-row` put the message and up to EIGHT icon buttons on one line. Eight
-   44px targets is 390px — the whole phone — so the text they describe was
-   squeezed to a couple of characters and the buttons were shrunk under the
-   floor to make room. Stacking is what makes both readable: full-width text,
-   then a wrapping action row that is allowed to take two lines. */
-.queue-row { flex-direction: column; align-items: stretch; gap: var(--sp-10); }
+/* A row's buttons under its text: beside it, several 44px targets squeeze the words to nothing on a phone. */
 .queue-row-acts { flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); row-gap: var(--sp-8); }
-/* The meta line is a run of " · " facts; as a flex row it could not wrap and
-   ran off the edge. As a block it wraps like the sentence it is. */
-.queue-meta { display: block; line-height: var(--lh-15); }
-.queue-meta > svg { vertical-align: -2px; margin-right: var(--sp-4); }
-/* The row's own tap target ("tap to edit") keeps a comfortable body.
-   `flex: 1 1 240px` above is a WIDTH floor for the side-by-side layout — and
-   once the row stacks, flex-basis is measured on the main axis, which is now
-   the HEIGHT. Every queued row was silently 240px tall with the message
-   floating in the middle of a screen of nothing, worst on the short rows
-   (a file name) where there was no text to fill it. Stacked, the text sizes
-   itself. */
-.queue-text { flex: 0 0 auto; min-height: 44px; justify-content: center; }
 
-/* ── A message and the files it names ────────────────────────────────────
-   Three deliveries, one intent (see `grouped` in QueueSheet). The rows keep
-   their own status and their own buttons — one image failing must stay a
-   thing you can retry by itself — but a rule and an indent say they belong
-   together, so the queue stops reading as three unrelated entries. */
-.queue-bundle { border-left: 2px solid var(--line); margin-left: var(--sp-6); }
-.queue-bundle-head {
-  display: flex; align-items: center; gap: var(--sp-4);
-  font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); padding: var(--sp-8) var(--sp-12) 0;
-}
 
 /* A long explanation belongs behind a disclosure, not above every list. */
 .hint-more { padding: 0 var(--sp-14) var(--sp-10); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); }
@@ -416,16 +388,13 @@
   min-height: 0; height: 100%; overflow-y: auto;
   align-items: flex-start;
   padding: var(--sp-24) var(--sp-16) calc(24px + env(safe-area-inset-bottom));
-  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px));
+  padding-top: calc(24px + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px));
 }
 .auth-card { margin: auto; }
 
 /* Questions sheet's empty state reads as a card, not a stray line of text. */
 .q-card + .q-card { margin-top: 0; }
 .sheet > .list > .empty > svg { vertical-align: -4px; margin-right: var(--sp-6); }
-/* The row's secondary actions, revealed under "⋯". Left-aligned and indented
-   so it reads as belonging to the row above rather than as a new row. */
-.queue-more { padding: 0 var(--sp-12) var(--sp-10); justify-content: flex-start; }
 /* A `.set-row` is only padded by the `.set-group` around it; inside a bare
    `.form` (the auto-download pattern box) it was flush to the screen edge. */
 .form > .set-row { padding: 0 var(--gutter); }

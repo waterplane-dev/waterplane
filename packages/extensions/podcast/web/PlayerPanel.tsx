@@ -1,6 +1,6 @@
 /** The player at the foot of the Podcast screen: the line that is spoken now, the keys under it where a thumb finds them, and the box to ask the
  *  voices something. Low, so that the chapters above it stay in reach; where in the chapter it is stands on the chapter's own row. */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
 import { useConnStatus, useStore } from "@waterplane/sdk";
 import { Button, Hint } from "@waterplane/kit";
@@ -8,7 +8,18 @@ import { AskBox } from "./AskBox.tsx";
 import { hasNext, isGoing, lineAt, msLeft, partOf, soundMs, soundOf, type Playing } from "./playerLogic.ts";
 import { press, setSpeed, speed } from "./player.ts";
 import { askBoxOnChapter, HERE, status } from "./state.ts";
-import { SPEEDS, WAITING, minutesWord, questionCall, writerOf, writerWhy } from "./words.ts";
+import { GETTING, SPEEDS, WAITING, minutesWord, questionCall, writerOf, writerWhy } from "./words.ts";
+
+/** Is a sound waited for so long that it needs a word? Between two chapters, or two lines of an answer, it is only a moment. */
+export function useSlow(p: Playing | null): boolean {
+  const waits = p?.status === "loading", [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waits) return;
+    const t = setTimeout(() => setSlow(true), 500);
+    return () => { clearTimeout(t); setSlow(false); };
+  }, [waits]);
+  return waits && slow;
+}
 
 export function PlayKey({ p, size }: { p: Playing; size: number }) {
   const going = isGoing(p);
@@ -36,7 +47,7 @@ function Now({ p }: { p: Playing }) {
 }
 
 export function PlayerPanel({ p }: { p: Playing }) {
-  const rate = useStore(speed), s = useStore(status), linked = useConnStatus() === "open", elsewhere = useStore(askBoxOnChapter), part = partOf(p), a = p.aside;
+  const rate = useStore(speed), s = useStore(status), linked = useConnStatus() === "open", elsewhere = useStore(askBoxOnChapter), part = partOf(p), a = p.aside, slow = useSlow(p);
   if (!part) return null;
   const writer = s ? writerOf(s, s.last.writer) : undefined, two = p.parts.some((c) => c.lines.some((l) => l.who === "B"));
   const sounds = soundOf(p), nobody = s ? writerWhy(s, s.last.writer) : null;
@@ -44,7 +55,7 @@ export function PlayerPanel({ p }: { p: Playing }) {
     <div className="pc-player" role="region" aria-label="player">
       <div className="pc-player-head">
         <span className="pc-player-title">{a ? `You asked: ${a.question}` : part.title}</span>
-        <span className="pc-left">{p.status === "loading" ? "getting the sound…" : p.status === "ended" || a ? "" : `${minutesWord(msLeft(p, rate))} left`}</span>
+        <span className="pc-left" role="status">{slow ? GETTING : p.status === "ended" || a ? "" : `${minutesWord(msLeft(p, rate))} left`}</span>
         <StopKey />
       </div>
       <Now p={p} />

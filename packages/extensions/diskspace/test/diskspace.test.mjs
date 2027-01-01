@@ -17,7 +17,7 @@ import { join } from "node:path";
 // DISKSPACE_DIST: a scratch build of the host half (a session must not write into packages/host/dist).
 const D = process.env.DISKSPACE_DIST ?? "../../../host/dist/extensions/diskspace";
 const { createEngine, serve } = await import(`${D}/host/index.mjs`);
-const { idOf, parseOllamaList, ollamaSizeKb, buildCandidates, parseDockerDf, dockerSizeKb } = await import(`${D}/host/candidates.mjs`);
+const { idOf, parseOllamaList, ollamaSizeKb, buildCandidates, parseDockerDf, dockerSizeKb, parseSims } = await import(`${D}/host/candidates.mjs`);
 
 const put = (p, body = "x".repeat(4096)) => { mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, body); };
 const DAY = 24 * 3600_000;
@@ -299,6 +299,86 @@ test("docker: nothing reclaimable lists no row; docker not running says so in a 
     await h.engine.idle();
     assert.ok(!readFileSync(d.log, "utf8").includes("prune"));
     assert.equal((await h.call("state")).results[0].ok, false);
+  } finally { f.done(); }
+});
+
+const SIM = { off: "11111111-1111-4111-8111-111111111111", on: "22222222-2222-4222-8222-222222222222", fresh: "33333333-3333-4333-8333-333333333333", gone: "44444444-4444-4444-8444-444444444444", link: "55555555-5555-4555-8555-555555555555" };
+/** A fake xcrun: `simctl list` prints `sims.json`, every argv is logged, `erase` exits `eraseCode`. */
+function fakeSims(f, { eraseCode = 0 } = {}) {
+  const log = join(f.base, "xcrun.log"), file = join(f.base, "sims.json"), devices = join(f.home, "Library/Developer/CoreSimulator/Devices");
+  const dev = (udid, name, state, o = {}) => ({ udid, name, state, isAvailable: true, dataPathSize: 2e9, lastUsedAt: "2026-12-07T15:05:29Z", ...o });
+  const set = (offState = "Shutdown") => writeFileSync(file, JSON.stringify({ devices: {
+    "com.apple.CoreSimulator.SimRuntime.watchOS-27-0": [dev(SIM.off, "media-46", offState), dev(SIM.on, "Watch SE", "Booted"), dev(SIM.fresh, "never started", "Shutdown", { dataPathSize: 17e6 })],
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-0": [dev(SIM.gone, "old phone", "Shutdown", { isAvailable: false }), dev(SIM.link, "linked away", "Shutdown")],
+  } }));
+  set();
+  for (const u of [SIM.off, SIM.on, SIM.fresh, SIM.gone]) put(join(devices, u, "data/app.db"));
+  put(join(f.outside, "sim/data/app.db"));
+  symlinkSync(join(f.outside, "sim"), join(devices, SIM.link));
+  const p = join(f.bin, "xcrun");
+  writeFileSync(p, `#!/bin/sh\necho "$@" >> '${log}'\nif [ "$2" = list ]; then cat '${file}'; exit 0; fi\n[ ${eraseCode} = 0 ] || echo 'Unable to erase' >&2\nexit ${eraseCode}\n`);
+  chmodSync(p, 0o755);
+  return { bin: p, set, erased: () => readFileSync(log, "utf8").trim().split("\n").filter((l) => !/^simctl list /.test(l)) };
+}
+
+test("simulators (R-storage-015): a shut-down one is a row erased by its id; running, empty, unavailable and linked ones are not offered", async () => {
+  const f = fixture();
+  try {
+    const x = fakeSims(f);
+    const h = harness({ ...f.roots, xcrunBin: x.bin });
+    const s = await h.scanned();
+    const rows = s.scan.temp.filter((e) => e.id.startsWith("sim:"));
+    assert.deepEqual(rows.map((e) => e.label), ["media-46"]);
+    assert.equal(rows[0].note, "watchOS 27.0 · last used 2026-12-07");
+    assert.ok(rows[0].sizeKb > 0 && rows[0].alone === true);
+    assert.ok(s.scan.notes.some((n) => /Not offered while running: simulator Watch SE\./.test(n)), s.scan.notes.join(" | "));
+    assert.ok(s.scan.notes.some((n) => /linked away: is a symlink/.test(n)), s.scan.notes.join(" | "));
+    await h.call("remove", { id: rows[0].id });
+    await h.engine.idle();
+    assert.deepEqual(x.erased(), [`simctl erase ${SIM.off}`]);
+    assert.equal((await h.call("state")).results[0].ok, true);
+  } finally { f.done(); }
+});
+
+test("simulators (R-storage-015): clean all erases none; one started since the scan is left alone; a failed erase says why", async () => {
+  const f = fixture();
+  try {
+    const x = fakeSims(f, { eraseCode: 1 });
+    const h = harness({ ...f.roots, xcrunBin: x.bin });
+    const s = await h.scanned();
+    const row = s.scan.temp.find((e) => e.id.startsWith("sim:"));
+    const { accepted } = await h.call("cleanTemp");
+    await h.engine.idle();
+    assert.equal(accepted, s.scan.temp.length - 1);
+    assert.deepEqual(x.erased(), []);
+    x.set("Booted");
+    await h.call("remove", { id: row.id });
+    await h.engine.idle();
+    assert.deepEqual(x.erased(), []);
+    assert.equal((await h.call("state")).results[0].ok, false);
+    x.set();
+    await h.scanned();
+    await h.call("remove", { id: row.id });
+    await h.engine.idle();
+    const r = (await h.call("state")).results[0];
+    assert.equal(r.ok, false);
+    assert.match(r.error, /simctl erase failed: Unable to erase/);
+  } finally { f.done(); }
+});
+
+test("simulators: no simulator folder asks xcrun nothing; an unreadable list is a note, never an empty one", async () => {
+  assert.equal(parseSims("not json"), null);
+  assert.equal(parseSims("{}"), null);
+  const f = fixture();
+  try {
+    const bin = join(f.bin, "xcrun"), log = join(f.base, "asked");
+    writeFileSync(bin, `#!/bin/sh\necho asked >> '${log}'\necho nonsense\n`);
+    chmodSync(bin, 0o755);
+    await harness({ ...f.roots, xcrunBin: bin }).scanned();
+    assert.ok(!existsSync(log));
+    mkdirSync(join(f.home, "Library/Developer/CoreSimulator/Devices"), { recursive: true });
+    const s = await harness({ ...f.roots, xcrunBin: bin }).scanned();
+    assert.ok(s.scan.notes.some((n) => /Simulators are not listed one by one/.test(n)), s.scan.notes.join(" | "));
   } finally { f.done(); }
 });
 

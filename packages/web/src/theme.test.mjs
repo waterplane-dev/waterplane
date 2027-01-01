@@ -229,7 +229,7 @@ for (const [name, vars] of [["dark", DARK], ["light", LIGHT]]) {
  * constraint the palette would have to pay for and nobody would ever see.
  */
 const CHART_SETS = [
-  ["categorical slots", ["--chart-1", "--chart-2", "--chart-3", "--chart-4"]],
+  ["categorical slots", ["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"]],
   ["the context graph's three", ["--ctx-series", "--ctx-compact", "--ctx-limit"]],
 ];
 

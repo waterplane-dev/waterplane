@@ -4,12 +4,12 @@
  * every demo, not only under `?demoPlugins`). Pure data, relative to the (frozen) demo clock. Every
  * name is the demo's own fiction (`todo-garden`, a "Pixel 8").
  *
- *  - `readiness`: the demo's repos report no Android module facts — the setup pane says so.
- *  - `log`: three installs of todo-garden on one phone (the history pane's rows).
+ *  - `readiness`: three repos that build an app: one with a newer build, one never installed, one never built.
+ *  - `log`: three installs of todo-garden on another phone, the "Pixel 8" (its page's version list).
  *  - `report`: a receipt that keeps nothing — the demo desktop stores no records.
  */
 import type { PluginView } from "@waterplane/shared";
-import type { InstallLogDoc, ReadinessReply, ReportReply } from "../shared/wire.mts";
+import type { AppRepoFacts, InstallLogDoc, ReadinessReply, ReportReply } from "../shared/wire.mts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -29,9 +29,25 @@ export function demoLog(now: number): InstallLogDoc {
   };
 }
 
+export function demoFacts(now: number): AppRepoFacts[] {
+  const app = (id: string, name: string, pkg: string, apk: { file: string; ago: number; size: number } | null): AppRepoFacts => {
+    const newest = apk ? { rel: `.claude/outbox/${apk.file}`, mtime: now - apk.ago, size: apk.size } : undefined;
+    return {
+      repoId: id, repoName: name, repoDir: `~/dev/${name}`, pkg, module: "app/build.gradle", targetSdk: 36, key: "desktop",
+      apks: apk ? 1 : 0, ...(newest ? { newestApk: newest } : {}), newestApks: newest ? [newest] : [],
+      builds: [{ id: "apk", name: "Debug APK", apk: true }], autoPull: { enabled: true, builds: true, maxBytes: 0, newestMatches: !!apk, apps: true },
+    };
+  };
+  return [
+    app("r1", "todo-garden", "app.todogarden.debug", { file: "todo-garden-debug.apk", ago: 2 * HOUR, size: 8_400_000 }),
+    app("r2", "pocket-notes", "app.pocketnotes", { file: "pocket-notes-debug-1.2.0.apk", ago: 20 * HOUR, size: 5_100_000 }),
+    app("r3", "trail-log", "app.traillog", null),
+  ];
+}
+
 /** The whole `PluginCallResult` per method, as `registerDemoPlugin` takes it. */
 export const demoCalls: Record<string, (args: unknown) => unknown> = {
-  readiness: () => ({ ok: true, result: { at: Date.now(), apps: [] } satisfies ReadinessReply }),
+  readiness: () => ({ ok: true, result: { at: Date.now(), apps: demoFacts(Date.now()) } satisfies ReadinessReply }),
   log: () => ({ ok: true, result: demoLog(Date.now()) }),
   report: () => ({ ok: true, result: { n: 3, at: Date.now(), kept: false } satisfies ReportReply }),
 };

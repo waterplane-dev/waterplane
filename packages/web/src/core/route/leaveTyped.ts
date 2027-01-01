@@ -28,8 +28,11 @@ export const LEAVE_ASK = {
   lines: ["Something outside this screen wants to open another one. The text you are editing here is not saved yet."],
   confirmLabel: "Leave it", cancelLabel: "Stay here",
 };
-/** `go` at once, or after a yes when there is unsaved writing. */
-export function leaveTyped(go: () => void): void {
-  if (!unsaved(boxes(), [loadSheetDraft(SEND_DRAFT), loadSheetDraft("pad.editor")])) { go(); return; }
-  void askConfirm(LEAVE_ASK).then((yes) => { if (yes) go(); });
+/** `go` at once, or after a yes when there is unsaved writing. `ask` says who is leaving: the app's own top-left button has its own words. */
+export function leaveTyped(go: () => void, ask: Parameters<typeof askConfirm>[0] = LEAVE_ASK): void {
+  // An item's edit is not kept by its draft: Back returns to it, but from anywhere else those words also come back as a NEW
+  // message (the edit itself returns only with its item, `parkedEdit.ts`).
+  const edit = document.querySelector(".sheet[data-unsaved]");
+  if (!unsaved(boxes(), edit ? [] : [loadSheetDraft(SEND_DRAFT)])) { go(); return; }
+  void askConfirm(ask).then((yes) => { if (yes) go(); });
 }

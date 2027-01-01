@@ -30,6 +30,12 @@ export const EDGE = 8;
 
 export const isFree = (p: Place): p is Free => "free" in p;
 
+/** Home pulls: an unfolded row left this close to it IS home. Half a row lower it covered the first line of
+ *  the reader for good, one drag meant to clear a line and never undone (owner, 2027-01-01). Applied to what
+ *  storage holds too, so a group already parked there goes back by itself. */
+export const SNAP = { x: 24, y: 56 };
+const snap = (p: Boxed): Boxed => (!p.cols && Math.abs(p.x) <= SNAP.x && Math.abs(p.y) <= SNAP.y ? HOME : p);
+
 /** What storage held, or home. An older build's `{x, y}` reads as boxed. */
 export function readPlace(v: unknown): Place {
   if (!v || typeof v !== "object") return HOME;
@@ -40,7 +46,7 @@ export function readPlace(v: unknown): Place {
     return fin(o.right) && fin(o.gap) && (o.edge === "top" || o.edge === "bottom")
       ? { free: true, right: o.right, edge: o.edge, gap: o.gap, ...cols } : HOME;
   }
-  return fin(o.x) && fin(o.y) ? { x: o.x, y: o.y, ...cols } : HOME;
+  return fin(o.x) && fin(o.y) ? snap({ x: o.x, y: o.y, ...cols }) : HOME;
 }
 
 /** The group's right edge and top, kept inside `box`. Too big for it, its left
@@ -65,7 +71,7 @@ export function placeFor(at: Home, size: Size, home: Home, box: Box | null, scre
   const bottom = at.top + size.height;
   // No box: it is too short to carry the group (`useCornerDrag.ts`), so nothing is dropped INTO it.
   if (box && at.right - size.width >= box.left && at.right <= box.right && at.top >= box.top && bottom <= box.bottom) {
-    return { x: at.right - home.right, y: at.top - home.top, ...fold };
+    return snap({ x: at.right - home.right, y: at.top - home.top, ...fold });
   }
   const above = at.top - screen.top, below = screen.bottom - bottom;
   return { free: true, right: screen.right - at.right, edge: above <= below ? "top" : "bottom", gap: Math.min(above, below), ...fold };

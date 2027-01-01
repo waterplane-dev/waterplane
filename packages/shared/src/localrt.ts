@@ -13,7 +13,7 @@
  * turn. That is worth saying loudly. It is NOT worth refusing work over, for
  * three measured reasons stated in full on the function below.
  */
-import type { LoadedModel } from "./wire/localrt.js";
+import type { LoadedModel, RunnerSpeed } from "./wire/localrt.js";
 
 /**
  * **The runner's own name for a model, out of a backend's id for it.**
@@ -33,6 +33,22 @@ import type { LoadedModel } from "./wire/localrt.js";
 export function modelBaseName(id: string): string {
   const at = id.indexOf("/");
   return at < 0 ? id : id.slice(at + 1);
+}
+
+const perSec = (v: number): string => (v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1));
+
+/** The strip's few characters: what is happening now, or how fast the last answer went. */
+export function speedShort(s: RunnerSpeed): string {
+  if (s.phase === "reading") return s.pct != null ? `reading ${s.pct}%` : "reading";
+  return `${s.phase === "done" ? "last " : ""}${s.tokPerSec >= 10 ? Math.round(s.tokPerSec) : s.tokPerSec.toFixed(1)} tok/s`;
+}
+
+/** The sheet's line. `ago` words an instant; a `done` with none says no age. */
+export function speedText(s: RunnerSpeed, ago: (at: number) => string): string {
+  const v = `${perSec(s.tokPerSec)} tokens a second`;
+  if (s.phase === "writing") return `writing now: ${v}`;
+  if (s.phase === "reading") return `reading the prompt now${s.pct != null ? `, ${s.pct}% through` : ""}: ${v}`;
+  return `last answer: ${v}${s.at != null ? `, ${ago(s.at)}` : ""}`;
 }
 
 /**

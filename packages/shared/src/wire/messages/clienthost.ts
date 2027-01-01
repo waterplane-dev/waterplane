@@ -100,6 +100,9 @@ export type ClientHostMsg =
    *  latches until a later `on: false` (`shared/halt.ts`). Idempotent — a
    *  repeat of the same value is a no-op, so no ackId is needed. */
   | { t: "host.halt"; on: boolean }
+  /** What a halt would end, asked before it (`halt.preview`). Read-only and
+   *  live-only: a host that does not know it says nothing, and the halt works without it. */
+  | { t: "host.haltPreview" }
   /** Fetch the in-app notification feed. */
   | { t: "notification.get" }
   /** Clear all in-app notifications. */

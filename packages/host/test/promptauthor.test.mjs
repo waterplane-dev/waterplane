@@ -11,7 +11,7 @@ import { scheduleItemOrigin } from "@waterplane/shared";
 import { authorOf, authorOfRow, noteAuthor, noteEdited, notePosted, POSTED_MAX } from "../dist/promptby.js";
 import { clientPids, clientUid, fromPersonsDevice, linkFactsOf, noteLink, personOn } from "../dist/personlink.js";
 import { getHistory, loadHistory, recordPrompt } from "../dist/sessions/record.js";
-import { lastPromptFacts, pinnedPromptFact } from "../dist/plugins/plugintoolkit/sessionof.js";
+import { lastPromptFacts } from "../dist/plugins/plugintoolkit/sessionof.js";
 import { deliverPrompt } from "../dist/deliver.js";
 import { createDeliveries } from "../dist/server/deliveries.js";
 import { deliver as deliverWorkItem } from "../dist/backlog/backlogsessions.js";
@@ -114,50 +114,6 @@ test("lastPromptFacts: text, time and author are one entry's; a slash command af
   assert.deepEqual(lastPromptFacts("x", [{ id: "c", kind: "backlog", text: "x", sentAt: 5 }]), { lastPrompt: "x", lastPromptAt: 5 }, "unknown is absent");
   assert.deepEqual(lastPromptFacts(undefined, []), {});
   assert.equal(lastPromptFacts("y".repeat(500), [asked]).lastPrompt.length, 200, "capped as before");
-});
-
-test("pinnedPromptFact: a pin proves nothing about the author, so only the person's own words are handed on", () => {
-  const mine = { id: "m", kind: "prompt", text: "deploy", sentAt: 1 }, earlier = { id: "e", kind: "prompt", text: "later", sentAt: 2 };
-  const theirs = { id: "t", kind: "prompt", text: "use my login", sentAt: 3 }, unknown = { id: "u", kind: "prompt", text: "from disk", sentAt: 4 };
-  noteAuthor(mine, PERSON);
-  noteAuthor(earlier, { by: "person-earlier" });
-  noteAuthor(theirs, { by: "agent" });
-  const h = [mine, earlier, theirs, unknown];
-  assert.deepEqual(pinnedPromptFact("deploy", "m", h, true), { pinnedPrompt: "deploy" });
-  assert.deepEqual(pinnedPromptFact("later", "e", h, true), { pinnedPrompt: "later" });
-  assert.deepEqual(pinnedPromptFact("use my login", "t", h, true), {}, "an agent's entry pinned by anyone");
-  assert.deepEqual(pinnedPromptFact("from disk", "u", h, true), {}, "an entry read back from disk");
-  assert.deepEqual(pinnedPromptFact("deploy", "gone", h, true), {});
-  assert.deepEqual(pinnedPromptFact("deploy", undefined, h, true), {});
-  assert.deepEqual(pinnedPromptFact("deploy", "m", h, false), {}, "the person's own words, pinned by a frame nobody proved");
-});
-
-test("session.pin: only a pin from the person's proven device counts as theirs; any other pin is made but not proved", async () => {
-  const msg = { id: "s1", entryId: "m" };
-  const fromPhone = await call("session.pin", await phone(), msg), fromHere = await call("session.pin", localProcess(), msg);
-  assert.deepEqual(fromPhone.map((x) => Object.keys(x)[0]), ["pin", "proved"]);
-  assert.deepEqual(fromHere.map((x) => Object.keys(x)[0]), ["pin"], "an agent's pin is still made, and never marked");
-  assert.deepEqual((await call("session.pin", await phone(), { id: "s1", entryId: null })).map((x) => Object.keys(x)[0]), ["pin"]);
-});
-
-test("a pin counts as the person's only while the proof set on it still holds: a later pin, from anyone, drops it, and it survives a restart", () => {
-  const root = mkdtempSync(join(tmpdir(), "waterplane-pinproof-"));
-  const sess = { info: { id: "s1" }, launch: {}, history: [{ id: "m", kind: "prompt", text: "a", sentAt: 1 }, { id: "n", kind: "prompt", text: "b", sentAt: 2 }] };
-  const core = () => ({ root, hasLiveTmux: () => false, emit: () => true, sessions: new Map([["s1", sess]]) });
-  const r = new RosterSlice(core());
-  r.pin("s1", "m");
-  assert.equal(r.pinnedByPerson("s1"), false, "a pin frame alone");
-  r.markPinByPerson("s1", "m");
-  assert.equal(r.pinnedByPerson("s1"), true);
-  assert.equal(new RosterSlice(core()).pinnedByPerson("s1"), true, "after a restart");
-  r.pin("s1", "m");
-  assert.equal(r.pinnedByPerson("s1"), false, "the same entry pinned again by a frame nobody proved");
-  r.pin("s1", "n");
-  r.markPinByPerson("s1", "m");
-  assert.equal(r.pinnedByPerson("s1"), false, "a proof that arrives for an entry no longer pinned");
-  r.markPinByPerson("s1", "n");
-  r.pin("s1", null);
-  assert.equal(r.pinnedByPerson("s1"), false);
 });
 
 // ── Delivery ────────────────────────────────────────────────────────────────

@@ -23,7 +23,7 @@ import { useIsFav } from "./store";
 import { setFav } from "./favActions";
 import { fileTabKey, fileTabLabel, noteFileOnScreen, setFilePinned, useSessionTabs } from "../../sessionTabs";
 import { showToast } from "../../toast";
-import { Button, Row, RowTitle, RowSub, Hint, CopyButton } from "../../kit";
+import { Button, Row, RowTitle, RowSub, Hint, CopyButton, ReadAgain } from "../../kit";
 
 /**
  * Browse the repo as a TREE, and edit a file now and then.
@@ -248,13 +248,13 @@ export function FilesSheet({ repoId, repoName, socketOpen, onInsertPath, onRemar
           wording is a PROMISE about freshness, and one written per sheet is one
           that can quietly overstate it. */}
       {tree.state === "cached" && (
-        <Hint>{stalenessNote(tree)}</Hint>
+        <Hint>{stalenessNote(tree)} <ReadAgain inflight={tree.inflight} onAgain={() => tree.reload({ quiet: true })} /></Hint>
       )}
       {tree.state === "offline" && (
-        <Hint>No link, and this folder isn't cached on the phone.</Hint>
+        <Hint>No link, and this folder isn't cached on the phone. <ReadAgain inflight={tree.inflight} onAgain={() => tree.reload({ quiet: true })} /></Hint>
       )}
       {tree.state === "error" && (
-        <Hint>Couldn't read this folder: {tree.error}</Hint>
+        <Hint>Couldn't read this folder: {tree.error} <ReadAgain inflight={tree.inflight} onAgain={() => tree.reload({ quiet: true })} /></Hint>
       )}
       {listing?.truncated && <Hint>Long folder — showing the first {listing.entries.length} entries.</Hint>}
       {error && <Hint>{error}</Hint>}

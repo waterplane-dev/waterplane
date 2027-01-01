@@ -9,7 +9,8 @@ import { budgetReasonText } from "@waterplane/shared";
 import { AssessSheet } from "../../AssessSheet";
 import { useCore, useQueueEntries, useStore } from "../../sdk";
 import { assessBusy, assessRuns, assessScope, assessSlot, backlog } from "./store";
-import { applyAssessment, closeAssess, openBacklogCut, runAssessment } from "./actions";
+import { applyAssessment, closeAssess, runAssessment } from "./actions";
+import { openBacklogCut, openWaiting } from "../../waitingWork";
 
 export function AssessmentSheet({ repo }: { repo: RepoTarget }) {
   const core = useCore();
@@ -43,7 +44,7 @@ export function AssessmentSheet({ repo }: { repo: RepoTarget }) {
     // sheet (the same row, re-decided) and archive (words kept).
     onEditItem={(id) => {
       const i = core.world.intents.find((x) => x.id === id);
-      if (!i) { core.say.toast("that row is gone"); return; }
+      if (!i) { core.say.toast("that item is gone"); return; }
       core.nav.openSend(core.send.seedFromIntent(i));
     }}
     onDropItem={(id) => liveSend({ t: "backlog.archive", id, archived: true }, "archived — its words are kept; the backlog's archived cut brings it back",
@@ -62,14 +63,9 @@ export function AssessmentSheet({ repo }: { repo: RepoTarget }) {
      * through as absent, never 0.
      */
     onOpenPlan={(planPath) => core.files.openFileFrom({ repoId: repo.id, relPath: planPath, mtime: run?.planMtime }, "assess")}
-    // Where the words actually live: a note is on the pad (focused, so this is
-    // an answer rather than a search), a work item is a row in Activity —
-    // opened UNCUT: a bare `nav.open` would keep whatever cut Activity was
-    // last left on by Back.
-    onOpenItem={(item) => {
-      if (item.source === "note") { core.nav.openPadAt(item.id); return; }
-      core.nav.openActivity();
-    }}
+    // A work item is a row in Activity, opened UNCUT: a bare `nav.open` would
+    // keep whatever cut Activity was last left on by Back.
+    onOpenItem={() => openWaiting()}
     /**
      * **The route from an applied assessment to the list it groomed** — LIVE
      * `backlogItems` scoped to this repo, never `intents` (builds, launches and

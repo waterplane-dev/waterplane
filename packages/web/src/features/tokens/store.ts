@@ -42,10 +42,16 @@ const SAME_WEEK_MS = 3_600_000;
  * scrape, so the share does not blink); one from another week is not served.
  */
 export function useWeekUsdPerPct(): number | null {
-  const u = useStore(usage);
-  const r = useStore(weekRate);
+  return servedRate(useStore(usage), useStore(weekRate));
+}
+function servedRate(u: UsageInfo | null, r: ReturnType<typeof weekRate.get>): number | null {
   if (!r || !u || weekCalKey(u, Date.now()) == null) return null;
   return Math.abs(r.resetAt - u.weeklyResetAt!) < SAME_WEEK_MS ? r.usdPerPct : null;
+}
+
+/** The same rate read once, for `core().world` (a sheet that opens on it; a screen that stays up takes the hook). */
+export function weekUsdPerPctNow(): number | null {
+  return servedRate(usage.get(), weekRate.get());
 }
 
 /** Why there is no "% of week" for the reading on hand although it was measured (`weekCalSpend`'s

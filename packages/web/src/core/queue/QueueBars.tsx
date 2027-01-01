@@ -15,7 +15,7 @@ import { persistFailedAtStore, relaySentStore } from "./store.ts";
 import { Hint } from "../../kit/Hint";
 import { ago } from "../../format";
 import {
-  AlertTriangle, Check, CloudOff, Hourglass, ListOrdered, Loader, Pause, Radio, RotateCw, SendHorizontal, X, Zap,
+  AlertTriangle, Check, CloudOff, Hourglass, ListTodo, Loader, Pause, Radio, RotateCw, SendHorizontal, X, Zap,
 } from "lucide-react";
 import type { OutboxEntry } from "../../outbox";
 import type { PullRecord } from "../../pull";
@@ -30,13 +30,15 @@ import { isFailedPhase, rowPhase } from "./phase.ts";
 import { showToast } from "../../toast";
 import { track } from "../../usage";
 import { setPref } from "../prefs.ts";
-// Activity, cut to what a strip counted (a count on a control is a filter).
-import { openActivityOn } from "../../features/activity";
+// The Backlog, cut to what a strip counted (a count on a control is a filter).
+import { openWaiting, useWaitingList } from "../../waitingWork";
+import { queueRowKey } from "../../activityRows";
+import { notDelivered, onList, unsentDoor } from "../waitingCounts";
 import { WHICH_MAX, queueFoldKey, sendingLabel, whichWords } from "./logic.ts";
 import type { QueueApi } from "./useQueue.ts";
 import type { Connection } from "../conn/useConnection";
 import { Button } from "../../kit/Button";
-import { SHEET, TITLE } from "../../sheetNames";
+import { TITLE } from "../../sheetNames";
 import { Stowable, StowButton } from "../../Stowable";
 
 /** Stop a tap from blurring the compose box (which would dismiss the keyboard). */
@@ -89,7 +91,12 @@ export function QueueBars(props: QueueBarsProps) {
   // checking" is a thing worth seeing — it is only the red triangle and the
   // three recovery buttons that are wrong while it is true.
   const confirming = outbox.filter((e) => rowPhase(e, now) === "confirming");
-  const failed = outbox.filter((e) => isFailedPhase(rowPhase(e, now)));
+  // Counted as the Backlog counts them: one it has no item for (dealt with, filed away) is no number here.
+  const list = useWaitingList();
+  const openThese = (es: readonly OutboxEntry[], label: string) => openWaiting({ keys: onList(list, es).map((e) => queueRowKey(e.ackId)), label });
+  // Not one already dealt with ("it did run", filed away): it stands under Finished and is not offered again.
+  const open = new Set(notDelivered(list).map((it) => it.id));
+  const failed = outbox.filter((e) => open.has(e.ackId) && isFailedPhase(rowPhase(e, now)));
   // A `queued` entry that is counting down a retry backoff is NOT waiting for
   // the user or for the link — it is mid-delivery, between two attempts. It is
   // grouped with the in-flight ones for DISPLAY only, and the reason is
@@ -102,7 +109,7 @@ export function QueueBars(props: QueueBarsProps) {
   // keeps getting killed". One shape for the whole delivery, with the label
   // saying which phase it is in.
   const retrying = (e: OutboxEntry) => rowPhase(e, now) === "retrying";
-  const queuedAll = outbox.filter((e) => e.status === "queued" && !retrying(e));
+  const queuedAll = onList(list, outbox.filter((e) => e.status === "queued" && !retrying(e)));
   // Only while the link is up and nothing is held by hand: offline and a
   // manual hold are this bar's own facts (and its auto switch), not the strip's.
   // ALL or nothing — hiding some would leave a *Send now* here that flushes
@@ -140,7 +147,7 @@ export function QueueBars(props: QueueBarsProps) {
   // branch on screen, and the chip's words and icon for that branch.
   const standing = failed.length ? { rows: failed, label: "not delivered", icon: AlertTriangle }
     : confirming.length ? { rows: confirming, label: "being confirmed", icon: Hourglass }
-    : queued.length ? { rows: queued, label: "queued", icon: status !== "open" ? CloudOff : holdQueueRef.current ? Pause : Hourglass }
+    : queued.length ? { rows: queued, count: list.unsent.length, label: "not sent yet", icon: status !== "open" ? CloudOff : holdQueueRef.current ? Pause : Hourglass }
     : { rows: flying, label: "sending", icon: Loader };
   if (!asking && !failed.length && !confirming.length && !queued.length && !inFlight && !pullActive && !sendSettled && persistFailedAt == null) return null;
   return (
@@ -148,29 +155,29 @@ export function QueueBars(props: QueueBarsProps) {
       {persistFailedAt != null && (
         <Hint tone="warn" role="status">
           <AlertTriangle size={12} style={{ verticalAlign: "-2px", marginRight: 4 }} />
-          This phone could not save the queue (since {ago(persistFailedAt)}), so what is waiting lives in memory only — reloading the app would lose it.
+          This phone could not save what is not sent yet (since {ago(persistFailedAt)}), so it lives in memory only — reloading the app would lose it.
         </Hint>
       )}
       {pullBar}
       <PullBrowserAsk records={pullRecords} />
       {reconnectAsk && parkedSends.length > 0 && (
-        <Stowable slot="queue-ask" stowKey={queueFoldKey(parkedSends)} label="send what you queued?"
+        <Stowable slot="queue-ask" stowKey={queueFoldKey(parkedSends)} label="send what you wrote?"
           detail={String(parkedSends.length)} icon={Radio}>
         <div className="outbox-recover ask">
           <Radio size={14} />
-          <span>Back online — send {parkedSends.length} message{parkedSends.length > 1 ? "s" : ""} you queued while offline?
+          <span>Back online — send {parkedSends.length} message{parkedSends.length > 1 ? "s" : ""} you wrote while offline?
             {relaySent ? <> (sent from the background: {relaySent})</> : null}</span>
           <Button onPointerDown={keepFocus} onClick={() => {
             track("action:queue.confirm.send");
             const n = flushOutbox(true);
             setReconnectAsk(false);
-            showToast(n ? "sending queued messages…" : idleReason("nothing left to send"));
+            showToast(n ? "sending your messages…" : idleReason("nothing left to send"));
           }}><SendHorizontal size={14} /> Send</Button>
-          <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.confirm.review"); setOverlay("queue"); }}>
-            <ListOrdered size={14} /> Review
+          <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.confirm.review"); openWaiting({ group: "unsent" }); }}>
+            <ListTodo size={14} /> Review
           </Button>
           <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.confirm.hold"); setReconnectAsk(false); }}
-            title="keep them queued — nothing is sent until you release it">
+            title="keep them on this phone — nothing is sent until you say so">
             <X size={14} /> Hold
           </Button>
           <StowButton />
@@ -188,7 +195,7 @@ export function QueueBars(props: QueueBarsProps) {
       )}
       {(failed.length > 0 || confirming.length > 0 || queued.length > 0 || inFlight) && (
         <Stowable slot="queue" stowKey={queueFoldKey(standing.rows, failed.length > 0)} label={standing.label}
-          detail={String(standing.rows.length)} icon={standing.icon}>
+          detail={String("count" in standing ? standing.count : standing.rows.length)} icon={standing.icon}>
         <div className={`outbox-recover ${failed.length ? "failed" : confirming.length ? "confirming" : queued.length ? "queued" : "sending"}${quiet ? " quiet" : ""}`}>
           {failed.length > 0 ? (
             <>
@@ -199,10 +206,10 @@ export function QueueBars(props: QueueBarsProps) {
                   "2 messages not delivered" would go on to give one of the two
                   a reason that did not apply to the other, and the count and
                   the sentence contradicted each other. Several rows have
-                  several reasons; that list is Waiting work (its Activity tab, cut to these rows). */}
+                  several reasons; that list is the Backlog, cut to these. */}
               <span>{failed.length} message{failed.length > 1 ? "s" : ""} not delivered{failed.length === 1 && failed[0]?.reason ? ` — ${failed[0].reason}` : ""}</span>
               <Button onPointerDown={keepFocus} onClick={restoreOutbox}><RotateCw size={14} /> Restore</Button>
-              <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openActivityOn(failed, "the messages that were not delivered"); }}><ListOrdered size={14} /> {TITLE.waiting}</Button>
+              <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openThese(failed, "Messages that were not delivered"); }}><ListTodo size={14} /> {TITLE.waiting}</Button>
               <Button onPointerDown={keepFocus} onClick={dismissOutbox}><X size={14} /> Dismiss</Button>
               <StowButton />
               {/* WHICH ones. A count with no names is the whole complaint
@@ -211,20 +218,20 @@ export function QueueBars(props: QueueBarsProps) {
                   which two by memory. The reason still cannot be printed up
                   here when there are several (see above) — but the WORDS can,
                   and the words are how a person recognises their own prompt.
-                  Each line opens Activity showing that row alone. */}
+                  Each line opens that message's own page. */}
               {failed.length > 1 ? (
                 <div className="outbox-which">
                   {failed.slice(0, WHICH_MAX).map((e) => (
                     <button key={e.ackId} className="outbox-which-row" onPointerDown={keepFocus}
-                      title={`open this one in ${SHEET.activity}`}
-                      onClick={() => { track("action:queue.which"); openActivityOn([e], "the message you tapped"); }}>
+                      title="open this one"
+                      onClick={() => { track("action:queue.which"); openThese([e], "The message you tapped"); }}>
                       <span className="outbox-which-where">{laneLabel(e)}</span>
                       <span className="outbox-which-text">{whichWords(e)}</span>
                     </button>
                   ))}
                   {failed.length > WHICH_MAX ? (
                     <button className="outbox-which-row more" onPointerDown={keepFocus}
-                      onClick={() => { track("action:queue.which.more"); openActivityOn(failed, "the messages that were not delivered"); }}>
+                      onClick={() => { track("action:queue.which.more"); openThese(failed, "Messages that were not delivered"); }}>
                       {failed.length - WHICH_MAX} more — open the list
                     </button>
                   ) : null}
@@ -242,8 +249,8 @@ export function QueueBars(props: QueueBarsProps) {
               <Hourglass size={14} />
               <span>{confirmingLine(confirming.length)}</span>
               <Button onPointerDown={keepFocus}
-                onClick={() => { track("action:queue.confirming"); openActivityOn(confirming, "the messages the desktop is still confirming"); }}>
-                <ListOrdered size={14} /> Which
+                onClick={() => { track("action:queue.confirming"); openThese(confirming, "Messages the desktop is still confirming"); }}>
+                <ListTodo size={14} /> Which
               </Button>
               <StowButton />
             </>
@@ -257,7 +264,7 @@ export function QueueBars(props: QueueBarsProps) {
                   whether or not anything was actually going out — the same
                   lie the toast told. If the last flush refused to send, say
                   what refused it. */}
-              {!quiet && <span>{queued.length} queued{holdQueueRef.current ? " — held until you send them" : status !== "open" ? " — will send when the connection is back" : inFlight ? " — going out one per session" : flushIdleReason.current ? ` — ${flushIdleReason.current}` : " — going out one per session"}</span>}
+              {!quiet && <span>{list.unsent.length} not sent yet{holdQueueRef.current ? " — they wait until you send them" : status !== "open" ? " — will send when the connection is back" : inFlight ? " — going out one per session" : flushIdleReason.current ? ` — ${flushIdleReason.current}` : " — going out one per session"}</span>}
               {/* Quiet and offline, Send now has nothing it could do — the line above says when it goes. */}
               {!(quiet && status !== "open") && <Button onPointerDown={keepFocus} onClick={() => { track("action:outbox.retry"); const n = flushOutbox(true); if (!n) showToast(idleReason("nothing left to send")); }}><RotateCw size={14} /> Send now</Button>}
               {/* "Send it the moment the link is back" as ONE control, right
@@ -272,8 +279,8 @@ export function QueueBars(props: QueueBarsProps) {
                   for that wait, which it is not. */}
               {!cardAck && (status !== "open" || holdQueueRef.current || !(autoSend && !confirmQueue)) && <Button className={autoSend && !confirmQueue ? "active" : ""} onPointerDown={keepFocus}
                 title={autoSend && !confirmQueue
-                  ? "queued messages go out by themselves as soon as the connection is back — tap to hold them instead"
-                  : "send everything queued the moment the connection is back, without asking"}
+                  ? "messages go out by themselves as soon as the connection is back — tap to be asked instead"
+                  : "send everything the moment the connection is back, without asking"}
                 onClick={() => {
                   const on = !(autoSend && !confirmQueue);
                   track("action:outbox.auto");
@@ -281,13 +288,11 @@ export function QueueBars(props: QueueBarsProps) {
                   setPref("autoSend", on);
                   setPref("confirmQueue", !on);
                   if (on) { holdQueueRef.current = false; setReconnectAsk(false); flushOutbox(); }
-                  showToast(on ? "auto-send on — the queue goes out as soon as the link is back" : "auto-send off — the queue waits for “Send now”");
+                  showToast(on ? "auto-send on — messages go out as soon as the link is back" : "auto-send off — messages wait for “Send now”");
                 }}><Zap size={14} /> auto-send {autoSend && !confirmQueue ? "on" : "off"}</Button>}
-              {/* A count is a filter: "2 queued" opens those two. Unfiltered it
-                  opened all ~200 rows, ranked with the queued ones under every
-                  failed and needs-you row — the words just sent were nowhere
-                  on the first screen. */}
-              <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openActivityOn(queued, "the messages still waiting to go out"); }}><ListOrdered size={14} /> {TITLE.waiting}</Button>
+              {/* A count is a filter: "2 not sent yet" opens those two. The number is the page's own (`list.unsent`,
+                  one waiting to retry among them), as the start page's chip says it. */}
+              <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openWaiting(unsentDoor(list)); }}><ListTodo size={14} /> {TITLE.waiting}</Button>
               <StowButton />
             </>
           ) : (
@@ -300,7 +305,8 @@ export function QueueBars(props: QueueBarsProps) {
             <>
               {!quiet && <Loader size={14} className="spin" />}
               {!quiet && <span>{sendingLabel(flying)}</span>}
-              <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openActivityOn(flying, "the messages going out now"); }}><ListOrdered size={14} /> {TITLE.waiting}</Button>
+              {/* One in flight for a moment is not on the list yet: a button to it would open nothing. */}
+              {onList(list, flying).length > 0 && <Button onPointerDown={keepFocus} onClick={() => { track("action:queue.manage"); openThese(flying, "Messages going out now"); }}><ListTodo size={14} /> {TITLE.waiting}</Button>}
               <StowButton />
             </>
           )}

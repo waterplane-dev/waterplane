@@ -7,7 +7,7 @@
  */
 import { useMemo } from "react";
 import { BY_MODEL_ALTERNATE_TEXT, BY_MODEL_WINDOWS, compareByModelAll, type AgentPoint, type ByModelResult } from "@waterplane/shared";
-import { Button, Explain } from "@waterplane/kit";
+import { Button, ChartCard, Explain } from "@waterplane/kit";
 import { byModelHelp, byModelNotes, byModelSideWords, byModelWords, ratioScale, readingDef } from "./agentSeriesPlot.ts";
 
 const PAD = 8;
@@ -19,7 +19,7 @@ function Strip({ r, width }: { r: ByModelResult; width: number }) {
       <g transform={`translate(${PAD} 0)`}>
         <rect x={s.band[0]} y={6} width={Math.max(1, s.band[1] - s.band[0])} height={14} fill="var(--fg)" fillOpacity={0.1} stroke="var(--line)" />
         <line x1={s.one} x2={s.one} y1={3} y2={23} stroke="var(--muted)" strokeDasharray="2 2" />
-        <circle cx={s.ratio} cy={13} r={4.5} fill="var(--fg)" stroke="var(--panel)" strokeWidth={1.5} />
+        <circle cx={s.ratio} cy={13} r={4.5} fill="var(--fg)" stroke="var(--bg)" strokeWidth={1.5} />
         {s.ticks.map((t, i) => <text key={i} x={t.x} y={32} fontSize={9} fill="var(--muted)" textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}>×{t.r}</text>)}
       </g>
     </svg>
@@ -42,7 +42,7 @@ export function AgentModelCompare({ points, width, days, setDays, hueOf }: {
 
   return (<>
     <div className="ts-filter" role="group" aria-label="days">
-      <span className="ts-scope-tag">last</span>
+      <span className="ctx-stackpick-lab">last</span>
       {BY_MODEL_WINDOWS.map((d) => (
         <Button key={d} className={d === days ? "active" : undefined} onClick={() => setDays(d)}>{d} days</Button>
       ))}
@@ -51,15 +51,14 @@ export function AgentModelCompare({ points, width, days, setDays, hueOf }: {
     {lone && "absent" in lone.r ? <div className="empty ts-caveat">{lone.r.absent}</div> : all.map(({ reading, r }) => {
       const def = readingDef(reading);
       return (
-        <div key={reading} className="ctx-box">
-          <div className="section section-head"><span>{def.label}</span></div>
+        <ChartCard key={reading} title={def.label} sub={`${def.unit}, ${def.better}`}>
           {"absent" in r ? <div className="empty ts-caveat">{r.absent}</div> : (<>
             <div className="empty ts-caveat">{swatch(r.a.model)}{byModelSideWords(def, r, "a")}</div>
             <div className="empty ts-caveat">{swatch(r.b.model)}{byModelSideWords(def, r, "b")}</div>
             <div className="empty ts-caveat">{byModelWords(r)}</div>
             {width > 0 && <Strip r={r} width={width} />}
           </>)}
-        </div>
+        </ChartCard>
       );
     })}
     {notes.map((n) => <div key={n} className="empty ts-caveat">{n}</div>)}

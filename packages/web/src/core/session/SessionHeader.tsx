@@ -1,19 +1,18 @@
 /**
- * The session screen's header and the status line under it: the title row,
- * the chips-and-controls row, the typing-room keeps, the burger's menu, and the
- * meter/cost readout.
+ * The session screen's header and the status line under it: the title row, the
+ * button row, the typing-room keeps, the burger's menu, and the meter/cost readout.
  *
- * Lifted out of App's session screen unchanged. The header is TWO rows and the
- * break is STATED (`.hdr-row2`, `web-chrome`); the typing keeps stay
- * DIRECT children of the header, because `.screen.typing .topbar >
- * *:not(.hdr-typing-keep)` hides a nested one with its group.
+ * The header is TWO rows and the break is STATED (`.hdr-row2`, `web-chrome`): the
+ * name over its repo and model with bell, × and ☰ beside them, then one row of
+ * equal buttons. The typing keeps stay DIRECT children of the header, because
+ * `.screen.typing .topbar > *:not(.hdr-typing-keep)` hides a nested one with its group.
  */
 import type { ReactNode } from "react";
 import {
-  BarChart3, Bot, Check, ChevronLeft, ChevronsDownUp, Clock, Gauge, Hourglass, List, Menu, Pencil, Plus,
-  Sigma, Sparkles, SquareTerminal, Unplug, X,
+  BarChart3, Bot, Check, ChevronLeft, ChevronsDownUp, Gauge, Hourglass, List, Menu, Pencil, Plus,
+  Sigma, SlidersHorizontal, SquareTerminal, Unplug, X,
 } from "lucide-react";
-import { repoBranchLabel, shownTitleOf, withShownName, trimDefaultBranch, usageChip, usageText, weekShareText } from "@waterplane/shared";
+import { fmtTok, repoBranchLabel, shownTitleOf, withShownName, trimDefaultBranch, usageChip, usageText } from "@waterplane/shared";
 import type { BackendInfo, ClientMessage, PluginView, RepoTarget, SessionInfo } from "@waterplane/shared";
 import type { ContributedEntry } from "../featureRun";
 import type { HeaderCmd } from "../../headerCmds";
@@ -25,9 +24,8 @@ import { sessionSegs } from "./pairTabs";
 import { askTabAttach } from "../../sessionTabs";
 import { ContextSparkline, SpendSparkline } from "../../ContextGraph";
 import { spendSparkGeom } from "../../contextPlot";
-import { dur, fmtTok, repoAccentStyle } from "../../format";
+import { repoAccentStyle } from "../../format";
 import { SessionUsage } from "../launcher/UsageChip";
-import { HintToggle } from "../../HintLayer";
 import { contextPill, launchLabel } from "../../sessionFacts";
 import { liveLaunch } from "../../liveLaunch";
 import { showToast } from "../../toast";
@@ -37,13 +35,14 @@ import type { Launch } from "../launch/useLaunch";
 import { chromeNote } from "./chromeMode";
 import { keepFocus } from "../compose/ComposeBar";
 import { renameSession } from "./rename";
+import { ctxTokOf, shellsInStrip } from "./statusFacts.ts";
 import { menuItems, sessionViews } from "../extensionPoints";
 import { CountedKeys } from "../launcher/LauncherItems";
 import { unpinHeaderView, useHeaderViews } from "./headerViews";
 import { budgetTag, contextTag, costTag, limitTag, liveAgentTag, shellsTag, statusTags, tallyTitle, turnTally } from "../sessions/tags";
 import { BellButton } from "../../features/notifications";
 import { FavFilesButton, FavFilesMenu, setFavMenu, useFavMenuOpen } from "../../features/images";
-import { useUsageFace, useWeekUsdPerPct } from "../../features/tokens";
+import { useUsageFace } from "../../features/tokens";
 import { useLimitAuto } from "../../features/limits";
 import { openContext } from "../../features/context";
 import { openSessionBudget } from "../../features/sessionBudget";
@@ -62,27 +61,24 @@ import { useSpendWarn } from "../sessions/spendWarn";
 import { Button } from "../../kit/Button";
 import { RowSub } from "../../kit/Row";
 import { ChromeFrame } from "./ChromeGrip";
-import { SHEET } from "../../sheetNames";
 
 const ICON = 16;
 /**
- * The spend miniature in the session header, sized to sit in a line of text.
- *
- * The width is the context miniature's own on this line (54), so the two
- * curves in one readout are the same length and can be read against each
- * other; the height is the shorter of the pair for the reason the launcher row
+ * The two miniatures on the status line, sized to sit in a line of text: one width, so the curves are
+ * the same length and can be read against each other. 46, not the 54 they had: with state, number, spend
+ * and the week beside them the line then fits a 390px phone whole. The spend curve's height is the shorter of the pair for the reason the launcher row
  * gives — the spend curve carries one reference line and no ticks, so it needs
  * less box than the sawtooth does.
  */
-const SPEND_SPARK_W = 54;
+const SPARK_W = 46;
 const SPEND_SPARK_H = 12;
 /**
- * The pins drawn on the TITLE row, beside the name buttons, instead of among
- * the chips: star and follow-up flag are marks ON this session, the same kind
- * of thing as its name — not verbs on its output like the rest of the pins.
- * Still pins: unpinned, they are in the menu only, as before.
+ * The pins drawn FIRST in the button row, before the name pencil: star,
+ * follow-up flag and bookmark are marks ON this session, the same kind of thing
+ * as its name — not verbs on its output like the rest of the pins. Still pins:
+ * unpinned, they are in the menu only.
  */
-const TITLE_PINS: ReadonlySet<string> = new Set(["star", "followup", "bookmark"]);
+const MARK_PINS: ReadonlySet<string> = new Set(["star", "followup", "bookmark"]);
 
 export interface SessionHeaderProps {
   active: SessionInfo;
@@ -106,15 +102,16 @@ export interface SessionHeaderProps {
   hdrShown: readonly HeaderCmd[];
   headerCmds: readonly HeaderCmd[];
   runHeaderCmd(c: HeaderCmd): void;
-  refreshTerminal(): void;
   toolbar: ToolbarCtx;
+  /** The READER is on screen: its own strip then says what runs in the background. */
+  readerShown: boolean;
 }
 
 export function SessionHeader(p: SessionHeaderProps): ReactNode {
   const {
     active, sessions, pending, pendingEntry, liveSend, backends, sessionCan, sessionRepoName, repoForCwd,
-    setActiveId, setOverlay, removeQueued, closeSession, chrome, hdrShown, headerCmds, runHeaderCmd, refreshTerminal,
-    toolbar,
+    setActiveId, setOverlay, removeQueued, closeSession, chrome, hdrShown, headerCmds, runHeaderCmd,
+    toolbar, readerShown,
   } = p;
   const { chromeHidden, typingMode, typingPeeking, setTypingPeek, setFullScreen } = chrome;
   // The toolbar IS the burger's menu (see the header), and it is shut by
@@ -129,68 +126,23 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
   // out from under the finger.
   const usedOrder = useUsedOrder();
   const face = useUsageFace();
-  const usdPerWeekPct = useWeekUsdPerPct();
   const spendWarnOf = useSpendWarn();
   // Global auto-continue-on-usage-limit switch (features/limits).
   const limitAuto = useLimitAuto();
-  // Does the context readout below print the free share in WORDS ("… · 72%
-  // free")? Exactly when it may print numbers and has the figure — the same
-  // two conditions its own body tests. Then the percentage pill beside it is
-  // the same number a second time, and only the readout is drawn.
+  const ctxTok = sessionCan(active, "contextMeter") ? ctxTokOf(active) : null;
+  // Does the context readout below print the free share in WORDS ("168k ctx · 72%
+  // free")? Then the percentage pill beside it is the same number a second time,
+  // and only the readout is drawn.
   const ctxInWords = sessionCan(active, "contextSeries") && sessionCan(active, "contextMeter") && active.contextLeft != null;
   // The pill's warm colours, carried by the readout's own "% free" so a window
   // running low still reads as low once the pill is gone. Null when the
   // session is not running, exactly as the pill was absent then.
   const ctxWarm = contextPill(active)?.cls ?? null;
-  // The view switch and the name buttons: beside/under the title on its own line, or — when
-  // the screen is short (`16-short-phone.css`) — the first thing in the second row, so that row
-  // scrolls as one strip. A pending screen keeps it where it was (its row2 holds only the ×).
-  const viewEl = (
-    <div className="hdr-view">
-    <PairTabsSeg active={active} sessions={sessions} pending={pending} backends={backends} repoForCwd={repoForCwd} />
-    {/* A pending screen (no session yet) draws none of the pins, chips or the menu: each acts on a
-        live session, and the owner's 11-18 screenshot showed Images & documents and Run /usage over a
-        session that did not exist. What stays works before it does: Home, the title, the bell, the
-        `?`, and the × that drops the queued open. */}
-    {!pending && pinnedToolbarItems(toolbar.toolbarCfg).filter((t) => TITLE_PINS.has(t.id)).map((t) => (
-      <span key={t.id} className="hdr-pin">{renderToolbarItem(toolbar, t, true)}</span>
-    ))}
-    {/* Name this conversation, now.
-
-        The desktop names a session ONCE, off the first summary that lands,
-        because a tab that renames itself is a tab whose position cannot be
-        learned (`sessions.ts` `nameTab`). Two hours later that name is
-        often about the thing this session opened on and not the thing it is
-        doing, and there was no way to ask for a better one. This is that
-        ask: a person's tap, at a moment they choose.
-
-        It sits on the title row, beside the name it rewrites, rather than
-        in the control group below — that group is this session's verbs, and
-        this one is about the words six pixels to its left. It SPENDS, so it says so in its title and its
-        receipt is the toast `liveSend` writes. */}
-    {!pending && (
-      <Button className="hdr-name-btn"
-        title={active.tabTitle
-          ? "write this session a new name — one cheap call on the desktop"
-          : "name this session — one cheap call on the desktop"}
-        aria-label="name this session"
-        onClick={() => {
-          track("action:session.name");
-          liveSend({ t: "session.name", id: active.id }, "writing a name for this session…");
-        }}>
-        <Sparkles size={ICON} />
-      </Button>
-    )}
-    {/* …or type one. The desktop's name and a person's land in the same
-        field (`record.ts` `renameTab`), so the line above shows either. */}
-    {!pending && (
-      <Button className="hdr-name-btn" title="type a name for this session" aria-label="rename this session"
-        onClick={() => { void renameSession(active, liveSend); }}>
-        <Pencil size={ICON} />
-      </Button>
-    )}
-    </div>
-  );
+  // The name leads and where it runs is the line under it; with no name yet the repo and branch lead.
+  const where = shownTitleOf(repoForCwd(active.cwd), trimDefaultBranch(active.title) || active.title);
+  const foreign = backendMark(backends, active.backend);
+  const pins = pinnedToolbarItems(toolbar.toolbarCfg).filter((t) => t.id !== "outline");
+  const pin = (t: (typeof pins)[number]) => <span key={t.id} className="hdr-pin">{renderToolbarItem(toolbar, t, true)}</span>;
 
   return (
     <ChromeFrame off={chromeHidden || toolbarOpen || typingPeeking} hidden={chromeHidden}>
@@ -201,95 +153,30 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
           bar. */}
       <header className={`topbar sess-top${pending ? " pending" : ""}`} style={repoAccentStyle(sessionRepoName(active))}>
         <button className="back" aria-label="Home" onClick={() => setActiveId(null)}><ChevronLeft size={24} aria-hidden="true" /></button>
-        <div className="brand">{shownTitleOf(repoForCwd(active.cwd), trimDefaultBranch(active.title) || active.title)}<RowSub className={backendMark(backends, active.backend) ? "row-foreign" : undefined}> {launchLabel(liveLaunch(active), backendMark(backends, active.backend), backends)}</RowSub><HostNameTag /><ToldNotice key={active.id} active={active} backends={backends} /><AskRulesNotice key={`ar:${active.id}`} active={active} backends={backends} />
-          {/* The name the desktop derived for this session, IN FULL and on its
-              own line — the tab strip has ~85 px for it and clips, and this is
-              the screen you land on, where the words are worth having whole.
-              `Sparkles` because it is the machine's title and not one anybody
-              typed (`shared/naming.ts`'s rule wherever a derived name is
-              drawn), and absent rather than blank when nothing has been derived
-              yet: the line above already says the repo and the branch. It goes
-              with the model subtext in a collapsed header — both are context,
-              and the collapse exists to give the rows to the output. */}
-          {active.tabTitle
-            ? <span className="brand-name"><Sparkles size={12} aria-hidden="true" /> {active.tabTitle}</span>
-            : null}
+        {/* Two lines: the session's name, IN FULL (the tab strip has ~85 px for it and clips), and under it
+            the repo, branch, model, effort and mode. A name somebody typed and one the desktop wrote are
+            the same field (`record.ts` `renameTab`), so neither wears a "machine wrote this" mark. */}
+        <div className="brand">
+          <span className="brand-name">{active.tabTitle || where}</span>
+          <span className="brand-where">
+            {active.tabTitle ? <RowSub>{where}{" · "}</RowSub> : null}
+            <RowSub className={foreign ? "row-foreign" : undefined}>{/* Broken between its parts, never inside a model's id. */}
+              {launchLabel(liveLaunch(active), foreign, backends).split(" · ").map((part, i) => <span key={i}>{i > 0 && " · "}<span className="brand-part">{part}</span></span>)}</RowSub>
+            <HostNameTag />
+          </span>
+          <ToldNotice key={active.id} active={active} backends={backends} /><AskRulesNotice key={`ar:${active.id}`} active={active} backends={backends} />
         </div>
-        {/* The view switch and the two name buttons, as ONE flex child: it sits
-            beside the title while the title keeps ~13em, and otherwise breaks
-            onto a line of its own, whole, and fills it (`.hdr-view`). With a
-            third tab (Desktop) it used to stay beside the title and squeeze it
-            into a 120px column, six lines tall. */}
-        {pending && viewEl}
-        {/* User-configured one-tap commands. They live HERE rather than in the
-            terminal toolbar because the header is the one bar that survives a
-            collapse — a command you fire every few minutes should not cost an
-            expand, a sheet or the keyboard. Horizontally scrollable, so a long
-            list eats the title's room instead of pushing the view controls off. */}
-        {/* ── The second row ───────────────────────────────────────────────
-            The chips and the controls, in one child, so the header breaks HERE
-            and nowhere else (`.hdr-row2`). It used to be four rows of chrome
-            over the output — title, derived name, chips, and the five icon
-            buttons that could not fit beside the chips. */}
-        <div className="hdr-row2">
-        {!pending && viewEl}
-        {!pending && <div className="hdr-cmds">
-          {/* The reader's own three (outline, find, refresh) are pins like any
-              other now, and read as the READER's verbs while it is up — see
-              `runToolbar`. They used to be a fixed strip of `TranscriptView`'s
-              own to the right of this one, which is how a pinned `outline` and
-              the reader's outline toggle ended up as two identical buttons side
-              by side doing different things. The STAR came in the same way. */}
-          {pinnedToolbarItems(toolbar.toolbarCfg).filter((t) => t.id !== "outline" && !TITLE_PINS.has(t.id)).map((t) => (
-            <span key={t.id} className="hdr-pin">{renderToolbarItem(toolbar, t, true)}</span>
-          ))}
-          {/* `shown`, not the whole list: a chip whose text starts with `/` is
-              Claude's vocabulary, and against a backend that takes no slash
-              commands it does not fail — it lands as an ordinary PROMPT asking
-              the binary in English to compact itself. It is withheld, not
-              deleted (these are synced user data, and the manage sheet still
-              edits every one of them) and not dimmed (`Unavailable.tsx`): what
-              is missing is counted in the strip below the toolbar instead. */}
-          {hdrShown.map((c) => (
-            <Button key={c.id} className="hdr-cmd" title={c.text} onClick={() => runHeaderCmd(c)}>{c.title}</Button>
-          ))}
-          <Button className="hdr-cmd hdr-cmd-manage" title="header commands — one-tap chips you configure"
-            onClick={() => { track("action:hdrcmd.manage"); setOverlay("hdrcmd"); }}>
-            {headerCmds.length ? <Pencil size={12} /> : <><Plus size={12} /> command</>}
-          </Button>
-        </div>}
-        {/* The reader/CLI toggle USED TO BE HERE, and is now in the corner group
-            on the surface it switches (`ScreenCorner`). It was in the
-            header because that row survives a collapse — but full screen hides
-            the header outright, so the one control that swaps the whole view
-            was missing from the layout people read long turns in, and the way
-            back was to leave the mode first. A view switch belongs with the
-            other two things that decide how the view LOOKS, not in a row of
-            session verbs. */}
-        {/* ── The control group ──────────────────────────────────────────────
-            One flex child holding every icon button, so the header is TWO rows
-            instead of four: `.brand` takes the first (it is the only thing on
-            it that is worth a row), and the command chips and these controls
-            share the second — the chips scroll from a zero basis, so a long
-            list eats its own row rather than pushing this group onto a third.
-            Measured on the screen this was written for: 4 rows of chrome over
-            the terminal became 2.
+        {/* ── The controls, beside the title ─────────────────────────────────
+            One flex child, so the row breaks around the group and never inside it. They share the title's
+            two lines instead of costing the button row its width. The typing-room buttons stay DIRECT
+            children of the header below, deliberately: `.screen.typing .topbar > *:not(.hdr-typing-keep)`
+            is what hides the rest, and a keep nested in here would be hidden with its group.
 
-            The typing-room buttons stay DIRECT children of the header below,
-            deliberately: `.screen.typing .topbar > *:not(.hdr-typing-keep)` is
-            what hides the rest, and a keep nested in here would be hidden with
-            the group it was nested in. */}
+            A pending screen (no session yet) has the × alone: the rest waits on Home, one tap back. */}
         <div className="hdr-ctl">
-        <>
-        {/* Explain mode and the bell are the app's, not this session's: on a queued open they wait on
-            Home (one tap back), so the one control left — the × that drops the open — sits on the
-            title row and the line below keeps its room with the keyboard up. */}
-        {/* Favourite files: present only while this repo has one (`features/images/FavFiles.tsx`). */}
-        {!pending && <FavFilesButton repoId={favRepoId} size={ICON} onOpen={() => setToolbarOpen(false)} />}
-        {!pending && <HintToggle compact />}
         {/* A ☰ line with something this session waits on (the vault's asks it made), lifted
             beside the bell while counted — the launcher's key, cut to this session. A pinned
-            line already shows its own badge above. */}
+            line already shows its own badge below. */}
         {!pending && <CountedKeys items={menuItems(active).filter((e) => !(toolbar.toolbarCfg.pinned ?? []).includes(e.key))} size={ICON} where="session.key." />}
         {!pending && <BellButton size={ICON} />}
         {/* Nothing to close on the host yet: what exists is the queued create,
@@ -297,8 +184,8 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             behind it are surfaced as failed rows rather than silently binned
             (`removeQueued`). */}
         {pending ? (
-          <Button variant="danger" title={isLaterId(active.id) ? "close — nothing was queued; a draft stays here for next time"
-            : `drop this open — the prompts written for it stay in ${SHEET.activity}`}
+          <Button variant="danger" title={isLaterId(active.id) ? "close — nothing was sent; a draft stays here for next time"
+            : `drop this open — the prompts written for it stay in the Backlog`}
             onClick={() => { const id = pendingEntry?.ackId; if (id) { if (removeQueued(id)) { setActiveId(null); showToast("open dropped"); } } else setActiveId(null); }}>
             <X size={ICON} />
           </Button>
@@ -311,14 +198,52 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             menu it opens, which would be a button you can only reach when you
             no longer need it. */}
         {!pending && <Button className={`burger-btn${toolbarOpen ? " active" : ""}`}
-          title={toolbarOpen ? "close the menu" : "menu — refresh, slash commands, files, and the rest"}
+          title={toolbarOpen ? "close the menu" : "menu — slash commands, files, and the rest"}
           aria-label="toolbar" aria-expanded={toolbarOpen}
           onClick={() => { if (!toolbarOpen) setFavMenu(false); setToolbarOpen(!toolbarOpen); }}>
           <Menu size={ICON} />
         </Button>}
-        </>
         </div>
+        {/* ── The button row ─────────────────────────────────────────────────
+            Its left end stands still: which view this is ([Claude | Shell | Desktop | a simulator]) and the
+            favourite files. The rest is one strip of equal buttons that scrolls beside it, so a third
+            or fourth view costs the strip room and never the header a row.
+
+            A pending screen draws none of it: each acts on a live session, and the owner's 11-18 screenshot
+            showed Images & documents and Run /usage over a session that did not exist. */}
+        {!pending && <div className="hdr-row2">
+        <div className="hdr-view">
+          <PairTabsSeg active={active} sessions={sessions} backends={backends} repoForCwd={repoForCwd} />
+          {/* Present only while this repo has one (`features/images/FavFiles.tsx`). */}
+          <FavFilesButton repoId={favRepoId} size={ICON} onOpen={() => setToolbarOpen(false)} />
         </div>
+        <div className="hdr-cmds">
+          {pins.filter((t) => MARK_PINS.has(t.id)).map(pin)}
+          {/* The name: type one, or have the desktop write one (`rename.ts`) — one button, both answers in its ask. */}
+          <Button className="hdr-name-btn" title="name this session — type a name, or have one written" aria-label="rename this session"
+            onClick={() => { void renameSession(active, liveSend, { write: true }); }}>
+            <Pencil size={ICON} />
+          </Button>
+          {/* The reader's own (find, refresh) are pins like any other, and read as the READER's
+              verbs while it is up — see `runToolbar`. The outline is in the corner group. */}
+          {pins.filter((t) => !MARK_PINS.has(t.id)).map(pin)}
+          {/* User-configured one-tap commands: a command you fire every few minutes should not cost a sheet
+              or the keyboard. `shown`, not the whole list: a chip whose text starts with `/` is
+              Claude's vocabulary, and against a backend that takes no slash
+              commands it does not fail — it lands as an ordinary PROMPT asking
+              the binary in English to compact itself. It is withheld, not
+              deleted (these are synced user data, and the manage sheet still
+              edits every one of them) and not dimmed (`Unavailable.tsx`): what
+              is missing is counted in the strip below the toolbar instead. */}
+          {hdrShown.map((c) => (
+            <Button key={c.id} className="hdr-cmd" title={c.text} onClick={() => runHeaderCmd(c)}>{c.title}</Button>
+          ))}
+          <Button className="hdr-cmd hdr-cmd-manage" title="header commands — one-tap chips you configure"
+            onClick={() => { track("action:hdrcmd.manage"); setOverlay("hdrcmd"); }}>
+            {headerCmds.length ? <SlidersHorizontal size={ICON} /> : <><Plus size={12} /> command</>}
+          </Button>
+        </div>
+        </div>}
         {/* The two controls typing mode keeps (see `typingMode`). They are their
             own buttons rather than pinned toolbar actions, because a pin can be
             unpinned and these are the only things on screen above the box while
@@ -391,7 +316,7 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             see `MENU_KEEP_OPEN`. */}
         {favOpen && !toolbarOpen && !pending && <FavFilesMenu repoId={favRepoId} size={ICON} />}
         {toolbarOpen && !pending && (
-          <ToolbarMenu c={toolbar} usedOrder={usedOrder} refreshTerminal={refreshTerminal} />
+          <ToolbarMenu c={toolbar} usedOrder={usedOrder} />
         )}
       </header>
       {/* A queued open has NO status line: where it is is said once, on the line at the top of the
@@ -437,44 +362,17 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             <Check size={12} /> mark handled
           </button>
         )}
-        {/* How long the tab has been open, beside the state it qualifies
-            ("done · 5m ago", "working · 1m") — it is a time about the
-            session's life, and at the end of the strip it sat beside the
-            usage windows instead. */}
-        {active.createdAt && active.running && <RowSub><Clock size={11} /> open {dur(active.createdAt)}</RowSub>}
-        {/* The usage windows ride on the FIRST line, right after the state and
-            its age: those two are short, and the context readout below is long
-            enough to need a line of its own. Placed last, the windows wrapped
-            onto a third line of their own and left the first line half empty —
-            three lines of chrome over the output where two hold it all.
-
-            The account's own windows. Absent for a backend that runs against
-            no such account at all — this strip is read as a fact about the
-            session in front of you, and two percentages that belong to a
-            different binary's quota are a wrong number, not a spare one. The
-            same reading is still one tap away under Settings, where it is
-            account-wide and says so. */}
-        {sessionCan(active, "usageLimits") && face.kind === "windows" && <SessionUsage backend={active.backend} />}
-        {/* No windows on this account: the dollar period, or nothing (never `?`). */}
-        {sessionCan(active, "usageLimits") && face.kind === "usd" && <RowSub
-          className={`usage-inline${face.chip.hot ? " danger" : ""}`}
-          title={`${face.chip.title}\ntap for the token history`}
-          onClick={() => { track("overlay:tokens"); setOverlay("tokens"); }}
-        >
-          <Gauge size={11} /> {face.chip.text}
-        </RowSub>}
         {/* The backend's own channel, only when it is DOWN: said in words
             (never a dimmed control). Up and absent draw nothing. */}
         {sideChannelLine(active.sideChannel) && (
           <RowSub className="act-cant"><Unplug size={11} /> {sideChannelLine(active.sideChannel)}</RowSub>
         )}
         {limitTag(active, limitAuto)}
-        {shellsTag(active, () => openShellsFor(active))}
+        {/* Not while the reader's own strip names them one line below (`shellsInStrip`): said once. */}
+        {!shellsInStrip(active, readerShown) && shellsTag(active, () => openShellsFor(active))}
         {/* The percentage pill, only where the readout below does not print
-            the same figure: no readout at all (no context series), or a bare
-            "context" (no readable gauge). Beside "context … · 72% free" it
-            said one number twice, so there the readout keeps the fact and
-            the pill's warm colours (`ctxWarm`). */}
+            the same figure. Beside "168k ctx · 72% free" it said one number twice,
+            so there the readout keeps the fact and the pill's warm colours (`ctxWarm`). */}
         {!ctxInWords && contextTag(active)}
         {/* The readout is the way in to the graph. A tap is the only way to get
             at the shape, and a badge that opens something has to look like it
@@ -489,29 +387,23 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
             an empty graph — when there is not, with the sentence saying so in
             the strip below the toolbar.
 
-            **Whether it may print NUMBERS** is `contextMeter`: did anything
-            print a gauge this app can read. A backend can have the first and
-            not the second — a readable record, no live readout — and then the
-            chip is BARE: the icon and the word, a door to the graph and no
-            figure. A number here would be the measurement that never happened,
-            which is the one thing this chip must never invent. For claude both
-            gates are true and the chip is byte-identical. Raw: a <button> that is itself the part
-           (RowSub is a span). */}
+            **Whether it may print NUMBERS** is `contextMeter`: a backend can have a readable record and no
+            gauge, and then the chip is BARE, the icon and the word, a door to the graph and no figure.
+            The number is the gauge's own, else the newest reading of the curve beside it (`ctxTokOf`):
+            a claude screen that prints no total used to leave the word "context" standing alone.
+            Raw: a <button> that is itself the part (RowSub is a span). */}
         {sessionCan(active, "contextSeries") && <button className="row-sub usage-inline" data-hint="session.context"
-          title={`${sessionCan(active, "contextMeter") && active.contextTotalTok != null
-            ? `context window: ${fmtTok(active.contextUsedTok ?? 0)} of ${fmtTok(active.contextTotalTok)} tokens`
+          title={`${ctxTok != null
+            ? `context window: ${fmtTok(ctxTok)}${active.contextTotalTok != null ? ` of ${fmtTok(active.contextTotalTok)}` : ""} tokens`
             : "context window"}${usageChip(active.contextSpark?.usageTok)
               ? `\n${usageText(active.contextSpark!.usageTok!, active.contextSpark!.agentTok ?? null)}`
-              : ""}\ntap for the graph: how it filled, and where it compacted`}
+              : ""}\ntap for the graph: how it filled, where it compacted, what it cost`}
           onClick={() => { track("overlay:context"); openContext(); }}>
           {sessionCan(active, "contextMeter") && active.contextSpark
-            ? <ContextSparkline spark={active.contextSpark} width={54} height={14} />
+            ? <ContextSparkline spark={active.contextSpark} width={SPARK_W} height={14} />
             : <BarChart3 size={11} />}
-          {!sessionCan(active, "contextMeter")
-            ? <> context</>
-            : active.contextTotalTok != null
-              ? <> context {fmtTok(active.contextUsedTok ?? 0)}/{fmtTok(active.contextTotalTok)}{active.contextLeft != null && <> · <CtxFree pct={active.contextLeft} warm={ctxWarm} /></>}</>
-              : active.contextLeft != null ? <> context <CtxFree pct={active.contextLeft} warm={ctxWarm} /></> : <> context</>}
+          {ctxTok != null ? <> <b>{fmtTok(ctxTok)}</b> ctx</> : <> context</>}
+          {ctxInWords && <> · <CtxFree pct={active.contextLeft!} warm={ctxWarm} /></>}
           {/* What the whole session has SPENT, beside what its next turn
               re-reads — the same pair the launcher row shows, and now the same
               pair of CURVES. `Σ used 25M` said the figure and nothing about the
@@ -523,8 +415,8 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
               would read as two readings.
 
               Its axis is this session's own, stated in its title, exactly as
-              on the row: the curve here is narrower (54, matching the context
-              miniature two elements left) and nothing else differs.
+              on the row: the curve here is narrower (`SPARK_W`, the context
+              miniature's two elements left) and nothing else differs.
 
               Gated on `contextSeries` with the rest of the button and NOT on
               `contextMeter`: this one is read off the conversation LOG (the
@@ -534,17 +426,13 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
               draws no curve, and this line keeps the words it has always had. */}
           {(() => {
             const sp = active.contextSpark;
-            if (sp && spendSparkGeom(sp, SPEND_SPARK_W, SPEND_SPARK_H)) {
-              // The total as a share of the week, in the words the turn-cost
-              // foot uses for the same dollars — absent without a calibration.
-              const week = weekShareText(sp.costUsd, usdPerWeekPct);
-              // Past the person's orange/red mark: the triangle replaces the
-              // Σ, and the share beside it wears the same colour.
-              const warn = spendWarnOf(active);
-              return <> · <SpendSparkline spark={sp} width={SPEND_SPARK_W} height={SPEND_SPARK_H} warn={warn} />{week && <> <span className={warn ? `spend-warn-${warn.level}` : undefined}>{week}</span></>}</>;
+            if (sp && spendSparkGeom(sp, SPARK_W, SPEND_SPARK_H)) {
+              // Past the person's orange/red mark: the triangle replaces the Σ. The total's share
+              // of the week is on the sheet this opens.
+              return <SpendSparkline spark={sp} width={SPARK_W} height={SPEND_SPARK_H} warn={spendWarnOf(active)} />;
             }
             return usageChip(sp?.usageTok)
-              ? <> · <Sigma size={11} /> used {usageChip(sp?.usageTok)}</>
+              ? <span><Sigma size={11} /> used {usageChip(sp?.usageTok)}</span>
               : null;
           })()}
         </button>}
@@ -557,6 +445,19 @@ export function SessionHeader(p: SessionHeaderProps): ReactNode {
         {liveAgentTag(active)}
         {/* The session's own cap — a door to its sheet, text not colour. */}
         {budgetTag(active, () => openSessionBudget(null))}
+        {/* The account's own windows, last: they are the account's, and everything before them is this
+            session's. Absent for a backend that runs against no such account at all — two percentages
+            that belong to a different binary's quota are a wrong number, not a spare one. The same
+            reading is under Settings, where it is account-wide and says so. */}
+        {sessionCan(active, "usageLimits") && face.kind === "windows" && <SessionUsage backend={active.backend} />}
+        {/* No windows on this account: the dollar period, or nothing (never `?`). */}
+        {sessionCan(active, "usageLimits") && face.kind === "usd" && <RowSub
+          className={`usage-inline${face.chip.hot ? " danger" : ""}`}
+          title={`${face.chip.title}\ntap for the token history`}
+          onClick={() => { track("overlay:tokens"); setOverlay("tokens"); }}
+        >
+          <Gauge size={11} /> {face.chip.text}
+        </RowSub>}
         {/* Peer jobs: the cost split by desktop and one line per job it sent (or, on the peer, why it exists). */}
         <PeerSessionFacts s={active} />
       </div>
@@ -596,30 +497,29 @@ function CtxFree({ pct, warm }: { pct: number; warm: string | null }): ReactNode
 /** One contributed segment beside the session's own tabs: a ☰-opened view, or a plugin tile (a simulator). */
 type HeaderSeg = { type: "view"; e: ContributedEntry } | { type: "tile"; p: PluginView; mark: string };
 
-function PairTabsSeg({ active, sessions, pending, backends, repoForCwd }: {
+function PairTabsSeg({ active, sessions, backends, repoForCwd }: {
   active: SessionInfo;
   sessions: readonly SessionInfo[];
-  pending: boolean;
   backends: BackendInfo[] | null;
   repoForCwd(cwd: string): RepoTarget | null;
 }): ReactNode {
-  // A pending screen's id is synthetic: no view is asked about it (`sessionSegs` draws nothing there).
   // Only the views opened from the ☰ menu have a tab (`headerViews.ts`); the × takes one down.
   const pinned = useHeaderViews();
   // The simulators on for this session's repo and open on this phone's repo card (features/plugins
   // `SessionTileTabs`): a tab each, the tap opens the same enlarged view as the picture on Home.
-  const tileAt = pending ? null : tileRepoPath(core().world.repos, repoForCwd(active.cwd));
+  const tileAt = tileRepoPath(core().world.repos, repoForCwd(active.cwd));
   const tileList = useSessionTiles(tileAt);
   const marks = tileMarks(tileList.map((p) => p.tile?.title ?? p.manifest.name));
-  const views: HeaderSeg[] = pending ? [] : [
+  const views: HeaderSeg[] = [
     ...sessionViews(active.id).filter((v) => pinned.includes(v.key)).map((e) => ({ type: "view" as const, e })),
     ...tileList.map((p, i) => ({ type: "tile" as const, p, mark: marks[i] ?? "" })),
   ];
-  const segs = sessionSegs(active, sessions, { pending, shell: isShellBackend(backends, active.backend) }, views);
+  const segs = sessionSegs(active, sessions, { pending: false, shell: isShellBackend(backends, active.backend) }, views);
   if (!segs) return null;
-  // Past two tabs the words go (the owner's ask, 2026-12-05): each tab is its icon, and the full name moves to
+  // Past two tabs the words go (the owner's ask, 2026-12-05), and with any view beside the session, whose name
+  // ("Remote desktop") would take half the row: each tab is its icon, and the full name moves to
   // its label and title. The icons tell the tabs apart: Bot, terminal, monitor, and a simulator's own picture.
-  const compact = segs.length > 2;
+  const compact = segs.length > 2 || views.length > 0;
   let agent = active;
   for (const g of segs) if (g.kind === "cli" && !g.on) agent = g.target;
   const agentName = agentTabLabel(backends, agent.backend);
@@ -630,7 +530,7 @@ function PairTabsSeg({ active, sessions, pending, backends, repoForCwd }: {
       {segs.map((g) => {
         if (g.kind === "view") {
           const hv = g.view;
-          if (hv.type === "tile") return <SessionTileTab key={`tile:${hv.p.manifest.id}`} p={hv.p} compact={compact} mark={hv.mark} onPointerDown={keepFocus} />;
+          if (hv.type === "tile") return <SessionTileTab key={`tile:${hv.p.manifest.id}`} p={hv.p} mark={hv.mark} onPointerDown={keepFocus} />;
           const v = hv.e;
           const Icon = v.icon;
           return (

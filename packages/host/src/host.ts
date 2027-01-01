@@ -1,5 +1,7 @@
 /** Desktop-host introspection: resource load + screen capture of the machine
  *  running the daemon. The phone uses these to peek at "what's going on there". */
+import type { GpuCardRow } from "@waterplane/shared";
+import { slot } from "./slot.js";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { rm, stat, writeFile } from "node:fs/promises";
@@ -97,6 +99,35 @@ export async function readGpuStat(): Promise<GpuStat | null> {
   } catch {
     return null;
   }
+}
+
+/** `nvidia-smi --format=csv,noheader,nounits` rows; a field a card cannot answer ("[N/A]") drops that card, never the rest. */
+export function parseNvidiaSmi(text: string): GpuCardRow[] {
+  const MIB = 1024 * 1024;
+  return text.split("\n").flatMap((line) => {
+    const f = line.split(",").map((x) => x.trim());
+    if (f.length < 4) return [];
+    const [t, u, p] = [f.pop(), f.pop(), f.pop()].map(Number) as [number, number, number];
+    const n = f.join(", ");
+    return n && [t, u, p].every((x) => Number.isFinite(x) && x >= 0) && t > 0 ? [{ n, p, u: u * MIB, t: t * MIB }] : [];
+  });
+}
+
+const noNvidia = slot<boolean>("host.noNvidia");
+/** Every NVIDIA card, on Linux, WSL and Windows. A machine without `nvidia-smi` is asked once. */
+export async function readGpuCards(): Promise<GpuCardRow[]> {
+  if (process.platform === "darwin" || noNvidia.peek()) return [];
+  let late: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // A stuck driver leaves the program unkillable: the caller is answered by this timer, whatever the child does.
+    const asked = pexecFile("nvidia-smi", ["--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"], { timeout: 4000, killSignal: "SIGKILL" });
+    const got = await Promise.race([asked, new Promise<null>((done) => { late = setTimeout(() => done(null), 5000); late.unref?.(); })]);
+    if (!got) { asked.catch(() => {}); return []; }
+    return parseNvidiaSmi(got.stdout);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") noNvidia.set(true);
+    return [];
+  } finally { clearTimeout(late); }
 }
 
 /**

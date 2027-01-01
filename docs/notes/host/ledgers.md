@@ -1056,7 +1056,7 @@ excepted because it reads `claude -p --output-format json`'s envelope, a differe
 
 ## `agentcountlog.ts` — how many agents ran at once, recorded (2026-12-21)
 
-*This desktop*'s "Agents running at once" graph used to be the phone's own ring: one reading every
+*This desktop*'s chart of the agents at once used to be the phone's own ring: one reading every
 10 seconds while the app was open, an hour at most, gone on a reload. The owner asked to scroll back
 much further, and only the desktop sees the count while no phone is watching, so the desktop records it.
 
@@ -1073,3 +1073,38 @@ much further, and only the desktop sees the count while no phone is watching, so
   steps (never finer than 10 s), each the HIGHEST count in force during it, so a five-second burst of
   thirty agents is not averaged away in a 30-day view. The phone says so under the graph.
 - **An older host** answers 404; the phone then draws its own in-memory hour and says why.
+
+## `machinelog.ts` — the desktop's own readings, recorded (2026-12-29)
+
+CPU, memory, disk and GPU were read only while a phone was looking and kept in that phone's memory, so
+nothing could be looked up afterwards. The local runner's ledger kept days, which cannot say when a
+model was loaded or how fast it was at noon. This record keeps the minutes.
+
+- **CPU is the mean of the whole minute**, from the module's own two readings of the kernel's counters;
+  the GPU has no counter and is read every 15 s. Under WSL the Windows-wide figure stands in.
+- **The runner is asked nothing new.** `localusage.ts` already samples `/api/ps` and reads the log, and
+  hands both on (`onRunner`). The ledger can name an answer's model only once the next sample is in, and
+  a rotated log is caught up later still, so an answer is filed under the minute it happened in.
+- **Not answering is not unloading.** A runner that is down writes `ms: null`: a break in the chart.
+  An answer that lists no model writes an empty list: 0.
+- **Several cards.** `nvidia-smi` gives one row per card, kept apart (`gs`), because two half-busy cards
+  and one full one are different machines. Apple's GPU shares the memory and has no row of its own.
+- **Where.** `<state>/machine-log/<UTC day>.jsonl`, a few hundred bytes a minute, 90 days.
+
+## `ownspend.ts` — what the host's own AI features cost (2027-01-01)
+
+The per-turn session summary ran on Opus for two weeks and cost about $2,660 at list prices before it was removed,
+and no screen showed it: `meter.ts` counted plugin calls only and had no Claude prices. Now every call the host buys
+carries the name of its feature.
+
+- **One entry per call.** The headless seam counts a request that names its `feature`. A plugin's call and the prompt
+  router's go through `Meter.record` instead, because only they know whose call it is, and send no `feature`.
+- **The CLI's own dollars.** `total_cost_usd` covers every model a run used, subagents included. Records from before
+  that hold one input figure with the cached part folded in. The 516 tab-name calls of December wrote 7,802 of their
+  8,156 input tokens to the 1-hour cache, so such an input is priced as a 1-hour write and marked `est`.
+- **On the phone** it is a card of the token usage screen (`OwnSpendCard.tsx`, worded by `ownSpendWords.ts`), cut to the
+  screen's span.
+- **The past is read once** (`ownspend/pastcalls.ts`), a minute after the first start: 27,000 logs took 10 s here with no pause over 75 ms. A
+  log is ours when it is headless and opens with one of our prompts. Runs in temp folders are tests and are left out.
+  A subagent's log is not read, so an old assessment that started one is a little low.
+- **Beside the ledger, never in it.** Most of these calls have a log and are in the totals already.

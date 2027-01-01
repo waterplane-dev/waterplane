@@ -202,7 +202,7 @@ test("a step folded inside the window arrives when the window closes, not with t
 
   const { runAssessment } = await freshAssess();
   const seen = [];
-  await runAssessment(repo, [], [], Date.now(), undefined, (p) => seen.push({ at: Date.now(), p }));
+  await runAssessment(repo, [], Date.now(), undefined, (p) => seen.push({ at: Date.now(), p }));
   const ended = Date.now();
 
   assert.ok(seen.length >= 2, `both readings were pushed, got ${seen.length}`);
@@ -246,7 +246,7 @@ test("a settled run pushes nothing more, and leaves no timer behind", async () =
   const { runAssessment } = await freshAssess();
   let after = 0;
   let settled = false;
-  await runAssessment(repo, [], [], Date.now(), undefined, () => { if (settled) after++; });
+  await runAssessment(repo, [], Date.now(), undefined, () => { if (settled) after++; });
   settled = true;
   await new Promise((done) => setTimeout(done, PROGRESS_MS * 3));
   assert.equal(after, 0, "nothing was pushed after the run answered");

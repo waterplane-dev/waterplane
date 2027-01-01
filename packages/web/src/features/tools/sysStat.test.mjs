@@ -16,7 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  cpuCulpritsText, cpuSplitText, loadText, memNote, memSlices, procFoldText, rssSumText, slowAgeSec, swapText, tempText,
+  absentWords, cpuSplitText, diskRowText, loadText, memNote, memSlices, procFoldText, programRows, rssSumText, slowAgeSec, swapText, tempText,
   uptimeText,
 } from "./sysStat.ts";
 
@@ -77,7 +77,8 @@ test("swap is said only where there is a swap file, with its share", () => {
 
 test("the CPU sentence names its interval — 37% over 4s and over 4m are different claims", () => {
   const t = cpuSplitText({ userPct: 9.1, sysPct: 5.6, idlePct: 85.3, cores: [], spanMs: 5000 });
-  assert.match(t, /15% busy over the last 5s/);
+  assert.match(t, /over the last 5s/);
+  assert.doesNotMatch(t, /busy/, "the busy total stands beside it");
   assert.match(t, /9% running programs/);
   assert.match(t, /6% in the kernel/);
   assert.equal(cpuSplitText(undefined), null);
@@ -85,7 +86,7 @@ test("the CPU sentence names its interval — 37% over 4s and over 4m are differ
 
 test("the load average is described against the cores, never as a percentage", () => {
   const t = loadText({ at: 0, uptimeSec: 60, loadavg: [9.8, 5.9, 5.5], cores: 16 });
-  assert.match(t, /load 9\.80 · 5\.90 · 5\.50/);
+  assert.match(t, /^over 1 minute; 5\.90 over 5 and 5\.50 over 15/);
   assert.match(t, /against 16 cores/);
 });
 
@@ -145,13 +146,13 @@ test("nearly full by either measure: 10 GB on any disk, 5% on a big one", () => 
 test("cpuSplitText: Windows' one figure is not split, and the WSL VM's figure says whose it is", () => {
   const base = { userPct: 40, sysPct: 0, idlePct: 60, cores: [], spanMs: 2000 };
   const win = cpuSplitText({ ...base, source: "windows", splitKnown: false });
-  assert.match(win, /^40% busy over the last 2s, as Windows counts it/);
+  assert.match(win, /^Over the last 2s, as Windows counts it/);
   assert.doesNotMatch(win, /kernel,|0% in the kernel/);
   assert.match(cpuSplitText({ ...base, sysPct: 5, source: "wsl-vm" }), /Inside the WSL VM only/);
   assert.doesNotMatch(cpuSplitText({ ...base, sysPct: 5 }), /WSL/);
 });
 
-test("the CPU row names the top programs by CPU, folded, at any load", async () => {
+test("the programs using the CPU are rows, busiest first, folded by name, at any load", async () => {
   const { holdTop } = await import("./sysStat.ts");
   const byCpu = [
     { name: "node", cpuPct: 975.4, rssBytes: GB, procs: 12 },
@@ -160,9 +161,10 @@ test("the CPU row names the top programs by CPU, folded, at any load", async () 
     { name: "Chrome", cpuPct: 40, rssBytes: GB, procs: 30 },
   ];
   const held = holdTop([], byCpu, (p) => p.name, 0);
-  assert.equal(cpuCulpritsText(held, 0), "Using it most: node 975% (12 processes) · kernel_task 310% · claude 90% (23 processes).");
-  assert.match(cpuCulpritsText(held, 0, 3), /read 3s earlier/);
-  assert.equal(cpuCulpritsText([], 0), null);
+  assert.deepEqual(programRows(byCpu, held, 0).map((r) => [r.name, r.cpu, r.detail]), [
+    ["node", "975%", "12 processes · 1.0 GB"], ["kernel_task", "310%", "pid 0 · 1.0 GB"], ["claude", "90%", "23 processes · 1.0 GB"], ["Chrome", "40%", "30 processes · 1.0 GB"],
+  ]);
+  assert.deepEqual(programRows([], [], 0), []);
 });
 
 test("a program that leaves the top stays 30 s, after the leaders, saying when it left", async () => {
@@ -173,12 +175,14 @@ test("a program that leaves the top stays 30 s, after the leaders, saying when i
   // d overtakes c: c is held, with its current figure (still in the table).
   h = holdTop(h, [row("a", 90), row("b", 80), row("d", 75), row("c", 20)], key, 8000);
   assert.deepEqual(h.map((x) => [x.key, x.inTop, x.current]), [["a", true, true], ["b", true, true], ["d", true, true], ["c", false, true]]);
-  assert.equal(cpuCulpritsText(h, 8000), "Using it most: a 90% · b 80% · d 75% · c 20%, left the top 3 8s ago.");
+  assert.deepEqual(programRows([row("a", 90), row("c", 20)], h, 8000).map((r) => [r.name, r.cpu, r.detail]), [["a", "90%", "pid ? · 1.0 GB"], ["c", "20%", "pid ? · 1.0 GB"]], "a row still read needs no word about leaving");
   // Same reading again: idempotent.
   assert.deepEqual(holdTop(h, [row("a", 90), row("b", 80), row("d", 75), row("c", 20)], key, 8000), h);
   // c gone from the table entirely: last figure, said as such.
   h = holdTop(h, [row("a", 90), row("b", 80), row("d", 75)], key, 20000);
-  assert.match(cpuCulpritsText(h, 20000), /c, left the top 3 20s ago \(was 20%\)/);
+  const gone = programRows([row("a", 90), row("b", 80), row("d", 75)], h, 20000);
+  assert.deepEqual([gone.length, gone[3].name, gone[3].cpu], [4, "c", "was 20%"]);
+  assert.match(gone[3].detail, / · left the top 3 20s ago$/);
   // Past the hold it is dropped.
   h = holdTop(h, [row("a", 90), row("b", 80), row("d", 75)], key, TOP_HOLD_MS);
   assert.deepEqual(h.map((x) => x.key), ["a", "b", "d"]);
@@ -202,4 +206,16 @@ test("sessions are named by tab label, busiest first, at any load; a closed one 
   ]);
   h = holdTop(h, [bySession[1]], key, 5000);
   assert.deepEqual(topSessions(h, 5000, (id) => labels[id])[1], { id: "a", label: "app · tests", detail: "under 1% · left the top 3 5s ago", held: true });
+});
+
+test("a missing reading is said as missing; only a desktop without any such readings is an older version", () => {
+  assert.equal(absentWords(null, "its disks"), "No reading of its disks yet.");
+  assert.equal(absentWords({ sys: { at: 0, uptimeSec: 1, loadavg: [0, 0, 0], cores: 8 } }, "its disks"), "This desktop sent no reading of its disks.");
+  assert.match(absentWords({}, "its disks"), /^This desktop sends no reading of its disks: its .+ is an older version\.$/);
+});
+
+test("a disk's row says what stands beside its free figure, and what it holds", () => {
+  const v = { name: "home", path: "/", holds: ["repos", "downloads"], totalBytes: 460 * GB, availBytes: 46 * GB };
+  assert.equal(diskRowText(v), "of 460.0 GB · 90% used · holds repos, downloads");
+  assert.equal(diskRowText({ ...v, holds: [] }), "of 460.0 GB · 90% used");
 });

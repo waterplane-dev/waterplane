@@ -23,7 +23,7 @@
  */
 import type { SessionCarried } from "@waterplane/shared";
 import { carriedRows, carriedWords, dateTimeText, datePattern, fmtCount } from "@waterplane/shared";
-import { useState, type PointerEvent } from "react";
+import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Row, RowSub, RowTitle } from "./kit/Row";
 import { Tag } from "./kit/Tag";
 import { Button } from "./kit/Button";
@@ -60,6 +60,8 @@ function CarriedBody({ carried, fmt, onSkills, skillsCant }: { carried: SessionC
   const [picked, setPicked] = useState<string | null>(null);
   const rows = carriedOrder(carriedRows(carried, fmt));
   const strip = carriedStrip(rows, carried.firstRequestTok);
+  // One part is all of it: a full bar, a legend and "drag to read" would say nothing its row does not.
+  const parted = !!strip && strip.segs.length > 1, scaled = strip && !parted ? scaleNote(strip, carried.firstRequestTok, fmt) : null;
   const counts = new Map(carried.parts.map((p) => [p.kind, p.count]));
   const pick = (key: string) => setPicked((k) => (k === key ? null : key));
   // The strip's caption says the parts overshoot the request; the lead then does not say it again.
@@ -67,7 +69,8 @@ function CarriedBody({ carried, fmt, onSkills, skillsCant }: { carried: SessionC
   return (
     <>
       <div className="ctx-summary">{carriedWords(carried, fmt, { unplacedShown })}</div>
-      {strip && <CarriedBar strip={strip} picked={picked} onPick={setPicked} firstRequestTok={carried.firstRequestTok} fmt={fmt} />}
+      {scaled && <div className="empty ctx-note">{scaled}</div>}
+      {strip && parted && <CarriedBar strip={strip} picked={picked} onPick={setPicked} firstRequestTok={carried.firstRequestTok} fmt={fmt} />}
       <div className="empty ctx-note">
         Measured on this log's first request{carried.firstRequestAt != null ? ` (${dateTimeText(carried.firstRequestAt, datePattern())})` : ""}, not on what a new session would carry today.
       </div>
@@ -76,14 +79,14 @@ function CarriedBody({ carried, fmt, onSkills, skillsCant }: { carried: SessionC
           {rows.map((r) => {
             const total = r.key === "remainder" ? undefined : counts.get(r.key);
             const capped = r.names && total != null && total > r.names.length;
-            const seg = strip?.segs.find((s) => s.key === r.key);
+            const seg = parted ? strip.segs.find((s) => s.key === r.key) : undefined;
             return (
               <li key={r.key} className={picked === r.key ? "carried-picked" : undefined}>
                 <Row>
-                  <div className="carried-pick" role="button" tabIndex={0} aria-pressed={picked === r.key}
-                    title="read this part on the strip above"
-                    onClick={() => pick(r.key)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(r.key); } }}>
+                  <div className="carried-pick" style={parted ? undefined : { cursor: "auto" }} {...(parted && {
+                    role: "button", tabIndex: 0, "aria-pressed": picked === r.key, title: "read this part on the strip above", onClick: () => pick(r.key),
+                    onKeyDown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(r.key); } },
+                  })}>
                     <div className="carried-head">
                       <RowTitle className="carried-label">{r.label}</RowTitle>
                       <RowSub className="carried-num">{r.words}</RowSub>

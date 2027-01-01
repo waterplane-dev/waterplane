@@ -33,6 +33,10 @@ export const LS_PREFS = {
   pinnedRepos: lsKey("pinnedRepos"),
   /** Enter submits vs. inserts a newline. */
   enterSends: lsKey("enterSends"),
+  /** The start page's box fills in repo and time from the words (`core/start/`). Default on, synced. */
+  startRoute: lsKey("start.route"),
+  /** The words it goes by (`shared/routewords.ts`), as written. Synced. */
+  routeWords: lsKey("start.routeWords"),
   /** Dictation vocabulary: terms the transcriber should spell the person's way. */
   dictateTerms: lsKey("dictate.terms"),
   /** Drain the send queue automatically when the link returns. */
@@ -215,13 +219,19 @@ export const LS_PREFS = {
    *  list button sits in the machine strip instead (owner, 2026-11-20). Its own
    *  key so a phone that once stored "on" still gets the new default. */
   sessionTabsPhone: lsKey("sessionTabs.phone"),
-  /** The open-tabs count drawn on the launcher's logo (`TabsLogo`). Default on. */
+  /** The open-tabs count drawn on the top-left logo (`HomeButton`). Default on. */
   logoCount: lsKey("logoCount"),
+  /** Which view of the start page was used last, `sessions` or `advanced`; absent = never chosen (`startView.ts`). */
+  startView: lsKey("startView"),
   /** The count badges on header buttons (bell, ☰, counted keys). Default on; off hides them app-wide via `<html data-counts="off">`. */
   buttonCounts: lsKey("buttonCounts"),
   sessionTabsCount: lsKey("sessionTabs.count"),
   sessionTabsOrder: lsKey("sessionTabs.order"), sessionTabsLimit: lsKey("sessionTabs.limit"),
-  /** Extra facts on a row: the open-tabs list and the launcher card (`rowFacts.ts`). JSON list, per device. */
+  /** What a row shows: the open tabs, Cockpit's card, the Agents view's card (`rowFacts.ts`). JSON lists, per device. */
+  tabRowShow: lsKey("sessionTabs.show"), homeRowShow: lsKey("launcher.show"), agentRowShow: lsKey("agents.show"),
+  /** The plugin tiles on the Sessions and the Agents view, by plugin id (`ViewTiles.tsx`). JSON lists, per device. */
+  tabTiles: lsKey("sessionTabs.tiles"), agentTiles: lsKey("agents.tiles"),
+  /** The two lists from before 2026-12-31, facts only: read until the first change (`rowPicksFrom`). */
   tabRowFacts: lsKey("sessionTabs.facts"), homeRowFacts: lsKey("launcher.facts"),
   /**
    * How many times each session has been opened FROM THIS DEVICE — what the

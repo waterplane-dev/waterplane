@@ -12,8 +12,8 @@ import { lstat, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { CANDIDATE_ID_RE, PENDING_NOTE, type CodeWalk, type DiskDeleteResult, type DiskEntry, type DiskScan, type DiskSide, type DiskState, type DiskVolume, type LargeScan } from "../shared/wire.mjs";
 import {
-  buildCandidates, codeOnTap, driveForm, resolveDocker, dockerElsewhere, DOCKER_ELSEWHERE, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveTmp, resolveWinCaches,
-  resolveWinTemp, showOnly, sideOfPath, tilde, walkRoot, winHomeOf, type Candidate, type Category, type Roots,
+  buildCandidates, codeOnTap, driveForm, resolveDocker, dockerElsewhere, DOCKER_ELSEWHERE, nodeModulesEntries, ollamaSizeKb, OLLAMA_NAME_RE, onWindowsDrive, profileOf, recheckBuild, resolveCaches, resolveHf, resolveOllama, resolveSims, resolveTmp, resolveWinCaches,
+  resolveWinTemp, showOnly, sideOfPath, tilde, UDID_RE, walkRoot, winHomeOf, type Candidate, type Category, type Roots,
 } from "./candidates.mjs";
 import { findLarge } from "./large.mjs";
 import { safeToRemove } from "./guard.mjs";
@@ -60,7 +60,7 @@ interface Pre { byPath: Map<string, Measured>; duNote: string | null }
 
 /** A measured candidate, ready for the wire. A path in `pre.byPath` is taken from there; the rest are `du`'d. */
 async function measured(c: Candidate, r: Roots, pre?: Pre): Promise<DiskEntry> {
-  const base: DiskEntry = { id: c.id, kind: c.kind, group: c.group, label: c.label, sizeKb: null, regen: c.regen, mtime: c.mtime ?? null, ...(c.note ? { note: c.note } : {}), ...(c.ollamaId ? { copy: c.ollamaId } : {}), ...(c.side ? { side: c.side } : {}) };
+  const base: DiskEntry = { id: c.id, kind: c.kind, group: c.group, label: c.label, sizeKb: null, regen: c.regen, mtime: c.mtime ?? null, ...(c.note ? { note: c.note } : {}), ...(c.ollamaId ? { copy: c.ollamaId } : {}), ...(c.alone ? { alone: c.alone } : {}), ...(c.side ? { side: c.side } : {}) };
   if (c.category === "ollama") {
     const kb = c.sizeText ? ollamaSizeKb(c.sizeText) : null;
     return { ...base, sizeKb: kb, sizeNote: kb == null ? `size unknown — ollama said "${c.sizeText ?? ""}"` : "as ollama reports it, rounded" };
@@ -100,7 +100,7 @@ async function measureAll(list: readonly Candidate[], r: Roots, pre?: Pre): Prom
 
 /** A row listed before it has been sized (`PENDING_NOTE`). */
 function pendingEntry(c: Candidate): DiskEntry {
-  return { id: c.id, kind: c.kind, group: c.group, label: c.label, sizeKb: null, sizeNote: PENDING_NOTE, regen: c.regen, mtime: c.mtime ?? null, ...(c.note ? { note: c.note } : {}), ...(c.side ? { side: c.side } : {}) };
+  return { id: c.id, kind: c.kind, group: c.group, label: c.label, sizeKb: null, sizeNote: PENDING_NOTE, regen: c.regen, mtime: c.mtime ?? null, ...(c.note ? { note: c.note } : {}), ...(c.alone ? { alone: c.alone } : {}), ...(c.side ? { side: c.side } : {}) };
 }
 
 const isBuild = (e: DiskEntry) => e.id.startsWith("build:");
@@ -232,6 +232,7 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
       case "wtemp": return { list: await resolveWinTemp(r), notes: [] };
       case "ollama": { const o = await resolveOllama(r); return { list: o.list, notes: o.note ? [o.note] : [] }; }
       case "docker": { const o = await resolveDocker(r); return { list: o.list, notes: o.note ? [o.note] : [] }; }
+      case "sim": { const o = await resolveSims(r); return { list: o.list, notes: o.note ? [o.note] : [] }; }
       // "build" is never re-walked: a delete re-checks its one path (`recheckBuild`).
       default: return { list: [], notes: [] };
     }
@@ -259,7 +260,9 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
     if (ollama.note) notes.push(ollama.note);
     const docker = await resolveDocker(r);
     if (docker.note) notes.push(docker.note);
-    const temp = await vetted([...(await resolveCaches(r)), ...(await resolveTmp(r)), ...docker.list, ...(await resolveWinCaches(r)), ...(await resolveWinTemp(r))], notes);
+    const sims = await resolveSims(r);
+    if (sims.note) notes.push(sims.note);
+    const temp = await vetted([...(await resolveCaches(r)), ...(await resolveTmp(r)), ...docker.list, ...sims.list, ...(await resolveWinCaches(r)), ...(await resolveWinTemp(r))], notes);
     const models = await vetted([...(await resolveHf(r)), ...ollama.list], notes);
     const show = await showOnly(r);
     // Every row is listed as soon as the scan knows it exists ("still being measured", or the last
@@ -423,6 +426,13 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
           const res = await run(r.dockerBin, args, { timeoutMs: 10 * 60_000 });
           if (res.code !== 0) throw new Error(`docker ${args.slice(0, 2).join(" ")} failed: ${res.stderr.trim().split("\n").at(-1) || res.error || (res.timedOut ? "no answer within 10 min" : `exit ${res.code}`)}`);
         }
+      } else if (c.category === "sim") {
+        const udid = c.udid ?? "";
+        if (!UDID_RE.test(udid) || !r.xcrunBin) throw new Error(`refusing to pass "${udid}" to simctl`);
+        const why = await safeToRemove(c, r, c.path!);
+        if (why) throw new Error(why);
+        const res = await run(r.xcrunBin, ["simctl", "erase", udid], { timeoutMs: 5 * 60_000 });
+        if (res.code !== 0) throw new Error(`simctl erase failed: ${res.stderr.trim().split("\n").at(-1) || res.error || (res.timedOut ? "no answer within 5 min" : `exit ${res.code}`)}`);
       } else if (c.category === "wtemp") {
         // One entry at a time, each checked right before its own rm. A file Windows holds open is
         // SKIPPED and counted — never forced, never reported as freed.
@@ -512,7 +522,7 @@ export function createEngine(r: Roots, notify: () => void, refreshRoots?: () => 
 
   function cleanTemp(vol?: string): { accepted: number } {
     // The phone's cut keeps a row whose disk is not known (`onDisk`), so its clean all asks about it too.
-    const todo = (last?.temp ?? []).filter((e) => !deleting.some((d) => d.id === e.id) && (vol == null || e.vol === vol || e.vol == null));
+    const todo = (last?.temp ?? []).filter((e) => !e.alone && !deleting.some((d) => d.id === e.id) && (vol == null || e.vol === vol || e.vol == null));
     for (const e of todo) enqueue(e);
     if (todo.length) notify();
     return { accepted: todo.length };

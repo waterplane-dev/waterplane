@@ -450,7 +450,7 @@ export function selfConfirm(o: { desktop: string; current: string; to: string; m
 
 export function rollbackConfirm(o: { desktop: string; current: string; to: string; stateAt?: number }): string {
   const state = o.stateAt
-    ? ` Its settings and caches from ${new Date(o.stateAt).toLocaleDateString()} are put back as they were then; sign-ins, paired phones, keys, the halt and queued work stay as they are now.`
+    ? ` Its settings and caches from ${new Date(o.stateAt).toLocaleDateString()} are put back as they were then; sign-ins, paired phones, keys, the halt and the backlog stay as they are now.`
     : "";
   return `Roll ${o.desktop} back from ${o.current} to ${o.to}?${state} The desktop restarts; sessions keep running.`;
 }

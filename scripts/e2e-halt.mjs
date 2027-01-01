@@ -87,6 +87,13 @@ bootWait(PORT, 800, async () => {
     for (let i = 0; i < 150 && ready() < 2; i++) await sleep(100);
     check(ready() >= 2, `both sessions' stubs are running with TERM trapped (${ready()})`);
 
+    // The list before the halt is the halt's own selection: it names what then dies.
+    c.send({ t: "host.haltPreview" });
+    const seen = (await c.until((f) => f.t === "halt.preview"))?.preview;
+    check(seen?.sessions.length === 2, `the preview lists both sessions (${seen?.sessions.length})`);
+    check(seen?.sessions.every((s) => s.processes >= 1), `each with its process tree (${seen?.sessions.map((s) => s.processes)})`);
+    check(ready() === 2 && ours() > 0, "asking for the list stopped nothing");
+
     c.send({ t: "host.halt", on: true });
     const done = await c.until((f) => f.t === "halt.state" && f.halt.on && f.halt.receipt);
     check(!!done, "the halt finishes with a receipt");

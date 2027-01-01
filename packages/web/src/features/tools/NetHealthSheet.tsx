@@ -43,7 +43,7 @@ import { DEFAULT_SPEED_MB, openConnTest } from "../../connTest";
 import { Button } from "../../kit";
 import { SetLine, SetNote, SetWarn } from "../../SettingsKit";
 import { plainHostRoute } from "../../hostUrl";
-import { SHEET, TITLE } from "../../sheetNames";
+import { TITLE } from "../../sheetNames";
 
 const ICON = 16;
 
@@ -76,14 +76,14 @@ interface Props {
   /** Drawn inside the Connection screen (`ConnectionSheet.tsx`): no sheet frame and no head of its own. */
   embedded?: boolean;
   /**
-   * Open Activity — where the sends that stopped now live, one row each.
+   * Open the Backlog — where the sends that stopped live, one row each.
    *
    * This sheet used to render that list itself, off a separate ledger keyed by
    * ackId that kept a 200-character head of each message for a day. It existed
    * because the send queue retired a failed row after an hour and moved its
    * words to the pad, so by the time anyone read the counter there was nothing
    * left to point at. Nothing retires now: the row keeps its full words and the
-   * repo they were written for, for as long as it takes, and Activity is the
+   * repo they were written for, for as long as it takes, and the Backlog is the
    * one screen that shows every posted piece of work in that shape. A second
    * list here could only be a clipped copy of it.
    */
@@ -195,7 +195,7 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
     if (!armed) { setArmed(true); onToast("tap again to reset the window"); return; }
     setArmed(false);
     resetLinkWindow();
-    // Counters only. The sends themselves are rows in Activity and
+    // Counters only. The sends themselves are rows in the Backlog and
     // are not this button's to clear — resetting a window must never
     // be a way to delete somebody's words.
     void runReset(async () => {
@@ -240,7 +240,7 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
             <Button className={armed ? "active" : ""} onClick={resetWindow}>
               <RotateCcw size={ICON} /> {resetting !== null ? "resetting…" : armed ? "tap again to clear" : "checked them — clear"}
             </Button>
-            <SetNote as="span">Resets this window's counters; the prompts themselves stay in {SHEET.activity}.</SetNote>
+            <SetNote as="span">Resets this window's counters; the prompts themselves stay in the Backlog.</SetNote>
           </SetLine>
         )}
 
@@ -270,7 +270,7 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
             <SetNote as="span" className="nh-unsaved">
               <CloudUpload size={ICON} style={{ verticalAlign: "-2px" }} />{" "}
               {link.outstanding === 1 ? "One thing" : `${link.outstanding} things`} written here
-              {link.outstanding === 1 ? " has" : " have"} not reached the desktop yet — queued sends and
+              {link.outstanding === 1 ? " has" : " have"} not reached the desktop yet — messages not sent yet and
               synced settings still to push. They go on their own as soon as the link allows; nothing
               here needs a tap.
             </SetNote>
@@ -298,12 +298,12 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
             <SetNote as="span">
               {notDelivered === 1 ? "One message" : `${notDelivered} messages`} written on this device
               stopped short of a session. Nothing was lost and nothing expires: each one keeps its full
-              words and the repo they were written for, in Activity, with the button that puts it back
-              in that repo&apos;s backlog — where it opens a new session of its own.
+              words and the repo they were written for, in the {TITLE.waiting}, where you can send it again
+              or delete it.
             </SetNote>
             <SetLine>
               <Button onClick={onOpenActivity}>
-                <ListOrdered size={ICON} /> open the {notDelivered} in Activity
+                <ListOrdered size={ICON} /> open the {notDelivered} in the {TITLE.waiting}
               </Button>
             </SetLine>
           </section>
@@ -390,8 +390,8 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
           <h3 className="set-title">Delivery — last {since(me.since)}</h3>
           <div className="nh-stats">
             <Stat label="confirmed" value={String(me.sent)} note="typed, echoed, turn started" />
-            <Stat label="gave up" value={String(me.failed)} note={`each one keeps its own row, in full, in ${SHEET.activity}`} />
-            <Stat label="typical wait" value={ms(me.sendP50)} note="queued → running" />
+            <Stat label="gave up" value={String(me.failed)} note={`each one is in the Backlog, in full`} />
+            <Stat label="typical wait" value={ms(me.sendP50)} note="sent → running" />
             <Stat label="worst wait" value={ms(me.queuedMaxMs)} />
           </div>
           {d && (
@@ -496,8 +496,8 @@ export function NetHealthSheet({ onClose, onToast, notDelivered, heldSends, onOp
               note={!store.supported
                 ? "this browser won’t say"
                 : store.persisted
-                  ? "queued photos and downloads are safe"
-                  : "queued photos may be dropped when space runs low"}
+                  ? "photos not sent yet and downloads are safe"
+                  : "photos not sent yet may be dropped when space runs low"}
             />
             <Stat label="used" value={fmtStorage(store.usage)}
               note={store.quota ? `of ${fmtStorage(store.quota)} — tap to itemise` : "tap to itemise"}

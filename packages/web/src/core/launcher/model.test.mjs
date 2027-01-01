@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   closeScope, dragOrder, repoOfCwd, sessionRepoNameIn, filterSessions, nextSessionOrder, openingText, openingTitle,
-  openCountByRepo, pinAt, pinAtShown, unpin, queuedChipCut, queuedKeysByRepo, rescuedKeysByRepo, activityOpenKeys, repoGroupsOf, rollupByRepo, rollupTotal, sessionRowTitleIn, setupMenuAim, setupMenuLabel, sessionNumbersOf, sortSessions, starredByRepoOf,
+  openCountByRepo, pinAt, pinAtShown, unpin, repoGroupsOf, rollupByRepo, rollupTotal, sessionRowTitleIn, setupMenuAim, setupMenuLabel, sessionNumbersOf, sortSessions, starredByRepoOf,
   starredSpared, closeMarked, isCloseSpared, markedWords, sessionRepoShownIn, repoShownByKey,
 } from "./model.ts";
 
@@ -148,47 +148,6 @@ test("the worktree cut keeps its repo's group even when no session runs in a wor
   assert.deepEqual(repoGroupsOf([], repos, true, repoOf, ["a"]).map((g) => `${g.repoName}:${g.sessions.length}`), ["a:0"]);
 });
 
-test("the queued chip counts waiting work, not failures, archived rows, standing rules or filed rows", () => {
-  const outbox = [
-    { ackId: "q1", cwd: "/r/a", status: "queued" },
-    { ackId: "q2", cwd: "/r/a", status: "failed" },
-    { ackId: "q3", cwd: "/r/a", status: "pending" },
-  ];
-  const work = (id, o = {}) => ({ id, cwd: "/r/a", state: "queued", trigger: { kind: "idle" }, payload: { kind: "prompt" }, target: { kind: "repo" }, ...o });
-  const intents = [
-    work("i1"),
-    work("i2", { state: "blocked" }),
-    work("i3", { state: "done" }),
-    work("i4", { archived: true }),
-    // A standing weekly rule — the schedules chip's, not this one's.
-    work("i5", { trigger: { kind: "at", rule: { kind: "weekly" } } }),
-    // A one-off with a clock IS this repo's waiting work.
-    work("i6", { trigger: { kind: "at", rule: { kind: "once" } } }),
-  ];
-  const keys = queuedKeysByRepo(outbox, intents, new Set(["queue:q3"]), (cwd) => cwd.split("/").pop());
-  assert.deepEqual(keys.get("a"), ["queue:q1", "intent:i1", "intent:i2", "intent:i6"]);
-});
-
-test("the waiting chip opens the Backlog only on rows the Backlog has; anything else opens Activity", () => {
-  const work = (id, o = {}) => ({ id, cwd: "/r/a", state: "queued", trigger: { kind: "idle" }, payload: { kind: "prompt" }, target: { kind: "repo" }, ...o });
-  const run = (outbox, intents) => {
-    const keys = queuedKeysByRepo(outbox, intents, new Set(), (cwd) => cwd.split("/").pop()).get("a") ?? [];
-    return { keys, cut: queuedChipCut(keys, intents) };
-  };
-  // two backlog rows, one checkout: the Backlog, on exactly the ids the number counted
-  const two = run([], [work("i1"), work("i2", { state: "blocked" })]);
-  assert.equal(two.keys.length, 2);
-  assert.deepEqual(two.cut, { kind: "backlog", cwd: "/r/a", ids: ["i1", "i2"] });
-  // a queued build is counted by the chip but is not a Backlog row: Activity, which lists it
-  const build = run([], [work("i1"), work("b1", { payload: { kind: "build" } })]);
-  assert.equal(build.keys.length, 2);
-  assert.deepEqual(build.cut, { kind: "activity" });
-  // a phone-side send is counted too and is no intent at all
-  assert.deepEqual(run([{ ackId: "q1", cwd: "/r/a", status: "queued" }], [work("i1")]).cut, { kind: "activity" });
-  // a queued parked launch is not a Backlog row either
-  assert.deepEqual(run([], [work("l1", { trigger: { kind: "files" } })]).cut, { kind: "activity" });
-});
-
 test("bulk close: a star is a SCOPE — every count and the spared number read one list", () => {
   const visible = [ses("a1", "/r/a", 1, { starred: true }), ses("a2", "/r/a", 2), ses("b1", "/r/b", 3)];
   assert.deepEqual(closeScope(visible, "a", true, repoOf).map((s) => s.id), ["a2"]);
@@ -213,7 +172,7 @@ test("bulk close: a follow-up flag is spared like a star, by the same toggle and
 });
 
 test("an in-flight open always says how many, one included", () => {
-  assert.equal(openingText({ status: "queued", n: 1 }), "queued 1");
+  assert.equal(openingText({ status: "queued", n: 1 }), "1 not sent yet");
   assert.equal(openingText({ status: "pending", n: 2 }), "opening… 2");
   assert.match(openingTitle({ status: "pending", n: 2 }), /^2 sessions opening/);
 });
@@ -243,27 +202,6 @@ test("the quick filter wants every typed word, anywhere in what the row shows", 
   assert.equal(matchesText("x", [undefined, null, ""]), false);
 });
 
-test("the activity count: unsettled sends plus desktop rows that wait on a person, never self-clearing work", () => {
-  const it = (id, o = {}) => ({ id, cwd: "/r/a", state: "blocked", trigger: { kind: "idle" }, payload: { kind: "prompt" }, target: { kind: "repo" }, ...o });
-  const outbox = [
-    { ackId: "q1", status: "queued" }, { ackId: "q2", status: "failed" }, { ackId: "q3", status: "sent" },
-    { ackId: "q4", status: "queued" }, // filed here
-    { ackId: "L1", status: "queued" }, // a launch the host already holds
-  ];
-  const intents = [
-    it("g1", { blockReason: "gate" }), // an agent-posted item waiting for a tap
-    it("a1", { blockReason: "awaitingAnswer" }),
-    it("w1", { blockReason: "idle" }), // clears itself
-    it("t1", { blockReason: "notYet" }), // a clock
-    it("x1", { blockReason: "gate", archived: true }),
-    it("c1", { blockReason: "gate", groupId: "p1" }), // folded into its sweep's row
-    it("L1", { state: "queued", blockReason: null }),
-    it("d1", { blockReason: "gate" }), // marked done here
-  ];
-  const keys = activityOpenKeys(outbox, intents, new Set(["queue:q4", "intent:d1"]));
-  assert.deepEqual(keys, ["queue:q1", "queue:q2", "intent:g1", "intent:a1"]);
-});
-
 test("a shown name is words only: the group key, the colour key and the lookup stay on the folder name", () => {
   const named = [repo("myapp", "/dev/myapp", { displayName: "waterplane" }), repo("ciqkit", "/dev/ciqkit")];
   const s = ses("a", "/dev/myapp", 1);
@@ -277,34 +215,6 @@ test("a shown name is words only: the group key, the colour key and the lookup s
   assert.equal(sessionRowTitleIn(named, s), "waterplane");
   // The groups are still made by the folder name.
   assert.deepEqual(repoGroupsOf([s], named, false, (x) => sessionRepoNameIn(named, x)).map((g) => g.repoName).sort(), ["ciqkit", "myapp"]);
-});
-
-test("the red rescued chip counts its own rows once: marked, open, not archived, not failed — and the waiting chip does not count them again", () => {
-  const rescued = { why: "Typed for a session that never opened.", at: 1 };
-  const work = (id, o = {}) => ({ id, cwd: "/r/a", state: "queued", trigger: { kind: "idle" }, payload: { kind: "prompt" }, target: { kind: "repo" }, ...o });
-  const intents = [
-    work("r1", { rescued }),
-    work("r2", { rescued, state: "blocked" }),
-    work("r3", { rescued, state: "running" }),   // sent: out of the count
-    work("r4", { rescued, state: "done" }),
-    work("r5", { rescued, archived: true }),     // discarded / set aside
-    work("p1"),                                  // an ordinary waiting row
-  ];
-  const outbox = [
-    { ackId: "q1", mode: "backlog", cwd: "/r/a", status: "queued", rescued },   // offline rescue, still on the phone
-    { ackId: "q2", mode: "backlog", cwd: "/r/a", status: "failed", rescued },
-    { ackId: "q3", mode: "backlog", cwd: "/r/a", status: "queued" },
-  ];
-  const name = (cwd) => cwd.split("/").pop();
-  const res = rescuedKeysByRepo(outbox, intents, new Set(), name).get("a");
-  assert.deepEqual(res, ["queue:q1", "intent:r1", "intent:r2"]);
-  const waiting = queuedKeysByRepo(outbox, intents, new Set(), name).get("a");
-  assert.deepEqual(waiting, ["queue:q3", "intent:p1"], "a rescued row is on ONE chip");
-  assert.deepEqual(rescuedKeysByRepo(outbox, intents, new Set(["intent:r1"]), name).get("a"), ["queue:q1", "intent:r2"], "a row marked dealt with leaves the count");
-  // one function feeds the number and the cut: all-intents opens exactly those rows in the Backlog
-  const only = rescuedKeysByRepo([], intents, new Set(), name).get("a");
-  assert.deepEqual(queuedChipCut(only, intents), { kind: "backlog", cwd: "/r/a", ids: ["r1", "r2"] });
-  assert.equal(queuedChipCut(res, intents).kind, "activity", "a phone-side row is not on the Backlog yet, so the cut is Activity");
 });
 
 test("R-workspaces-002: workspaces are listed first, apart from the repos, whatever the sort or pins", () => {

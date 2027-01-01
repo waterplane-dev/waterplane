@@ -13,7 +13,7 @@
  * verbatim from `sessions.ts`; `this.<another slice>` became `core.<hub>`.
  */
 import type { TurnEndNet, TurnFacts } from "@waterplane/shared";
-import { workingLine } from "@waterplane/shared";
+import { retryWaiting, workingLine } from "@waterplane/shared";
 import { claudeHookWatched, postClaudeHook, type ClaudeHookPayload } from "../backends/claude-sources.js";
 import { derive } from "../backends/derive.js";
 import { offerFixture } from "../clihealth.js";
@@ -26,6 +26,9 @@ export function checkIdle(core: SessionCore, s: Session): void {
   // Hook-driven sessions get their turn-finished PING from the Stop hook (exact),
   // so the silence timer here must NOT re-ping — it only keeps the cosmetic idle
   // flag + limit scan fresh (e.g. after a post-Stop redraw flips idle back off).
+  // The CLI waiting to try a failed request again is quiet and not finished. The row
+  // leaving the screen is output, so this is asked again the moment the wait ends.
+  if (s.backend.caps.turns !== false && retryWaiting(s.screenLog?.gridText() ?? "")) { core.checkLimit(s); return; }
   markIdle(core, s, !s.hooksActive);
 }
 
@@ -193,12 +196,18 @@ function markIdle(core: SessionCore, s: Session, emitPing: boolean): void {
 
 /** Route a hook payload to its session and hand it to claude's source.
  *  Tolerant of an unknown event or an unmatched session (no-op). */
-export function onHookEvent(core: SessionCore, payload: ClaudeHookPayload): void { handleHook(core, payload); }
+export function onHookEvent(core: SessionCore, payload: ClaudeHookPayload): void {
+  // The pane is the ROUTE's fact, not the CLI's: taken off here so no fixture or
+  // `lastHook` ever shows it as part of what the CLI sends.
+  const { hostSessionId, ...cli } = payload ?? {};
+  handleHook(core, cli, hostSessionId);
+}
 
-function handleHook(core: SessionCore, payload: ClaudeHookPayload): void {
+function handleHook(core: SessionCore, payload: ClaudeHookPayload, pane?: string): void {
   const ev = String(payload?.hook_event_name || "");
   if (!ev) return;
-  const s = routeHook(core, payload);
+  const own = pane ? core.sessions.get(pane) : undefined;
+  const s = own ?? routeHook(core, payload);
   if (!s) { if (isClearStart(payload)) stashClearStart(payload); return; }
   // A hook is a claim about a session that was LAUNCHED with a hook pipe. A
   // backend that has no such mechanism cannot have sent one, so an event that
@@ -224,10 +233,13 @@ function handleHook(core: SessionCore, payload: ClaudeHookPayload): void {
   // so it routes exactly; it stamps the session, and the `SessionStart` that
   // follows — matched by that stamp — hands over the new id.
   let early: ClaudeHookPayload | null = null;
-  if (ev === "SessionEnd" && payload.reason === "clear") {
+  // A hook that names its own pane needs no stamp: its start may arrive first, and
+  // the end that follows it (still under the old id) then has nothing left to do.
+  const movedOn = !!own && payload.session_id !== s.info.claudeSessionId;
+  if (ev === "SessionEnd" && payload.reason === "clear" && !movedOn) {
     s.clearedAt = Date.now();
     early = takeClearStart(s.info.cwd);
-  } else if (isClearStart(payload) && s.clearedAt !== undefined) {
+  } else if (isClearStart(payload) && (own || s.clearedAt !== undefined)) {
     s.clearedAt = undefined;
     core.adoptClaudeId(s, String(payload.session_id), { replace: true });
   }
@@ -468,7 +480,14 @@ export function clearStopVerify(s: Session): void {
 }
 
 /**
- * Find the session a hook belongs to: exact claudeSessionId match first, else
+ * Find the session a hook belongs to when it names no pane we have (a CLI
+ * launched before 2026-12-31, the stub). A hook that does (`HOOK_PANE_HEADER`)
+ * never gets here: one conversation open in TWO live sessions has one
+ * `session_id`, so this handed every hook of both to the older one. The newer
+ * was never `hooked` and filed a `deliver.submit` fallback per prompt, while the
+ * older was told of turns it never ran (2.1.358, 2026-12-31: 4 of 20, all `ok`).
+ *
+ * Exact claudeSessionId match first, else
  * the newest running session in the payload's cwd — preferring one whose id is
  * still unknown, since adopting it there is how a --continue/pick/fork session
  * learns its conversation id.
@@ -589,13 +608,25 @@ export function inCopyMode(core: SessionCore, id: string): boolean { return !!co
  * `markIdle` guesses the end of a turn it saw start, `deliver.ts` re-checks
  * `isHooked` after its press-and-look loop. Calling it wherever the flag is
  * merely false is what turned "hooks work" into 42 misses.
+ *
+ * And a hook that is LATE is not a hook that is missing. The first turn after a
+ * restart is where both callers land, and there the prompt hook took 1.0 to
+ * 4.2 s after the prompt while `deliver.ts` asks after 0.7 s (2.1.358,
+ * 2026-12-28: 4 of 20, each followed by its `good` 0.2 to 3.6 s later). So the
+ * owed hook gets the same grace a fresh session gets, and only a pipe still
+ * silent at the end of it is filed.
  */
 export function noteHookFallback(core: SessionCore, id: string, via: string): void {
   const s = core.sessions.get(id);
   if (!s || s.hooksActive || s.hookFallbackNoted) return;
   if (Date.now() - s.spawnedAt < HEALTH_SPAWN_GRACE_MS) return;
   s.hookFallbackNoted = true;
-  core.noteFor(s, "hook.pipe", "fallback", { via });
+  setTimeout(() => {
+    // Answered late, or the session ended first: no evidence of a broken pipe,
+    // and the once-per-session note is still unspent.
+    if (s.hooksActive || !s.info.running) { s.hookFallbackNoted = false; return; }
+    core.noteFor(s, "hook.pipe", "fallback", { via });
+  }, HEALTH_SPAWN_GRACE_MS).unref?.();
 }
 
 /** Monotonic finished-turn count (Stop hooks). Backlog snapshots it at delivery

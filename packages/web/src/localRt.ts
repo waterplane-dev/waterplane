@@ -63,10 +63,8 @@ import { createStore, useStore } from "./sdk/store.ts";
  *    feature does is put a SENTENCE under a picker (`memoryPressureNote`, in
  *    `@waterplane/shared`). CLAUDE.md: nothing applies itself.
  *
- *  • **Tokens per second is deliberately absent.** Not "not yet" in the sense
- *    of a placeholder — there is no field, no gap and no dash. Neither the
- *    runner nor opencode publishes live throughput, and the available estimate
- *    (PTY bytes over wall clock) is wrong in both directions that matter.
+ *  • **Tokens per second is the runner's own figure or absent**
+ *    (`LoadedModel.speed`, `host/localspeed.ts`), never an estimate off the PTY.
  *
  * ── Why the transport is structural ─────────────────────────────────────────
  *

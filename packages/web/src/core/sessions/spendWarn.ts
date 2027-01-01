@@ -8,7 +8,7 @@ import { spendWarnOf, type SessionInfo, type SpendWarn } from "@waterplane/share
 import { usePref } from "../prefs";
 import { useWeekUsdPerPct } from "../../features/tokens";
 
-export function useSpendWarn(): (s: SessionInfo | null | undefined) => SpendWarn | null {
+export function useSpendWarn(): (s: Pick<SessionInfo, "contextSpark"> | null | undefined) => SpendWarn | null {
   const cfg = usePref("spendWarn");
   const rate = useWeekUsdPerPct();
   return (s) => (s ? spendWarnOf(s.contextSpark?.costUsd, rate, cfg) : null);

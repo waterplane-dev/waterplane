@@ -26,6 +26,6 @@ test("every allow-list change is heard by a mounted reader: a write here and a c
 
 test("the launcher count draws nothing until the caps are known, never a count over NO_INSTALL", () => {
   const ix = src("../../extensions/android-apps/web/index.ts");
-  assert.match(ix, /if \(!caps\) return null;/);
+  assert.match(ix, /if \(!apps\.caps\) return null;/);
   assert.doesNotMatch(ix, /caps \?\? NO_INSTALL/);
 });

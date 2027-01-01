@@ -33,7 +33,7 @@ export function AsxStrips({ m }: { m: AssessModel }) {
               <span className="act-group-n">{g.count}</span>
               {/* No button at all where a bulk tap could not mean anything —
                   merged (the decision is on the card), unclear (nothing was
-                  decided), a strip of pad notes. Never a dead one. */}
+                  decided). Never a dead one. */}
               {bulk ? (
                 <Button title={bulk.title} onClick={() => bulkGroup(g, bulk)}>
                   <CheckCheck size={14} /> {bulk.label}
@@ -54,26 +54,14 @@ export function AsxStrips({ m }: { m: AssessModel }) {
                 second wording of it above would be two answers to one
                 question.
 
-                Asked of the VERDICT and nothing else. It used to be asked of
-                the strip's first ROW, "because a backlog item is retired and
-                a pad note is judged and left" — which has not been what
-                happens since the pad became a case `assessAcceptBlocker`
-                refuses outright: no note ever reaches these words, and the
-                lookup was a fact about one row dressed as a fact about all of
-                them. Which store a row is in decides whether it can be ticked
-                AT ALL, and that is said on the row, where the tap is.
-
-                Still true with the offer in: a `wanted` note's refusal now
-                POINTS at the offer card instead of closing the row, but it is
-                a refusal all the same — the tick that does something is on
-                the card, under *what it proposes to add*, and never here. */}
+                Asked of the VERDICT and nothing else. */}
             {/* `g.failed` and not a row lookup: the strip's line has to
                 cover a strip that holds both kinds of `wanted` row, and it
                 is the strip's own count — the one the bulk button's
                 confirmation names — that decides whether the going-back-in-
                 the-queue half is said at all. */}
             {open && g.verdict !== "merged"
-              ? <div className="act-verdict assess-effect">{assessAcceptWords(g.verdict, undefined, g.failed > 0).effect}</div>
+              ? <div className="act-verdict assess-effect">{assessAcceptWords(g.verdict, g.failed > 0).effect}</div>
               : null}
             {open && tally.length ? (
               <div className="act-group-head">

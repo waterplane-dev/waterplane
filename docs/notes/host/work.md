@@ -1624,6 +1624,27 @@ because a sweep is one question asked of N repos.
     sameAsLast?}` → `WeekBurnStatus`, or 409 `{error}` in words when there is no weekly reset to bind
     a pick to. Not on the passive allowlist. `packages/host/test/weekburn.test.mjs`.
 
+### `padmove.ts` — the pad's notes into the backlogs, once
+
+- `padmove.ts` + `routes/apipadmove.ts` — `POST /api/pad/move {notes}` → `{moved: [{id, hash, repoDir, itemId}], refused: [{id, why}]}`.
+  The prompt pad is gone; whatever a phone still holds becomes one held row (`manual`, `origin: pad:<date>`, at the bottom of
+  its repo's list). Several phones hold one pad and ask twice, at once, or after a lost reply, so the host alone decides
+  "once": per note id AND words (`padWordsHash`).
+  - **The row id is made from that key, never minted**, so after a crash the store and `intents-archive.jsonl` can be ASKED
+    whether the row was filed. The order of the writes (raw note to `pad-archive.jsonl`, ledger, row, ledger, reply) and what
+    each crash leaves is the module's header; `packages/host/test/padmove.test.mjs` takes the files away one by one.
+  - **A ledger that cannot be read refuses the whole request.** Not knowing is not "never moved".
+  - Where a note goes: its repo, or a repo that contains its folder (a removed worktree), else the first workspace, else
+    `ensureDefaultWorkspace`; if that fails the note is refused in words and stays on the phone. A row that is not in the
+    note's own folder names that folder (`origin: pad:<date>:<folder>`): a picture its words name by path is still there.
+  - Requests wait for each other (`padMoverSlot`); `scripts/e2e-padmove.mjs` asks from two clients at once.
+  - **A row in neither the store nor its archive is not filed again**: a store lost whole and a row deleted while the disk was
+    full look the same, and the second must not come back. The words stay in `pad-archive.jsonl`.
+  - The phone's half is `core/queue/padMove.ts`: it asks only once the desktop's pad was merged in on this connection (else a
+    note deleted on another phone could still be filed). `retireMoved` stamps the tombstone as OLD as it can be, so most edits
+    nobody had seen survive the merge; what the merge still drops is asked about (`padKeep.ts`,
+    [web](../web/send.md#the-pads-notes-leave-and-rescued-words-do-not-go-there)).
+
 ### `archive.ts`
 
 - `archive.ts` — **every conversation the CLI ever wrote for a repo, read off disk.** Closing a
@@ -1866,7 +1887,7 @@ session could only write the prompt into a file for the person to paste into the
   `announceProposal` dep); `server/intentDeps.ts`' store-change handler (it filters on `proposalPushKey`) resolves that key on any
   store change once the row is no longer `isPendingProposal` (fired, given a clock — the send sheet's
   upsert re-writes it as the person's row — or deleted). The socket strips a `proposed:` origin like
-  `agent`. The phone's launcher strip and row mark: `backlogFilter/proposals.ts`, `ProposalsStrip.tsx`.
+  `agent`. The phone's launcher strip and row mark: `features/backlog/proposalsLogic.ts`, `ProposalsStrip.tsx`.
 - **`GET /api/agent/queue` + `POST /api/agent/queue/order` — the run order, by prompt.** Several
   rows on one reset fire in `order ?? createdAt` order, and the person asked to say which goes
   first by telling their agent rather than dragging. The queue lists EVERY waiting row (not settled,
@@ -1991,14 +2012,14 @@ Each of the three pieces was a different thing being conflated:
    because the ladder makes 64 attempts span a fortnight rather than an
    afternoon.
 
-**The horizon rule** is the one piece that is not obvious. A dated reset within
-one slowest rung (6 h) is simply waited for: second-guessing it spends an
-attempt, a queue slot and the 10-minute host-wide hold-off at a wall somebody
-has already told us the end of — and `e2e-limitreset.mjs` is the test that says
-so, because clearing a block early is how the prompts that hit the wall never
-run. Beyond that horizon the ladder runs UNDERNEATH the wait, so a wall that
-lifts early is still noticed within six hours, and the attempt still lands
-exactly on the reset once it comes inside the horizon.
+**Nothing is typed before a known reset** (owner, 2026-12-31). A dated reset more than
+six hours away used to have the ladder running UNDERNEATH it, so that a wall lifting
+early was noticed. In practice a weekly wall dated 18:00 was asked at 08:12, 08:22 and
+08:52, each one a dead turn in the conversation. `nextLimitAttempt` now takes `known`
+(`dated` or `daily`) and waits for that instant alone; an early lift is the person's
+"resume now". The ladder, and the six-hour horizon with it, is left for a wall whose end
+nobody knows. The CLI writes its log row a moment AFTER the notice, so a date arriving
+late moves the timer already armed on the screen's guess (`markLimitBlocked`).
 
 One rule now serves both paths (`SessionManager.limitRetry`): a session still
 running behind a block, and one that exited at it. They had two copies of the
@@ -2010,8 +2031,7 @@ notice naming only a clock time ("7pm") had nothing to wait for but the blind
 ladder. The owner chose the earliest possible reset instead. `markLimitBlocked`
 keeps the detector's resolution of that time (its next occurrence, in the
 notice's zone — no second parser) and marks the block `limitResetKind: "daily"`;
-`nextLimitAttempt`'s `daily` then waits for it with no ladder underneath (one
-probe at attempt 0 survives when it is beyond the horizon), and an attempt there
+`nextLimitAttempt`'s `known: "daily"` then waits for it with no ladder underneath, and an attempt there
 that finds the wall still up rolls the instant forward by whole days — one
 attempt a day, at the earliest moment it could lift, until it does. The attempts
 cap, the 8-day patience clock and the host-wide hold-off bound it as before. A

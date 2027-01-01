@@ -12,9 +12,9 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { zeroCost, zeroTotals, tokenTotal } from "@waterplane/shared";
+import { clockText, zeroCost, zeroTotals, tokenTotal } from "@waterplane/shared";
 import {
-  LIVE_WINDOWS, cutRefusalText, cutSpan, heatFrac, heatStep, isCut, leadClause,
+  LIVE_WINDOWS, cutFromHours, cutRefusalText, cutSpan, heatFrac, heatStep, isCut, leadClause,
   seriesCut, windowCut, windowGrid, windowSpecs, windowWhen,
 } from "./usageCut.ts";
 
@@ -323,7 +323,7 @@ test("a past window opening mid-hour is cut on the nearest hours at BOTH ends, s
   assert.ok(isCut(c));
   assert.equal(c.fromHour, new Date(2026, 8, 20, 7, 0, 0, 0).getTime());
   assert.equal(c.leadMs, 20 * 60_000);
-  const at = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const at = clockText;
   const span = cutSpan(c, anchor);
   assert.ok(span.includes(`to ${at(new Date(2026, 8, 20, 12, 0, 0, 0).getTime())}, 5 hours of hour buckets`), span);
   const next = seriesCut(SESSION, g, 0, []);
@@ -485,4 +485,25 @@ test("a grid whose every counted box would be striped is ONE sentence, never a w
   // Nothing undated, and a grid the record only outlines: as before.
   assert.equal(heatGrid(g).refused, null);
   assert.equal(heatGrid(null).cells.length, 0);
+});
+
+test("R-usage-025: a window the hours reach is counted from them, so its total is what the charts under it add up to", () => {
+  const h = (hour, input) => ({ hour, ...zeroTotals(), input, cost: { ...zeroCost(), input, total: input }, byModel: [] });
+  const at = (d, hh, m = 0) => new Date(2026, 9, d, hh, m).getTime();
+  const doc = { hoursFrom: at(1, 0), models: [], hours: [h("2026-10-08T18", 100), h("2026-10-08T19", 1), h("2026-10-15T18", 2), h("2026-10-15T19", 100)] };
+  const cut = { back: 1, fromHour: at(8, 19), resetAt: at(15, 19, 10), totals: { ...zeroTotals(), input: 999 }, cost: zeroCost(), models: [], modelSplit: true };
+  assert.equal(cutFromHours(cut, doc).totals.input, 3);
+  assert.equal(cutFromHours(cut, doc).cost.total, 3);
+  assert.equal(cutFromHours(cut, { ...doc, hoursFrom: at(9, 0) }).totals.input, 999, "an older window keeps the host's fold");
+});
+
+test("R-usage-025: only the running week is young, and only for two days", async () => {
+  const { youngWeek, windowWhen } = await import("./usageCut.ts");
+  const at = new Date(2026, 11, 31, 9).getTime(), H = 3_600_000, cut = { id: "week", back: 0, openedAt: at };
+  assert.equal(youngWeek(cut, at + 47 * H), true);
+  assert.equal(youngWeek(cut, at + 48 * H), false);
+  assert.equal(youngWeek({ ...cut, back: 1 }, at + H), false);
+  assert.equal(youngWeek({ ...cut, id: "session" }, at + H), false);
+  assert.equal(youngWeek(null, at), false);
+  assert.match(windowWhen(at + 6 * H, at + 11 * H), /, 15:00–20:00$/, "24 h clock whatever the phone's own is");
 });

@@ -2,7 +2,7 @@
  * Work routes — intent slice of `routes/work.ts` (see that file for the whole picture).
  */
 import { containPayloadCwd, postClientDraft } from "../../agentintents.js";
-import { clientIntentFields, type IntentPatch } from "@waterplane/shared";
+import { cleanSessionBudget, clientIntentFields, type IntentPatch, type ItemDetailsPatch } from "@waterplane/shared";
 import type { Route, RouteSpec, RouteTable } from "../types.js";
 import { noteEdited, notePosted, promptSteps } from "../../promptby.js";
 import { personOn } from "../../personlink.js";
@@ -35,7 +35,7 @@ const onIntentPost: RouteSpec<"intent.post"> = {
     // route calls the same function, so the two cannot drift.
     const posted = await postClientDraft(a.c, a.msg.intent);
     if (!posted.ok) {
-      a.c.send(a.ws, { t: "toast", text: posted.refusedCwd ? "that folder is outside the configured root — nothing was written down" : `not queued: ${posted.reason}` });
+      a.c.send(a.ws, { t: "toast", text: posted.refusedCwd ? "that folder is outside the configured root — nothing was written down" : `not added: ${posted.reason}` });
       return { ok: false, reason: posted.reason };
     }
     if (!posted.existing) notePosted(posted.intent.id, promptSteps(posted.intent.payload), personOn(a.ws));
@@ -50,10 +50,15 @@ const onIntentPost: RouteSpec<"intent.post"> = {
  *  is the sweep running twice. */
 const onIntentRun: RouteSpec<"intent.run"> = {
   durable: true,
-  run: (a) => a.c.intents.runNow(a.msg.id).then((r) => {
+  run: async (a) => {
+    const row = a.c.intents.get(a.msg.id);
+    // A tap delivered late is about the item as it was: one that has finished since is not run a second time.
+    const ended = row && (row.state === "done" || row.state === "failed" || row.state === "canceled") ? row.settledAt : undefined;
+    const since = a.msg.settledAt !== undefined && ended !== undefined && ended !== a.msg.settledAt;
+    const r = since ? { ok: false, reason: "it has finished since you tapped — open it, and start it again if you still want that" } : await a.c.intents.runNow(a.msg.id);
     if (!r.ok) a.c.send(a.ws, { t: "toast", text: `intent: ${r.reason}` });
     return { ok: r.ok, reason: r.reason, intentId: a.msg.id };
-  }),
+  },
 };
 
 /**
@@ -103,6 +108,20 @@ const onIntentRequeue: RouteSpec<"intent.requeue"> = {
   },
 };
 
+/** The `details` of an edit, field by field: only what is stated, and a cap only when it is one. */
+function detailsFrom(d: ItemDetailsPatch | undefined): ItemDetailsPatch | null {
+  if (!d || typeof d !== "object") return null;
+  const out: ItemDetailsPatch = {};
+  if (typeof d.label === "string") out.label = d.label;
+  if (typeof d.headline === "string") out.headline = d.headline;
+  if (typeof d.category === "string") out.category = d.category;
+  if (typeof d.estimate === "string") out.estimate = d.estimate;
+  if (typeof d.value === "string") out.value = d.value;
+  const budget = d.budget && cleanSessionBudget(d.budget);
+  if (d.budget === null || budget) out.budget = budget;
+  return Object.keys(out).length ? out : null;
+}
+
 const onIntentUpdate: RouteSpec<"intent.update"> = {
   durable: true,
   run: async (a) => {
@@ -111,20 +130,33 @@ const onIntentUpdate: RouteSpec<"intent.update"> = {
     // or a `clearedOccurrence` spread over the stored row is a clock nobody
     // re-arms. Then the same gate as `intent.post`: directories are contained.
     const patch: IntentPatch = clientIntentFields(a.msg.patch ?? {}, "edit");
+    // The hold is lifted or set by a boolean and by nothing else. The row's cleaner reads
+    // anything but `true` as "not held", so a garbled value would start work nobody released.
+    if (typeof patch.manual !== "boolean") delete patch.manual;
+    // With an ackId the phone gets the refusal on its receipt and says it with what became of the words: once.
+    const outside = () => (a.msg.ackId ? { ok: false, reason: OUTSIDE, intentId: a.msg.id } : refuseOutside(a, a.msg.id));
     if (patch.cwd !== undefined) {
       const cwd = await a.c.containRepoDir(patch.cwd);
-      if (!cwd) return refuseOutside(a, a.msg.id);
+      if (!cwd) return outside();
       patch.cwd = cwd;
     }
     if (patch.payload !== undefined) {
       const payload = await containPayloadCwd(a.c, patch.payload);
-      if (!payload) return refuseOutside(a, a.msg.id);
+      if (!payload) return outside();
       patch.payload = payload;
     }
     const before = promptSteps(a.c.intents.get(a.msg.id)?.payload);
     const r = a.c.intents.update(a.msg.id, patch);
     if (r.ok) noteEdited(a.msg.id, before, promptSteps(patch.payload), personOn(a.ws));
-    if (!r.ok) a.c.send(a.ws, { t: "toast", text: `intent: ${r.reason}` });
+    // After the patch and never before it: a refused edit then changes nothing at all, a name is judged against the
+    // words it was typed for, and a row given a new time is waiting again and takes a cap. In the same breath, so no
+    // pass can start the row in between (the ladder's one yield).
+    const details = r.ok ? detailsFrom(a.msg.details) : null;
+    if (details) {
+      const said = a.c.intents.edit(a.msg.id, details);
+      if (said.refused) a.c.send(a.ws, { t: "toast", text: `backlog: ${said.refused}` });
+    }
+    if (!r.ok && !a.msg.ackId) a.c.send(a.ws, { t: "toast", text: `intent: ${r.reason}` });
     return { ok: r.ok, reason: r.reason, intentId: a.msg.id };
   },
 };

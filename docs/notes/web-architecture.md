@@ -109,7 +109,7 @@ Defined in `sdk/coreapi.ts` (`sdk/types.ts` is the facade re-exporting it and th
   bytes ride the queue.
 - `nav` — the `overlay` on top, `open`, `close`, `attach`, `openRepo`, `openSend`,
   `startSessionWithPrompt`, `openBacklogCut`, `openScheduleCut`, `openActivity` (optionally on a
-  cut), `openPadAt`, `followFire` (jump to the session a fired row lands in), `sendSeeded`.
+  cut), `followFire` (jump to the session a fired row lands in), `sendSeeded`.
 - `launch` — `setOpt`, `wire` (the `launchFor` gate), `openCwd` (returns the pending screen's
   session id, or null when the tap was deferred to a launch question) and `relaunch`.
   `focusShell(key, { cwd?, title?, back? })` goes to a plain shell tab for a sheet whose job is half
@@ -127,8 +127,7 @@ Defined in `sdk/coreapi.ts` (`sdk/types.ts` is the facade re-exporting it and th
 - `term` — `snapshot()` (the local scrollback) and `geom()` (the grid the PTY was last sized to).
 - `compose` — the `draft`, `insert` (into the box on screen), `seedDraft(sid, text)` (into a
   session's draft, for use after a navigation, where `insert` would type into the box being left),
-  `gridText()` (the live terminal as text), `pushHistory`, `removePadNotes` (the one pad delete),
-  and the sheet-draft trio `loadSheetDraft`/`seedSheetDraft`/`appendSheetDraft` (`seed` rescues
+  `gridText()` (the live terminal as text), `pushHistory`, and the sheet-draft trio `loadSheetDraft`/`seedSheetDraft`/`appendSheetDraft` (`seed` rescues
   first).
 - `world` — sessions, repos and `visibleRepos`, the active session and repo, backends, recent and
   closed sessions, intents, launches, budget, meter, usage, the default `launch` opts, the app
@@ -137,7 +136,7 @@ Defined in `sdk/coreapi.ts` (`sdk/types.ts` is the facade re-exporting it and th
   not core state; and the readers `repoForCwd`, `cwdVisible`, `sessionRepo`, `sessionRowTitle`,
   `sessionCan`, `sessionCant`, plus `refreshRepos()`.
 - `files` — `downloadArtifact`, `openArtifact`, `openFileFrom`, `viewImage`, `attachForInbox`,
-  `annotate(repo, files, "send" | "pad")`, `annotateUrl`, `editBacklogImage`, `browseTo`,
+  `annotate(repo, files, "send")`, `annotateUrl`, `editBacklogImage`, `browseTo`,
   `openSweep`.
 - `send` — `renderRetime` (the Send sheet's re-time mode, drawn by the list that asked),
   `seedFromSchedule`, `seedFromIntent` and `targetFor` — seeds for the one Send sheet, never a copy
@@ -485,7 +484,8 @@ by `features/registry.ts`'s EXTENSIONS glob, eager and in id order (`webshape.te
 points it has four more, each read through ONE core module and each contained + said once on a throw:
 
 - **`repoActions`** — lines in a repo's "⋯" menu (`core/launcher/RepoGroup.tsx`, main worktree only).
-  `label` returns null for "not offered here"; never a grey control.
+  `label` returns null for "not offered here"; never a grey control. `group: "work"` puts the line beside
+  Build and Backlog, absent means "Set up": the extension says it, core keeps no list of ids.
 - **`repoChips`** — count chips on the group row; `useCount` is a hook called only inside
   `core/launcher/ExtRepoChip.tsx`. A count is a filter: `open(repo, filter)` opens exactly those rows.
 - **`setupRows`** — the words (`fixVerb`, `agentVerb`, `guidance`) for a row the host half contributes
@@ -521,6 +521,7 @@ App's call sites keep their names; `bindCore` then binds `CoreApi` to those retu
 | `compose/` | the compose bar and its draft (`useComposeDraft` above the queue, `useCompose` below the send core), the next-prompt strip | `compose.test.mjs` (every `setCompose("")` in the tree, each after its accept), `local/no-draft-clobber` |
 | `send/` | `dispatchIntent` (the one map from a send decision onto the queue's paths), the Send sheet's entry, its seeds and the per-repo send memory | `bulkverbs.test.mjs` (the re-time sheet's `intent.waive`) |
 | `sessions/` | session verbs (close, star, the host's close check, stars held for a dead link) and the chips both screens draw (`tags.tsx`) | — |
+| `start/` | the start page's box: words and files that know no repo yet, what has been chosen for them and by whom, and the one way from there into `dispatchIntent` / `queueBacklog` | `startLogic.test.mjs`, `startPlan.test.mjs` (choices, button, sentences); `startSend.test.mjs`, `startActions.test.mjs` (nothing leaves the box before the send path took it) |
 | `launcher/` | the launcher screen; its own state is module stores (it unmounts under every sheet, and a filter must survive the round trip) | `model.test.mjs` (order, cuts, roll-ups, bulk-close counts); `createOp.test.mjs` (reopen sites) |
 | `session/` | the session screen (`SessionScreen`, `SessionHeader`, `TermArea`, `ToolbarMenu`) and `useSessionChrome` — typing room and its peek, full screen, the dismissed reply: chrome state that must outlive the screen unmounting under every sheet, so a hook App calls once | — |
 | `layout/` | phone or wide: `layout.ts` is the one fact and one writer (`startLayout`'s media-query listener, width only), `Workspace.tsx` the frame that returns the same two-slot fragment at every width so the session screen never remounts across a crossing | `layout.test.mjs` |

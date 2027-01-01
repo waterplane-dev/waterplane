@@ -3,7 +3,7 @@
  * Pure, and its imports carry `.ts` because `node --test` loads it straight off the source.
  * Map of the slices: docs/notes/assess-architecture.md.
  */
-import type { AssessSource, AssessVerdict } from "@waterplane/shared";
+import type { AssessVerdict } from "@waterplane/shared";
 import type { AssessDisplayRow } from "./arowsDisplay.ts";
 
 /**
@@ -25,16 +25,6 @@ import type { AssessDisplayRow } from "./arowsDisplay.ts";
  * on such a row is a FALLBACK and not a fact — `assessGroups` has no item to
  * read it off — so any sentence below it would be about a store nobody
  * established.
- *
- * The pad comes next, and covers every verdict rather than `wanted` alone.
- * `applyProposal` on the host has one branch for a note — `if (d.source ===
- * "note") { notes++; continue; }` — so a note is COUNTED and left exactly where
- * it was, whichever verdict it carries. Offering "retire it" there put a tick
- * on the screen that meant nothing at all and gave no sign of it, which is the
- * single worst thing this file can do: the user's decision, taken and thrown
- * away. The sentence says what the app does not do (edit the pad) and where the
- * one tap that WOULD finish the job lives, because "nothing to apply" on its
- * own reads as a bug.
  */
 /**
  * What a row stands in with where its words should be.
@@ -58,33 +48,8 @@ export function assessMissingWords(id: string): string {
 export const ASSESS_MISSING_BLOCKED =
   "this run's own record of what it judged is what both ends apply from, and this id is not in it — so there is nothing here to agree with, and a tick would do nothing";
 
-/**
- * **The one note verdict that now has somewhere to go, said where the tap is.**
- *
- * `still wanted` on a pad note was the refusal that had nothing after it: the
- * run agreed the words were worth doing, and the sheet's answer was "there is
- * nothing to apply here". `cleanAssessment` synthesises an OFFER from the
- * note's own text (`AssessNew.fromNote`), so the sentence's job changed from
- * closing the row to POINTING AT the row that carries it — the tick is a few
- * screens down, on words this module can promise are the note's, and nothing
- * on that card edits the pad either until the desktop has confirmed the row.
- *
- * Still a refusal, and still drawn where a control would have been: accepting
- * HERE does nothing, and a button that did nothing is the bug this whole file
- * is arranged around.
- */
-export const ASSESS_NOTE_OFFERED =
-  "a pad note the run still wants — it is offered below, in its own words, as a backlog item; the pad itself is never edited by this app";
-
-export function assessAcceptBlocker(verdict: AssessVerdict, source: AssessSource, missing = false): string | null {
+export function assessAcceptBlocker(verdict: AssessVerdict, missing = false): string | null {
   if (missing) return ASSESS_MISSING_BLOCKED;
-  if (source === "note") {
-    // The `wanted` branch is the only one with a route out of the pad, so it is
-    // the only one that says something other than "delete it yourself". Every
-    // other verdict on a note is unchanged: the run judged it, the pad keeps it.
-    if (verdict === "wanted") return ASSESS_NOTE_OFFERED;
-    return "a pad note — this app never edits the pad, so there is nothing to apply here. If you agree it is done, delete it on the pad.";
-  }
   if (verdict === "unclear") {
     return "nothing to accept — the run did not decide about this one, so it stays exactly as it is";
   }
@@ -144,11 +109,6 @@ export function assessRowPosition(r: Pick<AssessDisplayRow, "verdict" | "rank" |
  * scanning the strip believes is already gone — it is not, and cannot be, until
  * `Apply`; so the marked state says `will be retired`, and `pickedTitle` says
  * the mark is a mind that can still be changed.
- *
- * There is no pad-note branch, because there is no pad-note button:
- * `assessAcceptBlocker` refuses every note before a control is drawn, and a
- * second wording of that fact here would be a set of words nothing renders and
- * nobody maintains.
  */
 export interface AssessAcceptWords {
   /** The button, once it is clear what the tap does. */
@@ -167,13 +127,7 @@ const RETIRES_TITLE = "retire this item: its words are kept with the reason on t
 /** One string for "you can still take this back", on every ticked control. */
 export const UNPICK_TITLE = "tap to change your mind";
 
-// `_source` is kept on the signature although nothing reads it: a row call site
-// has the store in hand, and the day a second store can be applied to (the pad
-// cannot) the words belong here rather than in whichever component noticed
-// first. It is OPTIONAL because the other caller is a STRIP, which has no single
-// store to name — a lookup there could only ever be the first row's, which is a
-// fact about one row presented as a fact about twelve.
-// `failed` is the THIRD argument and not a fourth verdict, because it is not a
+// `failed` is the SECOND argument and not a fourth verdict, because it is not a
 // verdict: the run said `still wanted` about both of these rows and meant the
 // same thing by it. What differs is the row it lands on, and therefore what
 // approving it does — a rank for a row that is in the queue, a return to the
@@ -195,7 +149,7 @@ export const UNPICK_TITLE = "tap to change your mind";
  * the failure instant, which is everything a VERDICT is about), so this side
  * cannot say which of the two a given row is. What it can do is stop asserting
  * the wrong one: the sentence names both outcomes and says the row decides,
- * which is exactly what a reader can check against the backlog sheet, where
+ * which is exactly what a reader can check against the Backlog, where
  * every row's group head already says which it is.
  *
  * One exported clause rather than four edits, for `runAgainRowNote`'s reason:
@@ -206,7 +160,7 @@ export function requeueWhereWords(one: boolean): string {
   return `${one ? "" : "each "}where it was already aimed — a session of its own, or the session it names`;
 }
 
-export function assessAcceptWords(verdict: AssessVerdict, _source?: AssessSource, failed = false): AssessAcceptWords {
+export function assessAcceptWords(verdict: AssessVerdict, failed = false): AssessAcceptWords {
   if (verdict === "wanted") {
     if (failed) {
       return {

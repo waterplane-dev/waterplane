@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 44" width="56" height="44">
+  <defs>
+    <linearGradient id="clsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F8F7"/><stop offset="1" stop-color="#E3EFEE"/></linearGradient>
+    <linearGradient id="clsea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFDDDB"/><stop offset="1" stop-color="#A5CDCB"/></linearGradient>
+    <linearGradient id="clwarm" gradientUnits="userSpaceOnUse" x1="60" y1="140" x2="300" y2="320"><stop offset="0" stop-color="#F5A93F"/><stop offset="1" stop-color="#EC6F55"/></linearGradient>
+    <radialGradient id="clglow" cx=".78" cy=".6" r=".5"><stop offset="0" stop-color="#F5A93F" stop-opacity="0.22"/><stop offset="1" stop-color="#F5A93F" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="56" height="44" fill="url(#clsky)"/>
+  <rect width="56" height="44" fill="url(#clglow)"/>
+  <rect y="28" width="56" height="16" fill="url(#clsea)"/>
+  <path d="M0,28.4 q3.5,-1 7,0 t7,0 t7,0 t7,0 t7,0 t7,0 t7,0 t7,0" fill="none" stroke="#fff" stroke-width=".8" opacity="0.7"/>
+  <!-- the small mark's own drawing (icon-small.svg), its cursor on the waterline -->
+  <g transform="translate(.2 -6.65) scale(.105)">
+    <g transform="rotate(7 286 228)" fill="none" stroke="url(#clwarm)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M128,146 L286,228 L128,310" stroke-width="50"/>
+      <path d="M272,228 L84,228" stroke-width="22"/>
+      <path d="M92,204 L104,228 L92,252" stroke-width="15"/>
+    </g>
+    <rect x="318" y="302" width="128" height="28" rx="9" fill="#EC6F55"/>
+  </g>
+</svg>

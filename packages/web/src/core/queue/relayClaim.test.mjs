@@ -55,7 +55,7 @@ test("no flush before the claim: the gate holds from install until the claim is 
     assert.equal(h.fns.flushOutbox(), 0);
     assert.equal(h.fns.flushOutbox(true), 0, "not even the explicit Send all");
     assert.deepEqual(h.sends(), []);
-    assert.equal(h.c.flushIdleReason.current, "taking the queue back from the background link");
+    assert.equal(h.c.flushIdleReason.current, "taking your messages back from the background link");
     assert.equal(owner.calls.length, 1, "the boot claim was asked");
     owner.calls[0].resolve({ receipts: [], written: [] });
     await settle();
@@ -149,7 +149,7 @@ test("socket down at claim: a written row stays queued as an attempted retry, ar
 test("re-aim is refused on a written row, and while the claim holds", () => {
   const [a] = claimWritten([row("a")], [{ ackId: "a", firstSentAt: T0 }], true, T0).list;
   assert.match(relayReaimRefusal(a, false), /background link already sent it/);
-  assert.match(relayReaimRefusal(row("b"), true), /taking the queue back/);
+  assert.match(relayReaimRefusal(row("b"), true), /taking your messages back/);
   assert.equal(relayReaimRefusal(row("b"), false), null);
 });
 
@@ -455,7 +455,7 @@ test("the refusal is true per case: a live relayed row leaves on the receipt, a 
   for (const live of [a, { ...a, status: "pending" }]) {
     assert.equal(r.isRelayedStuck(live), false);
     assert.equal(r.relayedWhy(live), r.RELAYED_WHY);
-    assert.match(r.relayedRefusal("discarded", live), /it can't be discarded; it leaves the queue when the desktop confirms$/);
+    assert.match(r.relayedRefusal("discarded", live), /it can't be discarded; it is done here when the desktop confirms$/);
     assert.doesNotMatch(r.relayedRefusal("discarded", live), /remove from the list/);
   }
   for (const e of stuck) {
@@ -463,7 +463,7 @@ test("the refusal is true per case: a live relayed row leaves on the receipt, a 
     assert.equal(r.isRelayedStuck(e), true, what);
     assert.equal(r.relayedWhy(e), r.RELAYED_STUCK_WHY, what);
     for (const s of [r.relayedWhy(e), r.relayedRefusal("rewritten", e)]) {
-      assert.doesNotMatch(s, /leaves the queue|when (the desktop|it) confirms/, `${what}: no receipt is coming`);
+      assert.doesNotMatch(s, /is done here|when (the desktop|it) confirms/, `${what}: no receipt is coming`);
       assert.match(s, /never said whether it ran/, what);
       assert.ok(s.includes(`“${r.RELAYED_REMOVE_LABEL}”`), `${what}: names the way out as drawn`);
     }
@@ -568,31 +568,20 @@ test("pins: the Send sheet's Discard goes through seedDiscard and stops on a ref
   assert.match(body, /row === "gone" \? SEED_ROW_GONE_DISCARD : "discarded"/);
 });
 
-test("pins: QueueSheet draws neither 'back to the box' nor 'rewrite' on a relayed row, and says why", () => {
-  const s = src("../../QueueSheet.tsx");
-  assert.match(s, /const relayedHere = isRelayedLive\(e\);/);
-  assert.match(s, /const relayedOwner = !!resendTarget && isRelayedLive\(resendTarget\);/);
-  assert.match(s, /\{!isOp && !isUpload && !isAnswer && !relayedHere && \(/, "back-to-the-box button gated");
-  assert.match(s, /\{!isAnswer && !!resendTarget && !relayedOwner && \(/, "rewrite button gated");
-  assert.match(s, /relayedOwner \? \[\{ label: "rewrite it and send again", reason:/, "the refusal is a sentence");
+test("pins: the one way a row's words reach Send refuses a relayed row first, and the Backlog uses it", () => {
+  const body = fnBody(src("../../features/waiting/sendActions.ts"), "export function openUnsent(");
+  const guard = body.indexOf('if (isRelayedLive(e)) { c.say.toast(relayedRefusal("rewritten", e)); return false; }');
+  assert.ok(guard > 0, "guard present");
+  assert.ok(guard < body.indexOf("c.nav.openSend("), "guard before openSend");
+  const text = src("../../features/waiting/actions.ts");
+  assert.match(text, /openUnsent\(e, /);
+  assert.doesNotMatch(text, /openSend\([^\n]*Unsent/, "no second way");
 });
 
-test("pins: Activity's rewrite/fix and the queue feature's resend refuse a relayed row before opening Send", () => {
-  for (const [file, head] of [["../../features/activity/actions.ts", 'case "queue": {'], ["../../features/queue/actions.ts", "export function resend("]]) {
-    const body = fnBody(src(file), head);
-    const guard = body.indexOf('if (isRelayedLive(e)) { c.say.toast(relayedRefusal("rewritten", e)); return; }');
-    assert.ok(guard > 0, `${file}: guard present`);
-    assert.ok(guard < body.indexOf("c.nav.openSend("), `${file}: guard before openSend`);
-  }
-});
-
-test("pins: both trash taps route a stuck relayed row through removeRelayedStuck with mayHaveRun", () => {
-  const act = fnBody(src("../../features/activity/actions.ts"), 'case "queue": {');
-  const way = act.indexOf('if (id === "discard" && isRelayedStuck(e)) {');
-  assert.ok(way > 0 && way < act.indexOf('if (id === "discard") { if (v.removeQueued'), "Activity: the way out before the plain discard");
-  assert.match(act, /removeRelayedStuck\(e, \{ ask: askConfirm, remove: \(a\) => v\.removeQueued\(a, \{ mayHaveRun: true \}\), toast: c\.say\.toast \}\)/);
-  const q = fnBody(src("../../features/queue/actions.ts"), "export function removeRow(");
-  assert.match(q, /if \(e && isRelayedStuck\(e\)\) \{\s*void removeRelayedStuck\(e, \{ ask: askConfirm, remove: \(a\) => c\.queue\.verbs\.removeQueued\(a, \{ mayHaveRun: true \}\)/);
-  assert.match(src("../../features/queue/SendQueueSheet.tsx"), /onRemove=\{\(ackId\) => removeRow\(/);
-  assert.match(src("../../QueueSheet.tsx"), /title=\{isRelayedStuck\(e\) \? RELAYED_REMOVE_LABEL : "discard"\}/);
+test("pins: every trash tap routes a stuck relayed row through removeRelayedStuck with mayHaveRun", () => {
+  const body = fnBody(src("../../features/waiting/sendActions.ts"), "export function discardUnsent(");
+  const way = body.indexOf("if (isRelayedStuck(e)) {");
+  assert.ok(way > 0 && way < body.indexOf("return v.removeQueued(e.ackId)"), "the way out before the plain discard");
+  assert.match(body, /removeRelayedStuck\(e, \{ ask: askConfirm, remove: \(a\) => v\.removeQueued\(a, \{ mayHaveRun: true \}\), toast: c\.say\.toast \}\)/);
+  assert.match(src("../../features/waiting/actions.ts"), /discardUnsent\(e\)/);
 });

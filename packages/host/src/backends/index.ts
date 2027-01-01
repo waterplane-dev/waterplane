@@ -47,7 +47,7 @@ export { PROMPT_READERS, TRANSCRIPT_READERS, contributedReaders, registerScreenR
 export type { PromptReaderName, TranscriptReaderName } from "./readers.js";
 export { derive, walk, factProblems, CORE_SCREEN, CORE_STORE } from "./derive.js";
 export type { Derived } from "./derive.js";
-export { claudeBackend, claudeBin, hookSettingsArg, CLAUDE_FACTS, ACCOUNTLESS_CLAUDE_FACTS, CLAUDE_EFFORTS } from "./claude.js";
+export { claudeBackend, claudeBin, hookSettingsArg, HOOK_PANE_HEADER, CLAUDE_FACTS, ACCOUNTLESS_CLAUDE_FACTS, CLAUDE_EFFORTS } from "./claude.js";
 export { claudeLocalBackend, claudeLocalEnv, claudeLocalUrl, claudeLocalLeanArgs, claudeLocalKeepAlive, leanArgs, LEAN_TOOLS, windowFromShow } from "./claude-local.js";
 export { claudeEndpointBackend, endpointConfig } from "./claude-endpoint.js";
 export { shellBackend, shellBin, ensureBrowserShim, browserShimText, BROWSER_SHIM, SHELL_DROP_ENV } from "./shell.js";

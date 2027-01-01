@@ -44,7 +44,8 @@ const old = {
   inlineMarks: (text) => Array.from(text.matchAll(INLINE_RE), (m) => {
     const [all, code, bold, italic, label, href, url, file] = m;
     return defined({ at: m.index, end: m.index + all.length, code, bold, italic, label, href, url, file });
-  }),
+    // Since 2027-01-01 a name with a blank in it (`review-<date>.md`) is no file; the old regex took its first half.
+  }).filter((m) => !m.file || /\.\w{1,8}$/.test(m.file) || !/^\/?(?:[<{$]|\*[\w.-])/.test(text.slice(m.end))),
   parseFileRef(match) {
     const raw = match.replace(/[.,;:!?)\]]+$/, "");
     if (!raw || !/\.claude\/(?:inbox|outbox)\/|(?:^|\/)\.outbox\//.test(raw)) return null;

@@ -27,11 +27,11 @@ export function useFirstRunWhich(demo: boolean) {
   };
 }
 
-export function FirstRunCard({ repos, demo, onDemo }: { repos: number; demo: boolean; onDemo(): void }) {
+export function FirstRunCard({ repos, demo, onDemo, box = false }: { repos: number; demo: boolean; onDemo(): void; /** The start page's prompt box is under the card, not the repos. */ box?: boolean }) {
   const c = useCore();
   const { job, which } = useFirstRunWhich(demo);
   if (which === "none") return null;
-  const reposLine = existingReposLine(repos);
+  const reposLine = existingReposLine(repos, box);
   const ways = firstRunWays(repos);
   if (which === "job" && job) {
     const stopped = job.state === "stopped";

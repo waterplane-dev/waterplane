@@ -8,25 +8,30 @@
  * the comparison are shared `agentseries/`. It judges nothing, and a reading with too few sessions
  * says so rather than drawing a zero.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useContext, useId, useMemo, useState } from "react";
 import { Loader2, Plug } from "lucide-react";
 import {
-  agentSourceText, BY_MODEL_DEFAULT_DAYS, compareAround, derivedMarkers, MODEL_CLI_TEXT, normalizeModel, repoLabel, seriesOf, SKILLS_RULE_TEXT, START_PARTS,
+  agentSourceText, BY_MODEL_DEFAULT_DAYS, compareAround, derivedMarkers, fmtCount, MODEL_CLI_TEXT, normalizeModel, repoLabel, seriesOf, SKILLS_RULE_TEXT, START_PARTS,
   type AgentMarker, type AgentPoint, type SeriesBucket, type SeriesReading,
 } from "@waterplane/shared";
-import { Empty, MODEL_SLOT, modelBands, SERIES, SLOT, useBoxWidth, useRemoteResource, Button } from "@waterplane/kit";
+import {
+  Button, ChartCard, ChartFoot, ChartLegend, columnPath, Empty, EndDot, FadeFill, GridLabels, GridLines, MODEL_SLOT, modelBands, niceTop, paintId, seam, SERIES, SLOT,
+  useBoxWidth, useRemoteResource,
+} from "@waterplane/kit";
 import { ledgers, useCore } from "@waterplane/sdk";
 import { ScopeCard } from "./TokenInsights.tsx";
+import { PageBands } from "./pageBands.ts";
 import { AgentModelCompare } from "./AgentModelCompare.tsx";
 import {
-  absentSummary, absentWhy, allAbsent, axisOf, clipBuckets, COMPARE_NOTE, compareWords, coverFrom, dayGrainOffered, fmtKChars, fmtReading,
-  type Grain, MARKER_KINDS, markerKind, markerWords, bucketFigureWords, groupedPartOrder, MARK_GAP, MARK_ROW_H, markerPickLabel, foldedCompareWords, modelsIn, partBands, partTwinWords, placeMarkers,
-  type PlacedMarker, ratioScale, READINGS, readingDef, runsOf, shapePath, slotAtX, slotX, stackTops, valuesOnAxis, yScale,
+  absentSummary, absentWhy, allAbsent, axisOf, clipBuckets, COMPARE_NOTE, compareWords, coverFrom, dayGrainOffered, fmtKChars,
+  type Grain, markerKind, markerWords, bucketFigureWords, changesTitle, groupedPartOrder, keyText, partsTitle, seriesTitle, unnamedText, MARK_GAP, MARK_ROW_H, markerPickLabel, foldedCompareWords, modelsIn, partBands, partTwinWords, placeMarkers,
+  type PlacedMarker, ratioScale, READINGS, readingDef, runsOf, shapePath, slotAtX, slotX, stackTops, valuesOnAxis,
 } from "./agentSeriesPlot.ts";
 
-const PAD_L = 44;
+/** The charts use the whole width; their labels stand on the grid lines. */
 const PAD_R = 8;
-const CHART_H = 110;
+const TOP = 20;
+const CHART_H = 130;
 const ROW_H = MARK_ROW_H;
 
 type Scope = string; // a repo id, or "all"
@@ -73,18 +78,22 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
   const model = picked && models.some((m) => m.model === picked) ? picked : models[0]?.model;
   const { bands: mbands, restSlot } = useMemo(
     () => modelBands(models.map((m) => ({ key: m.model, label: normalizeModel(m.model) ?? m.model }))), [models]);
+  const page = useContext(PageBands);
+  /** The colour the model has on the rest of the page; its own cut only for a model the page has no row for. */
   const hueOf = (id: string): string => {
     const alias = normalizeModel(id) ?? id;
-    const s = mbands.find((b) => b.alias === alias)?.slot ?? restSlot ?? 0;
+    const s = page?.bands.find((b) => b.alias === alias)?.slot ?? mbands.find((b) => b.alias === alias)?.slot ?? restSlot ?? 4;
     return MODEL_SLOT[s] ?? "var(--muted)";
   };
+
+  const hue = model ? hueOf(model) : SERIES;
 
   const series = useMemo(() => {
     const raw: SeriesBucket[] = seriesOf(points, { grain, ...(model ? { model } : {}) });
     return clipBuckets(raw, cover?.from ?? null);
   }, [points, grain, model, cover]);
-  const left = PAD_L;
-  const right = Math.max(left + 40, width - PAD_R);
+  const left = 0;
+  const right = Math.max(40, width);
   const axis = useMemo(() => axisOf(series.map((b) => b.key), grain), [series, grain]);
   const n = axis.keys.length;
 
@@ -102,11 +111,17 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
   const pick = useCallback((b: SeriesBucket) => (reading === "start" ? b.start : reading === "look" ? b.look : reading === "req" ? b.req : reading === "skills" ? b.skills : b.subStart), [reading]);
   const values = useMemo(() => valuesOnAxis(axis, series, pick), [axis, series, pick]);
   const why = absentSummary(series, pick);
-  const y = yScale(values, CHART_H - 16, 8);
+  const id = paintId(useId());
+  /** A scale from 0 to a round top, with the floor, half and top named by `fmt`. */
+  const scale = (peak: number, fmt: (v: number) => string) => {
+    const top = niceTop(peak, false);
+    return { Y: (v: number) => TOP + (CHART_H - TOP) * (1 - v / top), ticks: [0, top / 2, top].map((v) => ({ v, label: fmt(v) })) };
+  };
+  const y = scale(Math.max(0, ...values.filter((v): v is number => v !== null)), fmtCount);
   const parts = useMemo(() => (reading === "start" ? partBands(axis, series, groupedPartOrder(START_PARTS)) : []), [axis, series, reading]);
   const tops = useMemo(() => stackTops(parts, n), [parts, n]);
   const partMax = Math.max(0, ...(tops[tops.length - 1] ?? []).map((t) => t.hi));
-  const py = yScale([partMax], CHART_H - 16, 8);
+  const py = scale(partMax, fmtKChars);
 
   const slotW = n > 0 ? (right - left) / n : 0;
   // The slot under a finger, by x: the chart is the picker (pointerdown, then drag), never a row of
@@ -119,13 +134,18 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
   const readIdx = slot !== null && slot < n ? slot : values.map((v, i) => (v !== null ? i : -1)).filter((i) => i >= 0).pop() ?? null;
   const readBucket = readIdx !== null ? series.find((b) => b.key === axis.keys[readIdx]) : undefined;
   const readout = readIdx === null ? null : readBucket
-    ? `${axis.keys[readIdx]}${grain === "week" ? " (week from)" : ""}: ${
+    ? `${grain === "week" ? "week from " : ""}${keyText(axis.keys[readIdx]!)} · ${
       bucketFigureWords(def, pick(readBucket)) ?? absentWhy(pick(readBucket))}`
-    : `${axis.keys[readIdx]}: no sessions.`;
+    : `${grain === "week" ? "week from " : ""}${keyText(axis.keys[readIdx]!)} · no sessions`;
 
   const partTwin = reading === "start" ? partTwinWords(readBucket, START_PARTS) : null;
   const ticks = n === 0 ? [] : [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i);
   const markH = layout.rows.length * ROW_H;
+  // Each name under its own point; at an edge it leans inward instead of running over.
+  const dayLabels = (at: number) => ticks.map((i) => {
+    const x = slotX(i, n, left, right), lean = x < 30 ? "start" : x > width - 30 ? "end" : "middle";
+    return <text key={i} x={lean === "start" ? 0 : lean === "end" ? width : x} y={at} textAnchor={lean} className="tc-tick">{keyText(axis.keys[i]!)}</text>;
+  });
 
   const reset = () => { setMark(null); setMarkSub(0); setSlot(null); };
   const chips = (
@@ -142,8 +162,8 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
 
   return (
     <ScopeCard title="Agent readings over time" chips={chips}
-      caption={one ? "this repo, its full history" : "every repo on this desktop; memory and skills-listing marks need one repo, since each repo has its own"}>
-      <div className="ctx-box" style={{ paddingTop: 0 }} ref={boxRef} />
+      caption={one ? "This repo, its full history." : "Every repo on this desktop. Memory and skills-listing marks need one repo, since each repo has its own."}>
+      <div className="ts-probe" ref={boxRef} />
       <Empty res={pts} empty={!doc} thing="agent readings">
         {refusal ?? "No conversation logs to read."}
       </Empty>
@@ -152,7 +172,7 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
         {cover?.words && <div className="empty ts-caveat">{cover.words}</div>}
 
         <div className="ts-filter" role="group" aria-label="view">
-          <span className="ts-scope-tag">view</span>
+          <span className="ctx-stackpick-lab">view</span>
           <Button className={view === "time" ? "active" : undefined} onClick={() => { setView("time"); reset(); }}>over time</Button>
           <Button className={view === "model" ? "active" : undefined} onClick={() => { setView("model"); reset(); }}>by model</Button>
         </div>
@@ -162,7 +182,7 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
         </> : <>
 
         <div className="ts-filter" role="group" aria-label="model">
-          <span className="ts-scope-tag">model</span>
+          <span className="ctx-stackpick-lab">model</span>
           {models.map((m) => (
             <Button key={m.model} className={m.model === model ? "active" : undefined}
               onClick={() => { setPicked(m.model); reset(); }}>
@@ -171,11 +191,14 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
             </Button>
           ))}
         </div>
-        {models.length > 1 && <div className="empty ts-caveat">One model at a time: sessions on different models are never pooled, because a model change moves these readings more than an instruction edit does.</div>}
-        {unnamed > 0 && <div className="empty ts-caveat">{unnamed.toLocaleString("en-US")} sessions do not record their model and are left out.</div>}
+        {models.length > 1 && <details className="hint-more ctx-method">
+          <summary>why one model at a time</summary>
+          <p>Sessions on different models are never pooled, because a model change moves these readings more than an instruction edit does.</p>
+        </details>}
+        {unnamed > 0 && <div className="empty ts-caveat">{unnamedText(unnamed)}</div>}
 
         <div className="ts-filter" role="group" aria-label="reading">
-          <span className="ts-scope-tag">reading</span>
+          <span className="ctx-stackpick-lab">reading</span>
           {READINGS.map((r) => (
             <Button key={r.id} className={r.id === reading ? "active" : undefined} onClick={() => { setReading(r.id); reset(); }}>{r.label}</Button>
           ))}
@@ -184,69 +207,79 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
         {n === 0 || why !== null && allAbsent(values) ? (
           <div className="empty ts-caveat">{n === 0 ? "No sessions for this model here." : why} {n > 0 && "Nothing is drawn rather than a zero."}</div>
         ) : width > 0 && <>
-          <div className="section section-head"><span>{def.label}</span></div>
-          <svg className="ctx-chart" width={width} height={CHART_H} viewBox={`0 0 ${width} ${CHART_H}`}
-            role="img" aria-label={`${def.label}, median per ${grain}`} style={{ touchAction: "pan-y" }}
+          <ChartCard title={seriesTitle(def, values, axis.keys, grain)} sub={`Across: ${grain}s. Up: ${def.unit}, ${def.better}.`}>
+          <div className="tc-plot">
+          <svg className="tc-svg" width={width} height={CHART_H + 22} viewBox={`0 0 ${width} ${CHART_H + 22}`}
+            role="img" aria-label={`${def.label}, ${reading === "skills" ? "mean" : "median"} per ${grain}`}
             onPointerDown={scrub} onPointerMove={(e) => { if (e.buttons) scrub(e); }}>
-            {y.ticks.map((v) => (
-              <g key={v}>
-                <line x1={left} x2={right} y1={y.y(v)} y2={y.y(v)} stroke="var(--line)" strokeWidth={1} />
-                <text x={left - 4} y={y.y(v) + 3} textAnchor="end" fontSize={9} fill="var(--muted)">{def.unit === "tokens" ? fmtReading(def, v).replace(" tokens", "") : def.unit === "loads" && v < 1 ? v.toFixed(2) : String(Math.round(v * 10) / 10)}</text>
-              </g>
-            ))}
-            {runsOf(values).map((run, k) => run.length === 1
-              ? <circle key={k} cx={slotX(run[0]!.i, n, left, right)} cy={y.y(run[0]!.v)} r={3} fill={SERIES} />
-              : <path key={k} d={run.map((p, j) => `${j ? "L" : "M"}${slotX(p.i, n, left, right).toFixed(1)} ${y.y(p.v).toFixed(1)}`).join("")} fill="none" stroke={SERIES} strokeWidth={2} strokeLinejoin="round" />)}
-            {readIdx !== null && values[readIdx] !== null && <circle cx={slotX(readIdx, n, left, right)} cy={y.y(values[readIdx]!)} r={4} fill={SERIES} stroke="var(--panel)" strokeWidth={2} />}
-            {readIdx !== null && <line x1={slotX(readIdx, n, left, right)} x2={slotX(readIdx, n, left, right)} y1={8} y2={CHART_H - 8} stroke="var(--accent)" strokeOpacity={0.5} />}
+            <defs><FadeFill id={id} color={hue} /></defs>
+            <GridLines ticks={y.ticks} Y={y.Y} x1={width} />
+            {runsOf(values).map((run, k) => {
+              if (run.length === 1) return <circle key={k} cx={slotX(run[0]!.i, n, left, right)} cy={y.Y(run[0]!.v)} r={3} fill={hue} />;
+              const d = run.map((p, j) => `${j ? "L" : "M"}${slotX(p.i, n, left, right).toFixed(1)} ${y.Y(p.v).toFixed(1)}`).join("");
+              return (
+                <g key={k}>
+                  <path d={`${d}V${CHART_H}H${slotX(run[0]!.i, n, left, right).toFixed(1)}Z`} fill={`url(#${id})`} />
+                  <path d={d} className="tc-line" stroke={hue} />
+                </g>
+              );
+            })}
+            {slot !== null && readIdx !== null && <line x1={slotX(readIdx, n, left, right)} x2={slotX(readIdx, n, left, right)} y1={TOP} y2={CHART_H} className="tc-cross" />}
+            {readIdx !== null && values[readIdx] !== null && <EndDot x={slotX(readIdx, n, left, right)} y={y.Y(values[readIdx]!)} color={hue} w={width} />}
+            <GridLabels ticks={y.ticks} Y={y.Y} />
+            {dayLabels(CHART_H + 16)}
           </svg>
-          {readout && <div className="empty ts-caveat">{readout}</div>}
+          <ChartFoot at={readout} hint="pick a point for its value" zoomed={false} />
+          </div>
+          </ChartCard>
 
-          {reading === "start" && parts.length > 0 && <>
-            <div className="section section-head"><span>What the first request carried</span>
-              {skillsRepo && <Button onClick={() => c.nav.openSkills(skillsRepo, one ? "repo" : "all")}
+          {reading === "start" && parts.length > 0 && (
+          <ChartCard title={partsTitle(parts, readIdx) ?? "What the first request carried"}
+            sub={`Across: ${grain}s. Up: characters in a session’s first request, by part, lower is cheaper.`}
+            actions={skillsRepo && <Button onClick={() => c.nav.openSkills(skillsRepo, one ? "repo" : "all")}
                 title={one ? "Turn this repo's skills and plugins on or off; new sessions only" : "Turn skills and plugins on or off for every repo; new sessions only"}>
                 <Plug size={12} /> skills &amp; plugins →
-              </Button>}
-            </div>
-            <svg className="ctx-chart" width={width} height={CHART_H} viewBox={`0 0 ${width} ${CHART_H}`} role="img" aria-label="start context by part, characters" style={{ touchAction: "pan-y" }}
+              </Button>}>
+            <div className="tc-plot">
+            <svg className="tc-svg" width={width} height={CHART_H + 22} viewBox={`0 0 ${width} ${CHART_H + 22}`} role="img" aria-label="start context by part, characters"
               onPointerDown={scrub} onPointerMove={(e) => { if (e.buttons) scrub(e); }}>
-              {py.ticks.map((v) => (
-                <g key={v}>
-                  <line x1={left} x2={right} y1={py.y(v)} y2={py.y(v)} stroke="var(--line)" strokeWidth={1} />
-                  <text x={left - 4} y={py.y(v) + 3} textAnchor="end" fontSize={9} fill="var(--muted)">{fmtKChars(v)}</text>
-                </g>
-              ))}
-              {readIdx !== null && <line x1={slotX(readIdx, n, left, right)} x2={slotX(readIdx, n, left, right)} y1={8} y2={CHART_H - 8} stroke="var(--accent)" strokeOpacity={0.5} />}
-              {parts.map((b, bi) => b.values.map((v, i) => v === null ? null : (
-                <rect key={`${b.id}${i}`} x={left + i * slotW + 1} width={Math.max(1, slotW - 2)}
-                  y={py.y(tops[bi]![i]!.hi)} height={Math.max(0, py.y(tops[bi]![i]!.lo) - py.y(tops[bi]![i]!.hi))}
-                  fill={b.slot === null ? "var(--muted)" : SLOT[b.slot]} fillOpacity={b.slot === null ? 0.45 : 0.9} stroke="var(--panel)" strokeWidth={0.5} />
-              )))}
+              <GridLines ticks={py.ticks} Y={py.Y} x1={width} />
+              {axis.keys.map((key, i) => {
+                const own = parts.flatMap((b, bi) => (b.values[i] == null ? [] : [{ b, lo: py.Y(tops[bi]![i]!.lo), hi: py.Y(tops[bi]![i]!.hi) }]));
+                const w = Math.max(1, Math.min(22, slotW * 0.72)), x = slotX(i, n, left, right) - w / 2;
+                return (
+                  <g key={key} fillOpacity={slot !== null && slot !== i ? 0.4 : 1}>
+                    {own.map(({ b, lo, hi }, k) => {
+                      const h = Math.max(0.75, lo - hi - (k ? seam(lo - hi) : 0)), fill = b.slot === null ? "var(--muted)" : SLOT[b.slot];
+                      return k === own.length - 1 ? <path key={b.id} d={columnPath(x, hi, w, h)} fill={fill} /> : <rect key={b.id} x={x} y={hi} width={w} height={h} fill={fill} />;
+                    })}
+                  </g>
+                );
+              })}
+              <GridLabels ticks={py.ticks} Y={py.Y} />
+              {dayLabels(CHART_H + 16)}
             </svg>
-            <div className="empty ts-caveat">
-              Measured on each session's first request: characters per part (median of the sessions that measured it, each part on its own), in the order the request carries them.
-              {" "}The grey band folds the smaller parts into one; the line below names every part for the {grain} you touch.
+            <ChartLegend entries={parts.map((b) => ({
+              key: b.id, label: b.label, color: b.slot === null ? "var(--muted)" : SLOT[b.slot] ?? "var(--muted)",
+              value: readIdx !== null && b.values[readIdx] != null ? fmtKChars(b.values[readIdx]!) : undefined,
+            }))} />
             </div>
-            {partTwin && <div className="empty ts-caveat">{partTwin}</div>}
-            <div className="ts-filter" aria-label="parts legend">
-              {parts.map((b) => (
-                <span key={b.id} className="ts-scope-tag">
-                  <span aria-hidden="true" style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, marginRight: 4, background: b.slot === null ? "var(--muted)" : SLOT[b.slot], opacity: b.slot === null ? 0.45 : 1 }} />
-                  {b.label}{b.members ? ` (${b.members.join(", ")})` : ""}
-                </span>
-              ))}
-            </div>
-          </>}
+            {partTwin && <details className="hint-more ctx-method">
+              <summary>every part{readIdx !== null ? `, ${grain === "week" ? "week from " : ""}${keyText(axis.keys[readIdx]!)}` : ""}</summary>
+              <p>{partTwin}</p>
+              <p>The median of the sessions that measured each part on their first request. The grey part of a column folds the smaller ones.</p>
+            </details>}
+          </ChartCard>
+          )}
 
           {/* What changed: one row per kind, a shape AND its word; a tap reads the before and after. */}
-          <div className="section section-head"><span>What changed</span></div>
+          <ChartCard title={layout.placed.length > 0 ? changesTitle(markers.length - layout.outside) : "What changed"} sub={layout.placed.length > 0 ? `One shape per change, on the same ${grain}s. Pick one to compare the days before and after it.` : undefined}>
           {layout.placed.length > 0 ? (
-            <svg className="ctx-chart" width={width} height={markH + 22} viewBox={`0 0 ${width} ${markH + 22}`} role="group" aria-label="changes on the same axis">
+            <svg className="tc-svg" width={width} height={markH + 22} viewBox={`0 0 ${width} ${markH + 22}`} role="group" aria-label="changes on the same axis">
               {layout.rows.map((k, row) => (
                 <g key={k}>
-                  <line x1={left} x2={right} y1={row * ROW_H + ROW_H / 2} y2={row * ROW_H + ROW_H / 2} stroke="var(--line)" strokeDasharray="2 3" />
-                  <text x={left - 4} y={row * ROW_H + ROW_H / 2 + 3} textAnchor="end" fontSize={8} fill="var(--muted)">{markerKind(k).word.split(" ")[0]}</text>
+                  <line x1={left} x2={right} y1={row * ROW_H + ROW_H / 2} y2={row * ROW_H + ROW_H / 2} className="tc-grid" />
+                  <text x={0} y={row * ROW_H + 13} className="tc-tick">{markerKind(k).word}</text>
                 </g>
               ))}
               {layout.placed.map((p) => {
@@ -263,29 +296,18 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
                   </g>
                 );
               })}
-              {ticks.map((i) => (
-                <text key={i} x={slotX(i, n, left, right)} y={markH + 14} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} fontSize={9} fill="var(--muted)">{axis.keys[i]}</text>
-              ))}
+              {dayLabels(markH + 14)}
             </svg>
           ) : <div className="empty ts-caveat">No changes are known in these days{one ? "." : "; instruction changes are read per repo, so pick one."}</div>}
-          {layout.placed.length > 0 && (
-            <div className="ts-filter" aria-label="marker legend">
-              {MARKER_KINDS.filter((k) => layout.rows.includes(k.kind)).map((k) => (
-                <span key={k.kind} className="ts-scope-tag">
-                  <svg width={12} height={12} aria-hidden="true"><path d={shapePath(k.shape, 6, 6, 4.5)} fill="var(--fg)" fillOpacity={0.8} /></svg> {k.word}
-                </span>
-              ))}
-            </div>
-          )}
           {layout.outside > 0 && <div className="empty ts-caveat">{layout.outside} more changes fall on days outside this axis.</div>}
           {one && mk.data && mk.data.ok && mk.data.absent.map((a) => <div key={a} className="empty ts-caveat">{a}</div>)}
           {one && mk.data && !mk.data.ok && <div className="empty ts-caveat">Changes could not be read: {mk.data.error}</div>}
 
-          {sel && cmp && <div className="ctx-box" aria-live="polite">
+          {sel && cmp && <div aria-live="polite">
             <div className="empty ts-caveat">{markerWords(sel)}</div>
             {sel.markers.length > 1 && (
               <div className="ts-filter" role="group" aria-label="changes in this mark">
-                <span className="ts-scope-tag">compare around</span>
+                <span className="ctx-stackpick-lab">compare around</span>
                 {sel.markers.map((m, i) => (
                   <Button key={`${m.t}:${m.label}`} className={at === m ? "active" : undefined} onClick={() => setMarkSub(i)}>{markerPickLabel(m)}</Button>
                 ))}
@@ -301,7 +323,7 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
                   <g transform={`translate(${PAD_R} 0)`}>
                     <rect x={s.band[0]} y={6} width={Math.max(1, s.band[1] - s.band[0])} height={14} fill="var(--fg)" fillOpacity={0.1} stroke="var(--line)" />
                     <line x1={s.one} x2={s.one} y1={3} y2={23} stroke="var(--muted)" strokeDasharray="2 2" />
-                    <circle cx={s.ratio} cy={13} r={4.5} fill="var(--fg)" stroke="var(--panel)" strokeWidth={1.5} />
+                    <circle cx={s.ratio} cy={13} r={4.5} fill="var(--fg)" stroke="var(--bg)" strokeWidth={1.5} />
                     {s.ticks.map((t, i) => <text key={i} x={t.x} y={32} fontSize={9} fill="var(--muted)" textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}>×{t.r}</text>)}
                   </g>
                 </svg>
@@ -309,6 +331,7 @@ export function AgentSeriesCard({ online }: { online: boolean }) {
             })()}
             <div className="empty ts-caveat">The shaded span is the ratios whole days shuffled between the two sides produce; the dot is the measured ratio. {COMPARE_NOTE}</div>
           </div>}
+          </ChartCard>
 
           <div className="empty ts-caveat">
             {agentSourceText()} {reading === "skills" ? "Mean, and the share that loaded at least one," : "Median"} per {grain} over {def.over}. A {grain} with fewer than five of them draws no point, and tapping it says how many there were.{reading === "skills" ? ` ${SKILLS_RULE_TEXT}` : ""}

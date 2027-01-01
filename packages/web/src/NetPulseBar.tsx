@@ -120,7 +120,7 @@ function Spark({ samples, ceiling }: { samples: readonly PulseSample[]; ceiling:
     .filter((d): d is { i: number; ms: number } => d != null);
 
   return (
-    <svg className="np-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+    <svg className="np-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       {shown.map((s, i) => (s.ms == null ? (
         <rect key={`m${i}`} x={Math.max(0, x(i) - step / 2)} y={0} width={Math.max(1.5, step)} height={H} className="np-miss" />
       ) : null))}
@@ -245,7 +245,7 @@ function Saved({ outstanding, ever, stuck }: { outstanding: number; ever: boolea
   if (outstanding > 0) {
     return (
       <span className="np-unsaved" role="button" data-hint="net.pulse.saved"
-        title={`${outstanding} thing${outstanding > 1 ? "s" : ""} written here that the desktop does not have yet — queued sends and settings still to push. They go as soon as the link allows. Tap for what is outstanding`}
+        title={`${outstanding} thing${outstanding > 1 ? "s" : ""} written here that the desktop does not have yet — messages and settings not sent yet. They go as soon as the link allows. Tap for what is outstanding`}
         onClick={(e) => openHealth("sends", e)}>
         <CloudUpload size={10} aria-hidden="true" /> {outstanding}<span className="np-sv-t">&nbsp;not sent</span>
       </span>

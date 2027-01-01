@@ -11,7 +11,7 @@ import { openSkillsFor } from "../../skillsDoor";
 import { ContextSheet } from "./ContextSheet";
 import { openSessionBudget } from "../../sessionBudgetDoor";
 import { openCompactSettings } from "../../compactSettingsDoor";
-import { REPLAN_NOTE, budgetLine } from "./logic";
+import { REPLAN_NOTE, budgetLine, openLine } from "./logic";
 import { closeContext, compactSubject, explainCostOf, freshFromContext, openSetupFromContext, openTokensFromContext, replanKey, replanSubject } from "./actions";
 
 export function ContextEntrySheet({ subject }: { subject: SessionInfo }) {
@@ -29,6 +29,7 @@ export function ContextEntrySheet({ subject }: { subject: SessionInfo }) {
   // The ONE line (tokens) the chip, the toast, this sheet and the host's push share.
   const warnTok = agentWindowWarnSetting(usePref("agentWindowWarn"));
   return <ContextSheet sessionId={subject.id} title={title}
+    openLine={openLine(subject, core.world.weekUsdPerPct)}
     online={core.conn.status === "open"}
     // Gated on the SERIES, not on the live gauge — the two came apart the
     // moment a backend turned up that prints nothing on its screen and

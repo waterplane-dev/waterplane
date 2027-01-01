@@ -18,7 +18,7 @@ import {
 } from "../../outbox";
 import { adoptedSession } from "./adoptions.ts";
 import { keepUploadBytes } from "../../attachments";
-import { idbDel, idbGet, idbSet } from "../../idb";
+import { uploadBytes } from "./uploadBytes.ts";
 import { noteAckTimeout, noteSendExpired, rttP95, syncSnapshot } from "../../link";
 import { showToast } from "../../toast";
 import { api } from "../../api";
@@ -67,7 +67,7 @@ export function sendFns(c: QueueCtx): SendFns {
    */
   async function retainUploadBytes(e: OutboxEntry, drop = true): Promise<void> {
     if (e.mode !== "upload") return;
-    const blob = e.upload ? await idbGet<Blob>("uploads", e.ackId) : null;
+    const blob = e.upload ? await uploadBytes.read(e.ackId) : null;
     if (blob && e.upload) await keepUploadBytes(e.upload.relPath, blob);
     // `drop: false` for a row that is merely FAILED. The row is still there and
     // `retryFailedQueued` may revive it under the same ackId, which flushes from
@@ -75,7 +75,7 @@ export function sendFns(c: QueueCtx): SendFns {
     // bytes and fail it on the first attempt, with the only copy somewhere the
     // flusher does not look. Two copies for as long as a dead row lives, bounded
     // by KEEP_CAP; the revival paths drop the kept one.
-    if (drop) await idbDel("uploads", e.ackId);
+    if (drop) await uploadBytes.drop(e.ackId);
   }
 
   /** How long this entry's receipt may take before we put it back in the
@@ -206,7 +206,7 @@ export function sendFns(c: QueueCtx): SendFns {
     // the page has taken it back — the claim's receipts and written rows decide what is still
     // to send. Never held without a relay owner, so a browser flushes exactly as before.
     if (relayHeld()) {
-      flushIdleReason.current = "taking the queue back from the background link";
+      flushIdleReason.current = "taking your messages back from the background link";
       return 0;
     }
     if (connRef.current.status !== "open") {
@@ -305,7 +305,7 @@ export function sendFns(c: QueueCtx): SendFns {
 
   /** The sentence for a flush that sent nothing, for the taps that have to say
    *  something. Falls back only when the queue is genuinely empty. */
-  function idleReason(fallback = "nothing queued"): string {
+  function idleReason(fallback = "nothing to send"): string {
     return flushIdleReason.current ?? fallback;
   }
 
@@ -344,8 +344,8 @@ export function sendFns(c: QueueCtx): SendFns {
     return uploadRefusalText(outboxRef.current, text, deadUploadReason);
   }
 
-  function guardUploadRefs(text: string, lane: string): boolean {
-    const said = uploadRefusal(text);
+  function guardUploadRefs(text: string, lane: string, rescued = false): boolean {
+    const said = rescued ? null : uploadRefusal(text); // rescued words go in as they are: refused, they would have no screen left to stand on
     if (said) { showToast(said); return false; }
     const next = adoptReferencedUploads(outboxRef.current, text, lane);
     if (next.some((e, i) => e !== outboxRef.current[i])) writeOutbox(next);
@@ -494,7 +494,7 @@ export function sendFns(c: QueueCtx): SendFns {
    * predicted, because the text has to exist before the upload does — plus the
    * ackId of the queue entry holding the bytes, so the caller can drop it again
    * ("cancel uploads"). Null means the bytes couldn't be persisted (IndexedDB
-   * unavailable), and the caller must not pretend the image is on its way.
+   * unavailable or full, and the desktop not reachable), and the caller must not pretend the image is on its way.
    *
    * `lane` is what enforces the order: the same lane as the prompt that names
    * the path, so the file is on disk before the agent is told to look at it.
@@ -503,11 +503,9 @@ export function sendFns(c: QueueCtx): SendFns {
     lane = laneFor(lane, cwd);
     const ackId = newAckId();
     const { name, relPath } = plannedInboxPath(filename);
-    await idbSet("uploads", ackId, blob);
-    // Read it back before promising anything: idbSet is best-effort by design
-    // (private mode resolves every op to a no-op), and an entry whose bytes were
-    // never stored would fail on the first flush with the image already gone.
-    if (!(await idbGet<Blob>("uploads", ackId))) return null;
+    // Nothing is promised for bytes that are kept nowhere. A full phone still
+    // sends while the desktop is reachable (`uploadBytes.ts`).
+    if (!(await uploadBytes.park(ackId, blob, connRef.current.status === "open"))) return null;
     // Always released (`uploadRow` says why).
     addOutbox(uploadRow({ ackId, lane, cwd, repoId, name, relPath, size: blob.size, type: blob.type, now: Date.now() }));
     flushOutbox();
@@ -546,7 +544,7 @@ export function sendFns(c: QueueCtx): SendFns {
     };
     armStall();
     try {
-      const blob = await idbGet<Blob>("uploads", e.ackId);
+      const blob = await uploadBytes.read(e.ackId);
       // The bytes are the one thing that can't be recovered — a retry would
       // upload nothing, so this fails for good rather than looping.
       if (!blob) { failOutbox(e.ackId, "the file's bytes are no longer on this device"); return; }
@@ -567,7 +565,7 @@ export function sendFns(c: QueueCtx): SendFns {
       // the tunnel has a chance to drop (fileMtime.ts).
       rememberMtime(meta.repoId, actual, savedFirst.mtime);
       noteUploadRate(meta.size, Date.now() - t0);
-      void idbDel("uploads", e.ackId);
+      void uploadBytes.drop(e.ackId);
       // The name was minted to be collision-proof, but the host still owns
       // `ensureUnique` — if it renamed the file anyway, every queued prompt that
       // was written against the prediction has to follow it, or the agent is
@@ -648,7 +646,7 @@ export function sendFns(c: QueueCtx): SendFns {
   function queueBacklog(opts: QueueBacklogOpts) { // the chain's shape is documented on the type
     // null = refused (it names an image that will never arrive); the caller
     // must leave the text where it is rather than reporting a queued item.
-    if (!guardUploadRefs(opts.text, opts.targetSessionId ?? opts.repoDir)) return null;
+    if (!guardUploadRefs(opts.text, opts.targetSessionId ?? opts.repoDir, !!opts.rescued)) return null;
     const ackId = opts.ackId ?? newAckId();
     const offline = connRef.current.status !== "open";
     addOutbox(backlogRow(opts, ackId, offline, Date.now()));

@@ -39,6 +39,11 @@ desktop's disk and lets you delete what can safely be regenerated. `host/index.m
    data; volumes are never touched either. Docker not running is a note, not a row. The
    containment check does not apply (no path), so the delete re-asks `docker system df` and
    prunes only while the row still exists.
+   **Simulators** (Mac, one row each, only when Xcode's simulator folder exists): every shut-down
+   one over 100 MB from `xcrun simctl list devices -j`, sized by `du`, emptied by
+   `xcrun simctl erase <udid>` — the simulator and its id stay, so scripts that name it keep
+   working. Its app data does not rebuild itself, so the row is `alone`: **clean all** leaves it
+   out, on the phone and on the host. A running one is a note, not a row.
 3. **AI models** — each `~/.cache/huggingface/hub/models--*` (shown as `org/name`) and each
    `ollama list` tag, a delete each. Tags sharing an ID say so: one copy on disk, deleting one frees
    nothing until the others go too.
@@ -89,7 +94,7 @@ and only the Linux side is listed.
   name as well); the result says the Windows drive was not searched, because a `find` over `/mnt/c`
   from WSL is too slow to finish in its time bound.
 
-Spends nothing. Everything is `du -skx`, `find`, `git check-ignore`, `ollama list|rm`, `docker system df` / `docker image|builder prune` (and on wsl
+Spends nothing. Everything is `du -skx`, `find`, `git check-ignore`, `ollama list|rm`, `docker system df` / `docker image|builder prune`, `simctl list|erase` (and on wsl
 `powershell.exe`) by `execFile`/`spawn` — no shell, a time bound each, nothing on the event loop. No poller: a scan runs
 when the sheet opens (unless one finished in the last 2 minutes) or on the refresh button, and the
 last result is kept in the host's memory with its time, which the sheet prints.
@@ -153,7 +158,8 @@ on three Windows caches each hit its 120 s bound. So:
    swapped in since the scan, refuses;
 4. then `fs.rm(recursive)` — or, for ollama, `ollama rm <name>` with the name re-taken from a fresh
    `ollama list` and passed as one argv element; for Docker, the two prunes above, only while a
-   fresh `docker system df` still shows something to reclaim.
+   fresh `docker system df` still shows something to reclaim; for a simulator, `simctl erase` with
+   the id re-taken from a fresh list that still says it is shut down.
 
 After a delete that row is re-measured (or dropped) and the free-space header re-read; the sheet
 prints the size the scan measured and how far free space actually rose on the disk the delete

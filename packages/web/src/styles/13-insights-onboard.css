@@ -23,54 +23,24 @@
    The name, the doors and the age line read as ONE block on the sheet's own ground, on the
    charts' 12px gutter: as a footer bar `.sheet-actions` drew a panel band whose bottom edge
    the buttons sat on, and the name and age line stood 2px further in than everything else. */
-.ctx-name { padding: var(--sp-10) var(--sp-12) 0; }
-.ctx-doors { flex-wrap: wrap; padding: var(--sp-8) var(--sp-12) var(--sp-4); background: none; border-top: 0; }
+.ctx-name { padding: var(--sp-10) var(--gutter) 0; }
+.ctx-doors { flex-wrap: wrap; padding: var(--sp-8) var(--gutter) var(--sp-4); background: none; border-top: 0; }
 .ctx-doors ~ .empty-stale { padding: var(--sp-4) var(--sp-12) 0; }
 .ctx-cost .ctx-cost-more { padding: var(--sp-8) 0 0; }
 /* The budget card, folded (ContextSheet `budgetCard`): the head is the summary, a 44px tap row
    with a chevron that turns when open. */
-.ctx-budget-fold { padding-top: 0; padding-bottom: 0; }
+.ctx-budget-fold { margin-left: var(--gutter); margin-right: var(--gutter); padding-top: 0; padding-bottom: 0; }
 .ctx-budget-fold > summary { cursor: pointer; list-style: none; min-height: 44px; }
 .ctx-budget-fold > summary::-webkit-details-marker { display: none; }
 .ctx-budget-fold[open] { padding-bottom: var(--sp-10); }
 .ctx-budget-chev { margin-left: auto; flex: none; transition: transform .15s; }
 .ctx-budget-fold[open] > summary > .ctx-budget-chev { transform: rotate(90deg); }
 
-/* ── The all-sessions screen's boxes (TokenInsights.tsx) ──────────────────────
-   A filter is the HEAD of the box it filters, and everything it changes is
-   inside the border: which data a chip moves is read off the edge of the box,
-   not off the order of the screen. The two switches that reach everything are
-   pinned above all of it. */
+/* ── The all-sessions screen (its groups of charts: 11-token-stats.css, `section.ts-scope`) ── */
 .ts-global {
   position: sticky; top: 0; z-index: 3; background: var(--bg);
   padding: var(--sp-2) 0 var(--sp-8); border-bottom: 1px solid var(--line);
 }
-.ts-scope {
-  margin: var(--sp-14) var(--sp-10) var(--sp-6); border: 1px solid var(--accent-edge); border-radius: var(--r-12);
-  background: var(--panel); overflow: hidden;
-}
-.ts-scope-head {
-  padding: var(--sp-10) var(--sp-12) var(--sp-10); background: var(--accent-tint);
-  border-bottom: 1px solid var(--accent-edge);
-}
-.ts-scope-title {
-  font-size: calc(var(--fs-13) * var(--ui-font, 1)); font-weight: var(--fw-bold); letter-spacing: .05em;
-  text-transform: uppercase; color: var(--fg); margin-bottom: var(--sp-6);
-}
-.ts-scope-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
-.ts-scope-caption { margin-top: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); color: var(--muted); }
-.ts-scope-body { padding-bottom: var(--sp-8); }
-.ts-scope-body .ctx-box { padding-left: var(--sp-10); padding-right: var(--sp-10); }
-/* The scope, repeated in each section's own head, in the box's accent — so a
-   chart met in the middle of a scroll still says what span it draws. */
-.ts-scope-tag {
-  display: inline-block; margin-left: var(--sp-6); padding: 1px var(--sp-6); border-radius: var(--r-pill);
-  font-size: calc(var(--fs-11) * var(--ui-font, 1)); letter-spacing: 0; text-transform: none;
-  color: var(--accent); background: var(--accent-tint); border: 1px solid var(--accent-edge);
-  vertical-align: 1px;
-}
-.ts-scope-tag-muted { color: var(--muted); background: transparent; border-color: var(--line); }
-
 .ts-insights {
   margin: var(--sp-12) var(--sp-10) var(--sp-4); padding: var(--sp-10) var(--sp-12); border-radius: var(--r-12);
   border: 1px solid var(--line); background: var(--well);
@@ -95,7 +65,6 @@
 /* "Where the week went" (WeekCard.tsx). The chart box is measured (`useBoxWidth`), so it carries
    the side gutter and nothing else. A row head is the tap target that lists its sessions — the
    chevron says it opens, and the sessions sit indented under it so they read as its parts. */
-.ts-week-chart { padding: var(--sp-6) var(--sp-12) 0; min-height: 1px; }
 .ts-week-filter { padding-top: var(--sp-8); padding-bottom: var(--sp-2); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--fg); }
 .ts-week-filter .key { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .ts-week-rowhead { cursor: pointer; }
@@ -255,8 +224,7 @@
 
 /* Cost per request (`PerRequestSection.tsx`): the legend under the chart, and the
    per-repo table — a row is a BUTTON (it draws that repo's line), lit `.on`. */
-.ts-perreq-legend { display: flex; gap: var(--sp-14); padding: var(--sp-4) var(--sp-12) 0; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
-.ts-perreq-legend i { display: inline-block; width: 12px; height: 3px; border-radius: var(--r-2); margin-right: var(--sp-6); vertical-align: middle; }
+.ts-barsub { margin-top: var(--sp-4); color: var(--muted); font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-variant-numeric: tabular-nums; }
 .ts-perreq { display: flex; flex-direction: column; padding: var(--sp-4) 0; }
 .ts-perreq-row {
   display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: var(--sp-6); align-items: baseline;
@@ -527,7 +495,7 @@ button.onb-card-head { width: 100%; background: none; border: 0; padding: 0; tex
 .ts-dollars-why { padding: var(--sp-6) var(--sp-14) 0; font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
 .ts-dollars-why > summary svg { vertical-align: -2px; margin-right: var(--sp-2); }
 
-/* The schedule sheet's week bar (`ScheduleWeekBar.tsx`). Positions are
+/* The Backlog's week bar (`ScheduleWeekBar.tsx`). Positions are
    percentages of the bar, so it is exactly as wide as the phone at any font
    scale; pins are 18px and stay inside the bar by a half-pin inset. */
 .swb { margin: var(--sp-8) var(--gutter) var(--sp-4); padding: var(--sp-10) var(--sp-12) var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-12); background: var(--panel); }
@@ -599,7 +567,7 @@ button.onb-card-head { width: 100%; background: none; border: 0; padding: 0; tex
 .wn-head > .row-title { flex: 1; min-width: 0; white-space: normal; }
 .wn-state { flex: 0 1 auto; max-width: 45%; text-align: right; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); font-weight: var(--fw-semibold); }
 .wn-row > .row-sub { line-height: var(--lh-14); }
-.wn-acts { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.wn-acts { display: flex; flex-wrap: wrap; gap: var(--sp-6); } /* at 360 px the Pad card's "ok" stays on the row with its two repos */
 
 /* The large-subagent line: its label above, the four chips in one even row (one row at 360 px). */
 .agent-warn .agent-warn-row { display: flex; flex-direction: column; gap: var(--sp-6); padding: var(--sp-4) 0 0; }

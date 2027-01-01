@@ -64,12 +64,6 @@ import {
   ASSESS_QUIET_MS,
   LEAVE_WORDS,
   NEW_ITEM_WORDS,
-  ASSESS_NOTE_OFFERED,
-  NOTE_ITEM_WORDS,
-  assessNoteItemNote,
-  assessNotesFiledWords,
-  assessFiledSplit,
-  assessFiledWords,
 } from "./assessRows.ts";
 // The sheet decides whether a row names a picture with the SAME reader the
 // thumbnail strip resolves it with — one question, one answer.
@@ -246,93 +240,26 @@ test("a merge naming an id this device has no words for says which", () => {
 
 test("accepting says why it would do nothing, rather than doing nothing", () => {
   // `applyAssessment`'s rules, said out loud.
-  assert.match(assessAcceptBlocker("unclear", "intent"), /did not decide about this one/);
-  assert.match(assessAcceptBlocker("merged", "intent"), /one decision about all of its items/);
-  assert.equal(assessAcceptBlocker("wanted", "intent"), null);
-  assert.equal(assessAcceptBlocker("done", "intent"), null);
+  assert.match(assessAcceptBlocker("unclear"), /did not decide about this one/);
+  assert.match(assessAcceptBlocker("merged"), /one decision about all of its items/);
+  assert.equal(assessAcceptBlocker("wanted"), null);
+  assert.equal(assessAcceptBlocker("done"), null);
 });
 
-test("words this phone does not have are refused before anything about the store", () => {
-  // `source` on such a row is `assessGroups`'s fallback and not a fact — there
-  // is no item to read it off — so the missing sentence outranks every other.
+test("words this phone does not have are refused before anything about the verdict", () => {
+  // No item to read anything off, so the missing sentence outranks every other.
   for (const v of ["done", "obsolete", "superseded", "wanted", "unclear", "merged"]) {
-    assert.equal(assessAcceptBlocker(v, "intent", true), ASSESS_MISSING_BLOCKED, `${v} with no words`);
+    assert.equal(assessAcceptBlocker(v, true), ASSESS_MISSING_BLOCKED, `${v} with no words`);
   }
-  assert.equal(assessAcceptBlocker("done", "note", true), ASSESS_MISSING_BLOCKED, "before the pad's own sentence");
-  assert.equal(assessAcceptBlocker("done", "intent", false), null, "and a row we DO hold is untouched by it");
-});
-
-test("a pad note is refused whatever the verdict — the host never edits the pad", () => {
-  // `applyProposal`: `if (d.source === "note") { notes++; continue; }`. An
-  // accept offered here is a tick that vanishes, which is a decision taken and
-  // thrown away.
-  for (const v of ["done", "obsolete", "superseded", "wanted"]) {
-    assert.match(assessAcceptBlocker(v, "note"), /never edit/, `${v} on a note`);
-  }
-  assert.match(assessAcceptBlocker("done", "note"), /delete it on the pad/, "and where the tap that finishes it is");
-  assert.equal(assessAcceptBlocker("done", "intent"), null, "a backlog item is still acceptable");
-});
-
-test("a note the run still WANTS points at the offer instead of closing the row", () => {
-  // `cleanAssessment` synthesises an offer in `proposal.news` from the note's
-  // own text, so this is the one note verdict with somewhere to go. Still a
-  // refusal — accepting HERE does nothing — but it now says where the tick is.
-  assert.equal(assessAcceptBlocker("wanted", "note"), ASSESS_NOTE_OFFERED);
-  assert.match(ASSESS_NOTE_OFFERED, /offered below/);
-  assert.match(ASSESS_NOTE_OFFERED, /in its own words/);
-  assert.match(ASSESS_NOTE_OFFERED, /never edited by this app/, "the pad promise survives the new branch");
-  // Every other verdict on a note is untouched by it.
-  for (const v of ["done", "obsolete", "superseded", "unclear"]) {
-    assert.notEqual(assessAcceptBlocker(v, "note"), ASSESS_NOTE_OFFERED, `${v} is not offered`);
-  }
-  // And a MISSING row still outranks it: there is no offer for words this run's
-  // own record does not hold.
-  assert.equal(assessAcceptBlocker("wanted", "note", true), ASSESS_MISSING_BLOCKED);
-});
-
-test("an offer is worded as the person's words, never as the run's", () => {
-  // Two cards can sit side by side, one holding words a model wrote and one
-  // holding words the user wrote. If they read the same, the whole point of
-  // copying the note verbatim is lost.
-  assert.equal(NOTE_ITEM_WORDS.label, "file it");
-  assert.equal(NOTE_ITEM_WORDS.picked, "will be filed");
-  assert.notEqual(NOTE_ITEM_WORDS.label, NEW_ITEM_WORDS.label);
-  assert.notEqual(NOTE_ITEM_WORDS.picked, NEW_ITEM_WORDS.picked);
-  // FUTURE tense, this file's rule: `Apply` is the only thing that acts.
-  assert.match(NOTE_ITEM_WORDS.picked, /^will be /);
-  // What the tap does, and how to change your mind — both titles present, and
-  // the first says the pad half out loud.
-  assert.match(NOTE_ITEM_WORDS.title, /Apply/);
-  assert.match(NOTE_ITEM_WORDS.title, /off the pad/);
-  assert.match(NOTE_ITEM_WORDS.pickedTitle, /change your mind/);
-});
-
-test("the offer's effect line promises the pad clear as a SEQUENCE, not a simultaneity", () => {
-  const note = assessNoteItemNote("myapp");
-  assert.match(note, /word for word/, "verbatim is the guarantee");
-  assert.match(note, /backlog item in myapp/);
-  // "once the desktop has it" — the host never touches the pad, so the clear
-  // rides on the receipt. A sentence claiming both happen together would be a
-  // promise a dead socket breaks.
-  assert.match(note, /once the desktop has it/);
-  assert.notEqual(note, assessNewItemNote("myapp"));
-});
-
-test("the receipt for a filed note says both halves, singular and plural apart", () => {
-  assert.equal(assessNotesFiledWords(1), "your note is on the backlog and off the pad");
-  assert.equal(assessNotesFiledWords(3), "3 notes are on the backlog and off the pad");
-  for (const n of [1, 2, 3]) {
-    assert.match(assessNotesFiledWords(n), /on the backlog/, "the row landed");
-    assert.match(assessNotesFiledWords(n), /off the pad/, "and the words are not in two places");
-  }
+  assert.equal(assessAcceptBlocker("done", false), null, "and a row we DO hold is untouched by it");
 });
 
 test("a strip's acceptable count is what a bulk accept would actually cover", () => {
   const gs = assessGroups(
     proposal({ rows: [row("a", "wanted"), row("b", "wanted"), row("c", "unclear")] }),
-    [item("a"), item("b", { source: "note" }), item("c")],
+    [item("a"), item("c")],
   );
-  assert.equal(groupOf(gs, "wanted").acceptable, 1, "the pad note has no order to be moved to");
+  assert.equal(groupOf(gs, "wanted").acceptable, 1, "a row this device has no words for cannot be accepted");
   assert.equal(groupOf(gs, "unclear").acceptable, 0);
 });
 
@@ -498,30 +425,30 @@ test("a quiet run says HOW quiet, and never that it is stuck", () => {
 // ── What accepting DOES ──────────────────────────────────────────────────────
 
 test("accept names the EFFECT, per verdict — never the verb", () => {
-  const retire = assessAcceptWords("done", "intent");
+  const retire = assessAcceptWords("done");
   assert.equal(retire.label, "retire it");
   assert.match(retire.title, /words are kept/);
   assert.match(retire.effect, /nothing is implemented/, "the confusion this answers is 'will it go and build it?'");
-  assert.equal(assessAcceptWords("obsolete", "intent").label, "retire it");
-  assert.equal(assessAcceptWords("superseded", "intent").label, "retire it");
+  assert.equal(assessAcceptWords("obsolete").label, "retire it");
+  assert.equal(assessAcceptWords("superseded").label, "retire it");
 });
 
 test("a kept item says it takes a position and starts nothing", () => {
-  const w = assessAcceptWords("wanted", "intent");
+  const w = assessAcceptWords("wanted");
   assert.equal(w.label, "keep it");
   assert.match(w.title, /does not run it/);
 });
 
 test("a ticked row is FUTURE tense — Apply is the only thing that has acted", () => {
   for (const v of ["done", "obsolete", "superseded"]) {
-    const w = assessAcceptWords(v, "intent");
+    const w = assessAcceptWords(v);
     assert.equal(w.picked, "will be retired", `${v} ticked`);
     assert.doesNotMatch(w.picked, /accepted/, "past tense on a thing that has not happened is the bug");
   }
-  const kept = assessAcceptWords("wanted", "intent");
+  const kept = assessAcceptWords("wanted");
   assert.equal(kept.picked, "will be kept");
   assert.doesNotMatch(kept.picked, /accepted/);
-  assert.match(assessAcceptWords("done", "intent").pickedTitle, /change your mind/);
+  assert.match(assessAcceptWords("done").pickedTitle, /change your mind/);
 });
 
 test("leaving a row alone is an answer, and the one label that is not a promise", () => {
@@ -587,7 +514,7 @@ test("with the whole strip ticked the same button takes the marks off", () => {
 test("a strip with no acceptable tap has no bulk button at all — never a dead one", () => {
   assert.equal(assessBulkWords(stripOf("merged", []), 0, myapp), null, "a merge is approved on its own card");
   assert.equal(assessBulkWords(stripOf("unclear", [{ id: "a", acceptBlocked: "nothing to accept" }]), 0, myapp), null);
-  assert.equal(assessBulkWords(stripOf("done", [{ id: "a", acceptBlocked: "a pad note" }]), 0, myapp), null, "every row blocked ⇒ nothing to cover");
+  assert.equal(assessBulkWords(stripOf("done", [{ id: "a", acceptBlocked: "a merge member" }]), 0, myapp), null, "every row blocked ⇒ nothing to cover");
 });
 
 // ── The line above the words ─────────────────────────────────────────────────
@@ -602,9 +529,8 @@ test("the row head never shows the 40-char cut of the words as a name", () => {
   assert.equal(assessRowHead(headRow({ text })).name, undefined);
 });
 
-test("the head says which store, and prints an id only where it is the only handle", () => {
+test("the head prints an id only where it is the only handle", () => {
   assert.equal(assessRowHead(headRow()).kind, "backlog item");
-  assert.equal(assessRowHead(headRow({ source: "note" })).kind, "pad note");
   assert.equal(assessRowHead(headRow()).id, undefined, "an id over a sentence is a database key over words");
   assert.equal(assessRowHead(headRow({ missing: true, text: "" })).id, "i1", "with no words, the id is all there is");
 });
@@ -633,13 +559,6 @@ test("the head is titled by the run, and SAYS the title is the run's", () => {
   // inventing a claim in the one place its whole job is not to.
   assert.equal(assessRowHead(headRow({ category: "bug" })).category, "bug");
   assert.equal(bare.category, undefined);
-
-  // **`kind` survives only where there is no headline.** *backlog item* over a
-  // list of backlog items is the weakest thing the head can say; where it is
-  // still the only thing there — an unnamed pad note, whose accept is refused
-  // and whose refusal is about that store — it is still there.
-  assert.equal(assessRowHead(headRow({ source: "note" })).headline, undefined, "an unnamed note keeps its word");
-  assert.equal(assessRowHead(headRow({ source: "note" })).kind, "pad note");
 });
 
 // ── What the screen IS ───────────────────────────────────────────────────────
@@ -695,10 +614,10 @@ test("what the host will not do is not counted", () => {
   const s = assessApplySummary(
     p,
     { rows: ["n", "w", "u", "ghost"], merges: [], news: [] },
-    [item("n", { source: "note" }), item("w"), item("u")],
+    [item("n", { context: true }), item("w"), item("u")],
   );
   assert.deepEqual(s, { retire: 0, keep: 0, requeue: 0, post: 0, name: 0 },
-    "a pad note is left alone, a wanted row with no rank has no position to take, unclear decides nothing, and an id this device has no item for is not the host's to touch");
+    "a context row is left alone, a wanted row with no rank has no position to take, unclear decides nothing, and an id this device has no item for is not the host's to touch");
   assert.equal(assessApplyLabel(s, "myapp"), "Apply in myapp");
 });
 
@@ -757,7 +676,7 @@ test("the position line says what Apply will actually do to the row's place", ()
 });
 
 test("a failed row's accept names the effect it actually has — put it back, not keep it", () => {
-  const w = assessAcceptWords("wanted", "intent", true);
+  const w = assessAcceptWords("wanted", true);
   assert.equal(w.label, "put it back");
   assert.equal(w.picked, "will be put back in the queue");
   assert.doesNotMatch(w.picked, /put back in the queue\./, "future tense, like every other ticked label");
@@ -774,8 +693,8 @@ test("a failed row's accept names the effect it actually has — put it back, no
   assert.match(w.effect, /goes back in the queue/);
   assert.match(w.effect, /nothing is started now/);
   // …and with no failed row on it, the old sentence, unchanged.
-  assert.equal(assessAcceptWords("wanted", "intent", false).label, "keep it");
-  assert.equal(assessAcceptWords("wanted", "intent").label, "keep it", "absent means the row is in the queue already");
+  assert.equal(assessAcceptWords("wanted", false).label, "keep it");
+  assert.equal(assessAcceptWords("wanted").label, "keep it", "absent means the row is in the queue already");
 });
 
 test("a keep that REVIVES asks first, and the dialog names both numbers", () => {
@@ -838,11 +757,11 @@ test("requeue is its own count, disjoint from keep, and the button says it in wo
     assessApplyLabel({ retire: 3, keep: 2, requeue: 1, post: 4, name: 0 }, "myapp"),
     "Apply in myapp — retire 3 · keep 2 in order · put 1 back in the queue · post 4 new",
   );
-  // A pad note and a context row are still nobody's to revive.
+  // A context row is still nobody's to revive.
   const skipped = assessApplySummary(
-    proposal({ rows: [row("note", "wanted"), row("ctx", "wanted")] }),
-    { rows: ["note", "ctx"], merges: [], news: [] },
-    [item("note", { source: "note", state: "failed" }), item("ctx", { context: true, state: "failed" })],
+    proposal({ rows: [row("ctx", "wanted")] }),
+    { rows: ["ctx"], merges: [], news: [] },
+    [item("ctx", { context: true, state: "failed" })],
   );
   assert.equal(skipped.requeue, 0);
 });
@@ -912,16 +831,16 @@ test("the summary counts the rows this apply would TITLE, and the host's own rul
       row("a", "done", { headline: "the flaky upload test" }),
       row("b", "wanted", { rank: 1, category: "bug" }),
       row("c", "wanted", { rank: 2 }),                            // the run said nothing about it
-      row("n", "done", { headline: "a note" }),                   // a pad note: never edited here
+      row("n", "done", { headline: "read only" }),                   // context: read, never decided about
       row("ghost", "done", { headline: "not on this phone" }),    // no item ⇒ not the host's to touch
     ],
   });
-  const items = [item("a"), item("b"), item("c"), item("n", { source: "note" })];
+  const items = [item("a"), item("b"), item("c"), item("n", { context: true })];
   // **Independent of the ticks**: naming is one answer to one question about
   // the whole run, and "I do not agree this is done" is not "do not call it
   // that". Nothing is ticked here and the count is still two.
   const s = assessApplySummary(p, { rows: [], merges: [], news: [] }, items);
-  assert.equal(s.name, 2, "the pad note and the id nobody holds are not the host's to name");
+  assert.equal(s.name, 2, "the context row and the id nobody holds are not the host's to name");
   // …and independent of the SWITCH, so the number means the same thing in both
   // answers. What the switch decides is whether the button says it.
   assert.equal(assessApplyLabel(s, "myapp", { writeNames: false }), "Apply in myapp");
@@ -1120,62 +1039,4 @@ test("the filter bar's label says what the cut IS, and where it came from", () =
   assert.equal(assessCutLabel("myapp"), "everything waiting in myapp, from the assessment");
   assert.match(assessCutLabel("myapp"), /waiting/, "what the cut is");
   assert.match(assessCutLabel("myapp"), /assessment/, "where the reader came from");
-});
-
-// ── Clearing a filed note ────────────────────────────────────────────
-// The other half of a word-loss path, and the half that cannot be seen: the
-// host's apply can post FEWER rows than were ticked (the pending cap, a draft
-// it cannot run) and still answer `ok` with counts. Clearing on `ok` alone
-// tombstoned notes against rows that do not exist — and a tombstone travels, so
-// the other device does not put them back either.
-
-test("only a note the ack PROVES was filed comes off the pad", () => {
-  const split = assessFiledSplit(["a", "b", "c"], ["b"]);
-  assert.deepEqual(split.clear, ["b"], "ticked AND filed");
-  assert.deepEqual(split.stay, ["a", "c"], "ticked and not filed: still the only copy");
-  assert.equal(split.told, true);
-  // An id the host filed that nobody ticked here is none of this screen's
-  // business — the intersection is the rule, not the host's list.
-  assert.deepEqual(assessFiledSplit(["a"], ["a", "z"]).clear, ["a"]);
-});
-
-test("an ack that cannot say (an older desktop) clears NOTHING and says so", () => {
-  const split = assessFiledSplit(["a", "b"], undefined);
-  assert.deepEqual(split.clear, [], "no proof, no delete");
-  assert.deepEqual(split.stay, ["a", "b"]);
-  assert.equal(split.told, false);
-  const said = assessFiledWords(split);
-  assert.match(said, /could not say/, "the silence is reported, never guessed from a count");
-  assert.match(said, /left on the pad/, "and the sentence says WHERE the words are");
-  // Never worded as a failure: an already-applied replay under a fresh ackId
-  // has rows on the backlog and an ack that cannot name them.
-  assert.doesNotMatch(said, /fail|refus|error/i);
-  // The singular is worded apart: this is the sentence that tells somebody
-  // their own words did or did not move.
-  assert.match(assessFiledWords(assessFiledSplit(["a"], undefined)), /your note is left on the pad/);
-});
-
-test("an empty `filed` is an ANSWER — nothing posted — and is not the same sentence", () => {
-  const split = assessFiledSplit(["a", "b"], []);
-  assert.equal(split.told, true, "`[]` is the host telling us it filed none of them");
-  assert.deepEqual(split.clear, []);
-  const said = assessFiledWords(split);
-  assert.match(said, /nothing was filed/);
-  assert.match(said, /still on the pad/);
-  assert.doesNotMatch(said, /could not say/, "it CAN say; it said none");
-});
-
-test("a partial file says both halves, and never calls the rest filed", () => {
-  const said = assessFiledWords(assessFiledSplit(["a", "b", "c"], ["a", "b"]));
-  assert.match(said, /2 notes are on the backlog and off the pad/);
-  assert.match(said, /1 is still on your pad/);
-  assert.match(said, /did not file it/);
-  // The all-landed case keeps the sentence it always had.
-  assert.equal(assessFiledWords(assessFiledSplit(["a"], ["a"])), assessNotesFiledWords(1));
-  assert.equal(assessFiledWords(assessFiledSplit(["a", "b"], ["a", "b"])), assessNotesFiledWords(2));
-});
-
-test("nothing ticked is nothing to say", () => {
-  assert.equal(assessFiledWords(assessFiledSplit([], ["a"])), null);
-  assert.equal(assessFiledWords(assessFiledSplit([], undefined)), null);
 });

@@ -2,19 +2,21 @@
 import { Play } from "lucide-react";
 import { ConfirmButton } from "../Confirm";
 import { track } from "../usage";
-import { pastBudgetConfirm, pastBudgetLabel, pastBudgetNote, retimeHeldWords } from "../sendIntent";
+import { pastBudgetConfirm, pastBudgetLabel, pastBudgetNote, retimeHeldWords, retimeReleases } from "../sendIntent";
 import type { SendSheetModel } from "./useSendSheet";
 import { Hint } from "../kit/Hint";
 
 export function RetimeHint({ m }: { m: SendSheetModel }) {
   const {
-    budgetHeld, onPastBudget,
+    budgetHeld, onPastBudget, intents,
   } = m;
   const retime = m.retime as NonNullable<typeof m.retime>;
+  const held = retimeReleases(retime.ids.filter((id) => intents.find((i) => i.id === id)?.manual).length, retime.ids.length);
   return (
     <Hint>
-      A new <b>when</b> for the {retime.ids.length === 1 ? "row" : `${retime.ids.length} rows`} you ticked — each keeps its own words,
-      where it goes and its place in its list. Only the when changes.
+      A new time for {retime.ids.length === 1 ? "this item. It keeps its" : `these ${retime.ids.length} items. Each keeps its`} words,
+      where it goes and its place in the list.
+      {held && <div style={{ marginTop: 6 }}>{held}</div>}
       {budgetHeld && budgetHeld.ids.length > 0 && (<>
         <div style={{ marginTop: 6 }}>{retimeHeldWords(budgetHeld.note, budgetHeld.resumeAt, budgetHeld.ids.length)}</div>
         {onPastBudget && (

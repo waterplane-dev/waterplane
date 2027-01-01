@@ -27,15 +27,15 @@ test("words are counted by kind; blank drafts and unreadable values count as not
 });
 
 test("the sentence names each kind with its number, and nothing when there is nothing", () => {
-  assert.equal(wordsText({ drafts: 3, notes: 0, queued: 1 }), "3 drafts and 1 queued prompt");
-  assert.equal(wordsText({ drafts: 1, notes: 2, queued: 3 }), "1 draft, 2 pad notes and 3 queued prompts");
+  assert.equal(wordsText({ drafts: 3, notes: 0, queued: 1 }), "3 drafts and 1 prompt not sent yet");
+  assert.equal(wordsText({ drafts: 1, notes: 2, queued: 3 }), "1 draft, 2 pad notes and 3 prompts not sent yet");
   assert.equal(wordsText({ drafts: 0, notes: 1, queued: 0 }), "1 pad note");
   assert.equal(wordsText({ drafts: 0, notes: 0, queued: 0 }), null);
 });
 
 test("the remove question says what STAYS, and where the app goes when it is the host in use", () => {
   assert.deepEqual(removeLines({ drafts: 3, notes: 0, queued: 1 }, false, null),
-    ["3 drafts and 1 queued prompt stay saved on this device; re-add the host to see them."]);
+    ["3 drafts and 1 prompt not sent yet stay saved on this device; re-add the host to see them."]);
   assert.deepEqual(removeLines({ drafts: 1, notes: 0, queued: 0 }, false, null),
     ["1 draft stays saved on this device; re-add the host to see them."]);
   const next = { id: "b", name: "laptop", base: "http://100.64.0.9:8770" };

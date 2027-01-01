@@ -106,6 +106,8 @@ export interface RepoActionDef {
   label(repo: RepoTarget, core: CoreApi): string | null;
   title?(repo: RepoTarget): string;
   run(repo: RepoTarget, core: CoreApi): void;
+  /** Which part of the menu it stands in: "work" beside Build and Backlog; absent = "Set up". */
+  group?: "work";
 }
 
 /** One section on a repo's set-up page: the extension draws it, the page places it. */

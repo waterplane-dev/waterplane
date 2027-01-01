@@ -197,6 +197,8 @@ export function useCornerDrag(covered: boolean, onTap: (wasReset: boolean) => vo
     ? { display: "grid", gridTemplateColumns: `repeat(${cols}, auto)` } : undefined;
   return {
     ref, anchor, host, style,
+    /** Pushed past the edge into a grid: drawn as separate buttons, not one joined row. */
+    folded: cols != null,
     handle: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
   };
 }

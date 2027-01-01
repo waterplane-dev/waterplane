@@ -218,7 +218,7 @@ export function PromptAnswer({ prompt: p, queued, suggestion, onAnswer, ev }: Pr
   );
 }
 
-/** A typed answer's words, cut for the queue sheet's and the toast's label only — the entry carries them whole. */
+/** A typed answer's words, cut for the Backlog's and the toast's label only — the entry carries them whole. */
 const clip = (t: string) => (t.length > 40 ? `${t.slice(0, 39)}…` : t);
 
 /**

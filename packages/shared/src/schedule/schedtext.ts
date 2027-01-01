@@ -1,6 +1,7 @@
 // Cut from schedule.ts (move only): describing a rule
 // The one door stays `./schedule.js`; this slice imports its siblings directly, never the barrel.
 
+import { clockText, datePattern, dayText } from "../datefmt.js";
 import { DAY_LABELS, anchorPeriodId, anchorWindow, type ScheduleRule } from "./schedrule.js";
 import { describeHours } from "./schedzone.js";
 
@@ -70,11 +71,10 @@ export function describeRule(rule: ScheduleRule): string {
   const hours = only ? `, only ${only}` : "";
   if (rule.kind === "once") {
     const at = rule.at ?? 0;
-    const when = new Date(at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    return `once · ${when}${lead}${hours}`;
+    return `once · ${DAY_LABELS[new Date(at).getDay()]} ${dayText(at, datePattern())}, ${clockText(at)}${lead}${hours}`;
   }
   // "once · " prefixes a one-shot `weekly`/`window` rule too, for the SAME
-  // reason it leads the `once`-kind branch above: the schedule sheet's section
+  // reason it leads the `once`-kind branch above: the Backlog's section
   // header is not sticky, so a card scrolled past it must say for itself
   // whether it is standing policy or a thing that happens once.
   const once = rule.oneShot === true ? "once · " : "";
@@ -104,7 +104,7 @@ export function describeRule(rule: ScheduleRule): string {
     return `${once}${off ? fmtOffset(off) : "0m"} before ${w} resets${cond}${hours}`;
   }
   // The KIND, said out loud, for the same reason `once` leads with "once ·":
-  // "Thu · 16:00" reads as a date, and the schedule sheet's card is the one
+  // "Thu · 16:00" reads as a date, and the Backlog's card is the one
   // place that has to distinguish standing policy from a thing that happens once
   // — its section header is not sticky, so a card scrolled past it had nothing
   // on it saying which kind it was. "every day" already did this; the day-list

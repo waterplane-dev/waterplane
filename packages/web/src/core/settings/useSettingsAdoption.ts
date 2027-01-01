@@ -50,8 +50,7 @@ export function useSettingsAdoption(ctx: SettingsAdoptionCtx) {
         case LS.repoColors: adoptRepoColors(); break;
         case LS.dateFormat: adoptDateFmt(); break;
         case LS.diskMarkGb: adoptDiskMark(); break;
-        // The pad's CONTENT is read at sheet-mount time by PadSheet, which
-        // subscribes itself; App needs nothing from it.
+        // The pad key is read by its mover (`usePadMove.ts`); App needs nothing from it.
         // the fanout presets key is read at sheet-mount time by FanoutSheet.
         default: break;
       }

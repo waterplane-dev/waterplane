@@ -21,7 +21,7 @@ export const buildQueueTitle = (name: string): string => `build “${name}”`;
  * the host's first `build.run` frame to come back.
  */
 export function buildQueuedToast(offline: boolean, name: string): string {
-  return offline ? "queued — the build starts when the link is back" : `starting “${name}”…`;
+  return offline ? "not sent yet — the build starts when the link is back" : `starting “${name}”…`;
 }
 
 /** A `build.run` push's receipt sentence (`onBuildRun` shows it with an `Open`): only a run that SETTLED says anything, and

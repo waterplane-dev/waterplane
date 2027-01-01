@@ -60,7 +60,9 @@
    BESIDE the group, its words wrapping in what is left; only with no strip does the body itself
    start below the band (owner 12-13: the band left of the row was empty). */
 .term-wrap[data-lane="top"] .tr > :first-child:not(.tr-body) {
-  box-sizing: border-box; min-height: var(--corner-lane, 0px); padding-right: var(--corner-lane-w, 0px);
+  /* The lane is counted from the box's top, the strip starts below its padding: less that, the group sits in
+     the middle of the strip. */
+  box-sizing: border-box; min-height: calc(var(--corner-lane, 0px) - var(--sp-4)); padding-right: var(--corner-lane-w, 0px);
 }
 /* The status words may wrap at their spaces, never inside a word: with `overflow-wrap: anywhere`
    a busy strip's work line ("Reticulating…", which shrinks first and ellipsises) squeezed
@@ -81,6 +83,9 @@
 }
 .tr-live-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: var(--r-round); background: var(--muted); }
 .tr-live-what { flex: 0 0 auto; }
+/* The shells' line is a door: the whole line is the tap, "see" says so. */
+.tr-live-see { align-self: stretch; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tr-live-see > b { color: var(--accent); font-weight: var(--fw-semibold); margin-left: var(--sp-4); }
 /* The two notes that sit INSIDE a turn rather than in the strip at the top of
    the reader: "sent from this app · the CLI has not started it yet", and "the
    CLI took this into the turn it was already running". Those are SENTENCES, and
@@ -295,6 +300,7 @@
 .tr-table.tr-measure th, .tr-table.tr-measure td { white-space: nowrap; }
 .tr-table th { font-weight: var(--fw-semibold); background: var(--panel); position: sticky; top: 0; }
 .tr-table tr:last-child td { border-bottom: 0; }
+.tr-table .tr-list { margin: 0; padding-left: var(--sp-16); }
 .tr-say a, .tr-you a { color: var(--accent); }
 .tr-say code, .tr-you code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--fs-12) * var(--ui-font, 1)); padding: 1px var(--sp-4); background: var(--raise); border-radius: var(--r-4); }
 .tr-code { margin: var(--sp-8) 0; border: 1px solid var(--line); border-radius: var(--r-8); overflow: hidden; }
@@ -490,29 +496,28 @@
 .repo-group-wait, .head-wait {
   display: inline-flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto;
   font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-semibold); color: var(--ask); min-height: 30px;
-  border: 1px solid var(--ask-edge); border-radius: var(--r-pill); padding: var(--sp-4) var(--sp-10);
+  border: 1px solid transparent; border-radius: var(--r-pill); padding: var(--sp-4) var(--sp-10);
   animation: newact-pulse 1.8s ease-in-out infinite;
 }
 /* `.head-wait` is a <button> now (it opens the questions sheet), so the button
    defaults have to be undone — a UA background and padding would break the pill
    it shares with `.repo-group-wait`, which is still a span. */
-.head-wait { text-transform: none; letter-spacing: 0; background: transparent; cursor: pointer; font-family: inherit; }
+.head-wait { text-transform: none; letter-spacing: 0; cursor: pointer; font-family: inherit; }
 /* Status roll-up chips on the group header (and the section head). Same colours
-   as the row badges they summarise — a header count in a different colour than
-   the rows it stands for reads as a different thing. Quiet by default: only
-   `waiting` pulses, because only `waiting` wants you. */
+   as the row badges they summarise, on the ICON; the words are plain ink on a quiet
+   fill, and only what wants a look (`limit`, `warn`, `bad`, a low score) colours the whole
+   chip: ten coloured outlines on a card pointed at nothing (owner, 2026-12-29). Only `waiting` pulses. */
 .repo-group-stat {
   display: inline-flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto;
   font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-semibold); border-radius: var(--r-pill); padding: var(--sp-4) var(--sp-10);
-  min-height: 30px; border: 1px solid currentColor; opacity: .8;
+  min-height: 30px; border: 1px solid transparent; color: var(--fg);
 }
 .repo-group-stat.limit { color: var(--limit); }
 /* The health index chip: plain ink by default; a CALLED drop takes the warn
    colour, a called rise the calm one (the same --ok the done chip uses). */
-.repo-group-stat.health { color: inherit; }
 .repo-group-stat.health.warn { color: var(--warn); }
 .repo-group-stat.health.severe { color: var(--dead); }
-.repo-group-stat.health.calm { color: var(--ok); }
+.repo-group-stat.health.calm > svg { color: var(--ok); }
 /* Health index section of the readings sheet. */
 .hix { padding-top: var(--sp-4); }
 .hix-bars { padding-top: var(--sp-6); }
@@ -533,46 +538,44 @@
    colour and NOT pulsing: a blocked session is not asking for you, it is telling
    you what it will do by itself — a pulse there is an alarm for a queue that is
    already handling it. */
-.head-wait.limit { color: var(--limit); border-color: var(--limit-edge); animation: none; }
+.head-wait.limit { color: var(--limit); animation: none; }
 /* The one session actually being resumed. A queue you can watch is the whole
    point — with every row looking identical, "one at a time" is a claim rather
    than something visible. */
 .q-card.resuming { box-shadow: inset 3px 0 0 var(--limit); }
-.repo-group-stat.coding { color: var(--accent); }
-.repo-group-stat.done { color: var(--ok); }
-.repo-group-stat.exited { color: var(--muted); opacity: .6; }
+.repo-group-stat.coding > svg { color: var(--accent); }
+.repo-group-stat:is(.done, .exited) > svg { color: var(--muted); }
 /* Starred: the gold of the row's own star button (.star-btn.starred), so the
    chip and the mark it counts are visibly the same thing. */
-.repo-group-stat.starred { color: var(--star); }
+.repo-group-stat.starred > svg { color: var(--star); }
 /* The roll-up chips and the row badges are FILTER controls: each one shows only
    the rows it counts. They stay visually identical to the inert version — a
    count that suddenly looked like a button would read as a new control rather
    than the one that was always there — and only announce themselves on press and
    while active. `.on` is the applied filter: filled, full opacity, so the list
    being short always has a visible cause on screen. */
+.repo-group-stat, .repo-group-wait, .head-wait { background: color-mix(in srgb, currentColor 9%, transparent); }
 .repo-group-stat, .repo-group-wait {
-  background: none; font-family: inherit; text-transform: none; letter-spacing: 0;
+  font-family: inherit; text-transform: none; letter-spacing: 0;
 }
 /* **`cursor: pointer` is not an affordance on a phone**, and neither is a
    `title` — this app's own rule about dimmed buttons says as much. So every
-   chip that CUTS the list carries a visible mark that it does: a dotted
-   underline, which is the same vocabulary the pending star uses a few rules
+   status pill that CUTS the list carries a visible mark that it does (a header chip's
+   fill already draws a button): a dotted underline, which is the same vocabulary the pending star uses a few rules
    down, costs no height in a row that has none to give, and survives being read
    at a glance. Without it the row's status pill had been a filter for its whole
    life and looked exactly like the plain one the search sheet renders. */
 button.repo-group-stat, button.repo-group-wait, .tag-filter { cursor: pointer; }
 button.repo-group-stat > *, button.repo-group-wait > *, .tag-filter > * { vertical-align: middle; }
-.tag-filter, button.repo-group-stat, button.repo-group-wait {
+.tag-filter {
   text-decoration: underline dotted;
   text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
   text-underline-offset: 3px;
 }
 /* Once its cut IS the one in force the mark has done its job — the filled
    background says it now, and an underline under that reads as a defect. */
-.tag-filter.on, button.repo-group-stat.on, button.repo-group-wait.on {
-  text-decoration: none;
-}
-button.repo-group-stat:active, button.repo-group-wait:active, .tag-filter:active { opacity: 1; }
+.tag-filter.on { text-decoration: none; }
+button.repo-group-stat:active, button.repo-group-wait:active { background: color-mix(in srgb, currentColor 18%, transparent); }
 button.repo-group-stat.on, button.repo-group-wait.on, .tag.tag-filter.on {
   opacity: 1;
   background: color-mix(in srgb, currentColor 22%, transparent);
@@ -612,21 +615,13 @@ button.repo-group-stat.on, button.repo-group-wait.on, .tag.tag-filter.on {
   flex: 1; min-width: 0; min-height: 36px; display: inline-flex; align-items: center; gap: var(--sp-6);
   background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;
 }
-
-/* Queue sheet: re-aiming a queued message, and the prompt pad's target picker.
-   Both are an inline expansion UNDER the row they belong to — a full-screen
-   picker would lose the queue position (which is the whole context for "should
-   this still go there?"), and on a phone a nested sheet is one Back tap away
-   from dismissing the wrong thing. */
-.queue-row-wrap.aiming { background: var(--accent-wash); }
-.queue-aim, .pad-pick {
+.pad-pick {
   padding: 0 var(--sp-12) var(--sp-10); border-left: 2px solid var(--accent); margin-left: var(--sp-12);
 }
-/* The pad editor's "whose inbox do these files go to?" picker sits BETWEEN the
+/* The "whose inbox do these files go to?" picker sits BETWEEN the
    growing composer and the pinned action bar, so it has to take its space out of
    the composer and scroll — a repo list on a machine with a dozen repos would
    otherwise push Save off the bottom of the phone. */
 .attach-aim { flex: 0 1 auto; min-height: 0; overflow-y: auto; max-height: 45vh; }
-.queue-aim .row, .pad-pick .row { padding-left: var(--sp-6); }
-.queue-aim .form-hint, .pad-pick .form-hint { padding-left: 0; }
-.pad-item { border-bottom: 1px solid var(--line); }
+.pad-pick .row { padding-left: var(--sp-6); }
+.pad-pick .form-hint { padding-left: 0; }

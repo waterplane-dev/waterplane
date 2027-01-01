@@ -108,4 +108,6 @@ export type RuleModel = ReturnType<typeof useRuleFields> & {
   usage?: WindowResets | null;
   /** Re-time mode (the Send sheet only): moves rows, so never names them. */
   retime?: { ids: string[] } | null;
+  /** The name is asked elsewhere (an item's Details row), so not here. */
+  named?: boolean;
 };

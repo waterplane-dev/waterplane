@@ -28,8 +28,14 @@ export const realClock: Clock = {
   now: () => Date.now(),
   sleep: (ms) => sleep(ms),
   after: (ms, fn) => {
-    const t = setTimeout(fn, ms);
-    t.unref?.();
+    // setTimeout fires AT ONCE past 2^31-1 ms (24.8 days), and a dated reset can be a month out.
+    let t: NodeJS.Timeout;
+    const wait = (left: number): void => {
+      const step = Math.min(left, 2_147_483_647);
+      t = setTimeout(() => (left > step ? wait(left - step) : fn()), step);
+      t.unref?.();
+    };
+    wait(ms);
     return () => clearTimeout(t);
   },
 };

@@ -2,12 +2,13 @@
 // The one door stays `./schedule.js`; this slice imports its siblings directly, never the barrel.
 
 import type { ScheduleRule } from "./schedrule.js";
+import { clockText, datePattern, dayText } from "../datefmt.js";
+import { DAY_LABELS } from "./schedrule.js";
 import { describeRule } from "./schedtext.js";
 
-/** An instant in the reader's locale: "Tue 1 Oct, 14:00". On the host it is the
- *  desktop's locale and zone — the same machine the agent asking runs on. */
-export const fmtWhen = (t: number) =>
-  new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** An instant in full: "Tue 1 Oct, 14:00", the day in the reader's own order (`datefmt.ts`), the clock as everywhere.
+ *  On the host it is the desktop's locale and zone — the same machine the agent asking runs on. */
+export const fmtWhen = (t: number) => `${DAY_LABELS[new Date(t).getDay()]} ${dayText(t, datePattern())}, ${clockText(t)}`;
 
 /**
  * "in 3d 4h" / "in 12m" / "due now". Relative is what a waiting row is read for.

@@ -76,13 +76,13 @@ test("automation and build clocks: no list is no claim; a build count cuts to ex
     { id: "c", enabled: false, nextAt: null, isBuild: true },
   ];
   assert.equal(view("automation", { clocks: [] }).text, null);
-  assert.equal(view("automation", { clocks }).text, "next one fires in 3h");
-  assert.equal(view("automation", { clocks: [clocks[2]] }).text, "nothing armed");
+  assert.equal(view("automation", { clocks }).text, "next one starts in 3h");
+  assert.equal(view("automation", { clocks: [clocks[2]] }).text, "nothing starts by itself");
   const b = view("build-clock", { clocks });
-  assert.equal(b.text, "2 builds on a clock");
-  assert.deepEqual(b.door, { kind: "automationCut", ids: ["b", "c"], label: "builds on a clock" });
+  assert.equal(b.text, "2 builds at a set time");
+  assert.deepEqual(b.door, { kind: "automationCut", ids: ["b", "c"], label: "Builds at a set time" });
   assert.equal(b.verb, "see those 2");
-  assert.deepEqual(view("build-clock", { clocks: [clocks[0]] }), { text: "none yet", door: { kind: "sheet", id: "schedule" }, verb: "open Scheduled" });
+  assert.deepEqual(view("build-clock", { clocks: [clocks[0]] }), { text: "none yet", door: { kind: "sheet", id: "waiting" }, verb: "open the backlog" });
 });
 
 test("an APK-gated row says why in words and offers the APK; a browser says app only", () => {

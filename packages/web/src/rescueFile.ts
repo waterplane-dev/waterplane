@@ -2,28 +2,22 @@
  * **Where words the app rescued by itself go: the backlog of their repo, marked.**
  *
  * Every AUTOMATIC rescue (a draft stranded under a pending id that never opened,
- * a sheet draft about to be seeded over, a dictation whose box was gone) used to
- * land on the pad, where nothing counts them and nobody looks. Each now becomes a
+ * a sheet draft about to be seeded over, a dictation whose box was gone) becomes a
  * row in THAT REPO's backlog, marked `rescued` with a one-line reason, waiting
  * for a tap (`hold`, never `autoFire`) and counted on the launcher's repo row.
  *
- * Not covered, on purpose: the explicit "keep it on the pad" actions
- * (`useCompose`'s keepOnPad, `NextPromptStrip`, `PadSheet`) are the person's own
- * choice and still `addPadNote` directly.
- *
  * The pure half lives here so `node --test` states each rule:
  *   • the repo is the rescue's own `cwd`, else the active / last-visited
- *     session's (`fallbackCwd`);
- *   • with no repo at all, or no filer bound yet, the words go to the PAD. That
- *     is the ONLY remaining automatic pad use: there is nowhere better to put
- *     words that name no repo;
- *   • a filer that REFUSES (`null`: the words name an upload that will never
- *     arrive) must not delete anything, so the words go to the pad and the
- *     outcome says why;
+ *     session's, else the workspace (`fallbackCwd`): the folder for work that
+ *     belongs to no repo;
+ *   • with none of them, or no filer bound yet, or a filer that REFUSES (`null`),
+ *     nothing took the words: `kept`, with the reason. The caller leaves its
+ *     source (the draft, the clip) exactly where it is, says so, and tries again.
+ *     The prompt pad used to be the fallback and is gone (R-queue-031);
  *   • the row goes through `queueBacklog`'s existing `mode: "backlog"` entry
  *     (durable, ackId, rides the send queue offline). No new send path.
  */
-import { RESCUE_WHY, type Rescued } from "@waterplane/shared";
+import { RESCUE_REFUSED, RESCUE_WHY, type RepoTarget, type Rescued, type RescueRefusal } from "@waterplane/shared";
 
 export { RESCUE_WHY };
 
@@ -46,31 +40,33 @@ export const rescueQueue: { reaim: Reaim | null } = { reaim: null };
 
 export type RescueRoute =
   | { to: "backlog"; cwd: string }
-  | { to: "pad"; because: "no-repo" | "no-filer" };
+  | { to: "nowhere"; because: "no-repo" | "no-filer" };
 
-/** The decision alone: which repo, or the pad and why. */
+/** The workspace among the repos this phone knows: the first one, as the host takes it. */
+export const workspaceAmong = (repos: readonly Pick<RepoTarget, "kind" | "worktreePath">[]): string | null =>
+  repos.find((r) => r.kind === "workspace")?.worktreePath ?? null;
+
+/** The decision alone: which repo, or none and why. */
 export function rescueRoute(p: { cwd?: string | null; fallbackCwd?: string | null; canFile: boolean }): RescueRoute {
   const cwd = p.cwd || p.fallbackCwd || "";
-  if (!cwd) return { to: "pad", because: "no-repo" };
-  if (!p.canFile) return { to: "pad", because: "no-filer" };
+  if (!cwd) return { to: "nowhere", because: "no-repo" };
+  if (!p.canFile) return { to: "nowhere", because: "no-filer" };
   return { to: "backlog", cwd };
 }
 
 export type RescueOutcome =
   | { where: "backlog"; cwd: string; offline: boolean }
-  | { where: "pad"; because: "no-repo" | "no-filer" | "refused"; refusal: string | null };
+  | { where: "kept"; because: RescueRefusal; refusal: string };
 
 export interface RescueDeps {
   file: RescueFiler | null;
   fallbackCwd: () => string | null | undefined;
-  /** The pad's one add; returns the refusal sentence or null once the note is on it. */
-  addPad: (note: { text: string; steps?: string[]; cwd?: string }) => string | null;
 }
 
 /**
  * Rescue `text` (the chain split: `steps` are the rest). Returns where the words
- * ended up; on `pad` with a non-null `refusal` the pad refused too and NOTHING
- * took them — the caller keeps the source (draft, clip) exactly where it is.
+ * ended up; on `kept` NOTHING took them — the caller keeps the source (draft,
+ * clip) exactly where it is.
  */
 export function rescueWords(
   deps: RescueDeps,
@@ -78,11 +74,8 @@ export function rescueWords(
   now: number = Date.now(),
 ): RescueOutcome {
   const route = rescueRoute({ cwd: p.cwd, fallbackCwd: deps.fallbackCwd(), canFile: !!deps.file });
-  const padIt = (because: "no-repo" | "no-filer" | "refused"): RescueOutcome => ({
-    where: "pad", because,
-    refusal: deps.addPad({ text: p.text, ...(p.steps?.length ? { steps: p.steps } : {}), ...(p.cwd ? { cwd: p.cwd } : {}) }),
-  });
-  if (route.to === "pad") return padIt(route.because);
+  const kept = (because: RescueRefusal): RescueOutcome => ({ where: "kept", because, refusal: RESCUE_REFUSED[because] });
+  if (route.to === "nowhere") return kept(route.because);
   const offline = deps.file!({
     text: p.text,
     repoDir: route.cwd,
@@ -91,6 +84,6 @@ export function rescueWords(
     hold: true,
     rescued: { why: p.why, at: now },
   });
-  if (offline === null) return padIt("refused");
+  if (offline === null) return kept("refused");
   return { where: "backlog", cwd: route.cwd, offline };
 }

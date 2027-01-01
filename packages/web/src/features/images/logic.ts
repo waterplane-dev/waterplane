@@ -17,7 +17,7 @@ export const NEWIMG_CAP = 60;
 /** Where the annotator's result goes. "send" is the Send sheet: the annotator
  *  REPLACES that sheet (one overlay at a time), so its result goes into the
  *  sheet's persisted draft and the sheet is reopened — see `annotateForSend`. */
-export type ImageReturn = "session" | "backlog-item" | "send" | "pad";
+export type ImageReturn = "session" | "send" | "start";
 
 /** Where the full-screen viewer is: a session's live new-image strip, or an
  *  ad-hoc list (a tapped file mention, a notification for a single file). */
@@ -27,7 +27,7 @@ export type SwipeState = {
    * Where closing it goes back to.
    *
    * The viewer is an overlay, and an overlay REPLACES the sheet it was opened
-   * from (App returns one overlay). Opened from the pad or the queue, closing to
+   * from (App returns one overlay). Opened from the queue, closing to
    * null would drop the user two screens away from the row they tapped — so the
    * screen underneath is remembered rather than assumed. Null for the reader,
    * which is not an overlay at all.
@@ -168,16 +168,16 @@ export function trimNewImages(all: NewImages): Record<string, NewImg[]> {
 }
 
 /**
- * Replace an item's old image path — plus any stale `(marked: …)` note right
- * after it — with the new path+note, so re-marking doesn't pile up notes.
- * The note itself CONTAINS parentheses (each mark states its position as
- * `top-left (x 12%, y 8%)`), so the group tolerates one level of nesting; a
- * `[^)]*` stops at the first coordinate and leaves half the old note behind.
+ * Swap a picture's old path in a draft, chain and all, for the new path and note: every mention becomes the new one,
+ * and the stale `(marked: …)` after it goes too, so marking it twice does not pile up notes. The note itself CONTAINS
+ * parentheses (`top-left (x 12%, y 8%)`), so one level of nesting is taken. Null when no step names the old picture
+ * any more, and then the caller adds the new one rather than lose it.
  */
-export function swapImageRef(text: string, oldPath: string, ref: string): string {
+export function swapInDraft(draft: string, oldPath: string, ref: string): string | null {
+  if (!draft.includes(oldPath)) return null;
   const esc = oldPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`${esc}(?:\\s*\\(marked:(?:[^()]|\\([^()]*\\))*\\))?`);
-  return re.test(text) ? text.replace(re, ref) : `${text} ${ref}`;
+  // A function, so a "$&" somebody wrote on the picture is their words and not an instruction.
+  return draft.replace(new RegExp(`${esc}(?:\\s*\\(marked:(?:[^()]|\\([^()]*\\))*\\))?`, "g"), () => ref);
 }
 
 /**
@@ -209,10 +209,8 @@ export function panelFacts(facts: readonly (string | undefined)[]): string {
  * has to put it back rather than dropping the user on the launcher.
  */
 export function annReturnOverlay(r: ImageReturn, sendSeeded: boolean): Overlay {
-  if (r === "backlog-item") return "backlog";
   if (r === "send") return sendSeeded ? "send" : null;
-  if (r === "pad") return "pad";
-  return null;
+  return null; // the session's box, and the start page's: both are under the annotator, not a sheet
 }
 
 /**
@@ -223,15 +221,11 @@ export function annReturnOverlay(r: ImageReturn, sendSeeded: boolean): Overlay {
  * the repo when none). The Start sheet's result is sent from a queued
  * `session.create`, so its lane is that create's — the image has to be in
  * `.claude/inbox` before the prompt naming it is typed into the session it
- * opens. A pad note has not chosen a destination yet, so its lane is the one
- * it is most likely to end up in (that repo's create); ordering is safe either
- * way, because text naming an upload adopts that upload's lane
- * (`adoptReferencedUploads`). A backlog item's is the repo.
+ * opens. A backlog item's is the repo.
  */
-export function parkLane(r: ImageReturn, dir: string, activeId: string | null, sendRepoPath?: string | null, padRepoPath?: string | null): string {
+export function parkLane(r: ImageReturn, dir: string, activeId: string | null, sendRepoPath?: string | null): string {
   if (r === "session") return activeId ?? dir;
   if (r === "send") return `create:${sendRepoPath ?? dir}`;
-  if (r === "pad") return `create:${padRepoPath ?? dir}`;
   return dir;
 }
 
@@ -245,7 +239,7 @@ export function outboxCut(r: { outboxSeenAt?: number | null; outboxCount: number
  * What a paste carrying files does (Cmd/Ctrl+V of a screenshot or a copied
  * file). Only the session's own box, or nowhere editable with no sheet up,
  * takes it: every other text field belongs to a sheet with its own attach
- * route (the pad, the Send sheet), and a picture routed past that sheet into
+ * route (the Send sheet), and a picture routed past that sheet into
  * the session would land somewhere the person was not looking. A picture
  * already on the annotator is the last copy of its marks, so a second paste
  * never replaces it: `ask` — append it to the batch, or leave it. A paste
@@ -264,6 +258,11 @@ export function pasteRepeatsHeld(pasted: readonly Uint8Array[], held: readonly U
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
   return pasted.length > 0 && pasted.every((p) => held.some((h) => same(p, h)));
 }
+
+/** Which box a paste is for, when the start page's and a session's are both on screen (wide layout): the one it was
+ *  pasted into, else the session's. */
+export const pasteBox = (p: { inStart: boolean; inCompose: boolean; session: boolean }): "session" | "start" =>
+  (p.inStart || (!p.session && !p.inCompose) ? "start" : "session");
 
 export type PasteRoute = "route" | "ask" | "ignore";
 export function pasteRoute(p: {

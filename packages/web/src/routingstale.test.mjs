@@ -20,7 +20,7 @@ function withHash(hash, fn) {
 }
 
 test("an overlay the hash cannot restore reads as home, session kept", () => {
-  for (const stale of ["#o=nonexistent-sheet", "#o=queue", "#o=send", "#o=android-apps", "#o="]) {
+  for (const stale of ["#o=nonexistent-sheet", "#o=send", "#o=android-apps", "#o="]) {
     const r = withHash(stale, () => parseHash());
     assert.equal(r.overlay, null, stale);
     assert.equal(r.activeId, null, stale);
@@ -34,4 +34,12 @@ test("#o=apps (the Apps screen before it moved into the extension) lands on the 
   assert.equal(r.overlay, null);
   assert.equal(r.activeId, null);
   assert.equal(PERSISTED_OVERLAYS.has("feature:android-apps/main"), false);
+});
+
+test("an old link to one of the four tabs lands on the Backlog: what is not sent yet and what starts by itself on their own page", () => {
+  const at = (hash) => withHash(hash, () => { const r = parseHash(); return [r.overlay, r.waiting?.page ?? null]; });
+  assert.deepEqual(at("#o=activity"), ["waiting", null]);
+  assert.deepEqual(at("#o=backlog"), ["waiting", null]);
+  assert.deepEqual(at("#o=queue"), ["waiting", "unsent"]);
+  assert.deepEqual(at("#a=s1&o=schedule"), ["waiting", "self"]);
 });

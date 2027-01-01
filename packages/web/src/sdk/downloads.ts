@@ -1,14 +1,13 @@
 /**
  * The phone's downloads and the per-repo auto-download rules, for an extension's web half
  * (`@waterplane/sdk`). Read-only over the download records and their bytes (the extension never writes one); the
- * rules are the top-level `pullRules.ts` store — `sdk/` may not import `features/pull` — and the one
- * write, `enableBuilds`, is `pullRules.ts`'s `enableBuildsRule`, the same body the Downloads
- * feature's own card calls.
+ * rules are the top-level `pullRules.ts` store — `sdk/` may not import `features/pull` — and its two
+ * writes (`enableBuilds`, `setRepoApps`) are that module's own bodies.
  */
 import { useEffect, useState } from "react";
 import type { AutoPullConfig } from "@waterplane/shared";
-import { pulls, type PullRecord } from "../pull.ts";
-import { cfgs, enableBuildsRule } from "../pullRules.ts";
+import { autoPull, pulls, setAutoPull, type PullRecord } from "../pull.ts";
+import { cfgs, enableBuildsRule, setAppsRule } from "../pullRules.ts";
 import { nativeShareSupported, shareFromDownloads } from "../nativeSave.ts";
 import { bgFetch } from "../webapi/webapiFetch.ts";
 import { core } from "../core/api.ts";
@@ -59,6 +58,11 @@ export async function shareSaved(r: PullRecord): Promise<"opened" | "gone"> {
   return shareFromDownloads(name, r.item.size || r.received);
 }
 
+/** Stop a download on its way, by its record's `item.id`: what arrived is kept, and the next tap on it goes on from there. */
+export function stopFetch(id: string): void {
+  pulls.pause(id);
+}
+
 /** The repos' auto-download rules as the host last said them (or this phone just saved them). */
 export const pullRules = {
   /** One repo's rule (keyed by worktree path); undefined until the host has answered `pull.get`. */
@@ -82,4 +86,27 @@ export const pullRules = {
 export function enableBuilds(repoDir: string, done: string): "asked" | "saved" | "unsent" {
   const c = core();
   return enableBuildsRule(repoDir, done, c.conn, c.say.toast);
+}
+
+/** Fetch a repo's apps by themselves, or stop: only the rule's `apps` switch, everything else it says is kept. Silent. */
+export function setRepoApps(repoDir: string, on: boolean): Promise<"saved" | "same" | "unsent"> {
+  return setAppsRule(repoDir, on, (frame) => core().conn.trySend(frame));
+}
+
+/** This phone's own switch over everything that comes by itself (`pull.auto`, never synced). */
+export const phoneDownloads = {
+  use(): boolean {
+    const [on, setOn] = useState(() => autoPull());
+    useEffect(() => pulls.subscribe(() => setOn(autoPull())), []);
+    return on;
+  },
+  on: (): boolean => autoPull(),
+  set: (on: boolean): void => setAutoPull(on),
+};
+
+/** A repo's APK onto this phone, inside the app only (not saved out to Downloads, no toast); the record's id. A second call
+ *  resumes the same transfer, and one that is already here is left as it is. */
+export function fetchBuild(f: { repoId: string; repoName?: string; repoDir?: string; relPath: string; name: string; size?: number; mtime?: number }): string {
+  if (!/\.apk$/i.test(f.name) || !/\.apk$/i.test(f.relPath)) throw new Error("fetchBuild fetches app files only");
+  return pulls.addLocal(f);
 }

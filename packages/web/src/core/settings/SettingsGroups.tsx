@@ -8,12 +8,13 @@
 import type { MutableRefObject, ReactNode } from "react";
 import {
   Activity, ArrowDownToLine, Bell, Bot, Siren, ArrowDownWideNarrow, BatteryMedium, BookOpen, Check, ChevronsDownUp, Command, CornerDownLeft, Cpu, HelpCircle, Images, Keyboard, Languages, Layers,
-  ListOrdered, Moon, Palette, Radio, RotateCw, SendHorizontal, Smartphone, SpellCheck, Sun, SunMoon,
-  Hourglass, Info, Terminal as TerminalIcon, Type as TypeIcon, type LucideIcon,
+  ListOrdered, Moon, Palette, Radio, RotateCw, SendHorizontal, Smartphone, Sparkles, SpellCheck, Sun, SunMoon,
+  Hourglass, Terminal as TerminalIcon, Type as TypeIcon, type LucideIcon,
 } from "lucide-react";
-import { HOME_FACTS, ROW_FACTS, ROW_FACT_LABEL } from "../../rowFacts.ts";
 import { DateFormatRow } from "./DateFormatRow.tsx";
 import { DiskMarkRow } from "./DiskMarkRow.tsx";
+import { AgentFactsRow, HomeFactsRow, TabFactsRow, ViewTilesRow } from "./RowShowRows.tsx";
+import { RouteWordsRow } from "./RouteWordsRow.tsx";
 import { SideColumnRow } from "./SideColumnRow.tsx";
 import {
   DICTATE_AUTO, DICTATE_TERMS_MAX, dictateLangChoices, dictateLangOffered, dictateLangTitle, dictateTermsDropped,
@@ -33,6 +34,7 @@ import type { ReaderToolsMode } from "../../transcriptUtil.ts";
 import { hintSeenCount, resetHints, setExplainMode, type HintMode } from "../../hints.ts";
 import { deviceLangTag } from "../../dictateLang.ts";
 import { isIosSafari } from "../../platform.ts";
+import { openWaiting, useWaitingList } from "../../waitingWork.ts";
 import { showToast } from "../../toast.ts";
 import { askConfirm } from "../../Confirm.tsx";
 import { LS, lsDel } from "../../storage.ts";
@@ -67,8 +69,6 @@ export function AppearanceRows() {
   const tabsSort = usePref("tabsSort");
   const tabsMax = usePref("tabsMax");
   const tabsSync = usePref("tabsSync");
-  const tabFacts = usePref("tabFacts");
-  const homeFacts = usePref("homeFacts");
   const netPulse = usePref("netPulse");
   const netPulseWhen = usePref("netPulseWhen");
   const unfoldToEnd = usePref("unfoldToEnd");
@@ -173,7 +173,7 @@ export function AppearanceRows() {
             ? `session tabs on — ${tabsN} fit this screen, the rest scroll sideways`
             : "session tabs off");
         }}
-        note="A row of the sessions you have open, above every screen, each one coloured by its repo. Off by default at phone width — the open-tabs button then sits at the right end of the desktop strip; on by default on a wide screen. Each width remembers its own choice."
+        note="A row of the sessions you have open, above every screen, each one coloured by its repo. Off by default at phone width, where the logo at the top left says how many are open; on by default on a wide screen. Each width remembers its own choice."
         more={<p>It answers the question the launcher makes you work for: what else is open, and can I get back to it without leaving this screen. Each tab is named in four words or fewer by the desktop, once, off the summary it already writes — until then it wears the repo and branch it has everywhere else. The × closes that session and asks first; the conversation is kept either way.</p>}
       />
 
@@ -181,7 +181,7 @@ export function AppearanceRows() {
         id="logo-count" label="number on the logo" icon={Layers}
         on={logoCount}
         onChange={() => setPref("logoCount", !logoCount)}
-        note="How many tabs are open, on the main screen's logo at phone width. Off, tapping the logo still opens the list, and the number stays in the lines at the top."
+        note="How many tabs are open, on the logo at the top left at phone width. Off, tapping the logo still goes to the start page."
       />
 
       <SetSwitch
@@ -255,15 +255,11 @@ export function AppearanceRows() {
         />
       )}
 
-      {/* Not gated on the strip: Ctrl+E and the logo open the list with the strip off too. */}
-      <SetMulti
-        id="tab-facts" label="more on each open-tabs row" icon={Info}
-        value={tabFacts}
-        options={ROW_FACTS.map((f) => ({ value: f, label: ROW_FACT_LABEL[f] }))}
-        onChange={(next) => { track("action:sessiontabs.facts"); setPref("tabFacts", next); }}
-        note="Added after repo and state on each row of the open-tabs list. None lit shows just those two. Per device."
-        more={<p><b>Idle for</b> is read off the conversation log the CLI writes, so it survives a desktop restart; a session that is working, has ended or has not logged a turn yet leaves it out rather than guess. <b>Context left</b> is what the CLI last printed.</p>}
-      />
+      {/* Not gated on the strip: Ctrl+E and the main menu open the list with the strip off too. */}
+      <TabFactsRow />
+      <ViewTilesRow view="sessions" />
+      <AgentFactsRow />
+      <ViewTilesRow view="agents" />
 
       <SetChoice
         id="repo-order" radio label="repo order" icon={ArrowDownWideNarrow}
@@ -278,14 +274,7 @@ export function AppearanceRows() {
         more={<p><b>Alphabetical</b> never moves, so a repo's place is something you learn. <b>Most open sessions first</b> keeps the repos you are working in on top — and moves a repo when a session in it starts or ends.</p>}
       />
 
-      <SetMulti
-        id="home-facts" label="more on each session card" icon={Info}
-        value={homeFacts}
-        options={HOME_FACTS.map((f) => ({ value: f, label: ROW_FACT_LABEL[f] }))}
-        onChange={(next) => { track("action:launcher.facts"); setPref("homeFacts", next); }}
-        note="Beside the model on each session card on the main screen. None lit shows just the model. Per device."
-        more={<p><b>Idle for</b> is read off the conversation log the CLI writes, so it survives a desktop restart; a working or never-logged session leaves it out. The model and the context left already have their own place on the card.</p>}
-      />
+      <HomeFactsRow />
 
       <SetSwitch
         id="unfold-to-end" label="unfolding a repo shows its last row" icon={ArrowDownToLine}
@@ -390,7 +379,7 @@ export function AppearanceRows() {
             title: "Reset UI settings?",
             lines: [
               "Theme, text and icon size, zooms, the strips, session tabs, layout switches and the ? button go back to their defaults on this device.",
-              "Drafts, queued prompts, header commands, pins and everything synced stay as they are.",
+              "Drafts, prompts not sent yet, header commands, pins and everything synced stay as they are.",
             ],
             confirmLabel: "Reset and reload",
           })) return;
@@ -411,6 +400,7 @@ export interface VoiceFacts { supported: boolean; engine: "host" | "browser" | n
 
 export function WritingRows({ voice }: { voice: VoiceFacts }) {
   const enterSends = usePref("enterSends");
+  const startRoute = usePref("startRoute");
   const dictLang = usePref("dictLang");
   const dictLangCodes = usePref("dictLangCodes");
   const dictTerms = usePref("dictTerms");
@@ -441,6 +431,15 @@ export function WritingRows({ voice }: { voice: VoiceFacts }) {
           ? "Return sends the message (the key is labelled “send”). Shift/Ctrl/⌘+Return inserts a newline."
           : "Return inserts a newline; only the Send button sends."}
       />
+
+      <SetSwitch
+        id="start-route" label="fill in repo and time for me" icon={Sparkles}
+        on={startRoute} onChange={() => setPref("startRoute", !startRoute)}
+        note={startRoute
+          ? "The start page picks the repo and the time from the words you type, by the list below. It only fills in the choices; nothing starts without your tap."
+          : "You pick the repo and the time yourself."}
+      />
+      <RouteWordsRow />
 
       {/* Dictation's language, where it can be decided BEFORE the
           microphone opens. The pill beside the mic is the same choice
@@ -620,16 +619,16 @@ export function WritingRows({ voice }: { voice: VoiceFacts }) {
         id="hints-explain" label="explain mode" icon={HelpCircle}
         onClick={() => { setExplainMode(true); core().nav.close("settings"); }}
         note="Turns every tap into an explanation until you leave it — the way back after everything has been dismissed."
-        more={<p>Also on the “?” chip in the launcher and session headers.</p>}
+        more={<p>Also “Help” in the ☰ of the start page and of every session.</p>}
       />
 
       <SetSwitch
-        id="hints-chip" label="? button in the headers" icon={HelpCircle}
+        id="hints-chip" label="? button on a wide window" icon={HelpCircle}
         on={hintChip !== "hidden"}
         onChange={() => setPref("hintChip", hintChip === "hidden" ? "asked" : "hidden")}
         note={hintChip === "hidden"
-          ? "Removed from the launcher and session headers. Long-press any button, or explain mode above, still explains it."
-          : "The ? in the launcher and session headers turns on explain mode. Leaving it the first time asks whether it can go."}
+          ? "Removed from the bar above the repos. Help in the ☰, a long press, or explain mode above still explains any button."
+          : "The ? on the bar above the repos turns on explain mode. Leaving it the first time asks whether it can go. On a phone it is Help in the ☰."}
       />
 
       {/* Was `disabled` when nothing had been dismissed, which is a grey
@@ -675,7 +674,7 @@ export function OfflineRows({ install, reconnect }: { install: InstallFacts; rec
   const confirmQueue = usePref("confirmQueue");
   const saver = usePref("saver");
   const fresh = usePref("bgFresh");
-  const queuedSends = core().queue.entries.filter((e) => e.status === "queued");
+  const unsent = useWaitingList().unsent.length;
   return (
     <>
       {/* lucide, never an emoji/dingbat glyph — repo-wide icon rule. */}
@@ -711,25 +710,25 @@ export function OfflineRows({ install, reconnect }: { install: InstallFacts; rec
       )}
 
       <SetSwitch
-        id="auto-send" label="auto-send the queue" icon={SendHorizontal}
+        id="auto-send" label="send by itself when back online" icon={SendHorizontal}
         on={autoSend}
         onChange={() => {
           setPref("autoSend", !autoSend);
-          showToast(!autoSend ? "queued messages will send themselves" : "queued messages wait for “Send now”");
+          showToast(!autoSend ? "messages not sent yet will send themselves" : "messages not sent yet wait for “Send now”");
         }}
-        note={<>Messages sent while the link is down go out the moment the host is reachable again.{queuedSends.length > 0 ? ` ${queuedSends.length} waiting now.` : ""}</>}
+        note={<>Messages sent while the link is down go out the moment the host is reachable again.{unsent > 0 ? ` ${unsent} not sent yet.` : ""}</>}
         more={<p>They are kept in this browser, so a reload or the phone killing the tab doesn't lose them — Return included. Several messages for the SAME session go out one at a time, in order, each waiting for the one before it to be submitted. The host de-duplicates delivery receipts, so a re-send can never type the same prompt twice. Off holds them until you tap “Send now”.</p>}
       />
 
       <SetSwitch
-        id="serial-sessions" label="one session at a time per repo" icon={ListOrdered}
+        id="serial-sessions" label="messages from this phone wait their turn" icon={ListOrdered}
         on={serialSessions}
         onChange={() => {
           setPref("serialSessions", !serialSessions);
-          showToast(!serialSessions ? "queued work runs one session at a time per repo" : "queued work all starts at once");
+          showToast(!serialSessions ? "messages from this phone wait their turn" : "they all start at once");
         }}
-        note="On, a queued open waits until every session in that directory has finished its turn."
-        more={<p>Queue five prompts for one repo on a train and, with this off, all five open their own agent the second the link is back: one account's usage limit spent five ways in parallel, five half-finished turns when it runs out, and five agents editing the same working tree. A worktree counts as its own directory — that is what makes running work in parallel safe in the first place. Only opens that carry a prompt are held (a bare terminal runs nothing), and “Send this one now” always overrides it.</p>}
+        note="On, a new session with a prompt waits until every session in that directory has finished its turn."
+        more={<p>Write five prompts for one repo on a train and, with this off, all five open their own agent the second the link is back: one account's usage limit spent five ways in parallel, five half-finished turns when it runs out, and five agents editing the same working tree. A worktree counts as its own directory — that is what makes running work in parallel safe in the first place. Only sessions opened with a prompt wait (a bare terminal runs nothing), and “Send this one now” always overrides it.</p>}
       />
 
       <SetSwitch
@@ -740,17 +739,17 @@ export function OfflineRows({ install, reconnect }: { install: InstallFacts; rec
           // the queue must not stay held by a prompt that no longer exists.
           if (confirmQueue) { reconnect.holdRef.current = false; reconnect.setReconnectAsk(false); reconnect.flush(); }
           setPref("confirmQueue", !confirmQueue);
-          showToast(!confirmQueue ? "you'll be asked before the queue goes out" : "the queue drains without asking");
+          showToast(!confirmQueue ? "you'll be asked before they go out" : "they go out without asking");
         }}
         note="Text typed offline was written against what the session looked like THEN — ask before it goes out."
         more={<p>Send it, review and edit it first, or hold it. Off = it just goes (subject to auto-send above). A message you send with the link UP is never held by this.</p>}
       />
 
-      {queuedSends.length > 0 && (
+      {unsent > 0 && (
         <SetAction
           id="queue-manage" label={TITLE.waiting} icon={ListOrdered} opens
-          note={`${queuedSends.length} queued on this phone.`}
-          onClick={() => { track("action:queue.manage"); core().nav.open("queue"); }}
+          note={`${unsent} not sent yet.`}
+          onClick={() => openWaiting({ group: "unsent" })}
         />
       )}
 

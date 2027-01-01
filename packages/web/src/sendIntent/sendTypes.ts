@@ -1,5 +1,6 @@
 /** The four answers of one send, and the seed a sheet opens on. Split from `sendIntent.ts` (docs/notes/send-architecture.md); pure, no React. */
 import { type LaunchOpts, type SessionBudget, type ScheduleRule } from "@waterplane/shared";
+import type { ItemDetails, SendEdit } from "./editOpened.ts";
 
 // ── The intent ───────────────────────────────────────────────────────
 
@@ -113,7 +114,9 @@ export type SendWhen =
    * absent, a failed predecessor still releases the chain, because "run the
    * tests, then tell me what happened" wants to run either way.
    */
-  | { kind: "after"; id: string; title?: string; onlyIfOk?: boolean };
+  | { kind: "after"; id: string; title?: string; onlyIfOk?: boolean }
+  /** Not until I tap Start (`Intent.manual`). An answer an item that waits already has: drawn only while editing one. */
+  | { kind: "held" };
 
 export interface SendIntent {
   /** The chain. `[0]` is the first turn; the rest are delivered one at a time. */
@@ -129,6 +132,8 @@ export interface SendIntent {
   /** Set by the Send sheet, whose *model* row replaces the per-launch ask:
    *  that ask is not posed on top. Absent elsewhere (the switch still applies). */
   launchChosen?: boolean;
+  /** The *Details* row's answers, while editing an item. */
+  details?: ItemDetails;
 }
 
 /**
@@ -160,6 +165,7 @@ export interface SendResume {
   parkedAt?: SendWhen;
   /** A cap set aside by a start that cannot carry it (`KeptCap`, `resumeKept`): held, never sent. */
   kept?: { budget: SessionBudget; said: string };
+  details?: ItemDetails;
 }
 
 /**
@@ -202,14 +208,18 @@ export interface SendSeed {
   repoId?: string | null;
   /** A queue row's ackId, dropped once the new send is queued. */
   ackId?: string;
-  /** A pad note's id — sending it takes it off the pad. */
-  padId?: string;
   /** An existing schedule being edited: `schedule.save` upserts on this id. */
   scheduleId?: string;
-  /** One line saying where this came from ("From the pad", "not delivered"). */
+  /** The sheet is open ON an item, a rule or an unsent message: what it was, so a save is a difference (`editOpened.ts`). */
+  edit?: SendEdit;
+  /** One line saying where this came from ("not delivered"). */
   origin?: string; /** No tap here opened the sheet, another app did: its Send is deaf for a moment (`core/send/settle.ts`). */ settle?: true;
   /** The ask button + subject that opened this: the session the send reaches is remembered under it (`lastAsk.ts`). A list when one send answers several subjects (the Setup check's bulk ask): each remembers it. */
   askKey?: string | readonly string[];
+  /** A send from a page the person stays on (the start page's box): a new session is not opened over it, what would be a
+   *  toast goes to `said` (a refusal still toasts), and words whose start was called off at a question (which topic, a
+   *  hosted model) go back through `canceled` instead of into this sheet. `created`: the create is in the queue. */
+  stay?: { said(text: string): void; created(createAck: string): void; canceled(): void };
   /** Check the files the text names, and offer to repair each one. */
   repair?: boolean;
   /** Where the half-written send is persisted, per keystroke. */
@@ -217,11 +227,13 @@ export interface SendSeed {
   /** Run once the post is accepted — the compose box clearing itself, say.
    *  Never on a refusal: the words have to stay where they are. */
   onPosted?: () => void;
+  /** The box these words come from holds them until the send: closed unedited, the sheet's copy is not rescued. */
+  boxKeeps?: boolean;
   /**
    * Land on the session this went to, once it has gone.
    *
    * Set by the three entry points that are a RE-send of a message that never
-   * arrived (the queue row, the Activity row, the not-delivered bar). All three
+   * arrived (the queue row, the Backlog item, the not-delivered bar). All three
    * are reached by someone who has just been told their words are unsent, and
    * the answer to "did it go this time?" is on the session's own screen — which
    * used to be two screens away behind a toast, on a phone, from inside an
@@ -257,20 +269,21 @@ export const SEND_DRAFT = "send.compose";
 /**
  * The seed the sheet actually opens on, once the draft slot has answered.
  *
- * A `refused` rescue (the pad is full) writes NOTHING, so the slot still holds
+ * A `refused` rescue (nothing would take the old draft) writes NOTHING, so the slot still holds
  * the OLD draft — and `SendSheet` seeds its prompts from the slot first. The
  * sheet is then composing words that are not this seed's, while the seed's
- * `padId`/`ackId` still name the note and the queue row it came FROM: one tap
- * on Send posts the stale draft and `retireSendSource` tombstones a note whose
- * words never went anywhere. Reachable exactly when the pad is full, which is
- * precisely when somebody opens `send…` on a note to make room. So a refusal
- * drops the SOURCE and keeps the words; the toast already says why the pad
- * would not take the rescue.
+ * `ackId` still names the queue row it came FROM: one tap on Send posts the
+ * stale draft and `retireSendSource` drops a row whose words never went
+ * anywhere. The same goes for `onPosted`: it empties the box the seed's words came
+ * from, and those words are not the ones that went. So a refusal drops the SOURCE
+ * and keeps the words. An item or a schedule being edited is a source too: saved, the
+ * stale draft would be written over its words.
  */
 export function seedAfterRescue(seed: SendSeed, rescue: "seeded" | "kept" | "refused"): SendSeed {
   if (rescue !== "refused") return seed;
-  if (seed.padId === undefined && seed.ackId === undefined) return seed;
-  return { ...seed, padId: undefined, ackId: undefined };
+  if (seed.ackId === undefined && !seed.onPosted && !seed.scheduleId) return seed;
+  const { edit, scheduleId, ...rest } = seed;
+  return { ...rest, ...(edit || scheduleId ? { when: undefined, origin: undefined } : {}), ackId: undefined, onPosted: undefined };
 }
 
 /** Everything the words need to become a sentence. */

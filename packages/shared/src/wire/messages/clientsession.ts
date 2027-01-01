@@ -275,7 +275,6 @@ export type ClientSessionMsg =
    */
   | { t: "session.followup"; id: string; on: boolean }
   /** Pin a history entry as the session's "last" overview label (null = clear). */
-  | { t: "session.pin"; id: string; entryId: string | null }
   /**
    * "I have dealt with that question" — retire `SessionInfo.asking` without
    * typing anything into the session.
@@ -307,7 +306,7 @@ export type ClientSessionMsg =
   | { t: "session.netRetryCancel"; id: string }
   /**
    * "Retry now" on a turn the CLI gave up on a transient API error — the
-   * stalled backlog/Activity row and the session's own retry line. Resumes the
+   * stalled Backlog item and the session's own retry line. Resumes the
    * host's net retry (`sessions/apiretry.ts`): a `gaveup` episode starts again
    * at try 1 and its `continue` is typed NOW through the SAME path the ladder
    * types it (two writes, history + `sent.json` rows), parked like any rung

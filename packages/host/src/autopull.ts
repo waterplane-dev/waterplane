@@ -58,8 +58,29 @@ export function cleanConfig(v: any): AutoPullConfig {
     maxBytes: Number.isFinite(maxBytes) && maxBytes >= 0 ? Math.min(maxBytes, MAX_CAP) : DEFAULT_AUTOPULL.maxBytes,
     builds: raw.builds !== false,
     supersede: raw.supersede !== false,
+    // Always sent, never left out: a phone reads its presence as "this desktop knows the switch".
+    apps: raw.apps === true,
   };
 }
+
+const isApk = (name: string): boolean => /\.apk$/i.test(name);
+
+/** Is there anything at all this rule fetches by itself? (Files, or only the repo's apps.) */
+export const ruleOn = (cfg: AutoPullConfig): boolean => cfg.enabled || !!cfg.apps;
+
+/** Does `next` let anything through that `had` did not? Only then is what already lies there worth a look: a switch
+ *  turned OFF must not bring back files somebody deleted. */
+export function ruleWidens(had: AutoPullConfig, next: AutoPullConfig): boolean {
+  if (next.apps && !had.apps) return true;
+  if (!next.enabled) return false;
+  return !had.enabled || (next.builds && !had.builds) || (next.scope === "repo" && had.scope !== "repo")
+    || (had.maxBytes > 0 && (next.maxBytes <= 0 || next.maxBytes > had.maxBytes)) // 0 = no cap
+    || (had.match.length > 0 && (!next.match.length || next.match.some((p) => !had.match.includes(p)))); // none = every file
+}
+
+/** Where new files are looked for. A rule that is on for the apps alone looks where a build is
+ *  collected, never through the whole repo: its `build/` folders hold the same APK a second time. */
+export const ruleScope = (cfg: AutoPullConfig): AutoPullConfig["scope"] => cfg.enabled ? cfg.scope : "outbox";
 
 /**
  * Glob-ish pattern to RegExp. `*` and `?` only — deliberately not a real glob
@@ -77,6 +98,7 @@ function toRegExp(pattern: string): RegExp {
  * — otherwise "*.apk" would never match, since every candidate is nested.
  */
 export function matches(cfg: AutoPullConfig, file: { name: string; relPath: string; size: number }): boolean {
+  if (cfg.apps && isApk(file.name)) return true; // the apps' own switch: no pattern, no size cap
   if (!cfg.enabled) return false;
   if (cfg.maxBytes > 0 && file.size > cfg.maxBytes) return false;
   if (!cfg.match.length) return true;
@@ -169,7 +191,8 @@ export class AutoPullManager extends EventEmitter {
 
   /** Persist a repo's rule; returns what was actually written. */
   saveConfig(repoDir: string, cfg: AutoPullConfig): AutoPullConfig {
-    const clean = cleanConfig(cfg);
+    // A phone page from before the apps switch existed sends none: that says nothing about it, so it stays as it is.
+    const clean = cleanConfig(cfg?.apps === undefined ? { ...cfg, apps: this.config(repoDir).apps } : cfg);
     try {
       const path = this.configPath(repoDir);
       mkdirSync(dirname(path), { recursive: true });
@@ -199,11 +222,12 @@ export class AutoPullManager extends EventEmitter {
     // Read the rule even for a manual add: "keep only the newest" is a property
     // of the project, not of how this particular file got queued.
     const supersede = (cfg ?? this.config(repo.repoDir)).supersede;
-    if (cfg && !cfg.enabled) return [];
-    if (cfg && source === "build" && !cfg.builds) return [];
+    if (cfg && !ruleOn(cfg)) return [];
 
     const queued: PullItem[] = [];
     for (const f of files) {
+      const app = !!cfg?.apps && isApk(f.name);
+      if (cfg && source === "build" && !cfg.builds && !app) continue;
       if (cfg && !matches(cfg, f)) continue;
       const id = pullId(repo.repoId, f.relPath, f.mtime);
       if (this.items.some((i) => i.id === id)) continue;
@@ -220,7 +244,7 @@ export class AutoPullManager extends EventEmitter {
         source,
         family: familyKey(f.relPath),
       };
-      if (supersede) {
+      if (supersede || app) {
         // Strictly OLDER only. Two files written in the same second are not
         // evidence that one replaces the other, and dropping one of them would
         // silently lose an artifact a build legitimately produced twice.

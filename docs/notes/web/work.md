@@ -2,7 +2,7 @@
 
 _Moved verbatim out of [web.md](../../web.md) (backlog, build, schedule, activity, setup, assess, fan-out, git). Old deep links: see the index there._
 
-- `Backlog.tsx`, `Gallery.tsx`, `GitView.tsx`, `SlashSheet.tsx`, `NewMenu.tsx`, `ImageAnnotator.tsx` — feature sheets.
+- `Gallery.tsx`, `GitView.tsx`, `SlashSheet.tsx`, `NewMenu.tsx`, `ImageAnnotator.tsx` — feature sheets.
 - `gitFailPrompt.ts` — **a failed push or pull on the git screen, handed to a new session.** A failed
   push used to show its pre-push log in the note line and offer nothing to do with it — on a phone,
   the person then had to copy a truncated tail into a prompt by hand. `fix in a new session…` opens the
@@ -21,6 +21,8 @@ _Moved verbatim out of [web.md](../../web.md) (backlog, build, schedule, activit
   to, and writing a receipt there would take them away mid-tap. It shows even where there is no repo
   to aim a session at, since copying needs none.
 ### The schedule card: one string, once
+
+> The screen named here was replaced by the Backlog on 2027-01-01 ([what lives where](../backlog-architecture.md)). Kept for the reasons.
 
 `ScheduleSheet`'s card had the same prompt on it three times, in three lengths. The header printed
 `ScheduleEntry.name`; the body printed `act.text.split("\n")[0].slice(0, 110)`; and `name` is not a
@@ -141,6 +143,8 @@ than a green `CircleCheck`. A tick over a missed run is the same lie in an icon.
   Run rows draw them as their own line for the same reason `when` was added to them.
 
 ### `ScheduleSheet.tsx`
+
+> The screen named here was replaced by the Backlog on 2027-01-01 ([what lives where](../backlog-architecture.md)). Kept for the reasons.
 
 Three things a schedule list has to answer that this one could not.
 
@@ -273,6 +277,8 @@ a stuck item reads as a running one.
 
 #### What the backlog sheet lost when every item got its own conversation
 
+> The screen named here was replaced by the Backlog on 2027-01-01 ([what lives where](../backlog-architecture.md)). Kept for the reasons.
+
 Two whole apparatuses, and both were duplicates rather than losses.
 
 **The add form** — its own `PromptComposer`, a repo select, a target-session select, a dictate
@@ -390,6 +396,8 @@ override. Since 2026-12-24 it closes like any other finished session, after two 
   confirm only when something would be lost), a person's tap, never a new path.
 
 ### Recurrence decides the list: a one-off with a clock is a backlog row
+
+> The screen named here was replaced by the Backlog on 2027-01-01 ([what lives where](../backlog-architecture.md)). Kept for the reasons.
 
 > "there are items in the scheduler that were skipped … Also in the repo's
 > backlog these items don't show up so I feel we still have a mismatch: scheduled tasks and backlogs
@@ -705,12 +713,11 @@ this app APPLIES those rules on a screen.
   the two orders become one. Not done in this pass; `activityRows.test.mjs` pins the current order
   by name so the exception cannot be lost by accident.
 - **Every name carries an AUTHOR** (`headlineBy` / `categoryBy`), and the pair travels together or
-  not at all. `hand` is the value that makes a title un-overwritable, so the edit form's hint says
-  the one consequence of saving that no later pass can undo — *saving makes it yours* — and clearing
+  not at all. `hand` is the value that makes a title un-overwritable, so the editor's Name says
+  the one consequence of saving that no later pass can undo — *it is yours* — and clearing
   the field clears the author with it, which is "nobody has said" rather than "a person said
-  nothing". Both sentences are `headlineEditHint`'s, in `backlogFilter.ts` with every other sentence
-  on this sheet and pinned: a promise about the host's `hand` stamp written as an inline literal is
-  a promise nothing notices going stale. `HEADLINE_BY_WORDS` is whose title it is, drawn as TEXT on
+  nothing". The sentences are `nameHint`'s, in `sendIntent/sendEdit.ts`, and pinned: a promise about
+  the host's `hand` stamp written as an inline literal is a promise nothing notices going stale. `HEADLINE_BY_WORDS` is whose title it is, drawn as TEXT on
   the expanded row and never as a `title` (`Unavailable.tsx`'s rule: on a phone that is not said at
   all).
 - **A kind is never guessed.** Absent means NOBODY SAID, so an un-categorised row draws NO chip —
@@ -745,6 +752,8 @@ between calls.
 
 
 ### `ActivitySheet.tsx`
+
+> The screen named here was replaced by the Backlog on 2027-01-01 ([what lives where](../backlog-architecture.md)). Kept for the reasons.
 
 - `ActivitySheet.tsx` + `activityRows.ts` — **every posted piece of work, one row for its whole
   life.** Eight partial ledgers a piece of work migrated between (the queue sheet, the give-ups list
@@ -922,62 +931,15 @@ mechanical once its sheet reads `Intent`.
 
   **`accept` had to say what it does.** On a screen full of work items it reads as "accept this task"
   — go and build it — which is the one thing this screen never does; the question was asked in those
-  words. `assessAcceptWords` is the answer, per verdict and per STORE: a retiring verdict's button
+  words. `assessAcceptWords` is the answer, per verdict: a retiring verdict's button
   says *retire it* and its title says the words are kept and nothing is implemented, a `wanted` row
   says *keep it* and that it takes a position rather than running, and each open strip carries the
   same sentence once above its rows — text, never a `title`, which is invisible on a phone
-  (`Unavailable.tsx`'s rule). The pad note is its own sentence because it is the one accept that
-  changes nothing at all: the host never edits the pad, so a note is *judged and LEFT on the pad*,
-  and calling that "retired" would be a claim about a store this app does not touch.
-
-  **…unless the run still WANTS it, and then it is OFFERED.** That rule left one hole: `still wanted`
-  is the verdict meaning the words are worth doing, and on a note it was the only one with nowhere at
-  all to go — read, judged, and left, in a pad that is explicitly *a thought written before you know
-  which repo it is for*. `cleanAssessment` closes it STRUCTURALLY rather than by prompt: a `wanted`
-  note is copied, verbatim, into `proposal.news` as an OFFER carrying the note's id in
-  `AssessNew.fromNote`, so "it carries the note's own words" is a property of the code that built the
-  row and not a thing the CLI was asked to do and complied with. Offers are APPENDED after every
-  CLI-written item, so the indices `AssessChoices.news` names keep their meaning, and they tick
-  through exactly the same `pickedNews` set — no control of its own, no second apply path.
-  What is different is everything a person READS, because the one thing this screen must let you do
-  is tell your own words from words the run invented: a `NotebookPen` head reading *from your pad*
-  instead of a `Plus` and *a new item*, `NOTE_ITEM_WORDS` (*file it* / *will be filed*, the pad's own
-  verb) instead of *post it*, `assessNoteItemNote` instead of `assessNewItemNote`, and `.asr-offer`'s
-  accent rail so the two are distinguishable while scrolling past. The section head changes with them
-  — *these are new items, not verdicts on yours* is exactly wrong about a row that IS yours. Accent
-  and not a kind colour: `--purple` and friends stand for kinds of work, and an offer is a
-  provenance.
-
-  **The note comes off the pad on the RECEIPT, never on the tap.** The host posts the row and never
-  touches the pad (synced client state it does not own), so the clear is the phone's half:
-  `assessBusy` is a `Map<ackId, string[]>` carrying the note ids an apply is filing (empty for the
-  ordinary case, and **ref-authoritative** like the queue — a `useEffect` mirror is a render behind,
-  and what this map guards is a delete), and `op.ack` with `ok` calls `removePadNotes` (the one pad
-  delete, tombstoned so it travels) and toasts `assessNotesFiledWords`. On `!ok` nothing moves. The
-  failure mode is stated rather than hoped away: if the socket dies between the host applying and the
-  receipt arriving, the row exists and the note stays — two copies, both visible, cleared by one tap
-  on the pad. Never a loss, and never a silent one. The other direction, clearing at the tap, is a
-  note deleted for an apply that never happened with nothing on screen to say so.
-
-  **And only on PROOF, note by note.** `ok` is not "every row you ticked was posted": the host's
-  apply loop carries on past a row the intent store refuses — the pending cap, a draft it cannot run
-  — and still answers `ok` with counts. Three ticked offers against a full queue were therefore three
-  notes tombstoned, and a tombstone TRAVELS, so no device put them back: a delete of somebody's own
-  words done on the strength of a message that never mentioned them. The ack carries `filed`, the
-  `fromNote` ids that actually posted, and the pad loses exactly `ticked ∩ filed` (`assessFiledSplit`
-  in `assessRows.ts`, with `assessFiledWords` for all four outcomes — pinned by `node --test`).
-  `filed: []` is a positive claim, the loop ran and nothing landed, and reads as *nothing was filed*;
-  `filed` ABSENT is a refusal to claim — an older desktop, or an already-applied replay under a fresh
-  ackId, which genuinely cannot say which notes the first apply filed — so nothing is cleared and the
-  sentence is *left on the pad — the desktop could not say which it filed*, never worded as a
-  failure, because the rows may well exist. The two errors are not symmetric and that asymmetry is
-  the whole rule: a note left against a row that exists is a duplicate one tap clears, a note cleared
-  against a row that does not is words nobody can get back.
+  (`Unavailable.tsx`'s rule).
 
   **A verb that does nothing is not drawn.** Three of the accepts on this sheet did nothing at all,
   and one of them did nothing on every row of a whole strip. The host's `applyProposal` reads a
-  choice on an `unclear` row as a COUNT and stops there; it reads a pad note the same way, because it
-  never edits the pad; and a `merged` member row's decision lives on the card above it, which is why
+  choice on an `unclear` row as a COUNT and stops there; and a `merged` member row's decision lives on the card above it, which is why
   that row was already refusing its own tap in a sentence — while still drawing the button that the
   sentence explained away, and drawing the member twice, once inside the card and once as a row of
   its own. Tap any of the three and the tick went on, the count went up, Apply ran, and the words
@@ -992,9 +954,7 @@ mechanical once its sheet reads `Intent`.
   this sheet Apply is the only thing that acts, and a past-tense label on a row whose words are still
   in the backlog is the same lie the dead accept told. A guide block at the head says what the three
   strips are and that a tick is a proposal until the bar is pressed, and the bulk buttons name their
-  effect (`retire all 10`), not their arithmetic. The pad-note sentence `assessAcceptWords` used to
-  write as a button's title is a `CantInline` now: a store this app cannot touch does not get a
-  control, it gets a fact.
+  effect (`retire all 10`), not their arithmetic.
 
   **A `still wanted` verdict on a row that FAILED does something else, and the sheet was promising
   the wrong thing.** The row printed `position {rank} in the order` — a literal, inline in the
@@ -1178,9 +1138,7 @@ mechanical once its sheet reads `Intent`.
   proposal. So the row draws them — the kind as a chip, the title in the head, wearing `Sparkles`
   when the words are the run's and not wearing it when they are a name somebody typed (`assessRowHead`
   is `itemHeadline`'s order said in this file's terms) — and NOTHING is written until the switch at
-  the end of the scroll says so. `head.kind` survives only where there is no title at all, which is where *backlog item* over a
-  list of backlog items was ever worth its line: an unnamed `pad note`, whose accept is refused and
-  whose refusal is about that store.
+  the end of the scroll says so. `head.kind` (*backlog item*) is drawn only where there is no title at all.
 
   The decision is `assessNameQuestion` / `ASSESS_NAME_WRITE` / `ASSESS_NAME_SKIP` / `assessNameNote`,
   all `@waterplane/shared`'s because the host says the same thing back, and it sits **beside** the
@@ -1306,13 +1264,24 @@ the number was counted from (a count is a filter).
 - **The backlog's *check these N*** (`PickBars`, beside *re-time the N on …*): one per slot with ≥2
   waiting rows, off `inRepo` and never the cut on screen. It is how agent-posted rows — nobody
   there to ask — get checked.
-- ***check* never spends over a decision** (`slotCheckStart`): a running run, or an unapplied
-  proposal that is not this slot's, opens the sheet and says so; its run button is
-  *check these N together* (`assessSlot` carries the scope for *run again*). `assess.run` carries
-  `scope: {kind:"slot", key}` beside the ids; the host re-derives the slot and refuses a stale key
-  in words — shown as every assess refusal is.
+- ***check* opens the page of the items that start together** (`features/backlog/TogetherSheet.tsx`, sheet
+  `together`; pure half `togetherLogic.ts`), from the card and from the backlog, and spends nothing. It used to
+  open the assessment sheet on whatever run the repo had: on 2026-12-30 that was 19 other items from 41 days
+  ago, under a toast, with the budget holding the very check it named, and the item just added nowhere on
+  screen. Now the page lists the group as the backlog holds it this second (`togetherNow`: by its moment,
+  and after *move all* by its items), in the order they START (`startOrder`: the host fires by `order` among
+  what is due, one at a time per repo), the one just added marked. Every item has *edit* and *another time*
+  (the same Send sheet, landing on its When); *up*/*down* are drawn only where the
+  trade of places really changes that order (`movesOf`).
+- **The check is one part of that page, in one state** (`checkView`): the button, held by the budget (why, and
+  from when), asked for, another one going, this one going, or what it found. An undecided check of other
+  items (`slotCheckStart` "waiting") keeps the button: it asks once, because the new run becomes the repo's
+  newest and the old one goes under it (`AssessStore.latestFor`; nothing of it is applied or lost). None of
+  these is a toast. `assess.run` carries `scope: {kind:"slot", key}` beside the ids; the host re-derives the
+  slot and refuses a stale key in words, shown as every assess refusal is. *See it and decide* opens the
+  assessment sheet over the page (`openSlotResult`), so Back returns to the items.
 - **The sheet** (`assess/AsxSlotCards.tsx`): a slot run says so (`assessSlotIntro`, the head's
-  *slot check · N rows*). A CONFLICT card names every row in full and why; its verbs are the rows'
+  *N that start together*). A CONFLICT card names every row in full and why; its verbs are the rows'
   own — *open*, *edit* (the Send sheet, the same row re-decided), *drop this one* (archive behind a
   `ConfirmButton`), *leave them* — and there is no apply choice for it at all (`assessChoicesOf`
   has no input for one). A SPLIT card shows the original and both texts in full; *approve the split*
@@ -1608,9 +1577,8 @@ kept verbatim; the skill keeps the rule, this keeps the story and the measuremen
   (`backlog.name`, DURABLE, `nameableInCut`/`nameNote`/`NAME_COST_NOTE`) is the one bulk verb here
   that is not a `ConfirmButton`; while `naming` holds a row the button is ABSENT with
   `NAME_RUNNING_NOTE` and the row wears `naming…`. Editing a suggestion SAVES IT AS YOURS (`hand`,
-  never overwritten again); clearing it puts the row back in reach of a pass. The edit form's two
-  hints are `headlineEditHint`'s, pinned — a promise about the host's `hand` stamp is not an inline
-  literal.
+  never overwritten again); clearing it puts the row back in reach of a pass. The editor's Name
+  hint is `nameHint`'s, pinned — a promise about the host's `hand` stamp is not an inline literal.
 
 ### `clockDirectory.tsx` + `clockCuts.ts` — recurrence decides the list (full original)
 
@@ -1720,22 +1688,11 @@ kept verbatim; the skill keeps the rule, this keeps the story and the measuremen
 
 - `AssessSheet.tsx` + `assessRows.ts` + `assessPicks.ts` — the assessment as a diff a person approves. Words IN FULL, **never clipped**; a merge is ONE decision about all N; confirms on the
   BULK buttons. **A RUNNING run says what it is doing** (`assessWatch`; quiet is an AGE never
-  "stuck"). **`accept` names its EFFECT** (`assessAcceptWords`, per verdict AND store), TEXT never a
-  title. **A verb that does nothing is not drawn** — `unclear`, pad notes and merge members get a
+  "stuck"). **`accept` names its EFFECT** (`assessAcceptWords`, per verdict), TEXT never a
+  title. **A verb that does nothing is not drawn** — `unclear` and merge members get a
   `CantInline` sentence, never a greyed accept; ticks read FUTURE tense: only Apply acts.
-  **A `wanted` PAD NOTE is OFFERED, not just judged** — `cleanAssessment` copies the note's own text
-  into `proposal.news` with `AssessNew.fromNote` (verbatim by CONSTRUCTION, not by asking the CLI),
-  APPENDED after every CLI-written item so `choices.news` indices keep their meaning, ticked through
-  the same `pickedNews`. The row's refusal then POINTS at the offer (`ASSESS_NOTE_OFFERED`) instead
-  of closing. **It must not look like a new item**: `NotebookPen` + *from your pad*, `NOTE_ITEM_WORDS`
-  (*file it* / *will be filed*), `assessNoteItemNote`, `.asr-offer` — a person has to tell their own
-  words from the run's. **The note comes off the pad on the RECEIPT, never the tap** — and only on
-  PROOF: `assessBusy` is a **ref-authoritative** `Map<ackId, noteIds>`, `!ok` moves nothing, and
-  `ok` clears exactly `ticked ∩ msg.filed` (`assessFiledSplit`/`assessFiledWords`, one sentence per
-  outcome). `ok` is NOT proof a row posted — the host's loop carries on past a refusal and still
-  counts it — `[]` is the claim *nothing landed*, and `filed` ABSENT clears NOTHING and says the
-  notes were left on the pad, never worded as a failure. A socket dying in the gap leaves the row AND the note
-  — two visible copies, one tap to clear. Never a loss, never a silent one.
+  A run stored while the prompt pad existed is shown without its notes (`withoutPadNotes`,
+  R-queue-032); `assessBusy` is only the sent, not yet acked ops.
   **A `still wanted` verdict on a FAILED row PUTS IT BACK IN THE QUEUE** (`AssessDisplayRow.failed`
   off `AssessItem.state`, the host's own field): `assessRowPosition` replaces the inline *position N
   in the order* literal, which on a terminal row named a place in a queue it is not in; the verb
@@ -1831,3 +1788,21 @@ The run is now the one the receipt NAMES (`firedRun`); `fireFate.test.mjs` holds
 The build editor's two-way choice: the committed `builds.json` every checkout shares, or this desktop's own file.
 `build.save`'s `local` lists which ids stay in THIS desktop's file after an edit (`localIds` from `build.list`; undefined =
 an older host with no such file: send nothing, draw nothing). The control is drawn only for a host that sent `localIds`.
+
+## The Backlog: one list, one door (2027-01-01)
+
+Waiting work was four tabs, each with its own rows, filters and counts, and no two of them agreed on what was waiting.
+It is one list now (`features/waiting/`, overlay `waiting`): six groups, decided by one function in `waiting/`, and
+every number on any screen is a call on that list.
+
+- **`waitingWork.ts` holds the doors**, because a feature never imports another: `openWaiting` (the whole list, a
+  group, a repo, exactly the items a count named, or one item), `goThrough` (the backlog feature's "ask Claude to go
+  through these"), and what the list needs from the queue and the address. Until their doors move over, the old ids
+  `activity`, `queue`, `backlog` and `schedule` are aliases of it, each landing on its page (`routing.ts`).
+- **A door lands ON the page it asked for.** That page has no Back step, so Back returns to where the tap came from;
+  only pages opened inside the screen are steps. After a reload the group is one step over the list, since nobody can
+  say any more where the tap came from.
+- **The search goes along from the list to a group**, since the group's number on the list counted what the search
+  left. Back brings the list's own search back. The picker's number is never cut by a search.
+- **Offline from the first second.** The desktop's items used to be gone after a start without a connection; a copy
+  is kept in the offline cache (all that is open and the newest 60 that are over) and shown until the desktop speaks.

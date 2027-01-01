@@ -21,7 +21,7 @@ import { buildAttentionKey } from "@waterplane/shared";
 import { discoverArtifacts, discoverArtifactsAsync, isMarkdownPath } from "../files.js";
 import { targetId } from "../repos.js";
 import { transportFileRef } from "../workspacetopic.js";
-import { catchUpCandidates } from "../autopull.js";
+import { catchUpCandidates, ruleOn, ruleScope } from "../autopull.js";
 import type { ServerCtx } from "./ctx.js";
 import type { NotifyParams } from "../routes/types.js";
 import { logTag } from "@waterplane/shared";
@@ -185,11 +185,12 @@ export function createScan(ctx: ServerCtx) {
    *  this round queues nothing — "new" has to mean new, not "first look". */
   async function pullNewFiles(id: string, cwd: string): Promise<void> {
     const cfg = ctx.autopull.config(transportFileRef(cwd, "").repoDir);
-    if (!cfg.enabled) return;
-    const found = await scanPullCandidates(cwd, cfg.scope);
+    if (!ruleOn(cfg)) return;
+    const scope = ruleScope(cfg);
+    const found = await scanPullCandidates(cwd, scope);
     const prev = pullSeen.get(id);
-    if (!prev || prev.scope !== cfg.scope) {
-      pullSeen.set(id, { scope: cfg.scope, paths: new Set(found.map((f) => f.relPath)) });
+    if (!prev || prev.scope !== scope) {
+      pullSeen.set(id, { scope, paths: new Set(found.map((f) => f.relPath)) });
       return;
     }
     const fresh = found.filter((f) => !prev.paths.has(f.relPath));
@@ -214,19 +215,20 @@ export function createScan(ctx: ServerCtx) {
    * cover at all, and the build hand-over is how such a file normally reaches
    * the queue.
    */
-  async function pullCatchUp(cwd: string): Promise<PullItem[]> {
+  async function pullCatchUp(cwd: string, appsOnly = false): Promise<PullItem[]> {
     const ref = transportFileRef(cwd, "");
     const { repoId, repoDir, repoName } = ref;
     const cfg = ctx.autopull.config(repoDir);
-    if (!cfg.enabled) return [];
+    if (!ruleOn(cfg)) return [];
     const repo = { repoId, repoDir, repoName };
     const queued: PullItem[] = [];
     try {
       // `ref.relPath` is the prefix every file of this cwd gets ("<topic>/" for a topic, "" otherwise): resolved
       // ONCE, not per scanned file (up to 1000, each a marker read), because the cut to three comes after.
-      const found = (await scanPullCandidates(cwd, cfg.scope)).map((f) => ({ ...f, relPath: ref.relPath + f.relPath }));
+      const found = (await scanPullCandidates(cwd, ruleScope(cfg))).map((f) => ({ ...f, relPath: ref.relPath + f.relPath }))
+        .filter((f) => !appsOnly || /\.apk$/i.test(f.name));
       queued.push(...ctx.autopull.consider(repo, catchUpCandidates(found), "outbox"));
-      if (cfg.builds) {
+      if (cfg.builds || cfg.apps) {
         const run = ctx.builds.runsFor(cwd).find((r) => r.status === "done" && r.artifacts?.length);
         const arts: { name: string; relPath: string; size: number; mtime: number }[] = [];
         for (const a of run?.artifacts ?? []) {
@@ -235,6 +237,7 @@ export function createScan(ctx: ServerCtx) {
           // the phone can only fail at.
           try {
             const st = statSync(join(cwd, a.relPath));
+            if (appsOnly && !/\.apk$/i.test(a.name)) continue;
             arts.push({ name: a.name, relPath: a.relPath, size: a.size, mtime: st.mtimeMs });
           } catch { /* gone since the run — nothing to fetch */ }
         }

@@ -138,7 +138,7 @@ export type KeyScope = "device" | "host";
 export const KEY_SCOPE = {
   // synced — the settings document is per host
   snippets: "host", headerCmds: "host", fanoutPresets: "host", toolbar: "host", launch: "host",
-  launchAsk: "host", sideColumn: "host", sideColWidth: "host", spendWarn: "host", newStripHide: "host", newStripSessOff: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", dictateTerms: "host",
+  launchAsk: "host", sideColumn: "host", sideColWidth: "host", spendWarn: "host", newStripHide: "host", newStripSessOff: "host", weekAllDesktops: "host", pad: "host", hiddenRepos: "host", pinnedRepos: "host", enterSends: "host", startRoute: "host", routeWords: "host", dictateTerms: "host",
   autoSend: "host", updatesAutoCheck: "host", serialSessions: "host", confirmQueue: "host", confirmClose: "host", readerTools: "host", annKnobs: "host", annTools: "host", annPrompt: "device",
   hints: "host", repoColors: "host", dateFormat: "host", installAllow: "host", closeWhenDone: "host", closeFinished: "host", localSessions: "host", agentWarn: "host", diskMarkGb: "host", agentWindowWarn: "host", starAsked: "host", phoneKept: "host", syncTs: "host",
   // identity and the host list itself; healthAxis is this screen's choice, the app lock this hand's
@@ -152,14 +152,14 @@ export const KEY_SCOPE = {
   dataSaver: "device", bgFresh: "device", uploadScale: "device", netPulse: "device", netPulseWhen: "device", localRtBar: "device", unfoldToEnd: "device", repoSort: "device",
   upKbps: "host", netlog: "host", netTraffic: "host", netSync: "host", localRt: "host", reachNoted: "host",
   // the session tab strip: its SHAPE is this screen's, its open counts are that host's sessions
-  sessionTabs: "device", sessionTabsPhone: "device", logoCount: "device", buttonCounts: "device", sessionTabsCount: "device", sessionTabsOrder: "device", sessionTabsLimit: "device", tabRowFacts: "device", homeRowFacts: "device", tabOpens: "host", tabFiles: "host", favFiles: "host",
+  sessionTabs: "device", sessionTabsPhone: "device", logoCount: "device", startView: "device", buttonCounts: "device", sessionTabsCount: "device", sessionTabsOrder: "device", sessionTabsLimit: "device", tabRowFacts: "device", homeRowFacts: "device", tabRowShow: "device", homeRowShow: "device", agentRowShow: "device", tabTiles: "device", agentTiles: "device", tabOpens: "host", tabFiles: "host", favFiles: "host",
   sessionTabsSync: "device", tabsSaverAsked: "device", tabOrderShared: "host", tabOpensShared: "host",
   // work in flight: that host's words, that host's queue
-  outbox: "host", compose: "host", composeDrafts: "host", pendingAdopted: "host", lastAsks: "host", composeOutbox: "host", composeSheets: "host",
+  padRaw: "host", padMoved: "host", padAsk: "host", padUnread: "host", padStuck: "host", outbox: "host", compose: "host", composeDrafts: "host", pendingAdopted: "host", lastAsks: "host", composeOutbox: "host", composeSheets: "host", sheetCopies: "host", sendEdits: "host", startBox: "host", startChoices: "host", startStash: "host",
   deadUploads: "host", dictations: "host", pendingStars: "host", pendingFollowUps: "host", backlogDraft: "host",
   // the language spoken into THIS phone (the vocabulary, `dictateTerms`, is the person's and synced)
   dictateLang: "device", dictateLangs: "device", snippetRecent: "device",
-  fanoutText: "host", fanoutSel: "host", fanoutModel: "host", backlogRepo: "host", backlogShowArchived: "host", backlogSortRun: "host",
+  fanoutText: "host", fanoutSel: "host", fanoutModel: "host",
   // retired stores, read once by a migration: never moved, so the migration finds them
   giveups: "device", giveupsMigrated: "device", padRescue: "device", padRescueMigrated: "device",
   activityDismissed: "host", activityConfirmedDone: "host",

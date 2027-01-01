@@ -9,7 +9,7 @@ import {
   addCost,
   addTotals,
   datePattern,
-  dayText,
+  chartDayText,
   dayToMs,
   zeroCost,
   zeroTotals,
@@ -194,7 +194,7 @@ export function weekLabel(start: number): string {
   const end = shiftDay(start, 6);
   const { week } = isoWeek(start);
   // The person's own date format names both ends; a shared month is not collapsed, since a custom pattern has no range form.
-  return `Week ${week} · ${dayText(start, datePattern())} – ${dayText(end, datePattern())}`;
+  return `Week ${week} · ${chartDayText(start, datePattern())} – ${chartDayText(end, datePattern())}`;
 }
 
 /** How this week compares with the one before it, as a signed fraction, or

@@ -39,8 +39,8 @@ import { SCREEN_WORDS, SEARCH_DOORS } from "../../doors/settings.ts";
 import { screenResults, sectionOfFeatureRow, sectionTitle, settingRow, type SettingsGroupId, type SettingsSectionId } from "../../settingsIndex.ts";
 import { Row, RowSub, RowTitle } from "../../kit/Row";
 import type { SheetId } from "../../sdk/types.ts";
-import { openSchedules } from "../../features/schedule";
-import { UpdatesTopDoor } from "../../features/plugins";
+import { openWaiting } from "../../waitingWork";
+import { UpdatesTopDoor, useAllPlugins } from "../../features/plugins";
 import { featureSettingsRows } from "../settingsRows.ts";
 import { RISKY_PERM_MODES, RISKY_PERM_WARNING } from "./permModes.ts";
 import { setPref, usePref } from "../prefs.ts";
@@ -113,6 +113,8 @@ export function SettingsSheet(props: SettingsSheetProps & { pluginView?: boolean
      draw, and `SetFilterBar` — last in the markup, first on the screen —
      reads the finished counts. See `SettingsKit.tsx`. */
   const tally = newSettingsTally(settingsQ, only);
+  // The simulator rows come and go with the plugin list: drawn again here, or the bar keeps the count from before it.
+  useAllPlugins();
   const { fold, openSection } = useFolds();
   const jumpTo = useJump(openSection);
   return (
@@ -465,8 +467,8 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
 
       <SetAction
         id="automation" label={TITLE.waiting} icon={CalendarClock} opens
-        onClick={() => { track("overlay:schedule"); openSchedules(null); }}
-        note="Prompts that run on their own: on a clock, every week, or around a usage window."
+        onClick={() => openWaiting()}
+        note="Prompts that run on their own: at a time, every week, or around a usage window."
       />
 
       {/* **Finished sessions close themselves** (R-sessions-076), any session,
@@ -480,7 +482,7 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
           ? <>On: a session that is done, with nothing left in it, closes itself after 2 quiet hours (the desktop's default). It stays under “Recently closed” and reopens where it left off.</>
           : <>Off: finished sessions stay open until you close them{closeWhenDone ? ", except the automatic ones below" : ""}.</>}
         more={<>
-          <p><b>What keeps a session open.</b> A question or a box waiting for you, a last answer you have not opened yet, a star or a follow-up flag, a running turn, agent or background shell, work queued for it, work that failed, a usage limit, words typed and not sent, a repeating job it set up, or somebody looking at it.</p>
+          <p><b>What keeps a session open.</b> A question or a box waiting for you, a last answer you have not opened yet, a star or a follow-up flag, a running turn, agent or background shell, work waiting for it, work that failed, a usage limit, words typed and not sent, a repeating job it set up, or somebody looking at it.</p>
           <p><b>What it cannot see.</b> A last message that lists open points without asking you anything looks finished. Flag such a session for follow up to keep it.</p>
           <p><b>Fan-outs.</b> A repo's session closes even if you have not opened its answer: the lead reads it. It can still read that answer afterwards, and words the lead sends open it again. The lead itself stays open while a repo is still working.</p>
           <p><b>One backlog item, kept.</b> “Keep open” on a backlog item keeps its session open here too.</p>
@@ -496,17 +498,17 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
         on={closeWhenDone}
         onChange={() => { track("action:closeWhenDone.toggle"); setPref("closeWhenDone", !closeWhenDone); }}
         note={closeWhenDone
-          ? <>On: a session that a backlog or scheduled item opened closes itself once its work is done and it has sat idle for 10 minutes (the desktop's default). Its conversation stays under “Recently closed” and reopens where it left off.</>
-          : <>Off: a session that a backlog or scheduled item opened {closeFinished ? "closes like any other finished session" : "stays open until you close it"}.</>}
+          ? <>On: a session that an item of the backlog opened closes itself once its work is done and it has sat idle for 10 minutes (the desktop's default). Its conversation stays under “Recently closed” and reopens where it left off.</>
+          : <>Off: a session that an item of the backlog opened {closeFinished ? "closes like any other finished session" : "stays open until you close it"}.</>}
         more={<>
-          <p><b>Which sessions this covers.</b> Only the ones {BRAND.name} opens for work you queued: a backlog item (whether the backlog fired it or you tapped fire), each run of a scheduled item, a prompt an agent posted for later, and the session that continues one of these after a usage limit. Their titles start with “backlog ·”.</p>
+          <p><b>Which sessions this covers.</b> Only the ones {BRAND.name} opens for work in the Backlog: an item (whether the backlog fired it or you tapped fire), each run of a scheduled item, a prompt an agent posted for later, and the session that continues one of these after a usage limit. Their titles start with “backlog ·”.</p>
           <p><b>Fewer things hold it.</b> A star, an answer you have not opened, words typed and not sent or a repeating job do not keep one of these open. “Keep open” on its backlog item does.</p>
-          <p><b>Not covered by this one.</b> Sessions you open yourself, the backlog's “open a session here”, one prompt sent to several repos, a launch you queued for later, and anything you reopened from “Recently closed”.</p>
+          <p><b>Not covered by this one.</b> Sessions you open yourself, the backlog's “open a session here”, one prompt sent to several repos, a launch you set for later, and anything you reopened from “Recently closed”.</p>
           <p><b>What “done” means.</b> The turn has ended and the idle wait (10 minutes by default) has passed with nobody watching it on a phone, no background agent and no background shell still running under it. A session waiting on your answer is never closed.</p>
           <p><b>One item, its own answer.</b> Open a row on the backlog (or use the choice under “To” when you schedule one) to say “keep open” or “close when done” for that item only; it wins over this switch.</p>
           <p><b>What a slot is.</b> The desktop runs at most 3 automatic sessions at the same time (the default; <code>{envName("BACKLOG_SESSIONS")}</code> on the desktop changes it). A “backlog ·” session holds one of those slots only while it is working (a turn running, a box waiting on you, a background shell or agent still going); finished and idle, it holds none, even left open. The backlog's “open a session here” counts the same way. Sessions you open yourself never do.</p>
           <p><b>Why there is a limit.</b> Every session is a real <code>claude</code> process on your desktop, using its memory and your account's usage. Without a limit, a desktop that comes back after a few days with a pile of due items would start them all inside a minute.</p>
-          <p><b>Leaving sessions open does not stop queued work.</b> A finished session that is still open takes no slot, and the next backlog or scheduled item still starts as soon as fewer than 3 are working. When all 3 are working, it waits and says “waiting for a free slot”; a slot frees itself when one goes idle, and “close one to make room” lists the working ones if you want to stop one sooner.</p>
+          <p><b>Leaving sessions open does not stop what starts by itself.</b> A finished session that is still open takes no slot, and the next item of the backlog still starts as soon as fewer than 3 are working. When all 3 are working, it waits and says “waiting for a free slot”; a slot frees itself when one goes idle, and “close one to make room” lists the working ones if you want to stop one sooner.</p>
         </>}
       />
 
@@ -529,12 +531,12 @@ function SessionRows({ pickBackend }: { pickBackend: SettingsSheetProps["pickBac
         note={localSessions === "0"
           ? <>No limit: automatic work on a local model starts whenever it is due, even while another local session is working.</>
           : localSessions
-            ? <>At most {localSessions} session{localSessions === "1" ? "" : "s"} on a local model working at once. Queued work waits for the local model; one you start yourself still starts, and says so.</>
+            ? <>At most {localSessions} session{localSessions === "1" ? "" : "s"} on a local model working at once. What starts by itself waits for the local model; one you start yourself still starts, and says so.</>
             : <>The desktop's own setting — 1 unless <code>{envName("LOCAL_SESSIONS")}</code> says otherwise.</>}
         more={<>
           <p><b>What counts.</b> A session on a model that runs on this desktop (Claude Code on a local model, or another backend on a local model) while a turn is running. An open local session that is idle holds nothing.</p>
-          <p><b>What waits.</b> Backlog items, scheduled work, prompts an agent posted for later, and each repo of a sweep. Their row says “waiting for the local model — 1 local session is working”.</p>
-          <p><b>The model is loaded first.</b> Before queued work opens on a local model, the desktop loads that model on Ollama and waits for it. If Ollama is not running or does not have the model, the row says so and tries again; it never switches to another model.</p>
+          <p><b>What waits.</b> Items of the backlog, prompts an agent posted for later, and each repo of a sweep. Their line says “waiting for the local model — 1 local session is working”.</p>
+          <p><b>The model is loaded first.</b> Before such work opens on a local model, the desktop loads that model on Ollama and waits for it. If Ollama is not running or does not have the model, its line says so and it tries again; it never switches to another model.</p>
           <p><b>Background helpers.</b> A summary or naming pass sent to the same local runner is skipped while a local coding session is working on a different model, so it cannot swap that model out mid-turn.</p>
         </>}
       />

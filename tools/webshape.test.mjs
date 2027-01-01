@@ -42,7 +42,7 @@ warnLongFiles("web", SRC);
  * file every change conflicts in, not a way to make the check pass: the new
  * code belongs in a feature folder.
  */
-const MAX_APP_LINES = 391; // -4 (design round 4): the sheet leave effect left App — the route layer dispatches onLeave itself
+const MAX_APP_LINES = 389; // -2: the prompt pad left App with its feature
 
 /** A feature file is a slice, never a new App. eslint's `max-lines` number,
  *  counted its way: comments are free (`codeLineCount`). The per-file ratchets
@@ -55,7 +55,7 @@ const MAX_CORE_FILE_LINES = 900;
 
 /** The folders `core/` may have: one per thing there is one of. A module that
  *  is none of these is a single file at `core/`'s top, or a feature. */
-const CORE_DIRS = ["conn", "route", "term", "queue", "launch", "compose", "send", "sessions", "launcher", "session", "settings", "layout"];
+const CORE_DIRS = ["conn", "route", "term", "queue", "launch", "compose", "send", "sessions", "launcher", "session", "settings", "layout", "start"];
 
 /**
  * The most `.ts`/`.tsx` source modules (tests not counted) `packages/web/src`
@@ -67,7 +67,7 @@ const CORE_DIRS = ["conn", "route", "term", "queue", "launch", "compose", "send"
  * context sheet opens and a feature may only import from the top level
  * (docs/decisions/2026-12-21-auto-compact-settings-proven-by-the-cli.md).
  */
-const MAX_FLAT_MODULES = 357;
+const MAX_FLAT_MODULES = 346;
 
 /** A README shorter than this cannot say what the feature is, what it owns
  *  and what it reads from the core. */
@@ -458,8 +458,7 @@ const FEATURE_FILE_NAMES = [
 const FEATURE_MOVED_IN = {
   setupCheck: ["setupCheckWords.ts"],
   hosts: ["pairShare.ts"],
-  activity: ["activityDismiss.ts", "activityDone.ts"],
-  schedule: ["clockDirectory.tsx", "useClearOnNewSchedule.ts"],
+  waiting: ["data.ts", "nav.ts", "facts.ts", "slot.ts"], // agreed with the packages that build on them: the one reading, where the screen is, what an item's page says, and what it fills in the Send sheet
   images: ["collage.ts", "fileRemarks.ts", "filesDir.ts"],
   tools: ["connTestWords.ts", "storageAudit.ts", "storagePlan.ts", "sysStat.ts"],
 };

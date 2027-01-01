@@ -5,7 +5,7 @@
  * only; nothing leaves the phone until the person sends it from the annotator.
  */
 import { core } from "../../sdk";
-import { enlargedAt, picking, picks, type TilePick } from "./store";
+import { allPlugins, enlargedAt, picking, picks, type TilePick } from "./store";
 import { closeTile } from "./tileActions";
 import { historyBlob } from "./tileHistoryActions";
 import { tileRepoPath } from "./tileLogic";
@@ -82,7 +82,9 @@ export async function annotatePicks(tileId: string, title: string, shown: ShownP
   const { active, activeRepo, repos } = c.world;
   const at = enlargedAt.get();
   const inSession = !!active && !!activeRepo && (at === null || tileRepoPath(repos, activeRepo) === at);
-  const repo = inSession ? activeRepo : repos.find((r) => r.worktreePath === at);
+  // From a view of the start page there is no card: aimed at the repo the tile is on for, else the first, and changed in the Send sheet.
+  const on = at === null ? allPlugins.get()?.find((p) => p.manifest.id === tileId)?.tile?.repos ?? [] : [at];
+  const repo = inSession ? activeRepo : repos.find((r) => on.includes(r.worktreePath)) ?? (at === null ? repos[0] : undefined);
   if (!repo) { c.say.toast("No known repo to send these to: open the tile from a repo's card or a session"); return; }
   let list = picks.get();
   if (!list.length && shown) {

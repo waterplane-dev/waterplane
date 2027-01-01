@@ -13,6 +13,8 @@ import iconSvg from "@brand/icon.svg?raw";
 import iconSmallSvg from "@brand/icon-small.svg?raw";
 import iconLightSvg from "@brand/icon-light.svg?raw";
 import iconSmallLightSvg from "@brand/icon-small-light.svg?raw";
+import cornerSvg from "@brand/corner.svg?raw";
+import cornerLightSvg from "@brand/corner-light.svg?raw";
 import { useEffect, useState } from "react";
 import { useSmallMark } from "./logoMark";
 import { appName } from "../themeOverlay";
@@ -25,6 +27,9 @@ const URIS: Record<Theme, { full: string; small: string }> = {
   dark: { full: uri(iconSvg), small: uri(iconSmallSvg) },
   light: { full: uri(iconLightSvg), small: uri(iconSmallLightSvg) },
 };
+
+// closed: Theme is this build's own word, never read off the wire.
+const CORNER: Record<Theme, string> = { dark: uri(cornerSvg), light: uri(cornerLightSvg) };
 
 function useTheme(): Theme {
   const [theme, setTheme] = useState<Theme>(resolvedTheme);
@@ -45,6 +50,11 @@ export function Logo({ size = 32, label = appName() }: { size?: number; label?: 
       style={{ display: "block", width: size, height: size, flex: "0 0 auto" }}
     />
   );
+}
+
+/** The mark as a picture without a frame, for a place it fills to the edges (the top-left button). Decorative. */
+export function LogoScene() {
+  return <img className="logo-scene" src={CORNER[useTheme()]} alt="" />;
 }
 
 export function Wordmark() {

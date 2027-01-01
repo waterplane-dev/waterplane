@@ -11,7 +11,7 @@
  * Three rules, each of them a reported failure:
  *
  * 1. THE MODE IS THE SESSION SCREEN'S. The strips it takes off the screen
- *    (`.net-pulse`, `.localrt-bar`) are mounted outside `App`'s tree and are
+ *    (`.net-pulse`, `.localrt-bar`, `.home-bar`) are mounted outside `App`'s tree and are
  *    hidden through an attribute on <html>, so a mode left switched on goes on
  *    hiding them on the launcher and behind every sheet — screens that draw no
  *    control to switch it off. Both hiders could leak there: `composeFocused`

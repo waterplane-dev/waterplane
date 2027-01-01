@@ -88,8 +88,8 @@ export function BuildButtonsSheet({ repo: opened }: { repo: RepoTarget }) {
       usage={core.world.usage}
       scheduleEdit={scheduleEdit}
       focusRun={focusRun}
-      // Omitted (undefined, never a no-op) while no extension owns the apps screen: the Hint stays out.
-      onOpenAppsSetup={door ? () => door.open({ kind: "repo", repo: repo.repoName }) : undefined}
+      // Omitted while no extension owns the phone's own apps: a run then lists its files and no more.
+      AppLine={door?.RunLine}
     />
   );
 }

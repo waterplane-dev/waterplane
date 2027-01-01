@@ -1,9 +1,7 @@
 /**
- * Where the Automation sheet (`features/schedule`) finds a repo's auto-download
- * rule. Features never import each other (`local/feature-boundary`), so
- * `features/pull` hands its rule store and its two verbs to this top-level slot
- * at boot — `peersSlot.ts`'s shape. Empty (a build without the feature) ⇒ the
- * foot draws no auto-download line.
+ * Where "How things start here" (`features/waiting/HowCard.tsx`) finds a repo's auto-download rule. Features never import
+ * each other (`local/feature-boundary`), so `features/pull` hands its rule store and its two verbs to this top-level slot
+ * at boot. Empty (a build without the feature): no auto-download line.
  */
 import type { AutoPullConfig } from "@waterplane/shared";
 import { createStore, useStore, type Store } from "./sdk/store.ts";

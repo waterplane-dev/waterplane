@@ -21,8 +21,9 @@ import { StorageSheet } from "./StorageSheet";
 import { toolbarItems } from "../../toolbar";
 import { UsageSheet } from "./UsageSheet";
 import { archiveBackendHint, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds } from "./logic";
-import { localRtFocus, netFocus } from "./store";
+import { localRtFocus, localRtOpens, netFocus } from "./store";
 import { archiveOpen, conversationWay } from "../../archiveOpen";
+import { openWaiting, useNotDelivered } from "../../waitingWork";
 
 export function SecretToolSheet() {
   const core = useCore();
@@ -50,12 +51,12 @@ export function StorageToolSheet() {
 
 export function LocalRtToolSheet() {
   const core = useCore();
-  const focus = useStore(localRtFocus);
+  const focus = useStore(localRtFocus), opens = useStore(localRtOpens);
   const openSession = (id: string) => {
     const s = core.world.sessions.find((x) => x.id === id);
     if (s) { core.nav.close("localrt"); core.nav.attach(s); } else core.say.toast("that session is no longer open");
   };
-  return <LocalRtSheet focus={focus} onClose={() => core.nav.close("localrt")} onOpenSession={openSession}
+  return <LocalRtSheet key={opens} focus={focus} onClose={() => core.nav.close("localrt")} onOpenSession={openSession}
     callers={{ repos: core.world.repos, door: (c) => {
       const id = c.sessionId;
       if (c.live && id) return { open: () => openSession(id), title: `open ${c.title ?? "this session"}` };
@@ -72,18 +73,15 @@ export function ConnectionToolSheet({ id = "connection", tab }: { id?: "connecti
   useEffect(() => { if (tab) connectionTab.set(tab); }, [tab]);
   const focus = useStore(netFocus);
   const entries = useQueueEntries();
+  const stuck = useNotDelivered();
   return <ConnectionSheet onClose={() => core.nav.close(id)} onToast={core.say.toast} focus={focus}
-    notDelivered={entries.filter((e) => e.status === "failed").length}
+    notDelivered={stuck.length}
     heldSends={entries.filter((e) => e.status === "queued" || e.status === "pending").sort((a, b) => a.ts - b.ts)}
     onOpenStorage={() => { core.say.track("overlay:storage"); core.nav.open("storage"); }}
-    // The list this sheet used to draw is Activity's now — one row per send
-    // for its whole life, un-clipped, with the repo it was written for.
-    // It counts the undelivered ones two lines up, so it opens on those and
-    // not on the whole list — same rule as the queue bar's Manage.
+    // It counts the undelivered ones two lines up, so it opens on exactly those.
     onOpenActivity={() => {
       core.say.track("action:queue.manage");
-      const stuck = entries.filter((e) => e.status === "failed");
-      core.nav.openActivity(stuck.length ? { entries: stuck, label: "the messages that were not delivered" } : undefined);
+      openWaiting(stuck.length ? { keys: stuck.map((it) => it.key), label: "Messages that were not delivered" } : {});
     }} />;
 }
 

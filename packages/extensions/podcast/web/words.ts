@@ -28,10 +28,10 @@ export const facts = (parts: readonly string[]): string => parts.filter(Boolean)
 const length = (h: EpisodeHead): string => (h.ms ? minutesWord(h.ms) : "to read");
 /** Under the newest title: "9 minutes · 2 projects · since Friday 05:00". */
 export const sinceLine = (h: EpisodeHead, now: number, date: (ts: number) => string): string =>
-  facts([length(h), count(h.projects.length, "project"), `since ${momentWord(h.from, now, date)}`]);
+  h.here ? facts([length(h), "from one session", momentWord(h.madeAt, now, date)]) : facts([length(h), count(h.projects.length, "project"), `since ${momentWord(h.from, now, date)}`]);
 /** Under an older one: the day it was made, for that is how it is remembered. */
 export const olderLine = (h: EpisodeHead, now: number, date: (ts: number) => string): string =>
-  facts([dayWord(h.madeAt, now, date), count(h.projects.length, "project"), length(h)]);
+  facts([dayWord(h.madeAt, now, date), h.here ? "from one session" : count(h.projects.length, "project"), length(h)]);
 
 /** Under a session a chapter was told from: whether a tap finds it running, and when it answered (the last time within the episode's span, so never "last"). `state` null = no way back. */
 export const sourceLine = (s: Source, state: "open" | "closed" | null, now: number, date: (ts: number) => string): string =>
@@ -69,6 +69,8 @@ export const footLine = (w: WriterWords): string => [goesLine(w), sumOf(w) ? "" 
 export const episodeCall = (w: WriterWords): string => payLine(w, sumOf(w) ?? w.price);
 /** One more chapter. About $0.30 with Opus; Sonnet costs half of that, and another model's price is not known. */
 export const chapterCall = (w: WriterWords): string => payLine(w, !w.price ? null : /opus/i.test(w.name) ? "about $0.30" : "less than $0.30");
+/** A short episode about one conversation. Measured 2026-12-29 on answers of 350 and 2,200 words: $0.08 and $0.12 with Opus, $0.04 with Sonnet. */
+export const hereCall = (w: WriterWords): string => payLine(w, !w.price ? null : /opus/i.test(w.name) ? "about $0.10" : "less than $0.10");
 /** An answer to a question; `goes`: with where the words go, for where that is not said yet. */
 export const questionCall = (w: WriterWords, goes = true): string =>
   `${w.name} answers${!w.price ? `. ${UNPRICED}` : /opus/i.test(w.name) ? " for about $0.25." : " for less than $0.25."}${goes ? ` ${goesLine(w)}` : ""}`;
@@ -85,6 +87,8 @@ export function stepWord(job: Extract<Job, { state: "running" }>): string {
 }
 /** Between a question and its first line. */
 export const WAITING = "Looking it up…";
+/** Between a tap and the voice. */
+export const GETTING = "Getting the sound…";
 export const sinceWord = (since: number): string => `since ${timeWord(since)}`;
 
 export const sizeWord = (bytes: number): string => (bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);

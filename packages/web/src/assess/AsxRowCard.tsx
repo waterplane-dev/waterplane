@@ -34,7 +34,7 @@ export function RowCard({ r, accepted, rejected, onAccept, onReject, onOpen, rep
    * did before the field existed, offering `keep it` over "position 1 in the
    * order" on a row nothing was ever going to look at again.
    */
-  const words = assessAcceptWords(r.verdict, r.source, r.failed);
+  const words = assessAcceptWords(r.verdict, r.failed);
   /**
    * **The head names the row; it does not sample it.**
    *
@@ -64,7 +64,7 @@ export function RowCard({ r, accepted, rejected, onAccept, onReject, onOpen, rep
         {/* **The head names the row, and says whose name it is.** `kind` —
             *backlog item* over a list of backlog items — survives only where
             there is nothing better, which is where the word does its one piece
-            of work: a `pad note` nobody has named reads as a pad note, and the
+            of work: a row nobody has named says *backlog item*, and the
             refusal underneath it is about that store. */}
         <span className="act-head">
           {head.headline ? null : <span className="act-when">{head.kind}</span>}

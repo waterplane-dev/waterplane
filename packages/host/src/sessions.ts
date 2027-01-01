@@ -54,7 +54,7 @@ import { env } from "./env.js"; import type { AuthorRef } from "./promptby.js"; 
  */
 export class SessionManager extends EventEmitter {
   private readonly sessions = new Map<string, Session>();
-  /** Recent/closed rows, stars, pins, watched ids and per-plugin session state (`sessions/roster.ts`). */
+  /** Recent/closed rows, stars, watched ids and per-plugin session state (`sessions/roster.ts`). */
   private roster: RosterSlice;
   /** The context-window readings and the per-model window store (`sessions/ctxseries.ts`). */
   private ctx: CtxSlice;
@@ -114,7 +114,7 @@ export class SessionManager extends EventEmitter {
       isWatched: (id) => this.roster.isWatched(id),
       // wall.ts
       newLimitState: () => this.wall.newLimitState(), limitAuto: (s) => this.wall.limitAuto(s),
-      limitRetry: (s, now, resetAt, daily) => this.wall.limitRetry(s, now, resetAt, daily), limitLog: (s) => this.wall.limitLog(s),
+      limitRetry: (s, now, resetAt, known) => this.wall.limitRetry(s, now, resetAt, known), limitLog: (s) => this.wall.limitLog(s),
       checkLimit: (s) => this.wall.checkLimit(s),
       netTurnEnded: (s) => this.net.turnEnded(s), netTurnStarted: (s) => this.net.turnStarted(s), netTyped: (s, data) => this.net.typed(s, data), // apiretry.ts
       signInSignedOut: (s) => this.signIn.signedOut(s), signInTurnStarted: (s) => this.signIn.turnStarted(s), signInServed: (s) => this.signIn.served(s), signInLoginRetired: (s, ok) => this.signIn.loginRetired(s, ok), // signinwait.ts
@@ -148,10 +148,10 @@ export class SessionManager extends EventEmitter {
       historyPath: (id) => record.historyPath(this.core, id), summaryPath: (id) => record.summaryPath(this.core, id),
     };
     this.ctx = new CtxSlice(this.core, root); this.budget = new BudgetSlice(this.core); this.channel = new ChannelSlice(this.core);
-    // Reads recent, then closed (+ the `hasLiveTmux` downgrade), then stars, then pins —
+    // Reads recent, then closed (+ the `hasLiveTmux` downgrade), then stars —
     // after ctxWindows and before revived/limit config, as before the split.
     this.roster = new RosterSlice(this.core);
-    // Reads the revived pairings — after pins, before the limit config, as before the split.
+    // Reads the revived pairings — after stars, before the limit config, as before the split.
     this.resume = new ResumeSlice(this.core); this.reopened = new ReopenedSlice(root);
     // Reads the limit config — LAST among the file reads, as before the split.
     this.wall = new WallSlice(this.core); this.net = new NetRetrySlice(this.core); this.signIn = new SignInSlice(this.core);
@@ -429,9 +429,6 @@ export class SessionManager extends EventEmitter {
   setRemoteControl(id: string, enabled: boolean): SessionInfo | null { return drive.setRemoteControl(this.core, id, enabled); }
 
   // ── Stars, follow-up flags (by session or conversation id) and overview labels: `sessions/roster.ts` ──────────────────
-  pin(id: string, entryId: string | null): void { this.roster.pin(id, entryId); }
-  markPinByPerson(id: string, entryId: string): void { this.roster.markPinByPerson(id, entryId); }
-  pinnedByPerson(id: string): boolean { return this.roster.pinnedByPerson(id); }
   setStar(id: string, starred: boolean): void { this.roster.setStar(id, starred); } setFollowUp(id: string, f: FollowUp | null): boolean { return this.roster.setFollowUp(id, f); }
 
   // ── turn (sessions/turn.ts): the person's answer to a prose question, and a plugin's.
@@ -449,7 +446,7 @@ export class SessionManager extends EventEmitter {
   anyPluginAnswer(plugin: string): boolean { return this.roster.anyPluginAnswer(plugin); }
 
   // ── drive (sessions/drive.ts): ending or letting go of a session, and reading its screen back.
-  kill(id: string, onShellsStopped?: (counts: drive.ShellStopCounts) => void, by?: ClosedBy): void { drive.kill(this.core, id, onShellsStopped, by); } haltAll(): ReturnType<typeof halt.haltSessions> { return halt.haltSessions(this.core, (id) => drive.kill(this.core, id, undefined, "you")); } ourPanes(): ReturnType<typeof halt.ourPanes> { return halt.ourPanes(); } // the emergency halt's kill; our tmux panes for `api.sessionOf` (`sessions/haltall.ts`)
+  kill(id: string, onShellsStopped?: (counts: drive.ShellStopCounts) => void, by?: ClosedBy): void { drive.kill(this.core, id, onShellsStopped, by); } haltAll(): ReturnType<typeof halt.haltSessions> { return halt.haltSessions(this.core, (id) => drive.kill(this.core, id, undefined, "you")); } haltPreview(): ReturnType<typeof halt.previewHalt> { return halt.previewHalt(this.core); } ourPanes(): ReturnType<typeof halt.ourPanes> { return halt.ourPanes(); } // the emergency halt's kill; our tmux panes for `api.sessionOf` (`sessions/haltall.ts`)
   /** A resume of a conversation whose session is already closed carries the
    *  reopen stack's prompts and tab name (`record.carryOfClosed`). A fork is a
    *  different conversation and carries nothing. */
@@ -462,7 +459,7 @@ export class SessionManager extends EventEmitter {
   carryFor(id: string, resumeSessionId: string | undefined): record.SessionCarry | null { return record.carryOf(this.core, id, resumeSessionId); }
   detach(id: string): boolean { return drive.detach(this.core, id); }
   setItemLookup(fn: Parameters<RosterSlice["setItemLookup"]>[0]): void { this.roster.setItemLookup(fn); }
-  reattachById(id: string): boolean { return drive.reattachById(this.core, id); }
+  reattachById(id: string): boolean { return drive.reattachById(this.core, id); } conversationOpen(convId: string): ReturnType<typeof drive.conversationOpen> { return drive.conversationOpen(this.core, convId); } // ← asked before a plain resume
   remove(id: string, onShellsStopped?: (counts: drive.ShellStopCounts) => void, by?: ClosedBy): boolean { return drive.remove(this.core, id, onShellsStopped, by); } repointCompanions(from: string, to: string): void { drive.repointCompanions(this.core, from, to); } // a replaced session's companion shells follow it
   supersede(from: string, to: string, by?: ClosedBy): boolean { return drive.supersede(this.core, from, to, by); } // …and the replaced row leaves the list
   killShell(id: string, pid: number, startedAt: number): Promise<{ ok: boolean; reason?: string }> { return drive.killOneShell(this.core, id, pid, startedAt); }

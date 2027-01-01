@@ -25,7 +25,7 @@
  */
 import { createPrefs, flagText, onIfOne, onUnlessZero, sameList, type PrefDef } from "./prefStore.ts";
 import { LS, lsBool, lsDel, lsGet, lsJson, lsSet, lsSetBool, lsSetJson } from "../storage.ts";
-import { agentWindowWarnSetting, cleanSpendWarn, type SpendWarnCfg } from "@waterplane/shared";
+import { ROUTE_WORDS_DEFAULT, agentWindowWarnSetting, cleanSpendWarn, type SpendWarnCfg } from "@waterplane/shared";
 import { dataSaver, setDataSaver } from "../media.ts";
 import { bgFresh, setBgFresh, type BgFresh } from "./term/bgFresh.ts";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../theme.ts";
@@ -41,7 +41,7 @@ import {
 } from "../dictateLang.ts";
 import { onSettingsChange } from "../settings.ts";
 import type { RepoOrder } from "./launcher/model.ts";
-import { HOME_FACTS, HOME_FACTS_DEFAULT, parseRowFacts, TAB_FACTS_DEFAULT, type RowFact } from "../rowFacts.ts";
+import { AGENT_PICKS_DEFAULT, HOME_PICKS, HOME_PICKS_DEFAULT, ROW_PICKS, rowPicksFrom, TAB_PICKS_DEFAULT, type RowPick } from "../rowFacts.ts";
 import { track } from "../usage.ts";
 import { cleanSessOff, cleanStripHide, type StripHide } from "@waterplane/shared";
 import { loadAgentWarn, saveAgentWarn, type AgentWarnCfg } from "../agentCount.ts";
@@ -86,6 +86,10 @@ export interface DevicePrefs {
   agentWarn: AgentWarnCfg;
   /** Return sends (vs inserts a newline). Default ON, synced. */
   enterSends: boolean;
+  /** The start page's box fills in repo and time by itself. Default ON, synced. */
+  startRoute: boolean;
+  /** The list it reads (`shared/routewords.ts`), as written. The built-in one until it is changed. Synced. */
+  routeWords: string;
   /** The compose box is a raw key pipe. Per device, never synced. */
   cliMode: boolean;
   /** Button hints: the mode, and how many have been dismissed. */
@@ -94,7 +98,7 @@ export interface DevicePrefs {
   typingRoom: boolean;
   /** Close the keyboard after a send. Default ON, per device. */
   closeKbOnSend: boolean;
-  /** The open-tabs count on the launcher's logo (`TabsLogo`). Default ON, per device. */
+  /** The open-tabs count on the top-left logo (`HomeButton`). Default ON, per device. */
   logoCount: boolean;
   /** The count badges on header buttons — bell, ☰, counted keys. Default ON, per device. */
   buttonCounts: boolean;
@@ -132,9 +136,13 @@ export interface DevicePrefs {
   /** The order and open history follow every device (default on). Per device. */
   tabsSync: boolean;
   tabsMax: number;
-  /** Extra facts on an open-tabs row and on a launcher card (`rowFacts.ts`). Per device. */
-  tabFacts: RowFact[];
-  homeFacts: RowFact[];
+  /** What an open-tabs row, a Cockpit card and an Agents card show (`rowFacts.ts`). Per device. */
+  tabFacts: RowPick[];
+  homeFacts: RowPick[];
+  agentFacts: RowPick[];
+  /** Plugin tiles (the simulators) on the Sessions and on the Agents view, by plugin id, whatever the repo. Per device. */
+  tabTiles: string[];
+  agentTiles: string[];
   /** How much of a tool call the reader shows/downloads. Synced. */
   toolsMode: ReaderToolsMode;
   /** Light / dark / follow the OS. Per device. */
@@ -239,6 +247,8 @@ export const prefs = createPrefs<DevicePrefs>({
     same: (a, b) => a.warn === b.warn && a.alarm === b.alarm,
   },
   enterSends: flag(LS.enterSends, onUnlessZero, true),
+  startRoute: flag(LS.startRoute, onUnlessZero, true),
+  routeWords: { load: () => lsGet(LS.routeWords) ?? ROUTE_WORDS_DEFAULT, save: (v) => lsSet(LS.routeWords, v), keys: [LS.routeWords], reread: true },
   cliMode: flag(LS.cliMode, onIfOne),
   hints: {
     load: () => ({ mode: hintMode(), seen: hintSeenCount() }),
@@ -297,8 +307,11 @@ export const prefs = createPrefs<DevicePrefs>({
   tabsSort: { load: tabsOrder, save: setTabsOrder, keys: [LS.tabOrderShared] },
   tabsSync: { load: tabsSynced, save: setTabsSynced },
   tabsMax: { load: tabsLimit, save: setTabsLimit },
-  tabFacts: rowFactsPref(LS.tabRowFacts, undefined, TAB_FACTS_DEFAULT),
-  homeFacts: rowFactsPref(LS.homeRowFacts, HOME_FACTS, HOME_FACTS_DEFAULT),
+  tabFacts: rowPicksPref(LS.tabRowShow, ROW_PICKS, TAB_PICKS_DEFAULT, LS.tabRowFacts),
+  homeFacts: rowPicksPref(LS.homeRowShow, HOME_PICKS, HOME_PICKS_DEFAULT, LS.homeRowFacts),
+  agentFacts: rowPicksPref(LS.agentRowShow, ROW_PICKS, AGENT_PICKS_DEFAULT),
+  tabTiles: idsPref(LS.tabTiles),
+  agentTiles: idsPref(LS.agentTiles),
   toolsMode: { load: readerToolsMode, save: setReaderToolsMode, keys: [LS.readerTools] },
   theme: { load: themeChoice, save: setThemeChoice },
   txtScale: { load: textScale, save: setTextScale },
@@ -358,11 +371,21 @@ onSettingsChange((key) => { prefs.adopt(key); });
 // redraws from the same store.
 subscribeDictateLang(() => { for (const k of ["dictLang", "dictLangCodes", "dictTerms"] as const) prefs.reload(k); });
 
-/** A row-facts pick: the default is never written back (an empty key reads as it). */
-function rowFactsPref(key: string, allowed: readonly RowFact[] | undefined, dflt: readonly RowFact[]): PrefDef<RowFact[]> {
+/** What a row shows: the default is never written back (no key reads as it). `old`: the key of the facts alone, read
+ *  until the first change and dropped with it, or taking everything back to the default would bring the old list up. */
+function rowPicksPref(key: string, allowed: readonly RowPick[], dflt: readonly RowPick[], old?: string): PrefDef<RowPick[]> {
   return {
-    load: () => parseRowFacts(lsJson<unknown>(key, null), allowed) ?? [...dflt],
-    save: (v) => { if (sameList(v, dflt)) lsDel(key); else lsSetJson(key, v); },
+    load: () => rowPicksFrom(lsJson<unknown>(key, null), old ? lsJson<unknown>(old, null) : null, allowed, dflt),
+    save: (v) => { if (sameList(v, dflt)) lsDel(key); else lsSetJson(key, v); if (old) lsDel(old); },
+    same: sameList,
+  };
+}
+
+/** A list of ids, empty by default. */
+function idsPref(key: string): PrefDef<string[]> {
+  return {
+    load: () => { const v = lsJson<unknown>(key, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; },
+    save: (v) => { if (v.length) lsSetJson(key, v); else lsDel(key); },
     same: sameList,
   };
 }

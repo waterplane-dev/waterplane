@@ -8,7 +8,9 @@
 import { core } from "../../sdk";
 import type { NetHealthFocus } from "./NetHealthSheet";
 import type { LocalRtFocus } from "../../LocalRtBar";
-import { localRtFocus, netFocus } from "./store";
+import { localRtFocus, localRtOpens, netFocus } from "./store";
+import { subjectOf } from "./logic";
+import { localRtSnapshot } from "../../localRt";
 import { connectionTab } from "../../connTest";
 import { api } from "../../api";
 import { linkOnline, subscribeLink } from "../../link";
@@ -28,7 +30,9 @@ export function openNetHealth(focus: NetHealthFocus | undefined): void {
 export function openLocalRt(focus: LocalRtFocus | undefined): void {
   const c = core();
   c.say.track("overlay:localrt");
-  localRtFocus.set(focus);
+  // The strip's graph is settled here, once: a model that leaves while its page is up must not turn the page into another.
+  localRtFocus.set(subjectOf(focus, (localRtSnapshot().last?.models.length ?? 0) > 0) ?? undefined);
+  localRtOpens.set(localRtOpens.get() + 1);
   c.nav.open("localrt");
 }
 

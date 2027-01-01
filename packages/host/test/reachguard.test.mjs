@@ -19,7 +19,7 @@ import { installedGuardVersion } from "../dist/tailscaleguard.js";
 
 const dir = mkdtempSync(join(tmpdir(), "reachguard-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
-const cfg = defaultGuardConfig({ stateDir: join(dir, "state"), logFile: join(dir, "guard.log"), port: 1, tsCli: "/nonexistent/tailscale", tsApp: true });
+const cfg = defaultGuardConfig({ stateDir: join(dir, "state"), logFile: join(dir, "guard.log"), port: 1, tsClis: ["/nonexistent/tailscale"] });
 const file = join(dir, "reach-guard.mjs");
 writeFileSync(file, guardScript(cfg));
 const g = await import(pathToFileURL(file).href);
@@ -201,6 +201,29 @@ test("R-connection-046 an outage is one line, written when it ends, with its rea
   assert.equal(e.end, T0 + 90_000);
   assert.equal(e.readings.internet, "down");
   assert.equal(e.action, null);
+});
+
+test("R-connection-050 Tailscale as the daemon, without the app, is reachable; a guard before v3's false outage is withdrawn", () => {
+  const stuck = { v: 1, lastBeat: T0 - 30_000, open: { id: "tailscale-1", cause: "tailscale", start: T0 - 4 * 86_400_000, lastBad: T0 - 30_000, readings: { tailscale: "app not running" }, actions: ["x"] } };
+  const d = g.decide(stuck, calm(), T0, cfg);
+  assert.equal(d.state.open, null);
+  assert.deepEqual(d.events, [], "never written: it was no outage");
+  assert.ok(kinds(d).includes("poke"));
+  // the same shape opened by THIS guard is real, and is written when it ends
+  const real = seq([calm({ ts: null, tsApp: false }), calm({ ts: null, tsApp: false }), calm()]);
+  assert.equal(real[2].events[0].cause, "tailscale");
+  assert.equal(real[2].events[0].readings.tailscale, "not running");
+  // no Tailscale on this desktop at all: nothing to say
+  assert.equal(g.classify(calm({ ts: null, tsApp: null }), cfg), null);
+  // the CLI is looked up on each run, first that exists
+  assert.equal(g.tsBin({ tsClis: ["/nonexistent/app", process.execPath] }), process.execPath);
+  assert.equal(g.tsBin(cfg), null);
+});
+
+test("a repeated act is kept once on its outage", () => {
+  const [d] = seq([calm({ pressure: 4 })]);
+  for (let i = 0; i < 3; i++) g.noteAction(d.state, "LM Studio unload ok");
+  assert.deepEqual(d.state.open.actions, ["LM Studio unload ok"]);
 });
 
 test("actions land on the open outage and are written with it", () => {

@@ -75,7 +75,7 @@
   font-variant-numeric: tabular-nums;
 }
 /* The kit's `ScrubHint`: the instruction a readout slot holds until a finger is
-   down, in every chart's slot (`.ctx-readout`, `.ts-spark-scrub`, `.rh-scrub`).
+   down, in every chart's slot (`.ctx-readout`, `.rh-scrub`).
    The slot is --fg so a picked value reads at the data's weight; the hint in
    that colour was brighter than the chart's own lines. Muted, like a caption. */
 .scrub-hint { color: var(--muted); }
@@ -142,7 +142,7 @@
    digit the width of a 0, which at display size makes "13.6B" look loose. */
 .ts-hero-wrap { padding: var(--sp-16) var(--sp-14) var(--sp-6); }
 .ts-hero {
-  font-size: calc(52px * var(--ui-font, 1)); line-height: var(--lh-1); font-weight: var(--fw-semibold); letter-spacing: -0.02em;
+  font-size: calc(40px * var(--ui-font, 1)); line-height: var(--lh-1); font-weight: var(--fw-semibold); letter-spacing: -0.02em;
   color: var(--fg); font-variant-numeric: proportional-nums;
 }
 .ts-hero-sub { margin-top: var(--sp-6); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); }
@@ -177,12 +177,12 @@
    numbers hides half of them on a phone with no affordance saying so. */
 .ts-tiles {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  gap: var(--sp-8); padding: var(--sp-10) var(--sp-14) var(--sp-4);
+  gap: var(--sp-8) var(--sp-16); padding: var(--sp-12) var(--sp-14) var(--sp-4);
 }
-.ts-tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-10); padding: var(--sp-8) var(--sp-10); }
+.ts-tile { padding: var(--sp-4) 0; }
 .ts-tile-v { font-size: calc(var(--fs-20) * var(--ui-font, 1)); font-weight: var(--fw-semibold); color: var(--fg); }
 .ts-tile-l { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); margin-top: var(--sp-2); }
-.ts-tile-n { font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); opacity: .8; margin-top: 1px; }
+.ts-tile-n { font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); margin-top: 1px; }
 
 /* The one filter row, above everything it scopes. */
 .ts-filter { display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-4) var(--gutter) 0; flex-wrap: wrap; }
@@ -234,7 +234,7 @@
    that still separates two adjacent hues. */
 .ts-barfill-split { display: flex; background: none; overflow: hidden; }
 .ts-barseg { display: block; height: 100%; min-width: 1.5px; }
-.ts-barseg + .ts-barseg { border-left: 1px solid var(--panel); }
+.ts-barseg + .ts-barseg { border-left: 1.5px solid var(--bg); }
 
 /* The two live rate-limit windows, above the history. Same bar as the token
    bars below — one chart family, one bar — but the fill turns `--limit` past
@@ -247,6 +247,7 @@
 .ts-lim .ts-barval.hot { color: var(--limit); font-weight: var(--fw-semibold); }
 .ts-lim .ts-barfill.hot { background: var(--limit); }
 .ts-lim .ts-bartrack { height: 10px; border-radius: var(--r-6); }
+.ts-lim > .hint-more { padding-left: 0; padding-right: 0; }
 .ts-lim-sub { margin-top: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-15); color: var(--muted); }
 
 /* What the percentage above is a percentage OF: the tokens and the money the
@@ -274,39 +275,7 @@ button.ts-lim-used { cursor: pointer; }
 .ts-lim-used.active { background: var(--accent-tint); border-left-color: var(--accent); }
 .ts-lim-used.none { border-style: dashed; }
 
-/* The recent readings under each limit bar.
-
-   It used to be 40px of unlabelled shape, and it was read exactly as that: a
-   strip you cannot get a number out of, whose breaks meant nothing to anybody
-   who had not read the source. So it is a CHART — a labelled 0–100 axis, time
-   under it, and a crosshair whose answer is the line below — and the
-   `touch-action` is `pan-y` so scrolling the sheet past it still scrolls the
-   sheet. */
-.ts-spark { margin-top: var(--sp-10); }
-.ts-spark svg { display: block; width: 100%; }
-.ts-spark-svg { touch-action: pan-y; }
-.ts-spark-ylab, .ts-spark-tick {
-  fill: var(--muted); font-size: calc(var(--fs-10) * var(--ui-font, 1));
-  font-variant-numeric: tabular-nums;
-}
-/* The crosshair's answer, ALWAYS present: this is the only route to a past
-   reading's figure — there is no values table beside this chart — so the line
-   says how to use the gesture when nothing is picked rather than appearing out
-   of nowhere once something is. `min-height` and not a height, because at a
-   large UI scale it wraps and a clipped readout is worse than a taller row.
-   The 80% is on the COLOUR, not an `opacity` on the box: the muted hint inside
-   (`.scrub-hint`) would otherwise land at 80% of --muted, under AA. */
-.ts-spark-scrub {
-  min-height: 17px; margin-top: var(--sp-2);
-  font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14);
-  color: color-mix(in srgb, var(--fg) 80%, transparent); font-variant-numeric: tabular-nums;
-}
-.ts-spark-scrub b { font-weight: var(--fw-semibold); opacity: 1; }
-.ts-spark-sub, .ts-spark-none {
-  font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); margin-top: var(--sp-2); line-height: var(--lh-14);
-}
-.ts-spark-none { min-height: 40px; display: flex; align-items: center; }
-.ts-spark-sub b { color: var(--fg); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.ts-spark-none { margin-top: var(--sp-2); min-height: 40px; display: flex; align-items: center; font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); color: var(--muted); }
 
 /* The per-day chart's three questions, ON the section header they scope —
    never in the range row above, which scopes something else entirely. */
@@ -400,31 +369,30 @@ button.ts-lim-used { cursor: pointer; }
 /* An end of the record is a SENTENCE, never a dimmed arrow — a `title` is
    invisible on a phone and a greyed button states nothing at all. */
 .ts-wstep-end { opacity: .8; }
-/* The week chart's stepper ON the chart (`UsageSpark`): older at the plot's left edge (past the 36px
-   y gutter), newer at its right, the week in words between — not a clump of fat keys at the start. */
-.ts-wstep.ts-wstep-chart { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--sp-6); padding: 0 0 var(--sp-6) 36px; }
+/* The week chart's stepper ON the chart (`UsageSpark`): older at the plot's left edge,
+   newer at its right, the week in words between — not a clump of fat keys at the start. */
+.ts-wstep.ts-wstep-chart { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--sp-6); padding: var(--sp-10) 0 0; }
 .ts-wstep-chart > :first-child { justify-self: start; }
 .ts-wstep-chart > :last-child { justify-self: end; text-align: end; }
 .ts-wstep-chart .key { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 36px; padding: 0 var(--sp-10); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
 
 .ts-heats { display: flex; flex-direction: column; gap: var(--sp-4); }
 .ts-heat { padding-top: var(--sp-4); }
-.ts-heat-n { color: var(--muted); font-weight: var(--fw-regular); text-transform: none; letter-spacing: 0; }
-/* The grid wraps rather than being laid out on a calendar: five hours does not
-   divide a day, so a column per day would put a different phase in every row
-   and invite reading one. Time runs left to right, top to bottom. */
+/* Rows of what fits (`heatRows.ts`), not a calendar: five hours does not divide a day. Each row says when it begins and ends. */
 .ts-heat-grid {
-  display: flex; flex-wrap: wrap; gap: var(--sp-4);
+  display: flex; flex-direction: column; gap: var(--sp-4);
   padding: var(--sp-6) var(--sp-14) var(--sp-2);
   --heat-box: 20px;
 }
 .ts-heat-grid.dense { --heat-box: 12px; gap: var(--sp-2); }
+.ts-heat-row { display: flex; align-items: center; gap: var(--sp-6); }
+.ts-heat-boxes { display: flex; gap: var(--sp-4); } .dense .ts-heat-boxes { gap: var(--sp-2); }
+.ts-heat-date { flex: 0 0 auto; min-width: 42px; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ts-heat-b {
   width: var(--heat-box, 14px); height: var(--heat-box, 14px);
   border-radius: var(--r-2); border: 1px solid transparent;
   background: var(--well); padding: 0; cursor: pointer;
-  /* The box is the tap target and the mark at once, so it may not shrink on a
-     narrow screen — a heat grid whose boxes are 8px is a texture. */
+  /* The tap target and the mark at once, so it never shrinks. */
   flex: 0 0 auto;
 }
 /* Step 0 is a window that ran NOTHING — a reading, and drawn as one: the well
@@ -434,8 +402,7 @@ button.ts-lim-used { cursor: pointer; }
 .ts-heat-b.s2 { background: rgb(var(--accent-rgb) / .40); }
 .ts-heat-b.s3 { background: rgb(var(--accent-rgb) / .65); }
 .ts-heat-b.s4 { background: rgb(var(--accent-rgb) / .95); }
-/* A window the hour record does not cover is UNKNOWN, which is not zero: no
-   fill at all and a dashed edge, so it cannot be read as a quiet night. */
+/* A window outside the hour record is UNKNOWN, not zero: no fill and a dashed edge. */
 .ts-heat-b.unknown { background: transparent; border: 1px dashed var(--line); }
 /* A window records with no date could fall in is REFUSED, a third fact: no fill on the ramp and
    diagonal stripes, so it reads as neither a quiet night nor outside the record. Still a full-ink
@@ -444,9 +411,7 @@ button.ts-lim-used { cursor: pointer; }
   background: repeating-linear-gradient(45deg, transparent 0 3px, var(--line) 3px 4px);
   border: 1px solid var(--line);
 }
-/* The window running now, and the one the readouts are cut to. `--fg` for the
-   selection because it is the one ink that is far from every step of an accent
-   ramp in both themes. */
+/* The window running now, and the one the readouts are cut to: `--fg` is far from every step of the ramp in both themes. */
 .ts-heat-b.now { box-shadow: 0 0 0 1px var(--muted); }
 .ts-heat-b.on { box-shadow: 0 0 0 2px var(--fg); }
 
@@ -499,18 +464,6 @@ button.ts-lim-used { cursor: pointer; }
    MERGED per note rather than adopted whole (`shared/pad.ts`). Amber, the colour
    this app already uses for "worth knowing, nothing is broken". */
 .sync-superseded { color: var(--limit); }
-
-/* The same fact on a list row (SyncMark.tsx's `SyncChip`). A chip and not a
-   dot: it carries its word, and the sentence survives as the title. It borrows
-   `.tag`'s pill and only states the border, so the four colours above are the
-   single place any of this is decided. */
-.tag.sync-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-4);
-  border: 1px solid currentColor;
-  white-space: nowrap;
-}
 
 /* A star this phone pressed that the desktop has not confirmed.
    The STAR keeps its own colour — it is the same fact, and "one at-limit fact,
@@ -575,10 +528,10 @@ button.ts-lim-used { cursor: pointer; }
    one line, so the bar WRAPS while they are open rather than squeezing the text
    out — and the chips carry the numbers, tabular so 5m/1h/4h/1d line up. */
 .staged-bar { flex-wrap: wrap; }
-/* The halt latch (`features/halt`): the same bar, at the TOP so it never sits on
-   the update bar, and in the warning colour because it explains why nothing starts. */
+/* The halt latch (`features/halt`): the same bar, at the TOP, in the warning colour: it explains why nothing starts.
+   It covers no control: its measured height, `--ui-halt-h` (`core/Banners.tsx`), is part of every sum under it. */
 .staged-bar.halt-bar {
-  top: calc(env(safe-area-inset-top) + 8px); bottom: auto;
+  top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + 4px); bottom: auto;
   border-color: var(--warn);
   color: var(--warn);
 }
@@ -596,7 +549,7 @@ button.ts-lim-used { cursor: pointer; }
 /* Waiting to run, as opposed to running. `--limit` because this app already
    spent a round learning that one fact deserves one colour, and "work that
    cannot start yet" is the family that colour names. */
-.repo-group-stat.queued { color: var(--limit); }
+.repo-group-stat.queued > svg { color: var(--limit); }
 
 /* The dearest subagents under the swim lanes (`AgentTopList.tsx`): numbers right,
    the name left, a row is a tap target. Mono is not needed; tabular is. */
@@ -682,3 +635,38 @@ button.ts-lim-used { cursor: pointer; }
 .ao-list .ao-still { cursor: default; }
 .ao-list .ao-unsized { font-style: italic; }
 .ao-list .ao-open { align-self: flex-start; gap: var(--sp-4); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
+
+/* ── The token screen's charts, as one page: groups under a small heading and a hairline, no frame and no tint. `section.`
+   and the doubled selectors outrank VS Code's own copies of these rules (webview/theme.css), which load last. */
+section.ts-scope { margin: var(--sp-24) 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; overflow: visible; }
+section.ts-scope > .ts-scope-head { padding: var(--sp-14) var(--gutter) 0; background: none; border: 0; }
+section.ts-scope .ts-scope-title { margin: 0; font-size: calc(var(--fs-14) * var(--ui-font, 1)); font-weight: var(--fw-semibold); letter-spacing: 0; text-transform: none; color: var(--accent); }
+section.ts-scope .ts-scope-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); margin-top: var(--sp-8); }
+section.ts-scope .ts-scope-caption { margin-top: var(--sp-4); font-size: calc(var(--fs-13) * var(--ui-font, 1)); line-height: var(--lh-14); color: var(--muted); }
+section.ts-scope > .ts-scope-body { padding-bottom: 0; }
+span.ts-scope-tag { margin-left: var(--sp-6); padding: 0; border: 0; background: none; color: var(--muted); font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-regular); letter-spacing: 0; text-transform: none; }
+
+/* The width every chart of a group is drawn at. */ .ts-probe { margin: 0 var(--gutter); height: 0; }
+.ts-list .tc, .ts-now .tc, section.ts-scope .tc { padding-top: var(--sp-24); }
+section.tc :is(.empty, .hint-more, .ts-bars, .ts-convos, .ts-filter, .ts-heats, .ts-heat-grid, .ts-heat-key, .ts-comp, .ts-hero-wrap, .ts-numrow, .section, .section-head, .ts-perreq-row, .ctx-method) { padding-left: 0; padding-right: 0; }
+section.tc .ts-perreq-more { margin-left: 0; margin-right: 0; min-height: 44px; }
+section.tc .ts-seg-chips { padding-top: var(--sp-8); } .ts-lim section.tc { padding: var(--sp-16) 0 0; }
+.ts-lims section.tc .tc-title { font-size: calc(var(--fs-15) * var(--ui-font, 1)); }
+/* The 7-day mean; and bars measured against each other, which have no track to be a share of (a limit has). */
+.ts-mean { stroke: var(--fg); stroke-dasharray: 2 4; }
+section.tc > .ts-bars { padding-top: var(--sp-12); } .ts-bars .ts-bartrack, .ts-convos .ts-bartrack { background: none; }
+section.ts-scope .ts-convos-more { margin: var(--sp-10) var(--gutter) 0; }
+section.ts-scope section.tc .ts-convos-more { margin-left: 0; margin-right: 0; }
+.ts-models > .ts-caveat { flex: 1 1 200px; padding: 0; color: var(--muted); }
+.ts-models-more { padding-left: var(--gutter); padding-right: var(--gutter); padding-bottom: 0; }
+.ts-scope-chips > select.search.search { flex: 1 1 0; min-width: 0; width: auto; margin: 0; }
+.ts-fold { padding-top: 0; padding-bottom: 0; } .ts-fold[open] { padding-bottom: var(--sp-12); }
+section.tc > .ts-fold + .ts-fold { border-top: 1px solid var(--line); }
+.ts-list .ts-fold .row, .ts-list > .ts-numrow { background: none; }
+.ts-fold > summary { min-height: 44px; display: flex; align-items: center; color: var(--fg); }
+/* Two records on one page: the plain heading over each (`LocalRunnerView.tsx`). */ .ts-part { margin: 0; padding: var(--sp-24) var(--gutter) 0; font-size: calc(var(--fs-15) * var(--ui-font, 1)); font-weight: var(--fw-semibold); }
+/* Whole charts inside, which bring their own gutter. */ .ts-fold.ts-fold-charts { padding-left: 0; padding-right: 0; } .ts-fold-charts > summary { padding: 0 var(--gutter); }
+.ts-fold-days { padding-left: var(--gutter); padding-right: var(--gutter); }
+/* VS Code's seven-day headline */ section.ts-headline { margin: 0; border: 0; border-radius: 0; background: none; }
+section.ts-headline .ts-headline-lab { letter-spacing: 0; text-transform: none; font-weight: var(--fw-semibold); color: var(--accent); }
+section.ts-headline .ts-headline-col { opacity: 1; border-radius: var(--r-2) var(--r-2) 0 0; }

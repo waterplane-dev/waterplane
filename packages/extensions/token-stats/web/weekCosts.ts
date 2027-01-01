@@ -59,8 +59,11 @@ export function weekCostTakeaway(rows: WeekCostRow[]): string | null {
   const now = rows.find((r) => r.running);
   const head = done.length === 1
     ? "Only one finished week ran anything"
-    : `Median of ${done.length} finished weeks: ${fmtUsd(mid)}`;
-  if (!now) return `${head}.`;
+    // "Half cost more" is true only of an even number of weeks: of three, one does.
+    : done.length % 2 || done.filter((r) => r.usd > mid).length * 2 !== done.length
+      ? `The middle one of ${done.length} finished weeks cost ${fmtUsd(mid)}`
+      : `Half of the ${done.length} finished weeks cost more than ${fmtUsd(mid)}`;
+  if (!now) return head;
   const pct = Math.round((now.usd / mid) * 100);
-  return `${head}; this week so far is ${pct}% of ${done.length === 1 ? "it" : "that"}.`;
+  return `${head}; this week so far is ${pct}% of ${done.length === 1 ? "it" : "that"}`;
 }

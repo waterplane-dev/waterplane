@@ -35,10 +35,10 @@ export function SourcePicker({ shown, chips, ledgerTabs, showRunner, runner, ove
 }) {
   return (
     <div className="ts-filter ts-src" role="group" aria-label="ledger">
-      <Button className={!extra && !overview && !readingChip && view === "claude" ? "active" : undefined}
+      <Button className={!extra && !overview && !runner && !readingChip && view === "claude" ? "active" : undefined}
         onClick={() => { setExtraId(null); setSource("claude"); }}>Claude Code</Button>
       {shown.map((g) => (
-        <Button key={g.def.id} ref={!extra && !overview && !readingChip && view === g.def.id ? revealChip : undefined} className={!extra && !overview && !readingChip && view === g.def.id ? "active" : undefined}
+        <Button key={g.def.id} ref={!extra && !overview && !runner && !readingChip && view === g.def.id ? revealChip : undefined} className={!extra && !overview && !runner && !readingChip && view === g.def.id ? "active" : undefined}
           onClick={() => { setExtraId(null); setSource(g.def.id); }}>{g.def.label}</Button>
       ))}
       {chips.map((c) => (

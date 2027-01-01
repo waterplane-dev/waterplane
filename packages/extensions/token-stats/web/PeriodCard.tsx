@@ -2,11 +2,12 @@
 import { useMemo, useState } from "react";
 import { fmtCount, fmtUsd, rankRepos, tokenTotal, type CostWindowDoc, type PeriodState } from "@waterplane/shared";
 import { modelRows, pacingLine, periodTitle, usdWords } from "@waterplane/sdk";
-import { ScopeCard, ScopeTag } from "./TokenInsights.tsx";
+import { ScopeCard } from "./TokenInsights.tsx";
 import { BesideBlock } from "./BesideBlock.tsx";
 import { Composition } from "./Readouts.tsx";
 import { type FoldRead, foldStateText, priced, rowFacts, usdOrTok } from "./weekBands.ts";
-import { Button } from "@waterplane/kit";
+import { Button, ChartCard } from "@waterplane/kit";
+import { longestTitle } from "./chartWords.ts";
 
 const ROWS_SHOWN = 8;
 
@@ -62,8 +63,8 @@ export function PeriodCard({ state, cap, doc, res, refusal, now }: {
   </> : null;
 
   return (
-    <ScopeCard title={title} chips={chips}
-      caption={<>This desktop only, at list price — not your invoice. <ScopeTag>{state.resetAt != null ? "this period so far" : "trailing"} · in {priced(total) ? "money" : "tokens"}</ScopeTag></>}>
+    <ScopeCard title={title} chips={null}
+      caption={`${state.resetAt != null ? "This period so far" : "The days up to now"}, this desktop only, at list price: not your invoice.`}>
       <div className="ts-hero-wrap">
         <div className="ts-hero">{priced(total) ? fmtUsd(total) : fmtCount(totalTok)}</div>
         <div className="ts-hero-sub">
@@ -78,9 +79,9 @@ export function PeriodCard({ state, cap, doc, res, refusal, now }: {
       )}
       <BesideBlock rows={doc.beside} />
       {!rows.length ? <div className="empty ts-caveat">Nothing has run on this desktop in this period.</div> : <>
-        <div className="section section-head">
-          <span>{by === "repo" ? "By repo" : "By model"}</span>
-        </div>
+        <ChartCard title={longestTitle(rows.map((r) => ({ name: r.label, v: priced(total) ? r.usd : r.tok })), priced(total)) ?? "Where it went"}
+          sub={`One bar per ${by}, longest first. The whole width is all of the period, shorter is cheaper.`}>
+        <div className="ts-seg-chips">{chips}</div>
         <div className="ts-convos">
           {shown.map((r) => {
             const share = priced(total) ? r.usd / total : totalTok > 0 ? r.tok / totalTok : 0;
@@ -101,6 +102,7 @@ export function PeriodCard({ state, cap, doc, res, refusal, now }: {
             </Button>
           )}
         </div>
+        </ChartCard>
       </>}
     </ScopeCard>
   );

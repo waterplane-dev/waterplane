@@ -49,7 +49,7 @@ export function LocalCallerRows({ rows, model, world }: { rows: readonly LocalCa
 export function LocalCallersNote({ since, why }: { since: number; why?: string }) {
   return (
     <SetNote more="The desktop looks every 3 seconds at which programs are connected to the runner, and counts one only when the runner's own log shows a request running at that moment. Where two could have asked and only one did, neither is listed. A session's program keeps counting for it after it was sent to the background.">
-      {why ?? `Recorded since ${new Date(since).toLocaleDateString([], { day: "numeric", month: "short" })}. A single request of a few seconds can be missed.`}
+      {why ?? `Recorded since ${new Date(since).toLocaleDateString([], { day: "numeric", month: "short" }).replace(/\.$/, "")}. A single request of a few seconds can be missed.`}
     </SetNote>
   );
 }

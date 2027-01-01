@@ -3,8 +3,8 @@
  * phone allows (`InstallCaps`), the Play build's refusals, and every sentence
  * about ONE downloaded row. Pure, shared by the Downloads rows (`PullSheet`) and
  * the Android apps surface, so the two never word the same row twice.
- * The app-level half (`InstallBuild`, `appRows`, ...) stays in
- * `web/installPolicy.ts` and imports from here.
+ * What is said about an APP (its state, its page) is the android-apps extension's
+ * `web/appWords.ts`.
  */
 import { BRAND } from "./brand.js";
 import { PLAIN_ROUTE_NO_APK } from "./hosturl.js";

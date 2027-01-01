@@ -13,7 +13,7 @@ export { orderRepos, repoBranchLine, repoOptionLabel, repoTitle, sweepDirs, swee
  *
  * Seven sheets asked it and seven sheets answered it differently: the backlog
  * with a `<select>`, the pad with a row list, the resend editor with a row list
- * that drew a different icon, the queue sheet with a copy of the resend
+ * that drew a different icon, the Backlog with a copy of the resend
  * editor's, the fan-out with a checklist plus its own worktree filter, the
  * schedule editor with a second checklist plus a second worktree filter, the
  * archive with another `<select>`. Nothing in that is a bug on its own. What it
@@ -21,8 +21,7 @@ export { orderRepos, repoBranchLine, repoOptionLabel, repoTitle, sweepDirs, swee
  *
  *  - **A note that already knows its repo says so.** A retired send carries the
  *    `cwd` its words were written against, and every picker was still asking a
- *    note that had already answered. `PadSheet` fixed that for itself; nothing
- *    else inherited it. So `home` sorts that repo FIRST and labels the row with
+ *    note that had already answered. So `home` sorts that repo FIRST and labels the row with
  *    why it is first — and never preselects it, because a note may legitimately
  *    be re-aimed and a picker that acts on its own is worse than one that
  *    guesses.

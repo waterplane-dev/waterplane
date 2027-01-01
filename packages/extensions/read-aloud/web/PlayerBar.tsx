@@ -3,7 +3,7 @@
  * screen, and the keys. On the player screen it steps aside, because the same keys stand there.
  */
 import { useEffect, useState } from "react";
-import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { Loader2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useStore } from "@waterplane/sdk";
 import { Button } from "@waterplane/kit";
 import { isGoing, type Reading } from "./playerLogic.ts";
@@ -34,11 +34,12 @@ export const BackKey = ({ size = 18 }: KeyProps) => <Button title="back: this se
 export const NextKey = ({ size = 18 }: KeyProps) => <Button className="rap-next" title="next sentence" onClick={() => player.tell({ t: "next" })}><SkipForward size={size} /></Button>;
 /** A key's place while it leads nowhere: nothing is drawn, and no other key moves. */
 export const NoKey = ({ next }: { next?: boolean }) => <span className={next ? "rap-nokey rap-next" : "rap-nokey"} />;
-export function PlayKey({ r, size = 18 }: KeyProps & { r: Reading }) {
+/** `wait`: what it waits for, from `useWait`. While it does, its sign turns; a tap still pauses. */
+export function PlayKey({ r, wait, size = 18 }: KeyProps & { r: Reading; wait: string | null }) {
   const going = isGoing(r);
   return (
     <Button className="rap-play" title={going ? "pause" : r.status === "ended" ? "play it again" : "play"} onClick={() => player.toggle()}>
-      {going ? <Pause size={size} /> : <Play size={size} />}
+      {going && wait ? <Loader2 size={size} className="spin" /> : going ? <Pause size={size} /> : <Play size={size} />}
     </Button>
   );
 }
@@ -65,7 +66,7 @@ export function PlayerBar() {
           <>
             {full && <Button className="rap-word" title="read all of it, as it is written" onClick={() => player.pick("written")}>full text</Button>}
             {back && <BackKey />}
-            <PlayKey r={r} />
+            <PlayKey r={r} wait={wait} />
             {next ? <NextKey /> : <NoKey next />}
           </>
         )}

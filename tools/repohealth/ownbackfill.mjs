@@ -65,16 +65,16 @@
  * written at once (atomic rewrite), so a killed run keeps what it read.
  *
  * Only the `own` field of a row is ever written. Every other field is the row
- * as it was, re-serialised by `stringifyRow` exactly as `replaceRow` does.
+ * as it was, re-serialised by `rewriteRows`, as the engine's own `replaceRow` does.
  */
 import { execFileSync } from "node:child_process";
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, symlinkSync, unlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { OWN_FILE, OWN_TIMEOUT_MS, execArgv, measureOwn, parseDeclaration, readingEnv } from "./own.mjs";
-import { stringifyRow } from "./series.mjs";
+import { rewriteRows } from "./series.mjs";
 import { BRAND } from "@waterplane/shared";
 
 /** Commits read back when the caller names no number. */
@@ -165,31 +165,9 @@ export function mergeRetried(old, fresh) {
   return { ...fresh, readings, backfilled: true, retried: true };
 }
 
-/**
- * The series text with `own` replaced on the LAST line for each sha in
- * `ownBySha` (a Map). Every other line, and every other field of those lines,
- * is left as it was. Pure.
- */
-export function spliceOwn(text, ownBySha) {
-  const lines = text.split("\n");
-  const todo = new Map(ownBySha);
-  for (let i = lines.length - 1; i >= 0 && todo.size; i--) {
-    if (!lines[i].trim()) continue;
-    let row;
-    try { row = JSON.parse(lines[i]); } catch { continue; }
-    if (!todo.has(row?.sha)) continue;
-    lines[i] = stringifyRow({ ...row, own: todo.get(row.sha) });
-    todo.delete(row.sha);
-  }
-  return lines.join("\n");
-}
-
-function writeOwn(seriesPath, ownBySha) {
-  const text = readFileSync(seriesPath, "utf8");
-  const tmp = `${seriesPath}.tmp-${process.pid}`;
-  writeFileSync(tmp, spliceOwn(text, ownBySha), "utf8");
-  renameSync(tmp, seriesPath);
-}
+/** Write `own` onto the LAST line for each sha in `ownBySha` (a Map); every other line and field is left as it was. */
+export const ownEdits = (ownBySha) => new Map([...ownBySha].map(([sha, own]) => [sha, (row) => ({ ...row, own })]));
+const writeOwn = (seriesPath, ownBySha) => rewriteRows(seriesPath, ownEdits(ownBySha));
 
 /** The approved argv per key — the WORKING TREE's declaration, which is what
  *  the host's approval hashed (`repohealthapproval.ts`). Null: none readable. */

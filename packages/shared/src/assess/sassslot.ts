@@ -50,7 +50,7 @@ const RETIRING: ReadonlySet<AssessVerdict> = new Set<AssessVerdict>(["done", "ob
  * A split replaces somebody's words with two texts the run wrote, so it is
  * held to the merge's standard plus one: exactly two non-empty texts, neither
  * the original verbatim nor each other, none over `MAX_PROMPT_CHARS` (dropped,
- * never cut), on an INTENT row (a pad note is not the host's to archive), on a
+ * never cut), on a
  * row no other outcome retires, once per row — and every file path the
  * original named (`transportPaths`) still named by one of the two. A split
  * that loses a path is REFUSED, never repaired: appending the path to a text
@@ -76,7 +76,6 @@ export function cleanSplits(
     const id = str(s.id) || str(s.source);
     const it = items.get(id);
     if (!id || !it || !canDecide.has(id)) { note(`split “${sid}” named an item that was not in the list, so it was dropped.`); continue; }
-    if (it.source !== "intent") { note(`split “${sid}” was about a pad note, which is not split here — it was dropped.`); continue; }
     if (seen.has(id)) { twice.add(id); continue; }
     seen.add(id);
     const v = verdict.get(id);

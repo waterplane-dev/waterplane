@@ -20,11 +20,14 @@ export const FILE_REF_DIR_SRC = "\\.(?:claude/(?:inbox|outbox)|outbox)/";
 const REF_DIR = new RegExp(FILE_REF_DIR_SRC, "g");
 const REF_TAIL = new RegExp(`${SEG}(?:/${SEG})*`, "y");
 const LATER_DIR = new RegExp(`/${FILE_REF_DIR_SRC}${SEG}`);
+/** What opens a blank to be filled in: `review-<date>.md`, `review-*.md`, `review-{n}.md`, `review-$DAY.md`, `out/<name>.md`. */
+const BLANK_NEXT = /\/?(?:[<{$]|\*[\w.-])/y;
+const HAS_EXT = /\.[A-Za-z0-9]{1,8}$/;
 
 /**
  * The transport path around the transport dir at `dir`…`dirEnd`, with an absolute/relative lead-in when it has
  * one (`/Users/me/dev/repo/.claude/inbox/x.png`, `~/repo/.outbox/y.md`), not reaching back past `from`. null
- * for a bare dir. It is what this regex finds, whose `SEG` is the class above:
+ * for a bare dir, and for a name with a blank in it. Else it is what this regex finds, whose `SEG` is the class above:
  *   /?(?:SEG/)*\.(?:claude/(?:inbox|outbox)|outbox)/SEG(?:/SEG)*
  * Searched for as a regex, it starts over at every letter of every word and reads to the word's end each time,
  * so a long run of path letters cost the square of its length. From the dir outwards each letter is read once.
@@ -33,6 +36,10 @@ export function fileRefAt(text: string, dir: number, dirEnd: number, from: numbe
   REF_TAIL.lastIndex = dirEnd;
   if (!REF_TAIL.test(text)) return null;
   const end = REF_TAIL.lastIndex;
+  // A name with a blank in it is a pattern, not a file: its first half would be looked for and called missing.
+  // An extension before it means the name was over (`**a.png**`).
+  BLANK_NEXT.lastIndex = end;
+  if (BLANK_NEXT.test(text) && !HAS_EXT.test(text.slice(dirEnd, end))) return null;
   let at = dir;
   // `x/a.claude/inbox/b`: a dir glued to a word has no lead-in, unless the path goes on to a dir that is not.
   if (at > from && text[at - 1] !== "/" && !LATER_DIR.test(text.slice(dir, end))) return { at, end };

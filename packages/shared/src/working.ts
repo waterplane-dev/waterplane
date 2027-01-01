@@ -286,6 +286,27 @@ export function workingLine(tail?: string): WorkingLine | null {
   return weak;
 }
 
+const RETRY_ROW_RE = /^\s*[^\sA-Za-z0-9⏺●>❯]\s+\S.*\bretrying\b.*\battempt \d+\/\d+\s*$/i;
+const RULE_ROW_RE = /^\s*─{8,}/;
+
+/**
+ * Is the CLI standing in its wait before another try? `✻ API error · retrying… · attempt 1/10`,
+ * read off the RENDERED grid only (claude 2.1.358, the owner's phone, 2026-12-31).
+ *
+ * That row does not move while it waits, so four quiet seconds read as a finished turn and the phone
+ * said "done" over it. Only the row directly above the newest composer counts: the same words
+ * higher up, or in an answer (`⏺`), are text about a retry. No composer in sight ⇒ false.
+ */
+export function retryWaiting(grid: string): boolean {
+  const rows = grid.split(/\r?\n/);
+  let at = rows.length - 1;
+  while (at > 0 && !(/^\s*❯/.test(rows[at] ?? "") && RULE_ROW_RE.test(rows[at - 1] ?? ""))) at--;
+  if (at <= 0) return false;
+  at -= 2;
+  while (at >= 0 && !(rows[at] ?? "").trim()) at--;
+  return at >= 0 && RETRY_ROW_RE.test(rows[at] ?? "");
+}
+
 /**
  * How far back in the tail a panel footer still counts as "on screen now".
  *

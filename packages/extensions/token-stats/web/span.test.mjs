@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { hourKeyMs, zeroCost, zeroTotals } from "@waterplane/shared";
 import {
-  calendarFrom, clockOf, daysCut, dayKeyOf, foldRepoDays, hoursCover, isLiveSpan, spanDays, spanHours, spanRange,
+  calendarFrom, clockOf, cutEdgeDays, daysCut, dayKeyOf, foldRepoDays, hoursCover, isLiveSpan, spanDays, spanHours, spanRange,
 } from "./span.ts";
 
 const day = (key, input, extra = {}) => ({ day: key, ...zeroTotals(), input, turns: 1, cost: { ...zeroCost(), input, total: input }, ...extra });
@@ -131,4 +131,18 @@ test("an older host's day rows (no tokens on the repo slice, or no slice at all)
   assert.equal(foldRepoDays([day("2026-08-01", 10, { byRepo: [old] })], []), null);
   assert.equal(foldRepoDays([day("2026-08-01", 10)], []), null);
   assert.deepEqual(foldRepoDays([{ ...day("2026-08-01", 0), turns: 0 }], []), [], "an empty day without a split is no gap");
+});
+
+test("R-usage-025: a limit week's first and last day hold only the window's hours, so the days add up to its total", () => {
+  const slice = (input) => ({ model: "m", totals: { ...zeroTotals(), input }, cost: { ...zeroCost(), input, total: input } });
+  const hours = [hour("2026-10-08T10", 100), { ...hour("2026-10-08T19", 1), byModel: [slice(1)] }, { ...hour("2026-10-08T20", 2), byModel: [slice(2)] }, hour("2026-10-10T09", 4), hour("2026-10-15T18", 8), hour("2026-10-15T19", 200)];
+  const days = [day("2026-10-08", 103, { agents: [{ model: "m", count: 3 }] }), day("2026-10-10", 4), day("2026-10-15", 208)];
+  const cut = { fromHour: new Date(2026, 9, 8, 19).getTime(), resetAt: new Date(2026, 9, 15, 19, 10).getTime(), back: 1 };
+  const r = spanRange({ id: "week", back: 1 }, cut, NOW);
+  assert.equal(r.to, new Date(2026, 9, 15, 19).getTime(), "a past window ends where the next one starts, not in the hour after it");
+  const got = cutEdgeDays(spanDays(days, r), spanHours(hours, r, hourKeyMs), r);
+  assert.deepEqual(got.map((d) => [d.day, d.input, d.cost.total]), [["2026-10-08", 3, 3], ["2026-10-10", 4, 4], ["2026-10-15", 8, 8]]);
+  assert.equal(got[0].byModel[0].totals.input, 3);
+  assert.equal(got[0].agents, undefined, "launches are not kept by the hour");
+  assert.deepEqual(cutEdgeDays(days.slice(0, 1), [], r), [], "nothing in the window's hours, so no day");
 });

@@ -287,14 +287,6 @@ export interface SessionInfo {
   firstPrompt?: string;
   lastPrompt?: string;
   /**
-   * When the user pins a specific history entry, its text is shown in the
-   * "last" slot instead of lastPrompt — because the actual last prompt is often
-   * a bare "yes"/"go" that says nothing. `pinnedEntryId` is the pinned
-   * HistoryEntry id (so the history view can mark it). Both absent = no pin.
-   */
-  pinnedPrompt?: string;
-  pinnedEntryId?: string;
-  /**
    * Percent of the context window still free, parsed from the claude TUI's
    * auto-compact / "context left" indicator (heuristic, like prompt/limit
    * detection). Absent until the CLI has printed a context figure; a stub

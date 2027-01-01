@@ -26,8 +26,8 @@ function compacted(s: ContextSample, t: number, postTok: number): ContextSample 
 
 /**
  * `events` steps the window down at each compaction that measured its size; one that did not
- * changes nothing here, and the fall waits for the next reading. `until` carries the last reading
- * on to that instant. Empty in, empty out.
+ * changes nothing here, and the fall waits for the next reading. A compaction after the last reading
+ * is on it too: that is the window as it stands. `until` carries the last value on to that instant. Empty in, empty out.
  */
 export function heldSamples(samples: ContextSample[], events: ContextEvent[], until?: number): ContextSample[] {
   const drops = events
@@ -35,11 +35,12 @@ export function heldSamples(samples: ContextSample[], events: ContextEvent[], un
     .sort((a, b) => a.t - b.t);
   const out: ContextSample[] = [];
   samples.forEach((s, i) => {
-    const end = samples[i + 1]?.t ?? until ?? s.t;
+    const next = samples[i + 1]?.t;
+    const end = next ?? Math.max(until ?? s.t, drops[drops.length - 1]?.t ?? s.t);
     let at = s;
     out.push(s);
     for (const e of drops) {
-      if (e.t <= s.t || e.t >= end) continue;
+      if (e.t <= s.t || (next != null && e.t >= next)) continue;
       out.push({ ...at, t: e.t });
       at = compacted(at, e.t, e.postTok!);
       out.push(at);

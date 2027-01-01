@@ -285,6 +285,19 @@ final class Installs {
         }
     }
 
+    /** The {@code versionName} of the package as INSTALLED; null where it is not there, has none, or could not be read. */
+    @Nullable
+    static String installedVersion(Context ctx, String pkg) {
+        try {
+            String v = ctx.getPackageManager().getPackageInfo(pkg, 0).versionName;
+            return v == null || v.isEmpty() ? null : v;
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     // ── apps that are never installed quietly ────────────────────────────
 
     /**

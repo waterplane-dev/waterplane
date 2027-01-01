@@ -18,6 +18,9 @@
  *   plan and this month's local count (no sign-in), and GitHub's own quota behind its one button:
  *   the extension's only network call, off until pressed (`src/copilotquota.ts`).
  *
+ * - The Local runner tab opens on the phone's charts of the local models over time (`LocalModelsCharts`),
+ *   read from the desktop like the rest; the machine's own CPU, memory and disk stay on the phone.
+ *
  * A costliest-conversations row that is one of the active folder's listed sessions keeps the phone's
  * "context & cost" door (`here`); it opens that session in the Session view.
  *
@@ -32,6 +35,9 @@ import { WeekCard } from "../../extensions/token-stats/web/WeekCard.tsx";
 import { TokenStatsBody } from "../../extensions/token-stats/web/TokenStatsBody.tsx";
 import { ledgerAbsent, ledgerBackends } from "../../extensions/token-stats/web/backendLedger.ts";
 import { windowText } from "../../extensions/token-stats/web/sourceWords.ts";
+import { RUNNER_TAB } from "../../extensions/token-stats/web/constants.ts";
+import { LocalModelsCharts } from "../../web/src/features/tools/LocalModelsCharts.tsx";
+import { statsApi } from "../../web/src/webapi/webapiStats.ts";
 import { COPILOT_LEDGER, type CopilotQuotaView, type CorpusDoc, type LiveState, type ToExtension } from "../src/protocol";
 import { Absent } from "./Absent";
 import { Loading } from "./Loading";
@@ -92,7 +98,8 @@ export function OverviewView({ doc, why, scanning, live, copilot = null, post, a
           usage={d?.usage ?? null}
           spend={d ? { profile: d.billing.profile, budget: d.budget, periods: d.periods } : undefined}
           readings={d?.readings} ledgerTabs={[...copilotTab, ...(d ? ledgerBackends(d.backends) : [])]}
-          ledgerLead={(id) => (id === COPILOT_LEDGER.id && copilot ? <CopilotPlan q={copilot} post={post} /> : null)}
+          ledgerLead={(id) => (id === COPILOT_LEDGER.id && copilot ? <CopilotPlan q={copilot} post={post} />
+            : id === RUNNER_TAB && d ? <LocalModelsCharts read={statsApi.hostMachine} /> : null)}
           localLedgers={[COPILOT_LEDGER.id]} openedOn={openOn}
           initialSpan={d ? { id: "week", back: 0 } : { id: "30", back: 0 }}
           onRescan={() => post({ t: "rescan" })}

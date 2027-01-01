@@ -2,6 +2,7 @@
  * The tasks slice of `sidecar.ts` — see that file's header for the seam's rules.
  */
 import { HALT_REFUSAL, PLUGIN_WRITE_MAX_OUTPUT } from "@waterplane/shared";
+import { detectHeadlessSignedOut } from "../headlessauth.js";
 import { detectHeadlessLimit } from "../limit.js";
 import { isHalted } from "../halt.js";
 import { SIDECAR_ENV, sayOnce, sidecarPlan, type SidecarPlan } from "./sidecarroute.js";
@@ -43,6 +44,7 @@ export async function runSummaryTask(req: SummaryRequest): Promise<string> {
   }
   // ── claude engine: the call as it has always been ──────────────────────
   const run = await runHeadlessClaude({
+    feature: "tabname",
     cwd: req.cwd,
     args: [
       "-p", "--output-format", "json",
@@ -86,6 +88,10 @@ export interface CompletionRequest extends SummaryRequest {
    *  refused in words, so a person's words never go somewhere they were not told of. `onText`: somebody waits for it, so
    *  the text so far is handed over as it is written, and `LIVE_MS` is all the time there is. */
   readonly long?: { readonly signal?: AbortSignal; readonly onText?: (soFar: string) => void };
+  /** Somebody waits for a short answer (`routewords.ts`): answered within `timeoutMs` whatever the engine, and the
+   *  process group ended then. `image` goes along to Claude; another engine is asked with the words alone. Not together
+   *  with `local`, `via` or `long`. */
+  readonly quick?: { readonly timeoutMs: number; readonly image?: { readonly mime: string; readonly b64: string } };
 }
 
 /** A completion's outcome: the answer kept whole, or a sentence for a person saying why there is none. */
@@ -107,6 +113,13 @@ export function writeRefusal(plan: SidecarPlan = sidecarPlan("summary")): string
   return `This desktop sends its short texts to the server at ${new URL(plan.baseURL).origin} (${SIDECAR_ENV.summary}), and a long text is only ever written by Claude. Nothing was sent.`;
 }
 const WRITE_STOPPED = "The writing was stopped.";
+const SIGNED_OUT = "Claude Code is signed out on the desktop; sign in from any session.";
+
+/** One user message with a picture, as `--input-format stream-json` reads it. */
+const withImage = (prompt: string, image: { readonly mime: string; readonly b64: string }): string => `${JSON.stringify({
+  type: "user",
+  message: { role: "user", content: [{ type: "image", source: { type: "base64", media_type: image.mime, data: image.b64 } }, { type: "text", text: prompt }] },
+})}\n`;
 const completionCap = (n: unknown): number =>
   typeof n === "number" && Number.isFinite(n) ? Math.min(COMPLETION_MAX_CHARS, Math.max(1, Math.floor(n))) : COMPLETION_DEFAULT_CHARS;
 
@@ -123,7 +136,7 @@ const completionCap = (n: unknown): number =>
  * person's own words, and leaves no transcript on disk (`sidecarname.ts`'s `persist: false`).
  */
 export async function runCompletionTask(req: CompletionRequest): Promise<CompletionRun> {
-  const long = req.long, cap = long ? PLUGIN_WRITE_MAX_OUTPUT : completionCap(req.maxChars);
+  const long = req.long, quick = req.quick, cap = long ? PLUGIN_WRITE_MAX_OUTPUT : completionCap(req.maxChars);
   const keep = (s: string): string => s.trim().slice(0, cap);
   if (isHalted()) return { ok: false, why: HALT_REFUSAL };
   if (long) {
@@ -134,18 +147,21 @@ export async function runCompletionTask(req: CompletionRequest): Promise<Complet
   const via = long ? undefined : req.via, plan = via ? { engine: "claude-p" as const } : sidecarPlan("summary");
   if (plan.engine === "refused") { sayOnce(plan.reason); return { ok: false, why: plan.reason }; }
   if (plan.engine === "openai-compat") {
-    const text = keep(await chatCompletion(plan, { prompt: req.prompt, system: req.system }));
+    const text = keep(await chatCompletion(plan, { prompt: req.prompt, system: req.system, ...(quick ? { timeoutMs: quick.timeoutMs } : {}) }));
     return text
       ? { ok: true, text, engine: "openai-compat" }
       : { ok: false, why: "The local model gave no answer; the desktop's log says why." };
   }
-  const live = long?.onText ? createTextStream(long.onText) : null;
-  const timeoutMs = live ? LIVE_MS : long ? WRITE_MS : via ? LOCAL_ASK_MS : 60_000;
+  const live = long?.onText ? createTextStream(long.onText) : null, image = quick?.image;
+  // A picture only goes in as stream-json, and then the CLI prints stream-json too.
+  const lines = live ?? (image ? createTextStream(() => {}) : null);
+  const timeoutMs = quick ? quick.timeoutMs : live ? LIVE_MS : long ? WRITE_MS : via ? LOCAL_ASK_MS : 60_000;
   const run = await runHeadlessClaude({
     cwd: req.cwd,
     args: [
       // Printed word by word, the last line is the same envelope (`sidecarstream.ts`).
-      "-p", ...(live ? ["--output-format", "stream-json", "--include-partial-messages", "--verbose"] : ["--output-format", "json"]),
+      "-p", ...(lines ? ["--output-format", "stream-json", ...(live ? ["--include-partial-messages"] : []), "--verbose"] : ["--output-format", "json"]),
+      ...(image ? ["--input-format", "stream-json"] : []),
       "--model", req.model,
       // The person's own settings may name another server or key; for `via` only its own count. The cwd has none.
       "--setting-sources", via ? "project" : "user",
@@ -158,26 +174,27 @@ export async function runCompletionTask(req: CompletionRequest): Promise<Complet
       // file per ask, forever. This call never resumes anything, so nothing is lost by not keeping it.
       "--no-session-persistence",
     ],
-    prompt: req.prompt,
+    prompt: image ? withImage(req.prompt, image) : req.prompt,
     // Another server may have to load the model first, as one on this desktop may.
     timeoutMs,
     maxBuffer: 4 * 1024 * 1024,
     ...(via ? { env: via.env } : {}),
-    // The streamed branch for its `signal`, which reaches the whole process group; only a `live` text has its chunks watched.
-    ...(long ? { onOut: live ? live.push : () => {}, keepBytes: 4 * 1024 * 1024, ...(long.signal ? { signal: long.signal } : {}) } : {}),
+    // The streamed branch for its `signal` and for a deadline that answers at once, both reaching the whole process group; its chunks are read only where lines are.
+    ...(long || quick ? { onOut: lines ? lines.push : () => {}, keepBytes: 4 * 1024 * 1024, ...(long?.signal ? { signal: long.signal } : {}) } : {}),
   });
   if (run.failed && (run.stderr === HALT_REFUSAL || isHalted())) return { ok: false, why: HALT_REFUSAL };
   if (long?.signal?.aborted) return { ok: false, why: WRITE_STOPPED };
-  const printed = live ? live.end() : run.stdout;
+  const printed = lines ? lines.end() : run.stdout;
   let env: { is_error?: unknown; result?: unknown } | null = null;
   try { env = JSON.parse(printed); } catch { /* not an envelope */ }
   // A long text that came through is about the person's own work, which may well speak of limits: the detector reads
-  // for those words, so it is only asked about a `long` run that did not come through.
-  const written = !!long && !run.failed && env?.is_error !== true && typeof env?.result === "string";
+  // for those words, so it is only asked about a `long` run that did not come through. A `quick` answer repeats titles.
+  const written = !!(long || quick) && !run.failed && env?.is_error !== true && typeof env?.result === "string";
   // Asked FIRST: an account block's envelope parses, and its `result` is the block's banner.
   if (!written && detectHeadlessLimit(printed, run.stderr).blocked) {
     return { ok: false, why: via ? `${via.origin} turned the call down for now; try again later.` : "The Claude account turned the call down for now; try again later." };
   }
+  if (!written && detectHeadlessSignedOut(printed, run.stderr)) return { ok: false, why: SIGNED_OUT };
   let text = "";
   let cost: ReturnType<typeof envelopeUsage> = {};
   // An errored run's `result` is the error, not an answer.

@@ -251,33 +251,21 @@ function appFacts(wt: string, pull: AutoPullConfig): Promise<AppRepoFacts[]> {
   return apkRepoFacts({ id: "", repoName: "", worktreePath: wt }, [], pull, matches);
 }
 
-async function apkDownload(wt: string, deps: OptInDeps): Promise<Probe> {
+/** Do this repo's builds reach the phone by themselves, and if the phones' list says so, does the app
+ *  update by itself. "On" is the desktop's half alone: whether it is installed is each phone's to know. */
+async function androidApp(wt: string, deps: OptInDeps): Promise<Probe> {
   const rule = deps.pullRule?.(wt);
   const apps = await appFacts(wt, rule ?? DEFAULT_AUTOPULL);
-  if (!apps.length) return unfit(NO_APP);
-  if (!rule) return { relevant: true, state: "unknown", detail: "This repo's download rule could not be read." };
-  if (!rule.enabled) return { relevant: true, state: "off", detail: "This repo's download rule is off, so each new build stays on the desktop until you download it." };
   const app0 = apps[0];
   if (!app0) return unfit(NO_APP);
-  const apk = app0.newestApk;
-  if (app0.autoPull.newestMatches === false && apk) {
-    const why = rule.maxBytes > 0 && apk.size > rule.maxBytes ? "it is over the rule's size cap" : "it is outside the rule's patterns";
-    return { relevant: true, state: "off", partial: true, detail: `The download rule is on but does not take the newest APK (${apk.rel}): ${why}. Downloads › rules changes it.` };
-  }
-  return { relevant: true, state: "on", detail: "This repo's download rule is on." };
-}
-
-async function apkInstall(wt: string, deps: OptInDeps): Promise<Probe> {
-  const apps = await appFacts(wt, DEFAULT_AUTOPULL);
-  if (!apps.length) return unfit(NO_APP);
-  const named = apps.filter((a) => a.pkg);
-  if (!named.length) return { relevant: true, state: "unknown", detail: "The app's package name is not a literal in its gradle file, so it could not be looked up." };
+  if (!rule) return { relevant: true, state: "unknown", detail: "This repo's download rule could not be read." };
+  const takes = rule.apps || (rule.enabled && rule.builds && app0.autoPull.newestMatches !== false);
+  if (!takes) return { relevant: true, state: "off", detail: "New builds stay on the desktop until you fetch one." };
   const allow = deps.installAllow?.() ?? null;
-  if (!allow) return { relevant: true, state: "unknown", detail: "No phone has told this desktop which apps may install by themselves." };
-  const off = named.filter((a) => ![a.pkg!, ...(a.variants ?? [])].some((p) => allow.includes(p)));
-  return off.length
-    ? { relevant: true, state: "off", detail: `Off for ${off.map((a) => a.pkg).join(", ")}: a new build waits until you tap install.` }
-    : { relevant: true, state: "on", detail: `On for ${named.map((a) => a.pkg).join(", ")}. Android's own permission to install is per phone; the app's card there shows it.` };
+  const own = apps.flatMap((a) => a.pkg ? [a.pkg, ...(a.variants ?? [])] : []);
+  return { relevant: true, state: "on", detail: allow && own.some((p) => allow.includes(p))
+    ? "New builds come to your phone, and the app updates by itself."
+    : "New builds come to your phone. Install the app from here once; after that it updates by itself." };
 }
 
 const WALK_SKIP = new Set(["node_modules", "build", "bin", "dist", "gen", ".git", "Pods", "DerivedData", "Carthage"]);
@@ -397,8 +385,7 @@ export async function inspectOptIns(worktree: string, deps: OptInDeps): Promise<
     "gcp-cleanup": () => gcpCleanup(worktree),
     "exposure-watch": () => exposureWatch(worktree),
     "links": () => links(worktree, deps),
-    "apk-download": () => apkDownload(worktree, deps),
-    "apk-install": () => apkInstall(worktree, deps),
+    "apk-download": () => androidApp(worktree, deps),
     "local-ci-status": () => localCiStatus(worktree, deps),
     "garmin-tile": () => tileOffer("garmin-tile", worktree, deps),
     "android-tile": () => tileOffer("android-tile", worktree, deps),

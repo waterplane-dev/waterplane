@@ -9,8 +9,7 @@
  * nothing and then asked for everything, one button per answer. So "queue this
  * one for later" was available in one sheet and missing from the next, and
  * whether N repos ran together or one at a time was never a choice at
- * composition time — it was a property of the sheet you happened to open, or a
- * repair made afterwards in the queue manager.
+ * composition time — it was a property of the sheet you happened to open.
  *
  * The four axes, kept apart on purpose:
  *
@@ -38,3 +37,4 @@ export * from "./sendIntent/sendChain.ts";
 export * from "./sendIntent/sendDurable.ts";
 export * from "./sendIntent/sendRule.ts";
 export * from "./sendIntent/sendRetime.ts";
+export * from "./sendIntent/sendEdit.ts";

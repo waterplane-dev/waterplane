@@ -97,6 +97,8 @@ export interface ApiCtx {
   fanout?: import("../fanout.js").FanoutManager;
   /** …and each box it answers is a row here, like a plugin's. */
   decision?: (row: import("@waterplane/shared").DecisionLogEntry) => void;
+  /** `Meter.record`, for a call a person's tap or typing buys over HTTP (`apiroutewords.ts`). Absent ⇒ unmetered (a test's stub ctx). */
+  meter?(e: { service: string; model: string; kind: string; inTok: number; outTok: number; ts: number }): void;
   containRepoDir(dir: unknown): Promise<string | null>;
   /** The peer ledger + the trusted-path rule (`peers/routes.ts`): `/api/peers*` and `/api/peer/*`. */
   peers?: PeerStore;

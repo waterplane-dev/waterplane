@@ -6,14 +6,12 @@ import { loadHiddenRepos } from "../../localState";
 import { baseName } from "../../format";
 import { groupByRepo } from "../../sessionFacts";
 import { LS, lsSetJson } from "../../storage";
-import type { useBacklog } from "../../features/backlog";
 import type { QueueApi } from "../queue/useQueue";
 
 export interface LauncherViewCtx {
   repos: RepoTarget[];
   focusRepo: string | null;
   outbox: QueueApi["entries"];
-  bl: ReturnType<typeof useBacklog>;
 }
 
 /**
@@ -23,7 +21,7 @@ export interface LauncherViewCtx {
  * only, no effect: where App calls it has no order to keep.
  */
 export function useLauncherView(ctx: LauncherViewCtx) {
-  const { repos, focusRepo, outbox, bl } = ctx;
+  const { repos, focusRepo, outbox } = ctx;
   const [hiddenRepoIds, setHiddenRepoIds] = useState<Set<string>>(loadHiddenRepos);
   const visibleRepos = useMemo(() => groupByRepo(repos.filter((r) => !hiddenRepoIds.has(r.id) && (!focusRepo || repoLabel(r) === focusRepo))), [repos, hiddenRepoIds, focusRepo]);
   const hiddenRepos = useMemo(() => groupByRepo(repos.filter((r) => hiddenRepoIds.has(r.id) && (!focusRepo || repoLabel(r) === focusRepo))), [repos, hiddenRepoIds, focusRepo]);
@@ -68,11 +66,6 @@ export function useLauncherView(ctx: LauncherViewCtx) {
     (cwd: string) => !hiddenRepoPaths.has(cwd) && (!focusPaths || focusPaths.has(cwd) || baseName(cwd) === focusRepo),
     [hiddenRepoPaths, focusPaths, focusRepo],
   );
-  const visibleBacklogItems = useMemo(
-    () => bl.items.filter((it) => cwdVisible(it.repoDir)),
-    [bl.items, cwdVisible],
-  );
-
   function toggleHideRepo(id: string) {
     setHiddenRepoIds((prev) => {
       const n = new Set(prev);
@@ -83,6 +76,6 @@ export function useLauncherView(ctx: LauncherViewCtx) {
   }
   return {
     hiddenRepoIds, setHiddenRepoIds, toggleHideRepo, visibleRepos, hiddenRepos, hiddenRepoPaths, openingCwds, focusPaths,
-    cwdInFocus, cwdVisible, visibleBacklogItems,
+    cwdInFocus, cwdVisible,
   };
 }

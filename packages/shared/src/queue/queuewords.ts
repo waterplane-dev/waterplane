@@ -14,12 +14,12 @@ export function blockedReasonText(r: SendBlockReason): string {
     // per-repo conversation, which no longer exists — the same words, and the
     // same fix, as `intent.ts`'s `GONE_SESSION`. Two copies of a sentence are
     // two chances for one of them to keep saying the old thing.
-    case "sessionBudget": return "held — this session is over its own budget; raise or clear it to send";
+    case "sessionBudget": return "waiting — this session is over its own budget; raise or clear it to send";
     case "sessionGone": return "that session is gone — aim it at another session or at the repo's backlog";
     case "uploadFailed": return "the picture it names never uploaded — retry that upload, or re-attach it and rewrite this message";
-    case "gate": return "queued — auto-send is off, tap Send now";
+    case "gate": return "not sent yet — sending by itself is off, tap Send now";
     case "backoff": return "a send just failed — retrying in a moment";
-    case "held": return "held until the agent finishes this turn";
+    case "held": return "waiting until the agent finishes this turn";
     case "serial": return SERIAL_WAIT_TEXT;
     case "pendingCreate": return "waiting for its session to open";
     case "lane": return "another message for that session is going out first";
@@ -31,7 +31,7 @@ export function blockedReasonText(r: SendBlockReason): string {
  * Why did nothing go out? — in one sentence, for a flush that sent zero.
  *
  * The bug this replaces: every caller of `flushOutbox()` treated a zero return
- * as proof the link was down, and said "still offline — staying queued" over a
+ * as proof the link was down, and said "still offline — it stays on this phone" over a
  * header chip reading `open · 100.64.0.5`. The link was one of at least seven
  * possible answers and usually not the right one.
  *
@@ -44,7 +44,7 @@ export function queueIdleReason(
   blocked: readonly BlockedEntry[],
   opts: { online: boolean; queued: number; serialText?: string },
 ): string | null {
-  if (!opts.online) return "still offline — staying queued";
+  if (!opts.online) return "still offline — it stays on this phone";
   if (!opts.queued || !blocked.length) return null;
   // `budget` outranks everything but the user's own switch: it is the only
   // reason here that is about the ACCOUNT rather than about one lane's position,

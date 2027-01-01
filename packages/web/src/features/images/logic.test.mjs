@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import {
   NEWIMG_CAP, annReturnOverlay, dropStrip, findInStrips, galleryCtxForFile, isViewable, isVideoPath, markedRef,
-  mergeNewImages, newFilesToast, ocrBlock, outboxCut, panelFacts, parkLane, pasteRepeatsHeld, pasteRoute, swapImageRef, trimNewImages, viewableStrip,
+  mergeNewImages, newFilesToast, ocrBlock, outboxCut, panelFacts, parkLane, pasteRepeatsHeld, pasteBox, pasteRoute, swapInDraft, trimNewImages, viewableStrip,
 } from "./logic.ts";
 import { cleanFavs, favLabel, favsOf, isFav, withFav } from "./logic.ts";
 
@@ -19,8 +19,6 @@ test("a picture is parked in the lane its path will be SENT from", () => {
   assert.equal(parkLane("session", "/r", null), "/r");
   assert.equal(parkLane("send", "/r", "s1", "/w"), "create:/w");
   assert.equal(parkLane("send", "/r", "s1", null), "create:/r");
-  assert.equal(parkLane("pad", "/r", "s1", "/w", "/p"), "create:/p");
-  assert.equal(parkLane("backlog-item", "/r", "s1"), "/r");
 });
 
 test("R-plugins-071 a combined picture says what each panel is, by its place, and skips the ones nobody described", () => {
@@ -29,17 +27,15 @@ test("R-plugins-071 a combined picture says what each panel is, by its place, an
 });
 
 test("closing the annotator puts back the sheet it replaced", () => {
-  assert.equal(annReturnOverlay("backlog-item", false), "backlog");
   assert.equal(annReturnOverlay("send", true), "send");
   assert.equal(annReturnOverlay("send", false), null);
-  assert.equal(annReturnOverlay("pad", false), "pad");
   assert.equal(annReturnOverlay("session", true), null);
 });
 
 test("re-marking swaps the path AND its old note, nested parentheses included", () => {
   const t = "fix a.png (marked: 1 box top-left (x 12%, y 8%)) please";
-  assert.equal(swapImageRef(t, "a.png", "b.png (marked: 2)"), "fix b.png (marked: 2) please");
-  assert.equal(swapImageRef("no ref here", "a.png", "b.png"), "no ref here b.png");
+  assert.equal(swapInDraft(t, "a.png", "b.png (marked: 2)"), "fix b.png (marked: 2) please");
+  assert.equal(swapInDraft("no ref here", "a.png", "b.png"), null, "the caller adds it instead");
   assert.equal(markedRef("x.png"), "x.png");
   assert.equal(markedRef("x.png", "1 box"), "x.png (marked: 1 box)");
 });
@@ -122,6 +118,14 @@ test("a pasted file goes to the session only from its own box or from nowhere ed
   assert.equal(pasteRoute({ ...base, inCompose: true, editable: true, annotating: true }), "ask");
   // The compose box's own onPaste took it first: never a second copy.
   assert.equal(pasteRoute({ ...base, editable: true, inCompose: true, handled: true }), "ignore");
+});
+
+test("R-tabs-026 with the start page and a session both on screen a paste goes where it was pasted, else to the session", () => {
+  assert.equal(pasteBox({ inStart: true, inCompose: false, session: true }), "start");
+  assert.equal(pasteBox({ inStart: false, inCompose: true, session: true }), "session");
+  assert.equal(pasteBox({ inStart: false, inCompose: false, session: true }), "session");
+  // The start page alone: nothing else could take it.
+  assert.equal(pasteBox({ inStart: false, inCompose: false, session: false }), "start");
 });
 
 test("a rewritten markdown file moves to the strip's end; a rewritten picture stays one thumb", () => {

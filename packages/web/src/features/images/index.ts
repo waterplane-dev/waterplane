@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { core, type FeatureManifest } from "../../sdk";
 import { ann, browseAim, collage, swipe, sweepFor } from "./store";
-import { bootImages, inActiveRepo, openBrowseAt, onSessionImages, openBrowseHere, openGalleryHere, pickFileFor, pickImageFor } from "./actions";
+import { bootImages, inActiveRepo, openBrowseAt, onSessionImages, openBrowseHere, openGalleryHere } from "./actions";
 import { CombineSheet, MarkUpSheet, ViewerSheet } from "./ImageSheets";
 import { FileTreeSheet, GallerySheet, SweepEntrySheet } from "./GalleryEntry";
 export { RepoFileSheet } from "./GalleryEntry";
@@ -14,15 +14,15 @@ import { InboxToolbarItem } from "./NewImages";
 import { TAB_FILE_EVENT, type FileTab } from "../../sessionTabs";
 
 export {
-  alreadyMarking, annotate, annotateUrl, annotatorBusy, appendToBatch, attachForInbox, backlogEditImage, downloadArtifact, openArtifact, openBrowseAt,
-  openBrowseFor, openFileRef, openGalleryFor, openGalleryForSend, openNewImages, openOutboxFor, openSweep, pickFileFor,
-  pickImageFor, routeFiles, setFavMenu, seedFromRoute, takeBoxReturn, viewImage,
+  alreadyMarking, annotate, annotateUrl, annotatorBusy, appendToBatch, attachForInbox, downloadArtifact, openArtifact, openBrowseAt,
+  filesForStart, markHeld, openBrowseFor, openFileRef, openGalleryFor, openGalleryForSend, openNewImages, openOutboxFor, openSweep, pickFileFor,
+  pickForStart, pickImageFor, routeFiles, setFavMenu, seedFromRoute, takeBoxReturn, viewImage,
 } from "./actions";
-export { useBoxReturn, useFavMenuOpen } from "./store";
+export { bindStartSink, noteStartNext, useBoxReturn, useFavMenuOpen, type StartSink } from "./store";
 export { FavFilesButton, FavFilesMenu } from "./FavFiles";
 export { useAnnBeside } from "./ImageSheets";
 export { NewImagesStrip, NewImagesTag } from "./NewImages";
-export { galleryCtxForFile, pasteRoute, type GalleryCtx } from "./logic";
+export { galleryCtxForFile, markedRef, pasteBox, pasteRoute, type GalleryCtx } from "./logic";
 
 export const manifest: FeatureManifest = {
   id: "images",
@@ -40,8 +40,6 @@ export const manifest: FeatureManifest = {
     { id: "browse", persisted: true, render: () => createElement(FileTreeSheet) },
   ],
   commands: [
-    { id: "image", run: inActiveRepo(pickImageFor) },
-    { id: "file", run: inActiveRepo(pickFileFor) },
     { id: "files", run: inActiveRepo(openGalleryHere) },
     { id: "browse", run: inActiveRepo(openBrowseHere) },
   ],
@@ -53,7 +51,7 @@ export const manifest: FeatureManifest = {
       id: "inbox",
       render: (c, ctx) => {
         const repo = c.world.activeRepo;
-        return repo && repo.outboxCount > 0 ? createElement(InboxToolbarItem, { repo, dismiss: ctx.dismiss }) : null;
+        return repo && repo.outboxCount > 0 ? createElement(InboxToolbarItem, { repo, label: ctx.label, dismiss: ctx.dismiss }) : null;
       },
     },
   ],

@@ -11,7 +11,7 @@
  *  - A reading with too few sessions is absent with its sentence, never a zero (`seriesTooFewText`).
  */
 import {
-  dateText, addLocalDays, AGENT_POINTS_CAP, localDaysBetween, AGENT_SUB_POINTS_CAP, fmtCount, fmtShare, seriesBucketKey, seriesReadingOf,
+  dateText, chartDayText, addLocalDays, AGENT_POINTS_CAP, localDaysBetween, AGENT_SUB_POINTS_CAP, fmtCount, fmtShare, seriesBucketKey, seriesReadingOf,
   START_GROUPS, startGroupOf,
   byModelCliText, COMPARE_MIN_DAYS, COMPARE_MIN_N, normalizeModel,
   type AgentMarker, type AgentMarkerKind, type AgentPoint, type ByModelAbsent, type ByModelResult, type CompareResult, type SeriesAbsent,
@@ -30,15 +30,17 @@ export interface ReadingDef {
   unit: "tokens" | "calls" | "requests" | "loads";
   /** The sessions it is over, in words, under the chart. */
   over: string;
+  /** Which way is good news, said beside the axis. */
+  better: string;
 }
 
 /** Display order: the two lead readings first. */
 export const READINGS: readonly ReadingDef[] = [
-  { id: "start", label: "Start context", unit: "tokens", over: "fresh interactive sessions, measured on the first request" },
-  { id: "look", label: "Looks before first edit", unit: "calls", over: "fresh sessions that reached a file edit" },
-  { id: "req", label: "Requests per committing session", unit: "requests", over: "fresh sessions that committed" },
-  { id: "skills", label: "Skill loads per session", unit: "loads", over: "fresh sessions whose log counts skill calls" },
-  { id: "subStart", label: "Subagent start", unit: "tokens", over: "subagent logs, measured on their first request" },
+  { id: "start", label: "Start context", unit: "tokens", better: "lower is cheaper", over: "fresh interactive sessions, measured on the first request" },
+  { id: "look", label: "Looks before first edit", unit: "calls", better: "neither way is better", over: "fresh sessions that reached a file edit" },
+  { id: "req", label: "Requests per committing session", unit: "requests", better: "lower is cheaper", over: "fresh sessions that committed" },
+  { id: "skills", label: "Skill loads per session", unit: "loads", better: "neither way is better", over: "fresh sessions whose log counts skill calls" },
+  { id: "subStart", label: "Subagent start", unit: "tokens", better: "lower is cheaper", over: "subagent logs, measured on their first request" },
 ];
 
 export const readingDef = (id: SeriesReading): ReadingDef => READINGS.find((r) => r.id === id) ?? READINGS[0]!;
@@ -451,7 +453,7 @@ export function byModelNotes(r: ByModelResult): string[] {
   const out: string[] = [];
   if (r.cliTogether) out.push(byModelCliText(r));
   if (r.others.length) out.push(`Also in these days, not compared: ${r.others.map((m) => `${modelName(m.model)} (${m.n} sessions)`).join(", ")}.`);
-  if (r.unnamed) out.push(`${r.unnamed.toLocaleString("en-US")} sessions do not record their model and are left out.`);
+  if (r.unnamed) out.push(unnamedText(r.unnamed));
   return out;
 }
 
@@ -463,3 +465,33 @@ export function byModelHelp(alternate: string): string {
     + `Main sessions usually run one model at a time, so most windows hold only one. ${alternate} `
     + "It compares what happened on those days, not a cause: the work on one model's days can differ from the other's.";
 }
+
+/** An axis key (`2026-12-24`, a day or the Monday of a week) as a person writes it. */
+export function keyText(key: string): string {
+  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+  return chartDayText(new Date(y, m - 1, d).getTime(), datePat());
+}
+
+/** "Start context: 61.2k tokens in the week from Dec 28, 58k in the first": the two ends of the line, no verdict. */
+export function seriesTitle(def: ReadingDef, values: readonly (number | null)[], keys: readonly string[], grain: Grain): string {
+  const at = values.flatMap((v, i) => (v === null ? [] : [{ v, i }]));
+  const a = at[0], b = at[at.length - 1];
+  if (!a || !b) return def.label;
+  const when = `${grain === "week" ? "in the week from" : "on"} ${keyText(keys[b.i]!)}`;
+  const first = a.i === b.i ? "" : fmtReading(def, a.v) === fmtReading(def, b.v) ? ", the same as at the start" : `, ${fmtReading(def, a.v)} at the start`;
+  return `${def.label}: ${fmtReading(def, b.v)} ${when}${first}`;
+}
+
+/** "The largest part of a first request is the tool list: 48%". `at`: the column read. */
+export function partsTitle(parts: readonly PartBand[], at: number | null): string | null {
+  if (at === null) return null;
+  const v = parts.flatMap((p) => (p.values[at] ? [{ label: p.label, v: p.values[at]! }] : []));
+  const top = v.reduce<{ label: string; v: number } | null>((m, p) => (!m || p.v > m.v ? p : m), null), all = v.reduce((n, p) => n + p.v, 0);
+  // The label's lead says whose it is; the legend under the chart keeps it.
+  return top && `${Math.round((top.v / all) * 100)}% of a first request is ${top.label === "Smaller parts" ? "smaller parts" : `the ${top.label.replace(/^[^:]+: /, "").replace(/ \(.*\)$/, "")}`}`;
+}
+
+export const changesTitle = (n: number): string => (n === 1 ? "One change in these days" : `${n} changes in these days`);
+
+export const unnamedText = (n: number): string =>
+  (n === 1 ? "1 session does not record its model and is left out." : `${n.toLocaleString("en-US")} sessions do not record their model and are left out.`);

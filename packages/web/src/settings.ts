@@ -27,12 +27,13 @@
  * template written on the phone would sit in localStorage on the desktop and
  * appear at the next reload — which is the behaviour this replaces.
  */
-import { noteLocalWrite, noteSuperseded, noteSynced } from "./syncState";
+import { noteLocalWrite, noteSuperseded, noteSynced, subscribeSync, syncOnline } from "./syncState";
 // The two push rules, stated where a node test can run them — this file patches
 // `localStorage` and cannot be imported without a browser.
 import { aheadValue, repushAfterAdopt } from "./settingsPush";
 import { SYNCED_SETTING_KEYS, isSyncedKey, type ClientMessage, type SettingsDoc } from "@waterplane/shared";
 import { deviceId } from "./link";
+import { createStore } from "./sdk/store.ts";
 import { LS } from "./storage";
 
 /** Where this device records WHEN it last wrote each synced key. */
@@ -78,6 +79,13 @@ function localValue(key: string): string | null {
 /** What the desktop was last heard to hold, by key: proof by its own words, where a time stamp only says who was later (`keep/keepThings.ts`). */
 const heard = new Map<string, string>();
 export const desktopHolds = (key: string): string | undefined => heard.get(key);
+/**
+ * The desktop's whole document has been merged in since this link came up. What it held before the link went down
+ * proves nothing now: another device may have deleted a note meanwhile, and a phone that acts on the old answer
+ * brings it back (`core/queue/usePadMove.ts`). So the end of the link forgets it, and every connect waits for its own.
+ */
+export const desktopHeard = createStore(false);
+subscribeSync(() => { if (!syncOnline() && desktopHeard.get()) { heard.clear(); desktopHeard.set(false); } });
 
 /**
  * Told just before a REMOTE value replaces this device's copy of a key — and
@@ -228,11 +236,9 @@ export function installSettingsSync(sender: Sender): void {
  *
  * Exported because a LOCAL write needs it too. The patch above stamps and
  * pushes a local write but deliberately does not announce it — the writer
- * usually holds the value in state already. The pad breaks that assumption: it
- * is written from more than one place (a rescue restored, a note dispatched)
- * while `PadSheet` may be open showing a copy read at mount, and a view that
- * shows fewer notes than exist is the screen this whole store is meant to make
- * trustworthy.
+ * usually holds the value in state already. A store written from more than one
+ * place breaks that assumption: a view would go on showing the copy it read at
+ * mount.
  */
 export function announceSetting(key: string): void { announce(key); }
 function announce(key: string): void {
@@ -289,6 +295,7 @@ export function mergeSettingsDoc(doc: SettingsDoc): void {
       schedulePush(key);
     }
   }
+  desktopHeard.set(true);
 }
 
 /** A single key changed on another device (or our own write echoed back). */

@@ -150,6 +150,16 @@ export function demoFixture(mode: DemoMode | null = demoMode(), now = Date.now()
       });
       return ok();
     },
+    fromHere: ({ from }) => {
+      if (job.state === "running") return no("One at a time: an episode is being made.");
+      write("episode", null, () => {
+        const id = `demo-${episodes.length + 10}`;
+        const list = weekOf(WEEK.slice(0, 1), () => false, Date.now()).map((c) => ({ ...c, project: from.project }));
+        episodes = [{ ...make(id, list[0]!.title, Date.now(), from.turns[0]!.at, list, []), here: true }, ...episodes];
+        return id;
+      });
+      return ok();
+    },
     cancel: () => {
       run++;
       if (job.state === "running" && job.step === "speaking" && job.episodeId) put(job.episodeId, { soundWhy: STOPPED });

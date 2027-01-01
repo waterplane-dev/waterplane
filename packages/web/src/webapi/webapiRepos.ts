@@ -1,9 +1,11 @@
 import type { NewProjectOptions, OnboardAnswers, OnboardConsent, OnboardJob, OnboardPlan, WorktreeLeftover } from "@waterplane/shared";
 import { abs } from "../hostUrl";
 import { jget, jpost, nfetch } from "./webapiFetch";
+import { routeWordsApi } from "./webapiRouteWords";
 
 /** Creating folders, repos, worktrees and onboarding; the `<img src>` URLs. One slice of `api` (see api.ts). */
 export const reposApi = {
+  ...routeWordsApi,
   newFolder: (parent: string, name: string) => jpost<{ path?: string; error?: string }>("/api/folder", { parent, name }),
   /** `setup` seeds the phone-facing scaffold (gitignore, README, CLAUDE.md, inbox/outbox). */
   newRepo: (parent: string, name: string, opts: { setup?: boolean; description?: string; options?: string[]; confirm?: string } = {}) =>

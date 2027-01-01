@@ -1,14 +1,15 @@
-import { CalendarClock, SendHorizontal, X } from "lucide-react";
+import { CalendarClock, Pencil, SendHorizontal } from "lucide-react";
 import { SheetHead } from "./Sheet";
-import { track } from "./usage";
 import { ComposeSection } from "./send/ComposeSection";
+import { DetailsSection } from "./send/DetailsSection";
+import { HeadActions } from "./send/HeadActions";
+import { MoreSection } from "./send/MoreSection";
 import { RetimeHint } from "./send/RetimeHint";
 import { SendActions } from "./send/SendActions";
 import { ToSection } from "./send/ToSection";
 import { WhenSection } from "./send/WhenSection";
 import { useSendSheet } from "./send/useSendSheet";
 import type { SendSheetProps } from "./send/sendSheetTypes";
-import { Button } from "./kit/Button";
 
 /**
  * **The one send surface.**
@@ -36,16 +37,12 @@ import { Button } from "./kit/Button";
  */
 export function SendSheet(props: SendSheetProps) {
   const m = useSendSheet(props);
-  const { retime, onDiscard, onClose } = m;
+  const { retime, leave } = m;
+  const edit = !!m.seed.edit; // open ON something that waits (`editOpened.ts`)
   return (
-    <div className="sheet">
-      <SheetHead title={retime ? <><CalendarClock size={16} /> Change time</> : <><SendHorizontal size={16} /> Send</>} onClose={onClose}>
-        {onDiscard && !retime && (
-          <Button variant="danger" title="throw this message away — the words go too"
-            onClick={() => { track("action:send.discard"); onDiscard(); onClose(); }}>
-            <X size={16} /> discard
-          </Button>
-        )}
+    <div className="sheet send-sheet" data-unsaved={edit || undefined}>
+      <SheetHead title={retime ? <><CalendarClock size={16} /> Change time</> : edit ? <><Pencil size={16} /> Edit</> : <><SendHorizontal size={16} /> Send</>} onClose={leave}>
+        <HeadActions m={m} />
       </SheetHead>
 
       <div className="sheet-scroll">
@@ -57,6 +54,8 @@ export function SendSheet(props: SendSheetProps) {
         </>)}
 
         <WhenSection m={m} />
+        <DetailsSection m={m} />
+        <MoreSection m={m} />
       </div>
 
       <SendActions m={m} />

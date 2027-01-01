@@ -29,7 +29,7 @@ import { useAutoPlace } from "./useAutoPlace";
 import { decodeBitmapPatiently, releaseBitmap } from "../uploadScale";
 import { type Knob } from "./annKnobs";
 
-export function useAnnotator({ source, repoId, index, total, facts, onUploaded, onDispatch, onPark, onSkip, onSendAll, onText, onClose }: AnnotatorProps) {
+export function useAnnotator({ source, repoId, index, total, facts, onUploaded, onDispatch, onPark, onSkip, onSendAll, onText, onClose, held, heldGo }: AnnotatorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<ImageBitmap | HTMLImageElement | HTMLCanvasElement | null>(null);
@@ -292,7 +292,7 @@ export function useAnnotator({ source, repoId, index, total, facts, onUploaded, 
   const lastBand = [...shapes].reverse().find((s) => s.tool === "marker" || (!!reader && (s.tool === "rect" || s.tool === "circle")));
 
   return {
-    props: { index, total, onSkip, onSendAll, onDispatch, onText, onClose },
+    props: { index, total, onSkip, onSendAll, onDispatch, onText, onClose, held, heldGo },
     canvasRef, wrapRef, tool, color, setColor, factor, setFactor, shapes, setShapes, moveMode, selected, setSelected,
     target, setTarget, moveNote, setMoveNote, knobs, busy, err, cropMode, pendingCrop, pendingText, textDraft, setTextDraft,
     textInputRef, editRead, setEditRead, readDraft, setReadDraft, readInputRef, paletteOpen, setPaletteOpen, view, fitRef,

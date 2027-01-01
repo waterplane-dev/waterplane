@@ -91,3 +91,11 @@ test("the skill says how an app reaches the phone and that its updates are quiet
 test("the repo text points a person with a loose idea at a workspace", () => {
   assert.match(SKILL, /## Workspaces: where non-coding work lives/);
 });
+
+test("the skill tells an agent to start servers so that the person can place them (R-instructions-015)", () => {
+  for (const needle of ["127.0.0.1\\` only", "Never from \\`/tmp\\`", "tailscale serve reset", "Never end a program you did not start", "end what you started", "needs a start item"]) {
+    assert.ok(SKILL.includes(needle), `the paragraph on starting servers lost "${needle}"`);
+  }
+  const description = readFileSync(join(SRC, "reposkill.ts"), "utf8");
+  assert.ok(description.includes("starting a server or anything that keeps running"), "the description is all an agent sees before it loads the text");
+});

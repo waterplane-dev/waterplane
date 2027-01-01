@@ -1,4 +1,4 @@
-/** One quiet line under the totals card: waterplane's own metered calls. Nothing when there are none. */
+/** One quiet line under the totals card, for a desktop that does not split its own calls by feature (`OwnSpendCard` does). Nothing when there are none. */
 import type { MeterSummary } from "@waterplane/shared";
 import { hostSpendWords } from "./hostSpendWords.ts";
 

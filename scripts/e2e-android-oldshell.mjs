@@ -254,6 +254,7 @@ const person = personInput({ sh, ev: evSafe, until, sleep, raw, stubLog: () => j
 /** Open a session on the repo row and send `words` as a person does: real taps, real keys, read off the pane. */
 async function promptReaches(n, label, words) {
   try {
+    await person.tap('button[title^="advanced "]'); // the start page's view with the repos; kept once tapped
     await person.tap('button[title^="new session in e2erepo" i]');
     const open = await until(async () => (await evSafe(`return !!document.querySelector(${JSON.stringify(COMPOSER)})`)) === true, 20_000, 400);
     const drawn = await until(() => /[\u276f>]/.test(tmuxPanes()), 20_000, 500);

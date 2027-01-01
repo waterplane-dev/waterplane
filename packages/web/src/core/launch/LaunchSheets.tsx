@@ -1,22 +1,21 @@
 /**
  * The launch core's sheets, as `overlayViews` entries (`launch.sheets`):
  * `launchask` and `hostedack` finish a tap `askLaunchFirst` deferred,
- * `new` and `branches` start one, `model` is `ModelSheet.tsx`.
+ * `new` and `branches` start one.
  *
  * Each entry is a thunk App spreads into its overlay table, so the ids stay
  * exactly the ones `routing.ts` knows; a missing subject returns null and the
  * table falls through to the screen underneath, as before.
  */
 import type { ReactNode } from "react";
-import type { BackendInfo, LaunchOpts, RepoTarget, SessionBudget, SessionInfo } from "@waterplane/shared";
+import type { BackendInfo, LaunchOpts, RepoTarget, SessionBudget } from "@waterplane/shared";
 import { NewMenu } from "./NewMenu.tsx";
 import { BranchPicker } from "./BranchPicker.tsx";
 import { LaunchAskSheet } from "./LaunchAskSheet.tsx";
 import { HostedAckSheet } from "./HostedAckSheet.tsx";
 import { writeHostedAck } from "../../hostedAck.ts";
-import { agentBackends, showBackendPicker, type hasCap, type capReason } from "../../backendCaps.ts";
+import { agentBackends, showBackendPicker } from "../../backendCaps.ts";
 import type { Overlay } from "../../routing.ts";
-import { ModelSheet } from "./ModelSheet.tsx";
 import { openOnboard } from "../../features/onboard";
 
 /** What the launch question answered about the budget: a cap, or `null` for "asked, and none".
@@ -30,29 +29,22 @@ export interface LaunchSheetCtx {
   launch: LaunchOpts;
   root: string;
   repos: RepoTarget[];
-  active: SessionInfo | null | undefined;
   launchAskFor: LaunchAskFor;
   setLaunchAskFor(v: LaunchAskFor): void;
   hostedAskFor: HostedAskFor;
   setHostedAskFor(v: HostedAskFor): void;
   branchPick: RepoTarget | null;
   setBranchPick(v: RepoTarget | null): void;
-  modelInput: string;
-  setModelInput(v: string): void;
   setOverlay(o: Overlay): void;
-  submitInput(id: string, cwd: string, text: string, kind: "prompt" | "command", holdUntilIdle?: boolean): boolean;
   refreshRepos(): void;
   openCwd(cwd: string, title: string): void;
   openMade(cwd: string, title: string, offerSetup?: boolean): void;
   pickBackend(id: string | undefined): void;
-  relaunch(s: SessionInfo, patch: Partial<LaunchOpts>): void;
-  sessionCan(s: { backend?: string } | null | undefined, cap: Parameters<typeof hasCap>[2]): boolean;
-  sessionCant(s: { backend?: string } | null | undefined, cap: Parameters<typeof capReason>[2]): string | null;
   /** Ask the host to look again at the backends that said unavailable. */
   recheckBackends(): void;
 }
 
-export type LaunchSheets = Record<"branches" | "new" | "launchask" | "hostedack" | "model", () => ReactNode>;
+export type LaunchSheets = Record<"branches" | "new" | "launchask" | "hostedack", () => ReactNode>;
 
 export function launchSheets(c: LaunchSheetCtx): LaunchSheets {
   const { backends, launch, setOverlay } = c;
@@ -116,15 +108,6 @@ export function launchSheets(c: LaunchSheetCtx): LaunchSheets {
         // Same as `launchask`: declining the notice must hand the words back
         // to the sheet that was holding them, never drop them.
         onClose={() => { c.setHostedAskFor(null); setOverlay(null); target.onCancel?.(); }} />;
-    },
-
-    model: () => {
-      if (!(c.active)) return null;
-      return <ModelSheet cur={c.active} backends={backends}
-        modelInput={c.modelInput} setModelInput={c.setModelInput}
-        submitInput={c.submitInput} relaunch={c.relaunch}
-        sessionCan={c.sessionCan} sessionCant={c.sessionCant}
-        onClose={() => setOverlay(null)} />;
     },
   };
 }

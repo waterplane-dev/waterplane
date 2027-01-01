@@ -14,8 +14,9 @@ import { readFileAt } from "./repohealth/git.mjs";
 import {
   HEAD_ONLY, NOT_APPROVED, NOT_DECLARED, OWN_BACKFILL_DEFAULT, OWN_BACKFILL_MAX, SCRATCH_PREFIX, scratchOwnerAlive,
   approvedScratch, backfillTargets, clampCommits, failedOwnReading, lacksOwn, linkNodeModules, mergeRetried, retryableDay, retryTargets,
-  runOwnBackfill, spliceOwn, sweepScratch, unlinkNodeModules, withScratch,
+  ownEdits, runOwnBackfill, sweepScratch, unlinkNodeModules, withScratch,
 } from "./repohealth/ownbackfill.mjs";
+import { spliceRows } from "./repohealth/series.mjs";
 
 const ENGINE = fileURLToPath(new URL("./repohealth.mjs", import.meta.url));
 const node = process.execPath;
@@ -55,10 +56,10 @@ test("targets: day rows without measured own readings, newest first, HEAD exclud
   assert.equal(left, 3);
 });
 
-test("spliceOwn replaces only `own`, only on the last line for that sha", () => {
+test("a backfill replaces only `own`, only on the last line for that sha", () => {
   const a = { sha: "a", day: "2026-01-01", size: { value: 1 } };
   const text = [JSON.stringify(a), JSON.stringify({ sha: "b", day: "x" }), JSON.stringify({ ...a, size: { value: 2 } }), ""].join("\n");
-  const out = spliceOwn(text, new Map([["a", { file: OWN_FILE, readings: [] }]])).split("\n");
+  const out = Buffer.concat(spliceRows(Buffer.from(text), ownEdits(new Map([["a", { file: OWN_FILE, readings: [] }]])))).toString("utf8").split("\n");
   assert.equal(out[0], text.split("\n")[0], "the earlier line for the same sha is untouched");
   assert.equal(out[1], text.split("\n")[1]);
   const row = JSON.parse(out[2]);

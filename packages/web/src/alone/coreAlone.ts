@@ -90,7 +90,7 @@ export function coreAlone({ conn, sheet, world, refreshRepos, toast, confirm, ta
       sessionRowTitle: (s) => sessionRowTitleIn(world().repos, s),
       sessionCan: () => false, sessionCant: () => ELSEWHERE, cwdVisible: () => true,
       active: null, activeRepo: null, pending: false, backends: null, recent: [], closed: [], intents: [], launches: [],
-      budget: null, billing: null, meter: null, usage: null, usageReadings: [], tokensOpenOn: null, clearTokensOn: () => {},
+      budget: null, billing: null, meter: null, usage: null, usageReadings: [], tokensOpenOn: null, clearTokensOn: () => {}, weekUsdPerPct: null,
       launch: {}, update: null, schedules: [], backlog: [], backlogAuto: false,
     },
     queue: part<CoreApi["queue"]>({ entries: [], blocked: new Map(), goneLanes: () => [] }),

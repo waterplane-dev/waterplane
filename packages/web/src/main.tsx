@@ -13,6 +13,7 @@ import { NetPulseBar } from "./NetPulseBar";
 import { LocalRtBar } from "./LocalRtBar";
 import { SessionTabsBar } from "./SessionTabsBar";
 import { DockBar } from "./core/DockBar";
+import { HomeButton } from "./core/layout/HomeButton";
 import { startLocalRtWatch } from "./localRt";
 import { startNetStalls } from "./link/linkStalls";
 import { HintLayer } from "./HintLayer";
@@ -181,11 +182,11 @@ installDictations();
 // the document frozen, which is exactly when a bridge call would not be
 // answered. No-op in a browser.
 syncInstallAllow();
-// RETIRED: the install log core used to cache per host. The extension that owns it now caches under
-// its own extStorage key, so core's old bytes are dropped on every load — a parked host's copy goes the first load after
+// RETIRED: the install log core used to cache per host (the extension that owns it now caches under its own extStorage
+// key), and which repo and order the old backlog was left on. These old bytes are dropped on every load — a parked host's copy goes the first load after
 // that host is active again (the park mirrors the bare key). The pre-rename spellings
 // (`legacyLsKeys`) go too: nothing reads them since the key moved, and they are just as dead.
-for (const k of [lsKey("installLog"), ...legacyLsKeys("installLog")]) lsDel(k);
+for (const n of ["installLog", "backlogRepo", "backlogShowArchived", "backlogSortRun"]) for (const k of [lsKey(n), ...legacyLsKeys(n)]) lsDel(k);
 
 // Delegated long-press / explain-mode handling for every button in the app.
 // Installed here rather than in a component so it covers the pairing screen and
@@ -371,6 +372,9 @@ function Root() {
     <>
       <App />
       <PulseProbe />
+      {/* The logo at the top left, on every phone-layout screen: the way to the start page. The two strips
+          below start to its right, and every screen clears it by the same sum as them. */}
+      <HomeButton />
       <NetPulseBar />
       {/* The local-runner strip, beside the connection one and for exactly its
           reason: `App` returns early once per overlay, so an always-on layer

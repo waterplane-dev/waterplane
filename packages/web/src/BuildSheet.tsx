@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { CalendarClock, CloudOff, Hammer, Loader, Pencil, Play, Plus, Square, Wand2, Smartphone, ChevronDown, ChevronUp } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+import { CalendarClock, CloudOff, Hammer, Loader, Pencil, Play, Plus, Square, Wand2, ChevronDown, ChevronUp } from "lucide-react";
 import type { ArtifactPolicy, BuildArtifact, BuildCandidate, BuildParamAnswer, BuildConfig, BuildRecord, BuildRun, RepoTarget, ScheduleEntry, WindowResets } from "@waterplane/shared";
 import { branchLabel } from "@waterplane/shared";
 import { SETUP_PROMPT, oneBuildPrompt, paramsRowNote, type BuildDraftSeed } from "./buildPrompt";
@@ -113,9 +113,8 @@ interface Props {
   scheduleEdit?: { build: BuildConfig; entry: ScheduleEntry } | null;
   /** A run to open on arrival (a build rule's card *last run*). */
   focusRun?: string | null;
-  /** An APK run's link: the Apps screen on its `setup` pane — whether each app
-   *  installs itself, desktop half and phone half. Absent draws no link. */
-  onOpenAppsSetup?: () => void;
+  /** Drawn on a finished run that made an APK: that build's way onto this phone (`sdk/appsDoor.ts`). Absent draws nothing. */
+  AppLine?: ComponentType<{ repo: RepoTarget; run: BuildRun }>;
 }
 
 /* `SETUP_PROMPT` and the editor's one-entry wand live in `buildPrompt.ts`: they
@@ -129,7 +128,7 @@ interface Props {
  * claude session (works when you're rate-limited), watch live output, and
  * download the produced artifact (APK/zip/…).
  */
-export function BuildSheet({ repo, failed, onDone, builds, runs, output, outTick, onSave, localIds, versions, onRun, onCancel, onDownload, onSetup, onSendLog, onScan, onAskOptions, onClose, candidates = null, candidatesTotal = 0, paramOptions, online = true, listAt = 0, policy, onSavePolicy, scheduleCue, onOpenScheduleCut, onSaveSchedule, usage, scheduleEdit, focusRun, onOpenAppsSetup }: Props) {
+export function BuildSheet({ repo, failed, onDone, builds, runs, output, outTick, onSave, localIds, versions, onRun, onCancel, onDownload, onSetup, onSendLog, onScan, onAskOptions, onClose, candidates = null, candidatesTotal = 0, paramOptions, online = true, listAt = 0, policy, onSavePolicy, scheduleCue, onOpenScheduleCut, onSaveSchedule, usage, scheduleEdit, focusRun, AppLine }: Props) {
   const [editing, setEditing] = useState<BuildConfig | null>(null);
   // The one entry whose earlier builds are unfolded, if any.
   const [history, setHistory] = useState<string | null>(null);
@@ -269,7 +268,7 @@ export function BuildSheet({ repo, failed, onDone, builds, runs, output, outTick
       {!online && (
         <Hint>
           <CloudOff size={13} style={{ verticalAlign: "-2px" }} />{" "}
-          No connection: a tap is queued and the build starts once the link is back. Adding, editing or deleting a command needs the link.
+          No connection: a tap stays on this phone and the build starts once the link is back. Adding, editing or deleting a command needs the link.
           {builds.length > 0 && (listAt
             ? ` These commands are this device's copy, last confirmed ${ago(listAt)} ago.`
             : " These commands are this device's copy.")}
@@ -415,21 +414,14 @@ export function BuildSheet({ repo, failed, onDone, builds, runs, output, outTick
                     {/* Failed/running is opened for its LOG: right under the row,
                         not after the artifacts. Done is opened for its files. */}
                     {r.status !== "done" && log}
+                    {/* An app's way onto this phone comes first: it is what the build was for. */}
+                    {AppLine && r.status === "done" && r.artifacts?.some((a) => /\.apk$/i.test(a.name)) && <AppLine repo={repo} run={r} />}
                     {r.artifacts && r.artifacts.length > 0 && (
                       <div className="list">
                         {r.artifacts.map((a) => (
                           <ArtifactRow key={a.relPath} a={a} repoDir={repo.worktreePath} repoName={repo.repoName} onDownload={onDownload} />
                         ))}
                       </div>
-                    )}
-                    {/* An APK leads on to the rest of its way onto the phone —
-                        download and install — on this repo's app card in Apps. */}
-                    {onOpenAppsSetup && r.artifacts?.some((a) => /\.apk$/i.test(a.name)) && (
-                      <Hint>
-                        <Button onClick={() => { track("action:build.appsFor"); onOpenAppsSetup(); }}>
-                          <Smartphone size={14} /> get it on this phone
-                        </Button>
-                      </Hint>
                     )}
                     {r.status === "done" && !r.artifacts?.length && (
                       <Empty>Build finished, no downloadable file found (nothing matching apk/aab/zip/… in the repo).</Empty>

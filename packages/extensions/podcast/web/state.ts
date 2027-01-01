@@ -10,7 +10,7 @@ import { askConfirm } from "@waterplane/kit";
 import {
   DEEPER_DEFAULT, PODCAST_ID, type Choices, type Daily, type Episode, type EpisodeHead, type PodcastMethods, type ProjectWork, type SpanId, type Status,
 } from "../shared/wire.mts";
-import { FIRST, madeNow, readChoices, sameChoices, spanOf, toMake } from "./formLogic.ts";
+import { FIRST, hasWhole, madeNow, readChoices, sameChoices, spanOf, toMake } from "./formLogic.ts";
 import { createSaves } from "./saves.ts";
 import { sizeWord } from "./words.ts";
 
@@ -128,7 +128,7 @@ export const work = createStore<Work | null>(null);
 export async function lookForWork(again = false): Promise<void> {
   const s = status.get();
   if (!s) return;
-  const span = spanOf(choices(), s.episodes.length > 0), was = work.get();
+  const span = spanOf(choices(), hasWhole(s)), was = work.get();
   if (was?.span === span && !was.why && !again) return;
   // The same time looked at again keeps its rows until the new ones are here.
   work.set({ span, projects: was?.span === span ? was.projects : null, why: null });
@@ -143,7 +143,7 @@ export async function make(): Promise<void> {
   const s = status.get(), c = choices();
   if (!s) return;
   makeWhy.set(null);
-  const asked = toMake(c, work.get()?.projects ?? null, s.episodes.length > 0);
+  const asked = toMake(c, work.get()?.projects ?? null, hasWhole(s));
   sent.set({ from: c, asked });
   const why = await ask("make", { choices: asked });
   makeWhy.set(why);

@@ -12,6 +12,7 @@ import {
   PEER_NAME_RE, cleanPeerJobCost, fmtCount, peerAddressOk, peerCostParts, peerDurationText, peerJobStateWords, peerWaitWords, peerWeekText,
   type PeerJobLedgerRow, type SavedHost, type SessionInfo,
 } from "@waterplane/shared";
+import type { WaitingPeerJob } from "../../waiting/index.ts";
 
 /** One row of a host's peer ledger, as `GET /api/peers` returns it (no secrets). */
 export interface PeerRowView { name: string; addr: string; outbound: boolean; inbound: boolean; addedAt: number }
@@ -231,7 +232,7 @@ export function peerTagFacts(s: Pick<SessionInfo, "peerWait">, hosts: readonly S
 }
 
 /**
- * One row of the Activity sheet's "peer jobs" section, as words — the asker's
+ * One job this desktop sent to another, as words for its item in the Backlog — the asker's
  * ledger row (`GET /api/peerjobs`) read on the phone's clock. Every figure is
  * the peer's own measurement (`PeerJobCost`) and each is ABSENT when it was
  * not measured; the tokens keep their four kinds apart.
@@ -273,6 +274,22 @@ export function peerJobRowFacts(r: PeerJobLedgerRow, now: number): PeerJobRowFac
     bad: r.state === "failed" || r.state === "refused" || r.state === "unreachable",
   };
 }
+
+/** A ledger row as the Backlog's plain job (`peersSlot.ts`), its measured cost already in words. */
+export function waitingJobOf(r: PeerJobLedgerRow, now: number): WaitingPeerJob {
+  const f = peerJobRowFacts(r, now);
+  return {
+    peer: r.peer, jobId: r.jobId, state: r.state, since: r.since, cwd: r.cwd,
+    ...(r.label ? { label: r.label } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.sessionId ? { sessionId: r.sessionId } : {}),
+    ...(f.asker ? { asker: f.asker } : {}), ...(f.detail ? { detail: f.detail } : {}), ...(r.closed ? { closed: true } : {}),
+    ...(r.peerSessionId ? { peerSessionId: r.peerSessionId } : {}), ...(r.peerBase ? { peerBase: r.peerBase } : {}),
+    cost: f.cost, tokens: f.tokens, costNote: f.costNote,
+  };
+}
+
+/** What makes a fresh look at the ledger worth it: the jobs the sessions say they wait for. */
+export const peerWaitSign = (sessions: readonly Pick<SessionInfo, "peerWait">[]): string =>
+  sessions.flatMap((s) => (s.peerWait ? [`${s.peerWait.jobId}:${s.peerWait.state}`] : [])).sort().join("|");
 
 /** The sentence when a tap finds no saved host. */
 export function noHostText(peer: string): string {

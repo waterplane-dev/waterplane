@@ -40,7 +40,7 @@ interface NativeInstallPlugin {
   setAllow(o: { packages: string[] }): Promise<void>;
   install(o: { id: string }): Promise<void>;
   /** Absent on a shell older than the owner check. */
-  sources?(o: { packages: string[] }): Promise<{ self?: string; sdk?: number; sources?: Record<string, { installer?: string; updateOwner?: string }> }>;
+  sources?(o: { packages: string[] }): Promise<{ self?: string; sdk?: number; sources?: InstallSources["byPkg"] }>;
 }
 
 function plugin(): NativeInstallPlugin | null {

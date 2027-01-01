@@ -35,7 +35,7 @@ export function OpenBlockedSheet() {
     c.say.track("action:hdrcmd.send");
     if (!c.queue.submitInput(s.id, s.cwd, LOGIN_CMD.text, "command")) return;
     markCmd(s.id, LOGIN_CMD.text);
-    c.say.toast(online ? `sent ${LOGIN_CMD.title}` : `queued ${LOGIN_CMD.title} — sends when the link is back`);
+    c.say.toast(online ? `sent ${LOGIN_CMD.title}` : `${LOGIN_CMD.title} is not sent yet — it goes when the link is back`);
   };
   /** The session `BlockBar`'s *open*: the phone's browser, said either way. */
   const openLink = (url: string) => {

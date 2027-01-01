@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { drawnAt, HOME, keepIn, laneFor, LANE_GAP, placeFor, readPlace } from "./cornerPlace.ts";
+import { drawnAt, HOME, keepIn, laneFor, LANE_GAP, placeFor, readPlace, SNAP } from "./cornerPlace.ts";
 
 const screen = { left: 0, top: 40, right: 412, bottom: 900 };
 const box = { left: 0, top: 240, right: 412, bottom: 700 };
@@ -57,6 +57,16 @@ test("storage: an older build's offset still reads, anything else is home", () =
   const free = { free: true, right: 8, edge: "bottom", gap: 20 };
   assert.deepEqual(readPlace(free), free);
   for (const bad of [null, 3, {}, { x: "1", y: 2 }, { ...free, edge: "left" }, { ...free, gap: NaN }]) assert.deepEqual(readPlace(bad), HOME);
+});
+
+test("R-toolbar-014: a row left within reach of home is home, also one stored before this rule", () => {
+  // The owner's own place: 13px left, 43px down, over the reader's first line.
+  assert.deepEqual(placeFor({ right: home.right - 13, top: home.top + 43 }, size, home, box, screen), HOME);
+  assert.deepEqual(readPlace({ x: -13, y: 43 }), HOME);
+  // A folded group, or one past the pull, stays where it was put.
+  assert.deepEqual(readPlace({ x: 0, y: 43, cols: 1 }), { x: 0, y: 43, cols: 1 });
+  assert.deepEqual(readPlace({ x: 0, y: SNAP.y + 1 }), { x: 0, y: SNAP.y + 1 });
+  assert.deepEqual(readPlace({ x: -SNAP.x - 1, y: 0 }), { x: -SNAP.x - 1, y: 0 });
 });
 
 test("R-toolbar-014: the reader keeps clear of a row at its top, never under it", () => {

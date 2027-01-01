@@ -3,14 +3,13 @@
  * that say what it is doing, and the five verbs (outline, star, flag, rename,
  * close).
  */
+import { whenAt } from "../../waiting";
 import type { ReactNode } from "react";
 import { CalendarClock, Clock, FileDiff, Images, List, Loader, Pencil, Radio, Star, X } from "lucide-react";
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
 import { sessionName } from "@waterplane/shared";
-import { ContextSparkline, SpendSparkline } from "../../ContextGraph";
 import { SessionName } from "../../SessionName";
 import { dur, repoAccentStyle } from "../../format";
-import { fmtWhen } from "../../sendIntent";
 import { launchLabel } from "../../sessionFacts";
 import { liveLaunch } from "../../liveLaunch";
 import { PromptPair } from "../../PromptPair";
@@ -18,9 +17,8 @@ import { promptPairParts } from "../../promptPairParts";
 import { backendMark } from "../../backendCaps";
 import { track } from "../../usage";
 import { gitPending, gitTitle } from "../../gitCounts";
-import { openContextFor } from "../../features/context";
 import { openSessionBudget } from "../../features/sessionBudget";
-import { openBacklogCut } from "../../features/backlog";
+import { openWaiting } from "../../waitingWork";
 import { NewImagesTag, openOutboxFor } from "../../features/images";
 import { useLimitAuto } from "../../features/limits";
 import { budgetTag, contextTag, costTag, limitTag, liveAgentTag, shellsTag, statusTags, tallyTitle, turnTally, type TagFilter } from "../sessions/tags";
@@ -30,7 +28,7 @@ import { openShellsFor } from "../../features/shells";
 import type { LauncherProps } from "./types";
 import { renameSession } from "../session/rename";
 import type { LauncherModel } from "./useLauncherModel";
-import { useSpendWarn } from "../sessions/spendWarn";
+import { SessionCurves } from "../sessions/SessionParts";
 import { FlagIcon, FollowUpLine, followUpButtonTitle, followUpClass } from "../sessions/followUp";
 import { RowTitle, RowSub } from "../../kit/Row";
 import { gitWords, newFilesWords } from "./homeWords";
@@ -55,7 +53,6 @@ export const countBadges = (repo: RepoTarget | null, openGitFor: (repoId: string
 // card under the header were the same fact told n+1 times. A card in a
 // worktree keeps them: its tree is not the header's.
 export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps; m: LauncherModel; s: SessionInfo; repoName: string; headRepoId?: string }) {
-  const spendWarn = useSpendWarn()(s);
   const { backends, openGitFor } = p;
   const { status, liveSend } = p.conn;
   const { lastVisitedId } = p.route;
@@ -64,7 +61,7 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
   const { pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, closeSession, closing } = p.verbs;
   const { dragSid, dragRef, armRowDrag, sessionRowBranch, sessionRepoName, sessionRepoLabel, sessionRowTitle, sessionRepo, repliesBySession, sessionNumbers } = m;
   const limitAuto = useLimitAuto();
-  const homeFacts = usePref("homeFacts");
+  const homeFacts = usePref("homeFacts"), spark = homeFacts.includes("curves") ? s.contextSpark : undefined;
   // The row badge is a FILTER control here — the one list that has a filter.
   const tagFilter: TagFilter = { isOn: (st) => m.statusFilterActive(st), toggle: (st) => m.toggleStatusFilter(st) };
   // Hint: the first and the latest prompt, verbatim, as two parts
@@ -108,7 +105,7 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
               so every row that ran the default binary is exactly
               the string it has always been. */}
           <RowSub className={`row-launch${backendMark(backends, s.backend) ? " row-foreign" : ""}`}>{launchLabel(liveLaunch(s), backendMark(backends, s.backend), backends)}</RowSub>
-          {/* The facts a person picked in Settings (`home-facts`); the open-for clock alone by default. */}
+          {/* The facts a person picked in Settings (`home-facts`); by default the open-for clock, and how it was opened. */}
           {rowFactsOf(s, homeFacts, Date.now(), dateFmt(), (id) => { const o = p.sessions.find((x) => x.id === id); return o ? (o.tabTitle || o.title) : undefined; }).map((f) => (
             <RowSub key={f.key} title={f.title}>{f.key === "openFor" ? <><Clock size={11} /> {dur(s.createdAt)}</> : f.text}</RowSub>
           ))}
@@ -118,10 +115,10 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
             its right column (styles.css' grid) and live outside this
             <button>, because a nested button is invalid. */}
         <span className="row-gist">
-          {hasPrompts ? <PromptPair firstPrompt={s.firstPrompt} lastPrompt={s.lastPrompt} pinnedPrompt={s.pinnedPrompt} /> : gist && <span className="row-summary">{gist}</span>}
+          {hasPrompts ? homeFacts.includes("prompts") && <PromptPair firstPrompt={s.firstPrompt} lastPrompt={s.lastPrompt} /> : gist && <span className="row-summary">{gist}</span>}
           {/* The follow-up flag's one line — who set it and, from an agent,
               what to read. Here and nowhere else on the row. */}
-          {s.followUp && <FollowUpLine f={s.followUp} />}
+          {s.followUp && homeFacts.includes("flag") && <FollowUpLine f={s.followUp} />}
         </span>
       </button>
       {/* Actions are a TOOLBAR ROW, not a column beside it. As columns
@@ -179,22 +176,22 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
         <span className="row-stat">{statusTags(s, tagFilter, s.starred && s.newActivity, backends)}</span>
         <span className="row-tags">
           {s.remoteControlled && <Tag className="rc-tag" title="a desktop is driving this session"><Radio size={12} /> RC</Tag>}
-          {/* **Words already on a clock for THIS session.**
+          {/* **Prompts that start by themselves in THIS session, at a time.**
               A count, so it is a filter: the tap opens exactly
-              these rows in that repo's backlog and never the
-              repo's whole list for the reader to find them in.
+              these items and never the whole list for the reader
+              to find them in.
               Drawn wherever it is true, not only on a waiting
               row — a session that is working also has a right to
-              say something is queued behind the turn. */}
+              say something comes after the turn. */}
           {(() => {
             const sched = repliesBySession.get(s.id);
             if (!sched) return null;
-            const n = sched.ids.length;
-            const when = sched.nextAt != null ? fmtWhen(sched.nextAt) : "when its window opens";
-            const open = () => { track("action:session.scheduled.open"); openBacklogCut(s.cwd, sched.ids, `scheduled for ${s.title}`); };
+            const n = sched.keys.length;
+            const when = sched.nextAt != null ? whenAt(sched.nextAt, Date.now()) : "when its window opens";
+            const open = () => { track("action:session.scheduled.open"); openWaiting({ keys: sched.keys, label: `Starts in ${s.title}` }); };
             return (
               <Tag className="sched tag-filter" role="button" tabIndex={0}
-                title={`${n} prompt${n > 1 ? "s" : ""} on a clock for this session — next ${when}; tap to open ${n > 1 ? "them" : "it"}`}
+                title={`${n} prompt${n > 1 ? "s start by themselves" : " starts by itself"} in this session, next ${when} — tap to open ${n > 1 ? "them" : "it"}`}
                 onPointerDown={(e) => e.stopPropagation()}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); open(); } }}
                 onClick={(e) => { e.stopPropagation(); open(); }}>
@@ -230,7 +227,9 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
           const budget = budgetTag(s, () => openSessionBudget(s.id));
           const ctx = contextTag(s);
           const canOutline = sessionCan(s, "transcript");
-          return (budget || ctx || canOutline || s.contextSpark) && (
+          // The two warnings lead the curves' tile; with the curves switched off they stay, beside the context left.
+          const cost = !spark && s.contextSpark ? costTag(s) : null, reread = !spark && s.contextSpark ? liveAgentTag(s) : null;
+          return (budget || ctx || cost || reread || canOutline || spark) && (
           <span className="row-side">
             {/* Straight to the reader with the outline open. Same icon
                 the outline verb carries everywhere else (toolbar.ts),
@@ -241,9 +240,11 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
             {canOutline && (() => { const n = turnTally(s); return (
               <button className={`row-act${n == null ? "" : " tally"}`} title={`outline — where this session got to, without opening the terminal${tallyTitle(n)}`} onClick={() => openReader(s)}><List size={ICON} />{n == null ? null : `${n} turn${n === 1 ? "" : "s"}`}</button>
             ); })()}
-            {(budget || ctx) && <span className="row-side-top">
+            {(budget || ctx || cost || reread) && <span className="row-side-top">
               {ctx}
               {budget}
+              {cost}
+              {reread}
             </span>}
             {/* ── What this conversation is costing, as ONE tile ──
                 Four readings of one subject, and they used to sit
@@ -297,23 +298,7 @@ export function SessionRow({ p, m, s, repoName, headRepoId }: { p: LauncherProps
                 costs no PTY and leaves the list where it was; the
                 way in to the conversation itself is the rest of the
                 row, which is most of it. */}
-              {s.contextSpark && (
-                <span className="row-spark tappable" role="button" tabIndex={0}
-                  aria-label={`what this session has cost — open the context graph for ${sessionRowTitle(s)}`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); openContextFor(s); } }}
-                  onClick={(e) => { e.stopPropagation(); openContextFor(s); }}>
-                  {costTag(s)}
-                  {liveAgentTag(s)}
-                  <ContextSparkline spark={s.contextSpark} value />
-                  {/* The spend curve, under the window curve: what this
-                      conversation has cost, against what its next turn
-                      re-reads. Absent on a host that sends no `usedPts`,
-                      and then the `Σ` total stays up on the first row
-                      exactly as it was. */}
-                  <SpendSparkline spark={s.contextSpark} warn={spendWarn} />
-                </span>
-              )}
+              {spark && <SessionCurves id={s.id} name={sessionRowTitle(s)} spark={spark}>{costTag(s)}{liveAgentTag(s)}</SessionCurves>}
           </span>
         ); })()}
         {/* The BUTTONS of this strip, as one group pinned right.

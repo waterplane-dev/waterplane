@@ -14,11 +14,15 @@
  *    minutes left is a coffee, the same number with four hours left is a plan
  *    change.
  */
-import { NO_REPO_COLORS, datePattern, dayTimeText, repoHueIn, sessionWindowGoneText, type RepoColors } from "@waterplane/shared";
+import { NO_REPO_COLORS, clockText, datePattern, dayTimeText, repoHueIn, sessionWindowGoneText, type RepoColors } from "@waterplane/shared";
 import type { SessionInfo, UsageInfo } from "@waterplane/shared";
 import type React from "react";
 
 export const baseName = (p: string) => p.split(/[/\\]/).filter(Boolean).pop() || p;
+
+/** A transfer's speed, as the download rows and the strip say it. */
+export const fmtRate = (bps: number): string =>
+  (bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} MB/s` : bps >= 1e3 ? `${Math.round(bps / 1e3)} KB/s` : `${Math.round(bps)} B/s`);
 
 /**
  * A file size, DECIMAL — the same 1000-based units the host prints
@@ -259,10 +263,10 @@ export function b64ToStr(b64: string): string {
   return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 }
 
-/** The bare local time, "3:05 PM" — no weekday however far off. */
-export const clock = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+/** The bare local time, "15:05", no weekday however far off. One clock in the whole app: `shared/datefmt.ts`. */
+export const clock = (ts: number): string => clockText(ts);
 
-/** "3:05 PM"-style local time for schedule chips; adds the weekday ("Tue 3:05 PM")
+/** "15:05"-style local time for schedule chips; adds the weekday ("Tue 15:05")
  *  once the moment is >20h out so a far-off time can't read as today's. */
 export function hhmm(ts: number): string {
   const t = clock(ts);
@@ -332,7 +336,7 @@ export function usageTitle(u: UsageInfo | null): string {
 export function when(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
-  const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const t = clockText(ts);
   if (d.toDateString() === now.toDateString()) return t;
   const days = (now.getTime() - ts) / 86400e3;
   // A weekday alone is only unambiguous inside a six-day window — "Wed" seven

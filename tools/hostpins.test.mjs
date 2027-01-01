@@ -84,7 +84,8 @@ const PINS = [
     re: /\b(?:startPrompt|deliverChain|deliverInput)\(/g, def: defs("startPrompt", "deliverChain", "deliverInput"),
     skip: ["routes/types.ts"],
     // routes/session.ts 2 → 3: a command the backend's own server declined is typed after all (`commandFromInput`).
-    today: { "routes/session.ts": 3, "server/intentDeps.ts": 4 },
+    // 3 → 4: a create that reopens an already open conversation hands its first prompt to that session (R-sessions-079).
+    today: { "routes/session.ts": 4, "server/intentDeps.ts": 4 },
     why: "each of these types into a live session",
   },
   {
@@ -160,9 +161,10 @@ const PINS = [
     // +1 server/shutdown.ts (2026-12-04): the 2 s orphan check, armed only with WATERPLANE_EXIT_WITH_PARENT=1 (test hosts; unref'd).
     // MOVED main.ts → server/bind.ts (2026-12-03, W1): the MagicDNS re-read interval (`watchMagicDns`).
     // +1 agentcountlog.ts (2026-12-21): the 5-minute heartbeat of the agent-count record (unref'd; a beat is one appended line, nothing to flush).
+    // +1 machinelog.ts (2026-12-29): the 15 s GPU reading and the minute's line of the desktop's own record (unref'd; one pass at a time).
     // +1 backlog/backlogfinished.ts (2026-12-24): the minute sweep that closes finished sessions (unref'd; a pass skips while one runs; off with WATERPLANE_FINISHED_CLOSE_MS=0).
     today: {
-      "agentcountlog.ts": 1, "backlog/backlogfinished.ts": 1, "intents/manager.ts": 1, "localrt.ts": 1, "main.ts": 1, "opendeliveries.ts": 1,
+      "agentcountlog.ts": 1, "backlog/backlogfinished.ts": 1, "intents/manager.ts": 1, "localrt.ts": 1, "machinelog.ts": 1, "main.ts": 1, "opendeliveries.ts": 1,
       "server/bind.ts": 1, "server/billingwire.ts": 1, "server/sessionEvents.ts": 1, "server/shutdown.ts": 1, "server/wsops.ts": 1, "sessions.ts": 1, "sessions/sidechannel.ts": 2, "setupwatch.ts": 1, "healthwatch.ts": 1, "diskwatch.ts": 1, "gitnotify.ts": 1, "exposurepush.ts": 1, "update.ts": 3, "usage.ts": 3, "usagesources.ts": 1, "plugins/pluginregistry.ts": 1, "pricefetch.ts": 1, "linkback.ts": 1,
     },
     why: "an interval left in the facade AND its slice ticks twice",
@@ -188,7 +190,8 @@ const PINS = [
     // server/wsops.ts (2026-11-25, R-security-035): an open socket closes when the name sign-in behind it ends — a new fact.
     // sessions/drive.ts (2026-11-13): `waitReady`'s 150 ms poll is `clock.sleep` on the same Clock (1 → 0), threaded from the delivery.
     //   MOVED (2026-11-19, H2): apiretry 2, resume 1, wall 1, signinwait 1 → 0: the four recovery lanes arm through `sessions/timers.ts` on `clock.after`.
-    today: { "main.ts": 1, "server/preflight.ts": 1, "server/clients.ts": 1, "server/clismoke.ts": 2, "server/http.ts": 1, "server/bgrelay.ts": 1, "server/wsops.ts": 1, "sessions/boxread.ts": 3, "sessions/convid.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 1, "sessions/sidechannel.ts": 1, "sessions/tmux.ts": 1, "sessions/turn.ts": 1, "sessions/agentpoll.ts": 1, "recover/recoverwrite.ts": 1, "recover/wavegate.ts": 2, "recover/authgate.ts": 2 },
+    // sessions/haltall.ts (2026-12-30): the deadline on each read of the halt preview — a new fact.
+    today: { "sessions/haltall.ts": 1, "main.ts": 1, "server/preflight.ts": 1, "server/clients.ts": 1, "server/clismoke.ts": 2, "server/http.ts": 1, "server/bgrelay.ts": 1, "server/wsops.ts": 1, "sessions/boxread.ts": 3, "sessions/convid.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 1, "sessions/sidechannel.ts": 1, "sessions/tmux.ts": 1, "sessions/turn.ts": 2, "sessions/agentpoll.ts": 1, "recover/recoverwrite.ts": 1, "recover/wavegate.ts": 2, "recover/authgate.ts": 2 },
   },
   {
     name: "summary spends (runSummaryTask calls)",
@@ -245,6 +248,7 @@ const PINS = [
     // apiretry.ts 1 → 3 (2026-10-28, R-connection-024): `netTurnSettled`, the late verdict on a
     // `checking` turn end and the halt stopping a rung — the work waiting on the turn is told.
     // apiretry.ts 0 → 1 (2026-10-27, R-connection-024): `SessionInfo.netRetry`, a new fact with its one emit.
+    // roster.ts 15 → 14 (2026-12-30, R-toolbar-016): the prompt pin and its `updated` are removed.
     // roster.ts 14 → 15 (2026-11-23, R-sessions-072): a star set on a CLOSED row re-sends the closed stack.
     // roster.ts 13 → 14 (2026-10-25, R-notifications-015): `followUpCleared` names the keys a cleared
     // flag leaves, closed sessions included, so their attention item resolves — a new fact, not a copy.
@@ -253,7 +257,7 @@ const PINS = [
     // boxes.ts 6 → 7 (2026-10-21, backend v2 WP4): a typed answer the CLI never closed puts
     // `prompt.answerNote` on the box and re-sends `updated` once.
     re: /\b(?:this|core)\.emit\(\s*"/g, scope: SESSIONS,
-    today: { "sessions.ts": 3, "sessions/ptydata.ts": 4, "sessions/endsession.ts": 2, "sessions/boxes.ts": 1, "sessions/boxread.ts": 6, "sessions/budgetwatch.ts": 4, "sessions/convid.ts": 5, "sessions/drive.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 2, "sessions/apiretry.ts": 3, "sessions/record.ts": 7, "sessions/ctxseries.ts": 2, "sessions/resume.ts": 6, "sessions/roster.ts": 15, "sessions/sidechannel.ts": 2, "sessions/signinwait.ts": 2, "sessions/turn.ts": 6, "sessions/agentpoll.ts": 2, "sessions/askwatch.ts": 4, "sessions/wall.ts": 17 },
+    today: { "sessions.ts": 3, "sessions/ptydata.ts": 4, "sessions/endsession.ts": 2, "sessions/boxes.ts": 1, "sessions/boxread.ts": 6, "sessions/budgetwatch.ts": 4, "sessions/convid.ts": 5, "sessions/drive.ts": 4, "sessions/idlewatch.ts": 1, "sessions/links.ts": 1, "sessions/livemode.ts": 2, "sessions/apiretry.ts": 3, "sessions/record.ts": 7, "sessions/ctxseries.ts": 2, "sessions/resume.ts": 6, "sessions/roster.ts": 14, "sessions/sidechannel.ts": 2, "sessions/signinwait.ts": 2, "sessions/turn.ts": 6, "sessions/agentpoll.ts": 2, "sessions/askwatch.ts": 4, "sessions/wall.ts": 17 },
     // turn.ts 10 → 11: `setCliSuggestion` is a NEW fact (the CLI's next-prompt proposal), its own emit, not a copy.
     // claude onto the sources seam (design §10): the pipe-live emit moved turn.ts → sidechannel.ts, and
     // UserPromptSubmit's idle-clear emit was the SAME line as `sourceTurn`'s started edge — one path now, one site.

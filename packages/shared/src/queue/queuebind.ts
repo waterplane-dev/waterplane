@@ -8,7 +8,7 @@ import type { SendQueueEntry } from "./queueentry.js";
  *
  * Called when `op.ack` names the new session id: every `pendingCreate` entry in
  * that lane swaps its placeholder lane key (`create:<cwd>`) for the real
- * session id and drops the flag. `ts` is restamped so the queue sheet sorts and
+ * session id and drops the flag. `ts` is restamped so the Backlog sorts and
  * ages the row from the moment it became a real send.
  *
  * The ackIds are KEPT. These entries are provably un-sent (the lane rule holds

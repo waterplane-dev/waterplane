@@ -9,16 +9,18 @@ import { Hint } from "../kit/Hint";
 
 export function ComposeSection({ m }: { m: SendSheetModel }) {
   const {
-    seed, outbox, online, onReattach, onReplace, promptsRef, focusStep, text, attachCwd, attachRepo, repoId, ready, blockers, prompts, states, setStates, nonce, shots, updatePrompts, guard,
+    seed, outbox, online, onReattach, onReplace, promptsRef, focusStep, text, attachCwd, attachRepo, repoId, ready, blockers, prompts, states, setStates, nonce, shots, updatePrompts, guard, item, parts, leave,
   } = m;
   return (
     <>
-      <Hint>
-        {seed.origin ? `${seed.origin}${online ? "" : " · "}` : ""}
+      {item && parts && <parts.Top item={item} leave={leave} />}
+      {/* An item being edited has its own title and button; only one that did not run needs a word here, and not where the slot's line says why. */}
+      {(seed.edit ? seed.origin && !parts : true) && <Hint>
+        {seed.edit ? seed.origin : <>{seed.origin ? `${seed.origin}${online ? "" : " · "}` : ""}
         {online
           ? !seed.origin && "Write it, check the two lines below, send."
-          : <><CloudOff size={12} /> No connection — this is queued and goes out the moment the link is back.</>}
-      </Hint>
+          : <><CloudOff size={12} /> No connection — this stays on this phone and goes out the moment the link is back.</>}</>}
+      </Hint>}
 
       {/* Text FIRST. Everything else has a working default; the words do not. */}
       <PromptComposer
@@ -40,7 +42,7 @@ export function ComposeSection({ m }: { m: SendSheetModel }) {
             the bytes moved, so "which screenshot is that, and is it going to
             be there" is unanswerable from the text alone. */}
         <AttachStrip
-          compact={!seed.repair} debounceMs={700} text={text} repoId={repoId}
+          markOnTap="send" compact={!seed.repair} debounceMs={700} text={text} repoId={repoId}
           outbox={outbox} online={online} nonce={nonce}
           onStates={seed.repair ? setStates : undefined}
           onReattach={seed.repair && onReattach && repoId && attachCwd

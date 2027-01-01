@@ -59,15 +59,6 @@ export class RosterSlice {
   private followUps = new Map<string, FollowUp>();
   private followUpsPath: string;
 
-  /** Session boot id → pinned HistoryEntry id. Keyed by boot id (same key the
-   *  history file uses), persisted to .waterplane/pins.json so a pin survives restart. */
-  private pins = new Map<string, string>();
-  private pinsPath: string;
-  /** Session boot id → the pinned entry id a PROVEN device of the person pinned (`pins-person.json`). A pin frame proves nothing by itself, so a pin
-   *  only counts as the person's when this holds the same entry; any later pin, from anyone, drops it until the proof comes again. */
-  private pinProof = new Map<string, string>();
-  private pinProofPath: string;
-
   /** Conversation bookmarks (R-conversations-007) — their own store
    *  (`bookmarks.ts`, written by the archive routes); stamped here like the flag. */
   private bookmarks: BookmarkStore;
@@ -107,14 +98,6 @@ export class RosterSlice {
     } catch { /* fresh */ }
     this.bookmarks = bookmarkStore(root);
     this.bookmarks.onChange((cwd, convId) => this.bookmarkChanged(cwd, convId));
-    this.pinsPath = join(hostStateDir(root), "pins.json");
-    try {
-      if (existsSync(this.pinsPath)) this.pins = new Map(Object.entries(readJsonGuarded<Record<string, any>>(this.pinsPath, {})));
-    } catch { /* fresh */ }
-    this.pinProofPath = join(hostStateDir(root), "pins-person.json");
-    try {
-      if (existsSync(this.pinProofPath)) for (const [k, v] of Object.entries(readJsonGuarded<Record<string, unknown>>(this.pinProofPath, {}))) if (typeof v === "string") this.pinProof.set(k, v);
-    } catch { /* fresh */ }
   }
 
   /**
@@ -447,58 +430,21 @@ export class RosterSlice {
     return s ? this.followUps.get(this.starKey(s.info)) ?? this.followUps.get(s.info.id) : this.followUps.get(id);
   }
 
-  // ── Overview labels (first / last / pinned prompt) ──────────────────
+  // ── Overview labels (first / last prompt) ──────────────────
   // The phone shows "first prompt … last prompt" per session for a quick sense
   // of where it started and where it's at. The last slot is often a bare "yes",
-  // so the user can pin any earlier history entry to show there instead. All
-  // three are derived from the session's own prompt history (sessions/record.ts owns
+  // so both are shown. They are derived from the session's own prompt history (sessions/record.ts owns
   // it), never from AI — that's the point, the AI summaries read poorly.
 
   private static readonly LABEL_CAP = 200;
 
-  /** Re-derive firstPrompt/lastPrompt/pinnedPrompt from history + the pin. */
+  /** Re-derive firstPrompt/lastPrompt from history. */
   applyPromptLabels(s: Session): void {
     const cut = (t?: string) => t?.replace(/\s+/g, " ").trim().slice(0, RosterSlice.LABEL_CAP) || undefined;
     const h = s.history;
     const words = promptWords(h);
     s.info.firstPrompt = cut(words[0]?.text);
     s.info.lastPrompt = cut(words[words.length - 1]?.text);
-    const pinned = this.pins.get(s.info.id);
-    s.info.pinnedEntryId = pinned && h.some((e) => e.id === pinned) ? pinned : undefined;
-    s.info.pinnedPrompt = s.info.pinnedEntryId ? cut(h.find((e) => e.id === s.info.pinnedEntryId)!.text) : undefined;
-  }
-
-  private persistPins(): void {
-    try {
-      mkdirSync(hostStateDir(this.core.root), { recursive: true });
-      writeJsonAtomic(this.pinsPath, Object.fromEntries(this.pins), { space: 2 });
-      writeJsonAtomic(this.pinProofPath, Object.fromEntries(this.pinProof), { space: 2 });
-    } catch { /* non-fatal */ }
-  }
-
-  /** Pin a history entry as the session's "last" overview label (null clears). */
-  pin(id: string, entryId: string | null): void {
-    const s = this.core.sessions.get(id);
-    if (!s) return;
-    if (entryId && s.history.some((e) => e.id === entryId)) this.pins.set(id, entryId);
-    else this.pins.delete(id);
-    this.pinProof.delete(id);
-    this.applyPromptLabels(s);
-    this.persistPins();
-    this.core.emit("updated", s.info);
-  }
-
-  /** The pin on `entryId` was set by the person's own proven device (the proof arrives after the pin, so a pin made since is not marked). */
-  markPinByPerson(id: string, entryId: string): void {
-    if (this.pins.get(id) !== entryId || this.pinProof.get(id) === entryId) return;
-    this.pinProof.set(id, entryId);
-    this.persistPins();
-  }
-
-  /** Was the session's current pin set by the person's proven device? Only then is the pinned text theirs to quote as theirs. */
-  pinnedByPerson(id: string): boolean {
-    const e = this.pins.get(id);
-    return e !== undefined && this.pinProof.get(id) === e;
   }
 
   /** Toggle a session's manual "prima interest" star. Persists durably. */

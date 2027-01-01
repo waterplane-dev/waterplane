@@ -1,40 +1,15 @@
+import type { IntentKind } from "@waterplane/shared";
 import type { OutboxEntry } from "../outbox";
 import type { ActivityAction, ActivityActionId } from "./activityTypes.ts";
 
-// ── Small shared pieces ─────────────────────────────────────────────────────
-
-/**
- * Enough to recognise which prompt this was, on a phone.
- *
- * The full words go in `fullText` and the sheet expands to them on a tap. What
- * is deliberately NOT done is what the give-ups ledger does — clip and throw
- * the rest away — because the whole complaint that produced this screen was
- * "I need details for these 39. What was it…".
- */
+/** Enough to recognise which prompt this was; the full words are `fullText`. */
 const TITLE_MAX = 260;
+export const clip = (s: string): string => { const one = s.trim(); return one.length > TITLE_MAX ? `${one.slice(0, TITLE_MAX)}…` : one; };
 
-export const clip = (s: string): { title: string; clipped: boolean } => {
-  const one = s.trim();
-  return one.length > TITLE_MAX ? { title: `${one.slice(0, TITLE_MAX)}…`, clipped: true } : { title: one, clipped: false };
-};
-
-/**
- * The WORDS on a queue entry, wherever they happen to live.
- *
- * A `session.create` op carries its prompt inside the op and not in `text`, so
- * reading `e.text` renders the create's label where the person's sentence
- * should be. Exported because the queue bar in `App.tsx` now names the entries
- * it is counting, and two places printing an entry's words must not disagree
- * about which field holds them.
- */
-/** The row key a queue entry gets, so a caller pointing this screen AT one of
- *  them (App's queue bar) names it the same way the selector does. */
+/** The key a queue entry's row gets, for a caller that points the list AT one of them. */
 export const queueRowKey = (ackId: string): string => `queue:${ackId}`;
 
-/** The row key a durable intent gets. Same reason as `queueRowKey`: the
- *  launcher's "waiting here" chip counts intents and opens this screen ON the
- *  ones it counted, and a caller that spells the key itself is a caller that
- *  will spell it differently the day this changes. */
+/** The same for what the desktop holds. */
 export const intentRowKey = (id: string): string => `intent:${id}`;
 
 /**
@@ -63,63 +38,26 @@ export function onlyUploadsFailed<T extends { status: string; mode?: string }>(e
   return failed.length > 0 && failed.every((e) => e.mode === "upload");
 }
 
+/** The WORDS on a queue entry: a `session.create` carries its prompt inside the op, and its `text` is only a label. */
 export function entryProse(e: OutboxEntry): string {
   return e.mode === "op" && e.op?.t === "session.create"
     ? ((e.op as { prompt?: string }).prompt || e.text)
     : e.text;
 }
 
-export const act = (
-  id: ActivityActionId,
-  label: string,
-  opts: { disabledReason?: string; danger?: boolean; primary?: boolean; alwaysShown?: boolean; note?: string; confirm?: string } = {},
-): ActivityAction => {
-  const { note, confirm, ...rest } = opts;
-  // `note`/`confirm` only when they SAY something, so a row that has neither
-  // keeps exactly the shape it always had.
-  return { id, label, ...rest, ...(note ? { note } : {}), ...(confirm ? { confirm } : {}) };
-};
-
-/** `null` when there is no reason — so `act(..., { disabledReason: offline("send") })`
- *  is enabled the moment the link is up, with no second branch. */
-export const needsLink = (online: boolean, what: string): string | undefined =>
-  online ? undefined : `no connection — ${what} needs the desktop`;
-
-export const baseName = (p: string): string => p.split("/").filter(Boolean).pop() || p;
+export const act = (id: ActivityActionId, label: string, disabledReason?: string): ActivityAction =>
+  ({ id, label, ...(disabledReason ? { disabledReason } : {}) });
 
 /**
- * How long a recorded failure reason is still ADVICE.
- *
- * The host writes the reason at the moment the delivery fails, and most of its
- * sentences end in an errand: "open the session, clear whatever is blocking it,
- * and re-fire". That was true about one screen at one instant. The row keeps
- * the sentence for ever, which is correct — the stored reason is the historical
- * fact and nothing may edit it — but printing it unframed makes the row go on
- * issuing the instruction. On the phone that produced this screen the row still
- * saying it was twenty-eight days old and the session it named had not existed
- * for weeks, so the most common sentence in the list was an errand nobody could
- * run: worse than saying nothing, because it costs a trip to a session that is
- * gone before the person learns that is all it was.
- *
- * An hour, because what the reason describes is a screen. A session still alive
- * an hour later has moved on from whatever was blocking it, and one that is not
- * cannot be opened at all — either way the errand has expired, while a failure
- * from minutes ago is one a person can genuinely walk over and clear.
+ * The queue LANE a *run it now* takes, per kind — each a rule that already
+ * existed. A build shares its repo's build lane (one build per worktree), a
+ * schedule shares the fan-out lane: firing one by hand spawns real
+ * sessions, and a sweep is a herd of claude processes either way. Everything
+ * else gets a lane of its own — a work item is one prompt into one session,
+ * and parking it behind an unrelated sweep is a wait nothing asked for.
  */
-const ADVICE_MS = 60 * 60 * 1000;
-
-/**
- * A failure's own words, framed by whether they are still an instruction.
- *
- * Never rewritten, never trimmed: editing the stored reason would be this
- * screen deciding after the fact what the desktop had said, and the reason is
- * the only record of it. Past the window it is quoted and dated in words
- * instead, so an imperative inside it reads as something that was true then
- * rather than the next thing to go and do.
- */
-export function recordedFailure(reason: string | undefined, at: number, now: number, fallback: string): string {
-  const text = (reason ?? "").trim();
-  if (!text) return fallback;
-  if (now - at < ADVICE_MS) return text;
-  return `recorded when this failed, about a session as it stood then — not something to act on now: “${text}”`;
+export function runLane(kind: IntentKind, i: { id: string; cwd: string }): string {
+  return kind === "build" ? `build:${i.cwd}`
+    : kind === "schedule" ? "fanout"
+    : `intent:${i.id}`;
 }

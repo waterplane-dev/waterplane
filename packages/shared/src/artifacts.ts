@@ -45,6 +45,11 @@ export interface ArtifactPolicy {
   prune: boolean;
   /** How many builds of one artifact survive a prune (the newest ones). */
   keep: number;
+  /** All builds with the repo's name and one file type count as ONE artifact for the prune, whatever
+   *  variant or one-off label they carry (`-debug`, `-tags`). For a repo that makes one app: a label used
+   *  once is a family nothing ever rebuilds, so its builds stayed for good (47 APKs, 7 GB, in one repo).
+   *  Absent = off: in a repo that builds several apps it would delete a sibling's. */
+  together?: true;
 }
 
 /**
@@ -72,6 +77,7 @@ export function cleanArtifactPolicy(v: unknown): ArtifactPolicy {
     collect: raw.collect === undefined ? DEFAULT_ARTIFACT_POLICY.collect : !!raw.collect,
     prune: raw.prune === undefined ? DEFAULT_ARTIFACT_POLICY.prune : !!raw.prune,
     keep: Number.isFinite(keep) && keep >= 1 ? Math.min(Math.round(keep), MAX_ARTIFACT_KEEP) : DEFAULT_ARTIFACT_POLICY.keep,
+    ...(raw.together === true ? { together: true as const } : {}),
   };
 }
 
@@ -79,7 +85,7 @@ export function cleanArtifactPolicy(v: unknown): ArtifactPolicy {
 export function artifactPolicyText(p: ArtifactPolicy): string {
   if (!p.collect) return "builds are offered exactly where they land, under whatever name they have";
   return p.prune
-    ? `collected into .claude/outbox with a versioned name · the newest ${p.keep} of each kept`
+    ? `collected into .claude/outbox with a versioned name · the newest ${p.keep} ${p.together ? "kept, whatever their variant" : "of each kept"}`
     : "collected into .claude/outbox with a versioned name · nothing is ever removed";
 }
 
@@ -153,7 +159,9 @@ export function familyKey(relPath: string): string {
   // `_2` is what files.ts appends to keep a name unique — the same artifact, not
   // another one.
   const stem = (dot > 0 ? base.slice(0, dot) : base).replace(/_\d+$/, "");
-  const stable = stem.split(NAME_SEP).filter((t) => t && !isVariableToken(t));
+  const toks = stem.split(NAME_SEP).filter(Boolean);
+  // `<sha>-dirty` is the host's own mark for uncommitted changes: which build, not which artifact.
+  const stable = toks.filter((t, i) => !isVariableToken(t) && !(t.toLowerCase() === "dirty" && i > 0 && isVariableToken(toks[i - 1]!)));
   if (!stable.length) return `${dir}${base.toLowerCase()}`;
   return `${dir}${stable.join("-").toLowerCase()}${ext}`;
 }
@@ -320,6 +328,23 @@ export interface PruneCandidate {
 }
 
 /**
+ * The prune's key under `ArtifactPolicy.together`: every file that carries the repo's name and says which
+ * build it is shares one key per file type. Anything else keeps its `familyKey`, so a picture or a note in
+ * the outbox is never counted as a build.
+ */
+export function togetherKey(repoName: string): (relPath: string) => string {
+  const repo = slug(repoName).toLowerCase();
+  return (relPath) => {
+    const base = relPath.slice(relPath.lastIndexOf("/") + 1);
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const rest = stem.slice(repo.length);
+    const ours = repo !== "" && stem.toLowerCase().startsWith(repo) && /^[-_. +~]/.test(rest) && hasVersionToken(rest);
+    return ours && dot > 0 ? `*${base.slice(dot).toLowerCase()}` : familyKey(relPath);
+  };
+}
+
+/**
  * Which older builds a finished run makes removable.
  *
  * Deliberately narrow, and narrower than the sweep: only files whose
@@ -333,12 +358,12 @@ export interface PruneCandidate {
  * routine when a build writes two files in one second, and an artifact this run
  * produced must never be a victim of the same run's prune.
  */
-export function pruneVictims(files: PruneCandidate[], produced: string[], keep: number, protect: string[] = produced): PruneCandidate[] {
-  const families = new Set(produced.map(familyKey));
+export function pruneVictims(files: PruneCandidate[], produced: string[], keep: number, protect: string[] = produced, keyOf: (relPath: string) => string = familyKey): PruneCandidate[] {
+  const families = new Set(produced.map(keyOf));
   const safe = new Set(protect);
   const byFamily = new Map<string, PruneCandidate[]>();
   for (const f of files) {
-    const k = familyKey(f.relPath);
+    const k = keyOf(f.relPath);
     if (!families.has(k)) continue;
     const g = byFamily.get(k);
     if (g) g.push(f); else byFamily.set(k, [f]);

@@ -78,7 +78,7 @@ function Foot({ r }: { r: Reading }) {
       </div>
       <div className="rap-keys">
         {back ? <BackKey size={22} /> : <NoKey />}
-        <PlayKey r={r} size={28} />
+        <PlayKey r={r} wait={wait} size={28} />
         {next ? <NextKey size={22} /> : <NoKey />}
       </div>
     </div>

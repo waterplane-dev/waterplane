@@ -1,16 +1,16 @@
 /**
- * The launcher: the screen with no session on it. Topbar (brand, the nav menu,
- * the readings that must be seen unprompted), the queue bars and banners, and
- * the ONE list — every repo with its sessions and worktrees — then the
+ * The launcher, called the start page on screen: what is up with no session open. Three views under one strip
+ * (`startView.ts` decides which): **Sessions** (`SessionsView.tsx`), **Agents** (`AgentsView.tsx`), and **Cockpit**, which is this file:
+ * topbar (brand, the nav menu, the readings that must be seen unprompted), the queue bars and banners, and the ONE list — every repo with its sessions and worktrees — then the
  * recently-closed, recent and hidden lists; or the external `claude`
  * processes, when that view is chosen.
  *
  * Props are what App owns (`types.ts`); a feature's state is read here through
  * its index; the launcher's own state is `useLauncherModel`'s.
  */
-import { Fragment, useLayoutEffect, useRef } from "react";
-import { Activity, Archive, ArrowDownUp, Cpu, CalendarClock, CircleDot, Hourglass, OctagonPause, Camera, ChevronsDownUp, ChevronsUpDown, CloudOff, Download, Eraser, Flag, FolderPlus, Gauge, House, Images, ListOrdered, ListRestart, ListTodo, Loader, Menu, MessageSquare, NotebookPen, Plus, RotateCw, ScrollText, Search, Settings, ShieldAlert, Split, SquareTerminal, Star, Terminal as TerminalIcon, Waypoints, X } from "lucide-react";
-import { BRAND, repoShown } from "@waterplane/shared";
+import { Fragment, type ReactNode } from "react";
+import { ArrowDownUp, CalendarClock, Camera, ChevronsDownUp, ChevronsUpDown, Eraser, Flag, Hand, House, ListRestart, ListTodo, Loader, ScrollText, Search, Smartphone, Split, SquareTerminal, Star, Waypoints, X } from "lucide-react";
+import { BRAND } from "@waterplane/shared";
 import { Empty } from "../../Empty";
 import { NetActivity } from "../../NetActivity";
 import { HintToggle } from "../../HintLayer";
@@ -20,49 +20,41 @@ import { listedBlockOf } from "../../attention";
 import { flaggedChipTitle } from "../sessions/followUpFacts";
 import { showToast } from "../../toast";
 import { track } from "../../usage";
-import { RISKY_PERM_MODES } from "../settings/permModes";
 import { CliHealthChip } from "../../features/cliHealth";
-import { useUsageFace } from "../../features/tokens";
 import { LauncherChrome } from "./LauncherChrome";
-import { UsageChip } from "./UsageChip";
 import { BellButton } from "../../features/notifications";
-import { openDecisions } from "../../features/plugins";
-import { openSentLog } from "../../features/sentLog";
-import { DemoStartCue } from "../../features/demoTour";
 import { openSearch } from "../../features/search";
-import { openSchedules } from "../../features/schedule";
-import { openActivity } from "../../features/activity";
+import { openWaiting } from "../../waitingWork";
+import { TITLE } from "../../sheetNames";
 import { pickImageFor } from "../../features/images";
-import { useHostPush } from "../../features/hostTools";
-import { ElsewhereChip, HostMenuItem, HostSwitchKey } from "../../features/hosts";
-import { openLocalRt, openNetHealth } from "../../features/tools";
-import { TabsLogo, TabsMenuItem } from "../../SessionTabsBar";
-import { FirstRunCard, useFirstRunWhich } from "../../features/onboard";
-import { WhatsNewLauncherRow, useAnnounced } from "../../features/whatsnew";
-import { StarAskRow } from "../../features/starAsk";
-import { ProposalsStrip } from "../../features/backlog";
-import { enterDemo, isDemo } from "../../demo/mode";
-import { isNativeShell } from "../../hostUrl";
+import { ElsewhereChip, HostSwitchKey } from "../../features/hosts";
+import { Logo } from "../Logo";
+import { useWide } from "../layout/layout";
+import { useFirstRunWhich } from "../../features/onboard";
+import { isDemo } from "../../demo/mode";
 import type { LauncherProps } from "./types";
-import { navMenuKeyLabel } from "./navMenuKey";
-import { useHasKeyboard } from "../../ShortcutCard";
-import { detectMac } from "../../shortcuts";
-import { launcherScroll, useLauncherModel } from "./useLauncherModel";
+import { launcherScroll, useLauncherModel, type LauncherModel } from "./useLauncherModel";
 import { noReposWords, unpinnedHeadAt } from "./model";
 import { listRead } from "../../listRead";
 import { RepoGroup } from "./RepoGroup";
-import { openNewWorkspace } from "../../features/workspaces";
 import { UnpinnedHead } from "./UnpinnedHead";
 import { ReposHead, WorkspacesHead } from "./WorkspacesHead";
 import { ClosedRows } from "./ClosedRows";
-import { PlainFolders, scanPlainFolders } from "./PlainFolders";
+import { PlainFolders } from "./PlainFolders";
 import { CloseSheet } from "./CloseSheet";
-import { LauncherItemKeys, LauncherItems, LauncherMenuBadge, MenuGroup } from "./LauncherItems";
-import { findReposWords, questionsWords } from "./homeWords";
-import { Button } from "../../kit/Button";
+import { LauncherItemKeys } from "./LauncherItems";
+import { questionsWords } from "./homeWords";
 import { AttentionChip } from "./AttentionChip";
 import { Row, RowTitle, RowSub } from "../../kit/Row";
 import { Hint } from "../../kit/Hint";
+import { ViewTabs, type ViewTab } from "../../kit/ViewTabs";
+import { DemoStartCue, useDemoCue } from "../../features/demoTour";
+import { NavMenu, NoApprovals, OfflineCard, StandingRows, UsageKey } from "./LauncherHead";
+import { SessionsView } from "./SessionsView";
+import { AgentsView } from "./AgentsView";
+import { SettingsKey, StartTop } from "./StartTop";
+import { chooseStartView, cockpitAt, startViewOf, useLastStartView, type StartView } from "./startView";
+import { useKeptScroll } from "./useKeptScroll";
 
 export type { LauncherProps } from "./types";
 
@@ -86,311 +78,98 @@ const ICON = 16;
  */
 const REPOS_STALE_MS = 60_000;
 
+const VIEWS: ViewTab<StartView>[] = [
+  { key: "sessions", label: "Sessions", title: "sessions — say what should be done, and every open tab" },
+  { key: "advanced", label: "Cockpit", title: "cockpit — every repo with its sessions, branches and counts" },
+  { key: "agents", label: "Agents", title: "agents — who is working, what waits for you, and how this desktop is" },
+];
+
+/** The start page: which of its three views, and what both keep (the model, the close sheet, the network mark). */
 export function LauncherScreen(p: LauncherProps) {
   const m = useLauncherModel(p);
-  const { sessions, recent, repos, reposAt, reposFailAt, launch } = p;
+  const wide = useWide();
+  const view = startViewOf({ used: useLastStartView(), wide, focus: !!p.route.focusRepo, cue: useDemoCue() });
+  const pick = (v: StartView): void => {
+    track(`action:launcher.view.${v}`);
+    // Sessions and Agents are about every repo: a focus on one ends there, as with its own ×.
+    if (v !== "advanced" && p.route.focusRepo) m.clearFocus();
+    chooseStartView(v);
+  };
+  const tabs = <ViewTabs tabs={VIEWS} on={view} onPick={pick} label="start page views" />;
+  return (
+    <div className="screen">
+      {view === "sessions"
+        ? <SessionsView p={p} m={m} tabs={tabs} showList={() => chooseStartView("advanced")} />
+        : view === "agents" ? <AgentsView p={p} m={m} tabs={tabs} showList={() => chooseStartView("advanced")} />
+        : <>{wide && <div className="start-top">{tabs}</div>}<CockpitView p={p} m={m} tabs={tabs} />
+          {/* The demo's first cue (features/demoTour), at a repo's button: nothing outside the demo's first minute. */}
+          <DemoStartCue /></>}
+      <CloseSheet p={p} m={m} />
+      <NetActivity />
+    </div>
+  );
+}
+
+/** Today's whole page: every repo with its rows, its counts and its verbs. */
+function CockpitView({ p, m, tabs }: { p: LauncherProps; m: LauncherModel; tabs: ReactNode }) {
+  const { sessions, repos, reposAt, reposFailAt, launch } = p;
   // The first-run card already says what to do with no repos; the line under it would say it twice.
   const firstRunShown = useFirstRunWhich(isDemo()).which !== "none";
-  const whatsNewShown = useAnnounced().rel !== null;
   const noReposText = firstRunShown ? null : noReposWords(listRead({ rows: repos, readAt: reposAt }));
-  const { status, connVisible } = p.conn;
-  const { tailscaleIp } = p.conn.info;
   const { focusRepo, setOverlay, lastVisitedId } = p.route;
   const { openCwd, refreshRepos } = p.launchCore;
   const { clearExited } = p.verbs;
   const {
-    tab, setTab, navMenu, setNavMenu, dl, activityBadge, activityKeys, visibleSessions, visibleExternal, clearFocus, repoGroups,
+    tab, setTab, navMenu, workTotals, timedWork, visibleSessions, visibleExternal, clearFocus, repoGroups,
     sessionOrder, resetSessionOrder, waitingTotal, waitingRepliesTotal, blockedTotal, codingTotal, starredTotal, flaggedTotal, shellsTotal,
     statusFilter, setStatusFilter, statusFilterActive, toggleStatusFilter, shownSessions, sortedSessions,
     textQuery, setTextQuery, textOn, noRepoCollapsed, collapsedRepos, sessionRepoName,
-    allReposCollapsed, persistCollapsedRepos, scheduleWords, scheduleLead, scheduleTitle, setCloseAllPick,
+    allReposCollapsed, persistCollapsedRepos, setCloseAllPick,
     repoForCwd,
   } = m;
-  const menuKeyHint = useHasKeyboard() ? ` (${navMenuKeyLabel(detectMac(navigator as never))})` : "";
-  const face = useUsageFace(); // windows (subscription) / dollars (api, cloud) / a bare door
-  const push = useHostPush();
+  const wide = useWide();
 
-  // Returning to the launcher — from a session or from a sheet — React remounts
-  // the list, which would snap it to the top. Restore the saved scroll offset,
-  // then pull the just-visited row into view if it's off-screen (row order is
-  // stable now, but sessions opened or closed meanwhile still shift it).
-  // useLayoutEffect ⇒ before paint, no flash.
-  const listRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    el.scrollTop = launcherScroll.top;
-    if (!lastVisitedId) return;
-    const row = el.querySelector<HTMLElement>(`[data-sid="${CSS.escape(lastVisitedId)}"]`);
-    if (!row) return;
-    const er = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
-    if (rr.top < er.top || rr.bottom > er.bottom) row.scrollIntoView({ block: "center" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only: restore the scroll once when the list mounts, not as rows move
-  }, []);
+  const list = useKeptScroll(launcherScroll, false, lastVisitedId, { ...cockpitAt, shown: m.shownOf });
+  const focus = focusRepo ? (
+    <div className="brand brand-focus" style={repoAccentStyle(focusRepo)}>
+      {wide && <Logo size={32} label="" />}<span>{m.shownOf(focusRepo)}</span>
+      <button className="focus-clear" title="exit repo focus — show all repos" onClick={clearFocus}><X size={14} /></button>
+    </div>
+  ) : null;
 
   return (
-    <div className="screen">
+    <>
       <LauncherChrome off={navMenu}>
-      <header className="topbar launcher-top">
-        {focusRepo ? (
-          <div className="brand brand-focus" style={repoAccentStyle(focusRepo)}>
-            <TabsLogo size={32} label="" /><span>{m.shownOf(focusRepo)}</span>
-            <button className="focus-clear" title="exit repo focus — show all repos" onClick={clearFocus}><X size={14} /></button>
-          </div>
-        ) : (
-          // The wordmark is the one thing on this bar that says nothing a reading
-          // could not: at phone width it pushed the gear onto a second row all by
-          // itself. The MARK stays (the app icon people match against, and at phone
-          // width the button for the open tabs); the text goes, and its space becomes chips.
-          // The host switcher is a row in the menu (Android shell): a long
-          // desktop name here took the whole bar for a rarely asked question.
-          // 40 = `.topbar > .key`'s min-height: the mark is as tall as the buttons beside it.
-          <div className="brand"><TabsLogo size={40} /></div>
-        )}
-        {launch.permissionMode && RISKY_PERM_MODES.has(launch.permissionMode) && (
-          // Standing reminder: the launch default is armed to skip every
-          // approval, and it persists across reloads. It should not be
-          // discoverable only by reopening the settings sheet.
-          <Button
-            variant="danger"
-            title={`New sessions launch with --permission-mode ${launch.permissionMode}: every tool call runs without asking. Tap to change it.`}
-            onClick={() => setOverlay("settings")}
-          >
-            <ShieldAlert size={ICON} /> no approvals
-          </Button>
-        )}
-        {/* Nine navigation chips wrapped onto three rows above the first
-            repo. They are one tap into a sheet and nothing more, so they go
-            behind one button; what STAYS on the bar is every reading that has
-            to be seen without being looked for (usage, CLI health, the
-            no-approvals warning, notifications) plus settings.
-
-            `data-nohint` for the same reason the `?` chip carries it: in
-            explain mode every button is intercepted, and a container control
-            that explained itself instead of opening would put the explain
-            toggle it holds out of reach. The items inside stay explainable. */}
-        {/* Explain mode is global — the same `?` the session header carries,
-            ON the bar (it was inside the menu) so the two screens match, and
-            gone from both once the one-time ask is answered "remove it". */}
-        <HintToggle compact />
-        <Button className={`nav-key${navMenu ? " on" : ""}`} data-nohint
-          aria-label="menu" aria-expanded={navMenu}
-          title={`menu${menuKeyHint} — new, pad, activity, search, files, downloads, archive, logs, local/external${tab === "external" ? "\nshowing: external processes" : ""}`}
-          onClick={() => { track("action:nav.menu"); setNavMenu((v) => !v); }}>
-          {/* Icon only. The topbar is brand + menu + usage + health + bell +
-              settings, and two spelled-out labels ("menu", "settings") were
-              what pushed it onto a second row on a phone — the one row where
-              every readout is supposed to be seen without being looked for.
-              A hamburger and a cog are the two glyphs that need no word; the
-              title and aria-label still carry it for a screen reader and a
-              long-press. */}
-          <Menu size={ICON} />
-          {/* Which VIEW you are in has to stay on screen now that the segmented
-              bar is gone: the external list is the one state where the launcher
-              shows none of your repos, and "everything vanished" must not be
-              the only clue. The tab lives behind the button, so the button says
-              when it is not the default. */}
-          {tab === "external" && <span className="nav-tab"><TerminalIcon size={12} /> external</span>}
-          {/* Downloads are the one thing in this app that runs with nothing
-              open — no session, no sheet, often no screen on. Every other
-              readout of them appears only while a transfer is in flight (the
-              strip) or while you are already in the sheet, so the count went
-              on the one control that is on screen on every launcher. Bytes,
-              not files, and it disappears entirely when nothing is moving. */}
-          {dl.active > 0 && (
-            <span className={`nav-dl${dl.stuck ? " warn" : ""}`}>
-              <Download size={11} /> {dl.pct}%
-            </span>
-          )}
-          {/* The counts follow their buttons in: a badge that only exists
-              while the menu is open is a badge nobody sees. Summed over every
-              counted line inside (activity, extension items); the
-              inventories (local/external, files on the phone) are not news. */}
-          <LauncherMenuBadge base={activityBadge} />
-        </Button>
-        {navMenu && (
-          <div className="row-more nav-more">
-            {/* Grouped by task (whole-app journey spec D6, §1): Start, Find, Waiting,
-                Sessions, This desktop. Every line says its screen's title. */}
-            <MenuGroup title="Start">
-              <button className="more-act" title="pick a repo and open a new session in it"
-                onClick={() => { setNavMenu(false); setOverlay("new"); }}><Plus size={ICON} />New project…</button>
-              <button className="more-act" title="new workspace — a folder for questions, research and documents; no code project needed"
-                onClick={() => { setNavMenu(false); openNewWorkspace(); }}><FolderPlus size={ICON} />New workspace…</button>
-              <button className="more-act" title="fan out — run one prompt in several repos at once (a fresh session each)"
-                onClick={() => { track("overlay:fanout"); setNavMenu(false); setOverlay("fanout"); }}><Split size={ICON} />Fan out</button>
-              <button className="more-act" title="pad — write a thought now, decide where it goes later"
-                onClick={() => { setNavMenu(false); setOverlay("pad"); }}><NotebookPen size={ICON} />Pad</button>
-            </MenuGroup>
-            <MenuGroup title="Find">
-              <button className="more-act" title="search words across all sessions"
-                onClick={() => { setNavMenu(false); openSearch(null); }}><Search size={ICON} />Search</button>
-              <button className="more-act" title="find repos — look again for repos and branch copies under the code folder"
-                onClick={() => { setNavMenu(false); void Promise.all([scanPlainFolders(), refreshRepos()]).then(([n, listed]) => showToast(findReposWords(n, listed))); }}><RotateCw size={ICON} />Find repos</button>
-              <button className="more-act" onClick={() => { setNavMenu(false); setOverlay("gallery"); }}><Images size={ICON} />Images &amp; documents</button>
-              {/* The route to the downloads when nothing is downloading: the
-                  PullBar strip is drawn only while a transfer is ACTIVE. The 2px
-                  rule along the bottom edge is the progress, costing no height. */}
-              <button className={`more-act${dl.active > 0 ? " has-bar" : ""}`}
-                title={dl.active > 0
-                  ? `downloads — ${dl.active} in flight, ${dl.pct}% of the bytes here${dl.stuck ? " (something is stopped)" : ""}`
-                  : "downloads — files fetched to this device, and what each repo fetches on its own"}
-                onClick={() => { track("overlay:pull"); setNavMenu(false); setOverlay("pull"); }}>
-                <Download size={ICON} />Downloads
-                {dl.active > 0 ? ` · ${dl.active} downloading, ${dl.pct}%` : dl.onPhone > 0 ? ` · ${dl.onPhone} on this phone` : ""}
-                {dl.active > 0 && <span className={`more-dl-bar${dl.stuck ? " warn" : ""}`} style={{ width: `${dl.pct}%` }} />}
-              </button>
-              {/* The route back to a session closed long enough ago that it has
-                  rolled off "Recently closed". */}
-              <button className="more-act" title="archive — every conversation this repo ever had, resumable"
-                onClick={() => { track("overlay:archive"); setNavMenu(false); setOverlay("archive"); }}>
-                <Archive size={ICON} />Archive
-              </button>
-            </MenuGroup>
-            <MenuGroup title="Waiting">
-              {/* Where posted work is found afterwards — always drawn, since "what
-                  happened to the thing I sent an hour ago" is asked precisely when
-                  nothing is pending. A count is a filter: with a number on it, the
-                  tap opens exactly those rows. The word carries the count (J-17). */}
-              <button className="more-act" data-hint="activity.open"
-                title="activity, queued, backlog and scheduled, in Waiting work — every prompt, sweep, build, schedule and download you posted, with what became of it"
-                onClick={() => {
-                  track("overlay:activity"); setNavMenu(false);
-                  openActivity(activityKeys.length ? { keys: activityKeys, label: `the ${activityKeys.length} ${activityKeys.length === 1 ? "row" : "rows"} still open` } : null);
-                }}>
-                <ListOrdered size={ICON} />Waiting work
-                {activityBadge > 0 && <span className="mic-badge">{activityBadge}</span>}
-              </button>
-              <button className="more-act" title="questions — sessions waiting for your answer"
-                onClick={() => { track("overlay:questions"); setNavMenu(false); setOverlay("questions"); }}>
-                <CircleDot size={ICON} />Questions{waitingTotal > 0 && <span className="mic-badge">{waitingTotal}</span>}
-              </button>
-              <button className="more-act" title="blocked — sessions stopped by a limit, a spend wall, the network or a sign-in"
-                onClick={() => { track("overlay:limits"); setNavMenu(false); setOverlay("limits"); }}>
-                <OctagonPause size={ICON} />Blocked{blockedTotal > 0 && <span className="mic-badge">{blockedTotal}</span>}
-              </button>
-            </MenuGroup>
-            <MenuGroup title="Sessions">
-              {/* The local/external switch: a view selector, so it lives with the
-                  other views; which view you are IN stays said by the list's own
-                  head and by the marker on the menu button. */}
-              <button className={`more-act${tab === "home" ? " on" : ""}`} title="sessions this app started"
-                onClick={() => { setNavMenu(false); setTab("home"); }}>
-                <ListTodo size={ICON} />On this desktop{visibleSessions.length ? ` · ${visibleSessions.length}` : ""}
-              </button>
-              {/* The list the top line's tabs button opens — reachable with that line off. */}
-              <TabsMenuItem size={ICON} onOpen={() => setNavMenu(false)} />
-              <button className={`more-act${tab === "external" ? " on" : ""}`} title="`claude` processes started in a terminal by hand — resumable from here"
-                onClick={() => { setNavMenu(false); setTab("external"); }}>
-                <TerminalIcon size={ICON} />External{visibleExternal.length ? ` · ${visibleExternal.length}` : ""}
-              </button>
-              <button className="more-act" title="sent commands — everything this app typed into a session, including what it decided by itself"
-                onClick={() => { track("overlay:sentlog"); setNavMenu(false); openSentLog(null); }}>
-                <MessageSquare size={ICON} />Sent commands
-              </button>
-              <button className="more-act"
-                title="decision log — usage-limit auto-continues and what plugins suggested or answered"
-                onClick={() => { setNavMenu(false); openDecisions(null); }}>
-                <ScrollText size={ICON} />Decision log
-              </button>
-            </MenuGroup>
-            <MenuGroup title="This desktop">
-              {isNativeShell() && <HostMenuItem size={ICON} onOpen={() => setNavMenu(false)} />}
-              {/* The two screens the lines at the top open, reachable with those lines switched off. */}
-              <button className="more-act" title="connection — the link to this desktop: ping history, speed test, the route"
-                onClick={() => { setNavMenu(false); openNetHealth(undefined); }}><Activity size={ICON} />Connection</button>
-              <button className="more-act" title="this desktop — CPU, memory, GPU, disk, agents and any local model"
-                onClick={() => { setNavMenu(false); openLocalRt(undefined); }}><Cpu size={ICON} />This desktop</button>
-              {/* What extensions put on the home menu (Setup & health, Desktop, Links, Vault, Halt). */}
-              <LauncherItems size={ICON} onOpen={() => setNavMenu(false)} />
-            </MenuGroup>
-          </div>
-        )}
-        {face.kind === "windows" ? (
-          <UsageChip sessions={sessions} />
-        ) : (
-          /* An account with no 5-hour or weekly window: dollars for its period, or the gauge alone
-             (a door into token statistics) when none is measured — never a `?`. */
-          <Button
-            className={`usage-key ${face.kind === "usd" && face.chip.hot ? "danger" : ""}`}
-            aria-label={face.kind === "usd" ? face.chip.text : "token statistics"}
-            title={`${face.kind === "usd" ? face.chip.title : "Spend on this desktop"}\ntap for the token history`}
-            onClick={() => { track("overlay:tokens"); setOverlay("tokens"); }}
-          >
-            <Gauge size={ICON} />
-            {face.kind === "usd" && <span className={face.chip.hot ? "usage-hot" : ""}>{face.chip.text}</span>}
-          </Button>
-        )}
-        {/* The unprompted mark for Decision 8 — why it is here: features/cliHealth. */}
-        <CliHealthChip />
-        {/* An extension item with something waiting (the vault's asks), out of the ☰ menu while it waits. */}
-        <LauncherItemKeys size={ICON} />
-        <BellButton size={ICON} />
-        <Button
-          className={push === "insecure" ? "danger" : ""}
-          aria-label="settings"
-          title="settings — notifications, launch defaults, plugins, tools"
-          onClick={() => setOverlay("settings")}
-        ><Settings size={ICON} /></Button>
-        {/* With a second desktop saved, which one this is becomes a reading
-            and switching a habit: a split key — toggle to the next desktop /
-            open the switcher — sized to fit beside the cog. One host ⇒ none. */}
-        {/* Another of your desktops waits on you (a vault approval, a question): its name and
-            count, a tap opens exactly those rows. Absent when nothing fresh waits elsewhere. */}
-        <ElsewhereChip />
-        <HostSwitchKey />
-        {/* No connection readout here. "open · 100.x.y.z" was a permanent
-            green label restating what the net-pulse strip already shows live
-            and what the floating `conn-banner` says the moment it stops being
-            true. The address itself is still one tap away in Settings, and
-            the offline card names it as the last known host. */}
-      </header>
+      {!wide ? <StartTop p={p} m={m} tabs={tabs} sessionsUp={false} showList={() => {}}>{focus}</StartTop> : (
+        <header className="topbar launcher-top">
+          {/* The mark without the wordmark, 40 = as tall as the buttons beside it. On a phone the logo is the
+              top-left button of every screen (`HomeButton`). */}
+          {focus ?? <div className="brand"><Logo size={40} /></div>}
+          <NoApprovals mode={launch.permissionMode} setOverlay={setOverlay} />
+          {/* Explain mode is global; gone once the one-time ask is answered "remove it". On a phone it is
+              the ☰'s Help line, here and in a session. */}
+          <HintToggle compact />
+          <NavMenu m={m} sessionsUp={false} showList={() => {}} setOverlay={setOverlay} refreshRepos={refreshRepos} />
+          <UsageKey sessions={sessions} setOverlay={setOverlay} />
+          {/* The unprompted mark for Decision 8 — why it is here: features/cliHealth. */}
+          <CliHealthChip />
+          {/* An extension item with something waiting (the vault's asks), out of the ☰ menu while it waits. */}
+          <LauncherItemKeys size={ICON} />
+          <BellButton size={ICON} />
+          <SettingsKey setOverlay={setOverlay} />
+          {/* Another of your desktops waits on you: a tap opens exactly those rows. Then, with a second desktop
+              saved, a split key: the next desktop / the switcher. */}
+          <ElsewhereChip />
+          <HostSwitchKey />
+        </header>
+      )}
       {p.banners}
       </LauncherChrome>
 
       {tab === "home" && (
-        <div className="list" ref={listRef} onScroll={(e) => { launcherScroll.top = e.currentTarget.scrollTop; }}>
-          {/* First-ever offline start: no localStorage snapshot to seed from
-              (the snapshot keys for sessions, recent and repos are all empty) and no socket, so
-              every section below renders nothing and the launcher is a blank
-              screen that looks broken. Say what happened instead. Gated on
-              connVisible so a normal cold start — which is offline for the
-              first few hundred ms — never flashes this. */}
-          {sessions.length === 0 && recent.length === 0 && repos.length === 0 && status !== "open" && connVisible && (
-            <>
-              <div className="offline-card">
-                <div className="offline-card-head"><CloudOff size={18} /> Can’t reach the host and nothing is cached yet</div>
-                <div className="offline-card-body">
-                  The launcher fills in when the tunnel is back — sessions, repos and recent
-                  conversations all come from the desktop.
-                </div>
-                <ul className="offline-card-hints">
-                  <li>Is Tailscale connected on this device?</li>
-                  <li>Is the desktop awake, with the {BRAND.name} daemon running?</li>
-                  {tailscaleIp && <li>Last known host address: <span className="mono">{tailscaleIp}</span></li>}
-                </ul>
-              </div>
-              {/* Skeleton rows: shape of what will be here, so the wait reads as
-                  "loading", not "empty". Inert — nothing to tap yet. */}
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="row-wrap skel-row" aria-hidden="true">
-                  <span className="skel-bar skel-title" />
-                  <span className="skel-bar skel-sub" />
-                </div>
-              ))}
-            </>
-          )}
-          {/* Work a repo's script proposed, until each is fired, scheduled or deleted — first, in its own hue (features/backlog). */}
-          <ProposalsStrip repoName={(dir) => {
-            const r = repos.find((x) => x.worktreePath === dir);
-            return r ? repoShown(r) : dir.split("/").filter(Boolean).pop() || dir;
-          }} />
-          {/* Once per desktop version: what this release brought, and the way to each (features/whatsnew). */}
-          <WhatsNewLauncherRow />
-          {/* A host that has never opened a session: three ways in (features/onboard). */}
-          <FirstRunCard repos={repos.length} demo={isDemo()} onDemo={() => enterDemo("first-look")} />
-          {/* Once, after a week of real use, and never beside another one-time card (features/starAsk). */}
-          <StarAskRow busy={whatsNewShown || firstRunShown} />
+        <div className="list" ref={list.ref} onScroll={list.onScroll}>
+          <OfflineCard p={p} />
+          <StandingRows repos={repos} />
           {repoGroups.length > 0 && (
             <div className="section section-head launcher-head">
               {/* One head for one list. It used to say "Live sessions" and a
@@ -421,12 +200,17 @@ export function LauncherScreen(p: LauncherProps) {
                 onClick={() => { track("overlay:questions"); setOverlay("questions"); }} />
               <AttentionChip kind="blocked" n={blockedTotal} hint="limit.open"
                 onClick={() => { track("overlay:limits"); setOverlay("limits"); }} />
-              {activityKeys.length > 0 && (
-                // "4 waiting": the Waiting work rows still open (the ☰ line's own
-                // count), and the tap opens exactly those — a count is a filter.
-                <button className="repo-group-stat queued" title={`${activityKeys.length} still open in Waiting work — tap to see only those`}
-                  onClick={() => { track("overlay:activity"); openActivity({ keys: activityKeys, label: `the ${activityKeys.length} ${activityKeys.length === 1 ? "row" : "rows"} still open` }); }}>
-                  <Hourglass size={13} />{activityKeys.length} waiting
+              {/* What only a person moves, and what never left this phone: each number is the one on the page it opens. */}
+              {workTotals.tap > 0 && (
+                <button className="repo-group-stat queued" title={`${workTotals.tap} ${workTotals.tap === 1 ? "item" : "items"} nothing starts but you — tap to see ${workTotals.tap === 1 ? "it" : "them"}`}
+                  onClick={() => openWaiting({ group: "tap" })}>
+                  <Hand size={13} />{workTotals.tap} wait{workTotals.tap === 1 ? "s" : ""} for your tap
+                </button>
+              )}
+              {workTotals.unsent > 0 && (
+                <button className="repo-group-stat queued" title={`${workTotals.unsent} not sent from this phone yet — tap to see ${workTotals.unsent === 1 ? "it" : "them"}`}
+                  onClick={() => openWaiting({ group: "unsent" })}>
+                  <Smartphone size={13} />{workTotals.unsent} not sent yet
                 </button>
               )}
               {codingTotal > 0 && (
@@ -489,23 +273,15 @@ export function LauncherScreen(p: LauncherProps) {
               {/* Icon keys (owner 2026-11-20: the words were noise once learned; the ☰
                   carries the same verbs worded). The aria-label keeps each key's name. */}
               <button className="head-act" aria-label="Fan out" title="fan out — run one prompt in several repos at once (a fresh session each)" onClick={() => { track("overlay:fanout"); setOverlay("fanout"); }}><Split size={ICON} /></button>
-              <button className="head-act" aria-label="Waiting work" title="waiting work — what is running, queued, in a backlog or scheduled"
-                onClick={() => { track("overlay:activity"); openActivity(null); }}><ListOrdered size={ICON} /></button>
-              {/* The schedules button, and what it is holding.
-                  A bare calendar icon says a schedule list exists; it never
-                  said whether anything was about to happen. "7 scheduled"
-                  would not have either — the same badge covers "all seven
-                  fire tonight" and "the next one is a fortnight away", which
-                  are opposite situations. So the chip carries the HORIZON
-                  (`scheduleHorizon`, node-tested): the two nearest non-empty
-                  buckets, disjoint, and nothing at all when nothing is armed. */}
-              {scheduleWords && (
+              <button className="head-act" aria-label={TITLE.waiting} title="backlog — every piece of work that waits, runs or ran, in every repo"
+                onClick={() => openWaiting()}><ListTodo size={ICON} /></button>
+              {/* What starts at a set time, and how soon: the two nearest spans that hold something, and its tap opens
+                  exactly those items. Not drawn when nothing has a time. */}
+              {timedWork && (
                 <button className="head-act head-act-wide"
-                  // The number is the filter: open the list already cut to the
-                  // bucket the chip is counting. With nothing scheduled there is no
-                  // chip: the Waiting work key above opens the whole list.
-                  title={scheduleTitle} onClick={() => { track("overlay:schedule"); openSchedules(scheduleLead); }}>
-                  <CalendarClock size={ICON} /><span className="head-act-n">{scheduleWords}</span>
+                  title={`start at a set time: ${timedWork.words}${timedWork.rest ? `, and ${timedWork.rest} later` : ""} — tap to see ${timedWork.keys.length === 1 ? "it" : `these ${timedWork.keys.length}`}`}
+                  onClick={() => { track("action:launcher.timed"); openWaiting(timedWork); }}>
+                  <CalendarClock size={ICON} /><span className="head-act-n">{timedWork.words}</span>
                 </button>
               )}
               <button className="head-act" aria-label="sync repos" title="sync repos — pull, push or sync every repo at once" onClick={() => { track("overlay:reposync"); setOverlay("reposync"); }}><ArrowDownUp size={ICON} /></button>
@@ -599,10 +375,6 @@ export function LauncherScreen(p: LauncherProps) {
         <Hint>Can't attach to another terminal's TTY directly — "resume here" opens a session here in that directory with <span className="mono">--continue</span>.</Hint>
       </div>
       )}
-      <CloseSheet p={p} m={m} />
-      <NetActivity />
-      {/* The demo's first cue (features/demoTour): nothing outside the demo's first minute. */}
-      <DemoStartCue />
-    </div>
+    </>
   );
 }

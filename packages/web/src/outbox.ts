@@ -30,8 +30,7 @@
 // without typing the text a second time. Do not retry without that ledger.
 
 import {
-  adoptPad, draftToRescue, parsePad, removeNotes, serializePad,
-  PAD_WRITE_REFUSED,
+  draftToRescue, parsePad, serializePad,
   type ClientMessage, type PadDoc, type PadNote, type Rescued, type SendView, type SessionBudget, type LaunchOpts,
 } from "@waterplane/shared";
 import { LS, lsGet, lsSetChecked, lsStore } from "./storage";
@@ -42,7 +41,7 @@ import { randId } from "./randId";
 import { adoptedSession, recordAdoption, redirectDraftWrite, type Adoptions } from "./core/queue/adoptions";
 import { deadUploadIn, deadUploadMap, deadUploadsOf, withDeadUpload, withoutDeadUpload } from "./core/queue/outboxDeadUploads";
 import { appendFirstStep, withDraft } from "./core/queue/outboxDrafts";
-import { padAddVerdict, padRemoveRefusal, padUpdateVerdict } from "./core/queue/outboxPad";
+import { adoptPadHere } from "./core/queue/padKeep";
 import { rescueStranded } from "./core/queue/outboxStranded";
 import { noteAskAdopted } from "./lastAsk";
 import { rescuedFiledToast } from "@waterplane/shared";
@@ -311,7 +310,7 @@ export interface OutboxEntry {
    * existing branch" at the question you read and "delete it" at the next one.
    * So the fingerprint (`shared/promptid.ts`) rides along and the host refuses
    * to write the bytes unless that exact question is still live (`input.ack`
-   * state "stale"). `question`/`label` are for the UI: the queue sheet and the
+   * state "stale"). `question`/`label` are for the UI: the Backlog and the
    * failure toast have to be able to say WHICH answer didn't land, and by the
    * time either is read the box is long gone from the screen.
    *
@@ -326,7 +325,7 @@ export interface OutboxEntry {
    * `choice` is the other one, for a box with NO NUMBERS (`DetectedPrompt.nav`):
    * there is no digit to send, so the entry names the option and the host walks
    * the selection onto it before pressing Return (`promptChoice`). `text` is ""
-   * on such an entry — the queue sheet and the failure toast read `label`, which
+   * on such an entry — the Backlog and the failure toast read `label`, which
    * every answer already carries, so nothing downstream needs the keystroke that
    * does not exist.
    *
@@ -481,20 +480,20 @@ export function noteAdopted(createAck: string, sessionId: string): void {
 /**
  * **Words typed on a `pending:<createAck>` screen that nothing can reach any more.**
  *
- * Each such draft becomes a rescued row (or a pad note) and is cleared only once it
+ * Each such draft becomes a rescued row and is cleared only once it
  * landed; the rule and its history are `core/queue/outboxStranded.ts`'s. Here: one
  * read of the drafts and the adoptions, and this file's own write and rescue.
  */
 export function rescueStrandedPendingDrafts(
   isLive: (screenId: string) => boolean,
   cwdOf: (screenId: string) => string | undefined,
-): { moved: number; refused: number; adopted: { sessionId: string; n: number }[]; filed: { cwd: string; n: number; offline: boolean }[] } {
+): { refused: number; adopted: { sessionId: string; n: number }[]; filed: { cwd: string; n: number; offline: boolean }[] } {
   const all = read<Record<string, string>>(DRAFTS_KEY, {});
   const adoptions = loadAdoptions();
   return rescueStranded(all, adoptions, { isLive, cwdOf, saveDraft, rescue: rescueAuto });
 }
 
-// ── Automatic rescue: the backlog of the words' repo, not the pad ────────
+// ── Automatic rescue: the backlog of the words' repo ────────────────────
 // `useQueue` binds the filer (`queueBacklog`) and the repo of the active / last-visited
 // session; nothing else may call `queueBacklog` from here, so this is the one seam.
 let rescueFile: RescueFiler | null = null;
@@ -511,16 +510,11 @@ export function rescueFiledToast(cwd: string, offline: boolean): string {
   return rescuedFiledToast(rescueRepoName(cwd), offline);
 }
 /**
- * File rescued words as a marked, held backlog row — or, with no repo to name or a
- * refused filing, on the pad (the only remaining AUTOMATIC pad use). The caller
- * clears its source only when the outcome is not a refusing pad.
+ * File rescued words as a marked, held backlog row. The caller clears its source
+ * only on `where: "backlog"`: on `kept` nothing took them, and it says why.
  */
 export function rescueAuto(p: { text: string; steps?: string[]; cwd?: string | null; why: string }): RescueOutcome {
-  return rescueWords({
-    file: rescueFile,
-    fallbackCwd: rescueFallbackCwd,
-    addPad: (n) => addPadNote({ id: padNoteId(), ts: Date.now(), ...n }),
-  }, p);
+  return rescueWords({ file: rescueFile, fallbackCwd: rescueFallbackCwd }, p);
 }
 /** Every session id carrying an unsent draft right now — the close sheet's
  *  "words at stake" facet, read once rather than `loadDraft` re-parsing the
@@ -558,21 +552,11 @@ export function saveOutbox(list: OutboxEntry[]): boolean {
   return write(OUTBOX_KEY, list);
 }
 
-// ── Prompt pad (untargeted drafts) ───────────────────────────────────
-// A draft belongs to a session; a THOUGHT does not. Everything else here needs
-// a target before you can even type it, which is the wrong order when the idea
-// arrives on a train with no tunnel: you write it now and decide where it goes
-// later. The pad never touches the socket — sending, filing it onto a repo's
-// backlog and using it in a fan-out all route through the durable paths above,
-// so the at-most-once contract is unchanged.
-//
-// The STORE is `shared/pad.ts`: one synced JSON array holding notes and the
-// tombstones that make a delete travel, merged per note when a remote value is
-// adopted. This file is the localStorage half and nothing more.
-
-/** A note on the pad. The shape is `shared/pad.ts`'s; the alias is kept because
- *  a dozen import sites name it, and renaming them is not this change. */
-export type PadDraft = PadNote;
+// ── The retired prompt pad ───────────────────────────────────────────
+// Nothing writes a note any more. What a phone or the desktop's copy still holds is
+// moved into the backlogs by the host, once (`core/queue/padMove.ts`); until then the
+// store is `shared/pad.ts`'s one synced JSON array, notes and tombstones, merged per
+// note when a remote value is adopted. This file is its localStorage half.
 
 /** The pad as stored — notes plus the deletes that still have to travel. */
 export function loadPadDoc(): PadDoc {
@@ -590,10 +574,9 @@ export function loadPadDoc(): PadDoc {
  *
  * `lsSetChecked` rather than `lsSet`, too, and that one is deliberate in the
  * other direction: `lsSet` swallows the quota throw, and swallowing it here is the
- * whole bug this return value exists to stop. `false` is what makes `addPadNote`
- * refuse in words with the editor still holding the text, and what makes the
- * rescue migration retry on the next boot instead of marking itself done over
- * notes it never wrote.
+ * whole bug this return value exists to stop. `false` is what makes the mover ask
+ * again, and what makes the rescue migration retry on the next boot instead of
+ * marking itself done over notes it never wrote.
  */
 export function writePadDoc(doc: PadDoc): boolean {
   if (!lsSetChecked(PAD_KEY, serializePad(doc))) return false;
@@ -604,71 +587,19 @@ export function writePadDoc(doc: PadDoc): boolean {
 }
 
 /** The notes, newest first. */
-export function loadPad(): PadDraft[] {
+export function loadPad(): PadNote[] {
   return loadPadDoc().notes;
 }
 
-/**
- * Add a note — or REFUSE, in words, and change nothing (never shed one: the cap
- * check and why are `core/queue/outboxPad.ts`'s `padAddVerdict`).
- *
- * Returns the REASON when it refused (a sentence from `shared/pad.ts`), or
- * `null` when the note landed.
- */
-export function addPadNote(note: PadNote): string | null {
-  const v = padAddVerdict(loadPadDoc(), note);
-  if (!v.ok) return v.refusal;
-  return writePadDoc(v.next) ? null : PAD_WRITE_REFUSED;
-}
-
-/** Rewrite an existing note — only the bytes are checked (`padUpdateVerdict`). */
-export function updatePadNote(note: PadNote): string | null {
-  const v = padUpdateVerdict(loadPadDoc(), note);
-  if (!v.ok) return v.refusal;
-  return writePadDoc(v.next) ? null : PAD_WRITE_REFUSED;
-}
-
-/**
- * Delete notes — the ONE removal path, and every caller uses it.
- *
- * `removeNotes` writes a tombstone as well as dropping the note, and that
- * tombstone is the whole point: without it the other device still holds the
- * note, unions it back in at the next merge, and a note dispatched from this
- * phone is sent a second time from the desktop. It is the one place this
- * merge could produce a duplicate delivery, so PadSheet's trash, "emptied =
- * deleted", App's `retireSendSource`, the Send sheet's discard and *file it*
- * all come through here. Returns the REASON when the store refused it (`padRemoveRefusal`), else null.
- */
-export function removePadNotes(ids: readonly string[]): string | null {
-  if (!ids.length) return null;
-  return writePadDoc(removeNotes(loadPadDoc(), ids, Date.now())) ? null : padRemoveRefusal(ids.length);
-}
-
-/**
- * WHERE `retireToPad` USED TO BE.
- *
- * It moved the text of a dead queue row onto the pad on a CLOCK, an hour after
- * the row failed — so a phone off the tunnel for a day came back to find its
- * prompts already shredded into a list nobody had asked for. A failed row keeps
- * its own row, its full words and its `cwd`, for as long as it takes, and
- * Activity is where it is triaged. The pad is a place to write things, not a
- * graveyard.
- *
- * The device-local rescue list that guarded the pad against its own sync is
- * gone with it (`waterplane.padRescue`, retired and read once by `migratePadRescue`).
- * What replaced it is the merge itself: `shared/pad.ts` reconciles per note and
- * a delete travels as a tombstone, so there is nothing left for a rescue list
- * to catch.
- */
-
 // A remote pad value is about to replace this device's copy: MERGE the two and
-// write that instead. Registered at module load — `App` imports this file
+// write that instead, with what the merge would lose put aside first
+// (`core/queue/padKeep.ts`). Registered at module load — `App` imports this file
 // before a socket exists, so no merge can land ahead of it.
-onAdopt(PAD_KEY, (incoming, current) => adoptPad(incoming, current, Date.now()).value);
+onAdopt(PAD_KEY, adoptPadHere);
 
 // What a row IS, read off its fields (may it be rewritten, does it open a session,
 // does it start work in a repo) — pure, in `core/queue/outboxEntry.ts`.
-export { isEditableEntry, isCreateOp, isSerializable } from "./core/queue/outboxEntry";
+export { isEditableEntry, isCreateOp } from "./core/queue/outboxEntry";
 
 /** Random id that works in a NON-secure context (plain http over Tailscale) —
  *  crypto.randomUUID is unavailable there, but getRandomValues is not. */
@@ -700,8 +631,7 @@ export function plannedInboxPath(filename: string): { name: string; relPath: str
 
 // ── Sheet drafts (text typed in a sheet that has no session yet) ─────
 // The compose bar persists every keystroke per session; the sheets that write
-// text BEFORE a target exists (the prompt pad's editor, "start a session with
-// this prompt") kept theirs in React state only. On a phone that is not a
+// text BEFORE a target exists ("start a session with this prompt") kept theirs in React state only. On a phone that is not a
 // theoretical gap: the tab is killed when backgrounded, and the reconnect
 // watchdog can reload the page mid-sentence — either way a paragraph typed on a
 // train was gone with no trace. Same store as the compose drafts, same
@@ -710,12 +640,6 @@ const SHEET_KEY = LS.composeSheets;
 
 export function loadSheetDraft(key: string): string {
   return read<Record<string, string>>(SHEET_KEY, {})[key] ?? "";
-}
-/** A fresh pad note's id. Not an ackId — nothing is SENT when a note is kept —
- *  but drawn from the same generator so ids never collide; one helper, so a
- *  keep-on-pad site does not look like a second place a message is minted. */
-export function padNoteId(): string {
-  return newAckId();
 }
 /**
  * Seed a draft with words the USER did not type — and never destroy the ones
@@ -730,13 +654,12 @@ export function padNoteId(): string {
  * store has no listing of its own, so those words exist and nothing on the
  * phone can reach them. The next open then deleted them silently.
  *
- * So a non-empty draft that is not already the seed becomes a PAD NOTE first —
- * the pad being the one store for words with no target yet that has a listing
- * of its own. Returns which of the three things happened, so the caller can SAY
- * so; a silent rescue is a file nobody looks in.
+ * So a non-empty draft that is not already the seed becomes a held backlog row
+ * first (`rescueFile.ts`), which has a listing of its own. Returns which of
+ * the three things happened, so the caller can SAY so; a silent rescue is a file
+ * nobody looks in.
  *
- * `"refused"` is the case worth stating: the pad would not take the note (it is
- * at its cap, or this browser refused the write), so the draft is LEFT ALONE.
+ * `"refused"`: nothing could take the words, so the draft is LEFT ALONE.
  * Seeding anyway would be `local/no-draft-clobber` applied on the one path where
  * the rescue itself can fail — a rescue that did not happen must not also be a
  * delete. The caller opens its sheet on the existing draft and says why.
@@ -745,20 +668,29 @@ export function seedSheetDraft(key: string, text: string, cwd?: string | null): 
   return seedSheetDraftDetailed(key, text, cwd).result;
 }
 /** `seedSheetDraft`, plus where a rescue went: `filed` names the repo whose backlog took it
- *  (absent = the pad did, or nothing was rescued) so the caller can say so. The rescue is a
- *  marked backlog row now (`rescueAuto`); `kept` still means "your old words were saved". */
-export function seedSheetDraftDetailed(key: string, text: string, cwd?: string | null):
+ *  (absent = nothing was rescued) so the caller can say so. `kept` = "your old words were
+ *  saved"; `refused` = nothing took them, so the draft was not replaced.
+ *  `boxKeeps`: the box these words come from holds them itself until they are sent, so as long as
+ *  nobody edits them here they are a copy, and the next seed may write over them (`isSheetCopy`). */
+export function seedSheetDraftDetailed(key: string, text: string, cwd?: string | null, boxKeeps = false):
   { result: "seeded" | "kept" | "refused"; filed?: { cwd: string; offline: boolean } } {
-  const keep = draftToRescue(loadSheetDraft(key), text);
-  if (!keep) { saveSheetDraft(key, text); return { result: "seeded" }; }
+  const seed = (): void => { saveSheetDraft(key, text); noteSheetCopy(key, boxKeeps ? text : null); };
+  const keep = isSheetCopy(key) ? null : draftToRescue(loadSheetDraft(key), text);
+  if (!keep) { seed(); return { result: "seeded" }; }
   const out = rescueAuto({ ...keep, cwd, why: RESCUE_WHY.replaced });
-  if (out.where === "pad" && out.refusal) return { result: "refused" };
-  saveSheetDraft(key, text);
-  return out.where === "backlog" ? { result: "kept", filed: { cwd: out.cwd, offline: out.offline } } : { result: "kept" };
+  if (out.where === "kept") return { result: "refused" };
+  seed();
+  return { result: "kept", filed: { cwd: out.cwd, offline: out.offline } };
 }
 /** Append to a draft's FIRST step, leaving the rest of the chain alone (`appendFirstStep`). */
 export function appendSheetDraft(key: string, ref: string): void {
   saveSheetDraft(key, appendFirstStep(loadSheetDraft(key), ref));
+}
+/** Change words inside a draft where they stand. `edit` answers null when what it looks for is not there: nothing is written, and that is the answer. */
+export function rewriteSheetDraft(key: string, edit: (draft: string) => string | null): boolean {
+  const next = edit(loadSheetDraft(key));
+  if (next !== null) saveSheetDraft(key, next);
+  return next !== null;
 }
 /** Throw a draft away — the user saying so, which is the only safe way to lose
  *  one. Distinct from `seedSheetDraft` on purpose: this one does not rescue. */
@@ -771,4 +703,16 @@ export function saveSheetDraft(key: string, text: string): void {
   // Drafts are sheet-keyed text and leave with their send; a person's last
   // copy is not a cache.
   write(SHEET_KEY, withDraft(all, key, text));
+  // Sent or emptied: the same words typed here later are somebody's own.
+  if (!text) noteSheetCopy(key, null);
+}
+/** On disk, because the sheet may be closed and the app reloaded before the next one opens. */
+function noteSheetCopy(key: string, text: string | null): void {
+  const all = read<Record<string, string>>(LS.sheetCopies, {});
+  if (text !== null || key in all) write(LS.sheetCopies, withDraft(all, key, text ?? ""));
+}
+/** Is this draft still, word for word, what a box put there and kept itself? Then it is nobody's last copy. */
+export function isSheetCopy(key: string): boolean {
+  const copy = read<Record<string, string>>(LS.sheetCopies, {})[key];
+  return !!copy && copy === loadSheetDraft(key);
 }

@@ -210,9 +210,10 @@ test("queue-and-schedule: the queued prompt waits, then runs in the same session
   const usage = h.frames().find((m) => m.t === "usage.status").usage;
   assert.equal(entries[1].nextAt, usage.weeklyResetAt - 2 * 3_600_000, "two hours before the weekly reset");
   assert.equal(entries[2].nextAt, usage.weeklyResetAt, "right after the weekly reset");
-  const scheduled = h.frames().find((m) => m.t === "intent.list").intents.filter((i) => i.id !== "i1");
+  const backlog = h.frames().find((m) => m.t === "backlog.list"), all = h.frames().find((m) => m.t === "intent.list").intents;
+  const scheduled = all.filter((i) => !backlog.items.some((it) => it.id === i.id));
   assert.deepEqual(scheduled.map((i) => [i.id, i.blockReason]), entries.map((e) => [e.id, "notYet"]));
-  const backlog = h.frames().find((m) => m.t === "backlog.list");
+  assert.ok(backlog.items.every((it) => all.some((i) => i.id === it.id)), "every backlog item is also the record a real host keeps it as");
   assert.ok(backlog.items.length >= 4);
   assert.equal(backlog.auto, true, "auto is on: no screen says the queued prompt does not start on its own");
   const sess = () => h.frames().filter((m) => m.t === "session.updated" && m.session.id === id).at(-1)?.session

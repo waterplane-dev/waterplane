@@ -63,8 +63,8 @@ test("a scope narrows what may be judged and leaves the evidence alone", () => {
     row("a", "queued"), row("b", "failed"), row("c", "queued"),
     row("done1", "done"), row("run1", "running"),
   ];
-  const all = buildAssessInput(CWD, rows, [], NOW);
-  const scoped = buildAssessInput(CWD, rows, [], NOW, ["a", "b"]);
+  const all = buildAssessInput(CWD, rows, NOW);
+  const scoped = buildAssessInput(CWD, rows, NOW, ["a", "b"]);
 
   const judged = (input) => input.items.filter((i) => !i.context).map((i) => i.id).sort();
   const context = (input) => input.items.filter((i) => i.context).map((i) => i.id).sort();
@@ -83,18 +83,6 @@ test("a scope narrows what may be judged and leaves the evidence alone", () => {
   assert.equal(all.scopedIds, undefined, "no scope is ABSENT, never an empty array");
 });
 
-test("a scoped run drops pad notes, because they are not rows the caller could have named", () => {
-  const rows = [row("a", "queued")];
-  const notes = [{ id: "n1", text: "a note on the pad", createdAt: NOW }];
-  const all = buildAssessInput(CWD, rows, notes, NOW);
-  const scoped = buildAssessInput(CWD, rows, notes, NOW, ["a"]);
-  assert.ok(all.items.some((i) => i.id === "n1"), "an unscoped run still judges notes");
-  // A count on a control has to equal the set the tap acts on. A scoped run
-  // that also judged notes nobody can see on that screen would be a button
-  // saying 1 and a proposal about 2.
-  assert.ok(!scoped.items.some((i) => i.id === "n1"));
-});
-
 test("an empty array is the whole repo, never a scope of nothing", () => {
   const rows = [row("a", "queued"), row("b", "failed")];
   // The one reading that must never be "judge nothing": `[]` reaches here from
@@ -102,7 +90,7 @@ test("an empty array is the whole repo, never a scope of nothing", () => {
   // after spending an agent on the repo is the worst of both answers. The
   // refusal for that case lives at the tap (`startAssessment`), so by the time
   // the document is built an empty array can only mean the whole repo.
-  const input = buildAssessInput(CWD, rows, [], NOW, []);
+  const input = buildAssessInput(CWD, rows, NOW, []);
   assert.deepEqual(input.items.filter((i) => !i.context).map((i) => i.id).sort(), ["a", "b"]);
   assert.equal(input.scopedIds, undefined);
 });

@@ -275,6 +275,45 @@ test("a relaunch onto the same conversation gets the hooks, not the exited sessi
   } finally { s2.info.running = false; h.slice.detach(s2); turn.clearStopVerify(s2); }
 });
 
+// 2.1.358, 2026-12-31: two live sessions on one conversation. Both CLIs send the same
+// `session_id`, every hook went to the older session, and each prompt into the newer
+// one filed a `deliver.submit` fallback though it ran (4 of the last 20, all `ok`).
+test("one conversation open in two live sessions: a hook goes to the pane that sent it", async () => {
+  const h = harness({ claudeSessionId: "c1" });
+  // `channel` is the attached session's own object: a copy of it would report to w1.
+  const s2 = { ...h.s, info: { ...h.s.info, id: "w2" }, channel: undefined, submits: [], spawnedAt: Date.now() };
+  h.core.sessions.set("w2", s2);
+  h.slice.attach(s2);
+  try {
+    const since = Date.now() - 1;
+    h.hook("UserPromptSubmit", { session_id: "c1", prompt: "All done?", hostSessionId: "w2" });
+    assert.equal(s2.hooksActive, true, "the pane that spoke is hooked");
+    assert.equal(turn.claimSubmittedPrompt(h.core, "w2", "All done?", since), true, "…and its delivery has its proof");
+    assert.equal(h.s.hooksActive, false, "its twin heard nothing");
+    assert.equal(h.s.turnActive, false, "…and is not told of a turn it does not run");
+    assert.equal("hostSessionId" in s2.lastHook, false, "the pane is never filed as part of the CLI's payload");
+    h.hook("Stop", { session_id: "c1", hostSessionId: "w2" });
+    await pastWindow();
+    assert.deepEqual([h.s.stopCount, s2.stopCount], [0, 1], "the end of the turn is the pane's too");
+    // An id no session has (an older CLI, another host's pane) falls back to the payload.
+    h.hook("UserPromptSubmit", { session_id: "c1", prompt: "x", hostSessionId: "gone" });
+    assert.equal(h.s.hooksActive, true);
+  } finally { h.stop(); s2.info.running = false; h.slice.detach(s2); turn.clearStopVerify(s2); if (s2.idleTimer) clearTimeout(s2.idleTimer); }
+});
+
+test("/clear from a named pane: the new id is taken in either order, and no stamp is left behind", () => {
+  for (const startFirst of [false, true]) {
+    const h = harness({ claudeSessionId: "old" });
+    try {
+      const end = () => h.hook("SessionEnd", { session_id: "old", reason: "clear", hostSessionId: "w1" });
+      const start = () => h.hook("SessionStart", { session_id: "new", source: "clear", hostSessionId: "w1" });
+      if (startFirst) { start(); end(); } else { end(); start(); }
+      assert.equal(h.s.info.claudeSessionId, "new");
+      assert.equal(h.s.clearedAt, undefined, "a stamp left here would take the next clear in this folder");
+    } finally { h.stop(); }
+  }
+});
+
 test("a StopFailure for authentication_failed ENDS the turn, saying nothing ran", async () => {
   const h = harness();
   try {

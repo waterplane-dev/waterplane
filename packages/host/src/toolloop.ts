@@ -31,14 +31,16 @@ export interface LoopState {
   tool: string | null;
   n: number;
   since: number | null;
+  /** Every call of the run FAILED (they are identical, so one flag says it for all). */
+  failed: boolean;
   /** The run was already reported; nothing more until it breaks. */
   told: boolean;
 }
 
-export interface LoopVerdict { tool: string; n: number; since: number | null }
+export interface LoopVerdict { tool: string; n: number; since: number | null; failed?: boolean }
 
 export function newLoopState(): LoopState {
-  return { pending: new Map(), sig: null, tool: null, n: 0, since: null, told: false };
+  return { pending: new Map(), sig: null, tool: null, n: 0, since: null, failed: false, told: false };
 }
 
 /** Key order is not a change. */
@@ -54,7 +56,7 @@ function stable(v: unknown): string {
 const hash = (s: string): string => createHash("sha1").update(s).digest("hex");
 
 function breakRun(st: LoopState): void {
-  st.sig = null; st.tool = null; st.n = 0; st.since = null; st.told = false;
+  st.sig = null; st.tool = null; st.n = 0; st.since = null; st.failed = false; st.told = false;
 }
 
 function stampOf(row: Record<string, unknown>): number | null {
@@ -94,19 +96,20 @@ export function feedLoopRow(st: LoopState, raw: unknown): void {
     st.pending.delete(b.tool_use_id as string);
     const sig = `${call.name}\u0000${call.input}\u0000${hash(stable(b.content))}\u0000${b.is_error === true}`;
     if (sig === st.sig) { st.n += 1; continue; }
-    st.sig = sig; st.tool = call.name; st.n = 1; st.since = at; st.told = false;
+    st.sig = sig; st.tool = call.name; st.n = 1; st.since = at; st.failed = b.is_error === true; st.told = false;
   }
 }
 
-/** The run, once it reaches `at` calls and has not been reported. `at <= 0` = off. */
-export function loopVerdict(st: LoopState, at: number): LoopVerdict | null {
-  if (!(at > 0) || st.told || !st.tool || st.n < at) return null;
-  return { tool: st.tool, n: st.n, since: st.since };
+/** The run, once it reaches `at` calls (`failAt` for calls that all failed) and has not been
+ *  reported. `at <= 0` = off. */
+export function loopVerdict(st: LoopState, at: number, failAt = at): LoopVerdict | null {
+  if (!(at > 0) || st.told || !st.tool || st.n < (st.failed && failAt > 0 ? Math.min(at, failAt) : at)) return null;
+  return { tool: st.tool, n: st.n, since: st.since, ...(st.failed ? { failed: true } : {}) };
 }
 
 /** The one line the follow-up flag carries. */
 export function loopReason(v: LoopVerdict, now: number): string {
   const mins = v.since != null && now > v.since ? Math.floor((now - v.since) / 60_000) : 0;
   const span = mins >= 1 ? ` over ${mins} min` : "";
-  return `looks stuck: the same ${v.tool} call ${v.n}× in a row${span}, same result each time — nothing was stopped`;
+  return `looks stuck: the same ${v.tool} call ${v.n}× in a row${span}, same ${v.failed ? "error" : "result"} each time — nothing was stopped`;
 }

@@ -29,7 +29,8 @@ export function HintLayer() {
   const [askChip, setAskChip] = useState(false);
   useEffect(() => onExplainChange((on) => {
     setExplain(on);
-    if (!on && prefs.get("hintChip") === "") setAskChip(true);
+    // Help from the ☰ (a phone's start page) has no `?` on screen to ask about.
+    if (!on && prefs.get("hintChip") === "" && document.querySelector(".hint-toggle")) setAskChip(true);
   }), []);
 
   // Explain mode intercepts every tap, so it must be leavable by a key too —
@@ -67,7 +68,7 @@ export function HintLayer() {
           <div className="hint-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="hint-card-head"><HelpCircle size={16} /><span>Keep the ? button?</span></div>
             <p className="hint-card-what">Now you know what it does. Long-pressing any button explains it too, so the ? can go
-              to give the headers their space back — in the launcher and in every session.</p>
+              to give this bar its space back.</p>
             <p className="hint-card-when">Settings › Writing &amp; reading brings it back, or resets the whole UI to its defaults.</p>
             <div className="hint-card-acts">
               <Button data-nohint onClick={() => { setPref("hintChip", "asked"); setAskChip(false); }}>keep it</Button>
@@ -118,7 +119,7 @@ export function HintLayer() {
             </div>
             <div className="hint-card-foot">
               {hint.intercepted && hint.def.askAgain
-                ? "“show it again” and “don't show again” both open your tabs. Long-press the logo for this card; Settings › Writing & reading › explain them again brings it back."
+                ? "“show it again” and “don't show again” both go to the start page. Long-press the logo for this card; Settings › Writing & reading › explain them again brings it back."
                 : hint.intercepted
                 ? "Explained once. The next tap on this button just does it."
                 : "Long-press any button for this. “Got it” stops it being explained again."}
@@ -130,13 +131,13 @@ export function HintLayer() {
   );
 }
 
-/** The logo's card offers to take its number off: the same one is in the lines at the top. */
+/** The logo's card offers to take its number off. */
 function LogoCountAsk() {
   const on = usePref("logoCount");
   return on ? (
     <div className="hint-card-opt">
       <Button data-nohint onClick={() => { track("action:hints.logoCountHidden"); setPref("logoCount", false); }}>
-        OK, hide the number here — it's at the top too
+        hide the number
       </Button>
     </div>
   ) : (
@@ -148,8 +149,9 @@ function LogoCountAsk() {
 }
 
 /**
- * The `?` chip. Lives in the launcher and session headers — the two bars that
- * are on screen no matter which sheet is open, and explain mode is global.
+ * The `?` chip, on a wide window's repo bar — on screen no matter which sheet or session is open, and
+ * explain mode is global. On a phone it is the "Help" line of the two ☰ menus (start page and session):
+ * it was nine taps in five months on a header row that every session paid for.
  *
  * `data-nohint` on purpose: in explain mode every other button is intercepted,
  * and a toggle that explained itself instead of switching off would be a trap.
@@ -157,8 +159,7 @@ function LogoCountAsk() {
 export function HintToggle({ compact = false }: { compact?: boolean }) {
   const [on, setOn] = useState(explainMode());
   useEffect(() => onExplainChange(setOn), []);
-  // Removed by the one-time ask (or the Settings switch) — from BOTH headers,
-  // since this one component is what each of them draws.
+  // Removed by the one-time ask (or the Settings switch).
   if (usePref("hintChip") === "hidden") return null;
   return (
     <Button className={`hint-toggle${on ? " on" : ""}`} data-nohint

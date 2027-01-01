@@ -97,11 +97,6 @@ export interface AckRecord {
    *  identifier here is: a replay must be answered with the row that already
    *  exists, never with a second one. */
   intentId?: string;
-  /** `assess.apply` only: the pad notes whose backlog row actually landed. The
-   *  phone clears a note on this receipt, so a replay that answered without it
-   *  would leave words on the pad (recoverable) and one that answered with a
-   *  wider list would delete them (not). Remembered like the identifiers. */
-  filed?: string[];
   op?: boolean;
   /** `input.ack` only: how far a VERIFIED compose delivery got (see the wire
    *  type). Stored so a replayed receipt says the same thing as the original —

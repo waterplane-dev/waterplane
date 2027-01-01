@@ -52,7 +52,7 @@ export function createDeliveries(ctx: ServerCtx, clock: Clock = realClock) {
    *   • `retry` — provably nothing was typed (the TUI never became ready). The
    *     text is safe to hold somewhere and safe to fire again, so it goes into
    *     that repo's work items, aimed at this session. Durable, restart-proof,
-   *     visible in the Backlog sheet, one tap to fire.
+   *     visible in the Backlog, one tap to fire.
    *   • `unconfirmed` / `unsubmitted` — it may be sitting in that composer. These
    *     may never be re-queued (that is how a prompt gets run twice), so they only
    *     get named.

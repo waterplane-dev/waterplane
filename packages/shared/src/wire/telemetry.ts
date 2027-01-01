@@ -3,6 +3,7 @@
 import type { CostBreakdown } from "../pricing.js";
 import type { ColdStarts } from "../sessioncost.js";
 import type { StoreLoss } from "../deskstorage.js";
+import type { OwnSpendDoc } from "./ownspend.js";
 
 /**
  * One metered LLM call waterplane itself made (a plugin's model calls).
@@ -510,6 +511,8 @@ export interface TokenGroup extends TokenTotals {
  * counting. That is the only definition that can be checked against anything.
  */
 export interface TokenStatsDoc {
+  /** The AI calls of the host's own features, attached by the route and never summed into the figures here. Absent = an older host. */
+  own?: OwnSpendDoc;
   totals: TokenTotals;
   /** Records in `totals` that are in NO hour (no readable timestamp) — `LedgerHourly.undated`'s
    *  field and rule (`undatedWhy`): above 0, any sum of hours over a span is a floor, so a span

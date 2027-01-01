@@ -6,7 +6,7 @@ import { Hint } from "../kit/Hint";
 
 export function MoreRule({ m }: { m: RuleModel }) {
   const {
-    retime, setWhen, more, setMore, patchRule,
+    named, retime, setWhen, more, setMore, patchRule,
   } = m;
   const when = m.when as Extract<typeof m.when, { kind: "at" }>;
   const rule = m.rule as NonNullable<typeof m.rule>;
@@ -88,13 +88,13 @@ export function MoreRule({ m }: { m: RuleModel }) {
             ))}
           </div>
           {/* A re-time never renames the rows it moves — each keeps its own title. */}
-          {!retime && (
+          {!retime && !named && (
             <input className="search" placeholder="name it — “weekly security sweep”"
               value={when.name ?? ""} onChange={(e) => setWhen({ ...when, name: e.target.value })} />
           )}
         </>
       ) : (
-        <button className="linkish" onClick={() => setMore(true)}>more — lead time, run hours, late runs, a name</button>
+        <button className="linkish" onClick={() => setMore(true)}>{named ? "more: lead time, run hours, late runs" : "more — lead time, run hours, late runs, a name"}</button>
       )}
     </>
   );

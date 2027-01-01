@@ -30,15 +30,9 @@
  * it. Its two expensive readers keep a slower cadence of their own and never
  * throw.
  *
- * **Tokens per second is ABSENT, and that is a decision.** Neither `/api/ps`
- * nor opencode publishes a live throughput figure this host can read. It could
- * be estimated — bytes off the PTY over wall-clock — and the estimate would be
- * wrong in the two directions that matter: the TUI repaints, so screen bytes are
- * not output tokens, and a model thinking silently produces no bytes at all
- * while doing the expensive part. A throughput number nobody can act on is worse
- * than a blank space, and this repo's standing rule is that a reading degrades
- * to absent rather than to a plausible wrong number. When there is a real
- * measurement path it goes here; until then the field does not exist.
+ * **Tokens per second comes from the runner's log** (`localspeed.ts`):
+ * `/api/ps` has none, and bytes off the PTY over wall clock would be wrong both ways. Not
+ * measured, or not provably this model's ⇒ the field is absent.
  *
  * ── Cost of the poll itself ─────────────────────────────────────────────────
  *
@@ -111,6 +105,10 @@ const sessionModels = slot<() => readonly (string | undefined)[]>("localrt.sessi
 export function installSessionModels(fn: () => readonly (string | undefined)[]): void {
   sessionModels.set(fn);
 }
+
+/** Adds each model's speed (`localspeed.ts`). Unset ⇒ `speed` stays absent. */
+const speedReader = slot<(models: LoadedModel[]) => Promise<LoadedModel[]>>("localrt.speed", { boot: true });
+export function installSpeedReader(fn: (models: LoadedModel[]) => Promise<LoadedModel[]>): void { speedReader.set(fn); }
 
 /**
  * Join resident models against live sessions, by the runner's own name for
@@ -198,7 +196,8 @@ export async function sampleLocalRuntime(timeoutMs = 1500): Promise<LocalRuntime
       try {
         const res = await fetch(`${ollamaUrl()}/api/ps`, { signal: AbortSignal.timeout(timeoutMs) });
         if (!res.ok) return { models: [], reachable: false };
-        return { models: withSessionUsage(parsePs(await res.json())), reachable: true };
+        const models = withSessionUsage(parsePs(await res.json()));
+        return { models: await (speedReader.peek()?.(models) ?? models), reachable: true };
       } catch {
         // Silent. A desktop with no local runner is the normal case and must not
         // produce a log line every few seconds, nor a "degraded" chip on a screen

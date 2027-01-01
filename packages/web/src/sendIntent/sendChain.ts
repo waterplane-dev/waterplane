@@ -1,7 +1,6 @@
 /** Which items a chain may hang off, and what a clock may name. Split from `sendIntent.ts` (docs/notes/send-architecture.md); pure, no React. */
 import { nextFireAt, ruleRecurs, type Intent, type WindowResets } from "@waterplane/shared";
 import { type SendTarget, type SendWhen } from "./sendTypes.ts";
-import { SHEET } from "../sheetNames.ts";
 
 // ── Which items a chain may hang off ─────────────────────────────────────────
 
@@ -57,13 +56,13 @@ export const chainOkWords = (onlyIfOk?: boolean): string =>
  *  by looking for the row in the wrong sheet. */
 export const CHAIN_NOTE =
   "The desktop holds this, with no deadline: if it was asleep when that item finished, this still goes in when it wakes. "
-  + `A chain is not a schedule — it has no clock to arm and appears in ${SHEET.activity} as work, not in ${SHEET.automation}.`;
+  + `It starts by itself when that one is done; it has no set time.`;
 
 /** An empty picker, as a SENTENCE. The segment that opens it is never dimmed:
  *  a `title` saying why is invisible on the device this sheet is used from, so
  *  "there is nothing to chain behind" has to be readable on screen. */
 export const CHAIN_EMPTY =
-  "Nothing to wait for — this desktop is holding no work that is running, queued, or finished in the last few hours.";
+  "Nothing to wait for — this desktop has no work that is running, waiting, or finished in the last few hours.";
 
 export function chainCandidates(intents: readonly Intent[], now: number, selfId?: string): Intent[] {
   const rank = (i: Intent): number =>
@@ -159,8 +158,8 @@ export function sequentialMeans(t: SendTarget): { on: string; off: string } | nu
   }
   if (t.kind === "repo") {
     return {
-      off: "start it straight away, alongside anything else queued for this repo",
-      on: "wait for this repo's other queued sessions to finish first",
+      off: "start it straight away, alongside anything else waiting for this repo",
+      on: "wait for this repo's other waiting sessions to finish first",
     };
   }
   return null;

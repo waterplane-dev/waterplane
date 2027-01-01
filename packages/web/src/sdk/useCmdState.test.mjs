@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 
 const { cmdStateOf } = await import("./useCmdState.ts");
 const { compactSaid } = await import("../features/context/logic.ts");
-const { queuedRuns } = await import("../features/schedule/logic.ts");
 const row = (status, text = "/compact", sessionId = "s1") => ({ sessionId, text, status });
 
 test("a command on this phone with the link down is queued, one that went is sent for its moment", () => {
@@ -28,7 +27,3 @@ test("/compact is offered again once the chart shows a compaction newer than the
   assert.equal(compactSaid(null, []), null);
 });
 
-test("a schedule whose run waits in the queue is found by its id, one that gave up is not", () => {
-  const run = (id, status) => ({ mode: "op", op: { t: "schedule.run", id }, status });
-  assert.deepEqual([...queuedRuns([run("a", "queued"), run("b", "failed"), { mode: "op", op: { t: "schedule.save", entry: { id: "c" } }, status: "queued" }])], ["a"]);
-});

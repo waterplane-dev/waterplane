@@ -44,7 +44,7 @@
 import { BRAND } from "@waterplane/shared";
 
 /** Bumped when the script's behaviour changes: the checklist row offers the fix again. */
-export const REACH_GUARD_VERSION = 2;
+export const REACH_GUARD_VERSION = 3;
 
 export interface ReachGuardConfig {
   version: number;
@@ -54,10 +54,8 @@ export interface ReachGuardConfig {
   logFile: string;
   /** The daemon's loopback port, for the data-free poke. */
   port: number;
-  /** The Tailscale CLI, or null when there is none to drive. */
-  tsCli: string | null;
-  /** True when Tailscale is the macOS app (its process is checked for the "gone" state). */
-  tsApp: boolean;
+  /** Where the Tailscale CLI may be; looked up on EVERY run, because Tailscale can move from the app to the daemon after the install. */
+  tsClis: string[];
   /** Where `ollama` may be, first that exists wins. */
   ollama: string[];
   /** Where LM Studio's `lms` may be (`~` is the home dir); first that exists is asked to unload. */
@@ -105,10 +103,11 @@ export const GUARD_POKE_PATH = "/api/host/reach-guard/poke";
 
 const GB = 1024 ** 3;
 
-export function defaultGuardConfig(p: { stateDir: string; logFile: string; port: number; tsCli: string | null; tsApp: boolean; runnersFile?: string | null }): ReachGuardConfig {
+export function defaultGuardConfig(p: { stateDir: string; logFile: string; port: number; tsClis?: string[]; runnersFile?: string | null }): ReachGuardConfig {
   return {
     version: REACH_GUARD_VERSION,
     ...p,
+    tsClis: p.tsClis ?? ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"],
     runnersFile: p.runnersFile ?? null,
     ollama: ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama", "/Applications/Ollama.app/Contents/Resources/ollama"],
     lms: ["~/.lmstudio/bin/lms", "/opt/homebrew/bin/lms", "/usr/local/bin/lms"],
@@ -297,6 +296,8 @@ const CONTROL_TROUBLE = /coordination server|control server|control plane|DERP|h
  * plane or DERP is out of reach); "off" (stopped with the app running: the
  * person's own off, or the guard's own down); "gone" (stopped with the app gone:
  * the old rule's case); "login" (needs a person); null (nothing to say).
+ * 'tsApp' is "some Tailscale program runs", the app or the tailscaled daemon;
+ * null when this desktop has no Tailscale at all.
  */
 export function tsVerdict(r) {
   if (!r.ts) return r.tsApp === false ? "gone" : null;
@@ -327,7 +328,7 @@ export function summary(r) {
   if (r.swap) { o.swapUsedGb = Number(gb(r.swap.used)); o.swapFreeGb = Number(gb(r.swap.free)); }
   if (typeof r.diskFree === "number") o.diskFreeGb = Number(gb(r.diskFree));
   if (r.ts) { o.tailscale = r.ts.backend + (r.ts.online === false ? ", offline" : ""); if (r.ts.health.length) o.tailscaleHealth = r.ts.health[0]; }
-  else if (r.tsApp === false) o.tailscale = "app not running";
+  else if (r.tsApp === false) o.tailscale = "not running";
   if (r.net) { o.internet = r.net.tcp ? "up" : "down"; if (r.net.dns === false) o.dns = "failing"; }
   return o;
 }
@@ -344,6 +345,15 @@ export function decide(prev, r, now, cfg) {
   const state = Object.assign(emptyState(), JSON.parse(JSON.stringify(prev || {})));
   const actions = [], events = [], log = [];
   const sum = summary(r);
+
+  // Up to v2 the guard knew only the Tailscale app: on a desktop that moved to the tailscaled daemon it
+  // opened an outage that never was. The first newer run withdraws it, unwritten.
+  if ((state.guard || 0) < 3 && state.open && state.open.cause === "tailscale" && (state.open.readings || {}).tailscale === "app not running" && tsVerdict(r) === "ok") {
+    log.push("outage withdrawn: an older guard looked for the Tailscale app while the tailscaled daemon was running");
+    state.open = null;
+    actions.push({ kind: "poke" });
+  }
+  state.guard = cfg.version;
 
   // 3 (first): a gap since the last heartbeat is an outage of its own.
   if (state.lastBeat && now - state.lastBeat > cfg.gapMs) {
@@ -426,7 +436,7 @@ export function decide(prev, r, now, cfg) {
 
 /** What an action did, onto the open outage (or nowhere, when none is open). */
 export function noteAction(state, text) {
-  if (state.open) state.open.actions.push(text);
+  if (state.open && !state.open.actions.includes(text)) state.open.actions.push(text); // the log file has every repeat, with its time
 }
 
 // ── plumbing ──────────────────────────────────────────────────────────────
@@ -454,11 +464,17 @@ function dnsOk(name, ms) {
   });
 }
 
+/** The Tailscale CLI on this desktop now, or null. */
+export function tsBin(cfg) {
+  return cfg.tsClis.find((p) => existsSync(p)) || null;
+}
+
 async function readMachine(cfg) {
+  const cli = tsBin(cfg);
   const [sys, ts, app, tcpA, tcpB, dnsR] = await Promise.all([
     run("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level", "kern.memorystatus_level", "vm.swapusage"], 5000),
-    cfg.tsCli && existsSync(cfg.tsCli) ? run(cfg.tsCli, ["status", "--json"], 8000) : Promise.resolve(null),
-    cfg.tsApp ? run("/usr/bin/pgrep", ["-xq", "Tailscale"], 3000) : Promise.resolve(null),
+    cli ? run(cli, ["status", "--json"], 8000) : Promise.resolve(null),
+    cli ? run("/usr/bin/pgrep", ["-xq", "Tailscale|tailscaled"], 3000) : Promise.resolve(null),
     tcpOk("1.1.1.1", 443, 3000),
     tcpOk("8.8.8.8", 443, 3000),
     dnsOk("controlplane.tailscale.com", 3000),
@@ -578,15 +594,15 @@ async function act(cfg, d, now) {
     } else if (a.kind === "poke") {
       d.log.push("host poke: " + (await poke(cfg)));
     } else if (a.kind === "cycle") {
-      const down = await run(cfg.tsCli, ["down"], 15000);
-      const up = down.ok ? await run(cfg.tsCli, ["up"], 30000) : { ok: false };
+      const down = await run(tsBin(cfg), ["down"], 15000);
+      const up = down.ok ? await run(tsBin(cfg), ["up"], 30000) : { ok: false };
       d.state.upPending = !up.ok;
       const said = "tailscale down " + (down.ok ? "ok" : "failed") + ", up " + (up.ok ? "ok" : down.ok ? "failed (retried next run)" : "not run");
       d.log.push(said);
       noteAction(d.state, "Tailscale restarted (" + said + ")");
       d.state.lastAction = { id: "tailscale-" + now, at: now, kind: "tailscale", why: "Tailscale was on but could not reach its control plane while the internet answered", did: said };
     } else if (a.kind === "up") {
-      const up = await run(cfg.tsCli, ["up"], 30000);
+      const up = await run(tsBin(cfg), ["up"], 30000);
       d.state.upPending = !up.ok;
       d.log.push("tailscale up " + (up.ok ? "ok" : "failed"));
       noteAction(d.state, "tailscale up retried (" + (up.ok ? "ok" : "failed") + ")");

@@ -76,6 +76,21 @@ test("same call, same result: key order is not a change; a different call or a p
   assert.equal(st.told, false);
 });
 
+test("the same failing call is told at the earlier mark, the same working call is not", () => {
+  const feed = (err) => {
+    const st = newLoopState();
+    for (let i = 0; i < 5; i++) {
+      feedLoopRow(st, use(`f${i}`, { command: "claude --resume" }));
+      feedLoopRow(st, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: `f${i}`, content: "Exit code 1", is_error: err }] } });
+    }
+    return st;
+  };
+  assert.match(loopReason(loopVerdict(feed(true), 20, 5), 0), /same Bash call 5× in a row, same error each time/);
+  assert.equal(loopVerdict(feed(false), 20, 5), null);
+  assert.equal(loopVerdict(feed(true), 20, 0), null, "0 = no earlier mark");
+  assert.equal(loopVerdict(feed(true), 0, 5), null, "the watch is off");
+});
+
 test("a result whose call was never seen breaks the run (a miss, never an alarm)", () => {
   const st = newLoopState();
   for (let i = 0; i < 5; i++) { feedLoopRow(st, use(`x${i}`, { q: 1 })); feedLoopRow(st, res(`x${i}`, "same")); }

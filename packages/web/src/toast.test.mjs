@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { showToast, toastMs, toastLog, clearToastLog, onToast, dismissToast, dismissToastIf, phoneHalfFirst } from "./toast.ts";
+import { showToast, toastMs, toastLog, clearToastLog, onToast, dismissToast, dismissToastIf, phoneHalfFirst, toastLift, TOAST_GAP } from "./toast.ts";
 
 // ── Where the feed puts this phone's messages ─────────────────────────────
 //
@@ -153,4 +153,23 @@ test("a toast row keeps where it was said, and an explicit target beats it", asy
   assert.equal(cleanGo({ sessionId: 3, junk: 1 }), undefined);
   setToastWhere(null);
   dismissToast();
+});
+
+// ── A toast never lies across a footer's buttons ─────────────────────────
+
+const box = (top, height) => ({ top, height, bottom: top + height });
+
+test("no footer on screen: the usual place", () => {
+  assert.equal(toastLift([], 900), null);
+  assert.equal(toastLift([box(0, 0)], 900), null, "a footer that is not drawn is no footer");
+});
+
+test("a footer lifts the toast clear of its top edge", () => {
+  // The assessment's footer: buttons at 770, a sentence under them, 900 high.
+  assert.equal(toastLift([box(770, 60)], 900), 130 + TOAST_GAP);
+});
+
+test("the higher of two footers wins, a bar in the upper half does not count", () => {
+  assert.equal(toastLift([box(820, 60), box(700, 60)], 900), 200 + TOAST_GAP);
+  assert.equal(toastLift([box(120, 60)], 900), null);
 });

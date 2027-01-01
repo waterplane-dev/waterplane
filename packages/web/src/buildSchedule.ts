@@ -17,7 +17,7 @@ import {
   scheduleActionText, scheduleIdFromOrigin, schedulesForBuild, typedName, unsafeParamIds, unsafeParamsText,
   type BuildConfig, type Intent, type ScheduleEntry,
 } from "@waterplane/shared";
-import { scheduleRuleLabel } from "./backlogFilter/scheduleWords.ts";
+import { scheduleRuleLabel } from "./backlogFilter.ts";
 import { clockBlocker } from "./sendIntent/sendLabels.ts";
 import type { SendWhen } from "./sendIntent/sendTypes.ts";
 
@@ -136,7 +136,7 @@ export function buildScheduleEntry(o: {
 
 /** The receipt after Save. */
 export function buildScheduleToast(offline: boolean, editing: boolean): string {
-  if (offline) return "queued — the schedule is saved when the link is back";
+  if (offline) return "not sent yet — the schedule is saved when the link is back";
   return editing ? "schedule saved — the same rule, re-timed" : "schedule saved";
 }
 
@@ -158,12 +158,3 @@ export function buildRunFromSchedule(i: Intent, intents: readonly Intent[]): { i
   return name ? { id, name } : null;
 }
 
-/** What a build rule's last run came to, in one word — off the RUN's row,
- *  never the rule's `lastResult` (that only says the run was posted). */
-export function lastRunWord(run: Intent): string {
-  if (run.state === "failed" || (run.state === "done" && run.result?.ok === false)) return "failed";
-  if (run.state === "done") return "ok";
-  if (run.state === "canceled") return "cancelled";
-  if (run.state === "starting" || run.state === "running") return "running";
-  return "waiting";
-}

@@ -50,6 +50,13 @@ test("drafts go to their repo's backlog marked and held, then leave the box; the
   assert.ok(!(store.get(LS.composeDrafts) ?? "").includes("half a thought")); assert.ok(!store.get(LS.phoneKept).includes("SECRET"));
 });
 
+test("the send sheet's untouched copy of a box's words is not a second draft to keep", async () => {
+  raw(LS.composeSheets, '{"send.compose":"every monday","other":"typed here"}'); raw(LS.sheetCopies, '{"send.compose":"every monday"}');
+  // Neither has a repo here, so what counts as a draft stays, and each is said.
+  const r = await keepThings(async () => 0);
+  assert.equal(r.still.filter((x) => x.startsWith("A draft stays here")).length, 1, "only the typed one");
+});
+
 test("a waiting prompt is moved to its repo's backlog; one that may be on its way stays, and that is said", async () => {
   const row = (ackId, o = {}) => ({ ackId, sessionId: "s1", cwd: "/r/shop", text: ackId, ts: 1, status: "queued", ...o });
   outboxStore.set([row("a"), row("b")]);
@@ -80,7 +87,7 @@ test("a desktop whose time stamp is ahead has not confirmed anything by that", a
 
 test("the pad is called there only when the desktop was heard to hold it", async () => {
   w.answers = false; raw(LS.pad, '{"notes":[1]}'); sync.noteSynced(LS.pad, 9e15);
-  assert.match((await keepThings(async () => 0)).still.join(), /not confirmed the pad/);
+  assert.match((await keepThings(async () => 0)).still.join(), /not confirmed the old pad notes/);
   desktopHas(LS.pad, '{"notes":[1]}', 1);
   assert.ok(!(await keepThings(async () => 0)).still.join().includes("pad"));
 });

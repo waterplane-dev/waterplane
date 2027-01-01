@@ -21,15 +21,17 @@
  * answers: a refusal there would be a toast on every sheet open, and an empty
  * list is the truth about the demo's desktop.
  */
-import { cleanIntentRow, DEFAULT_ARTIFACT_POLICY, nextFireAt } from "@waterplane/shared";
+import { cleanIntentRow, DEFAULT_ARTIFACT_POLICY, DEFAULT_AUTOPULL, nextFireAt } from "@waterplane/shared";
 import type { ClientMessage, HostMessage, Intent } from "@waterplane/shared";
 import {
-  backlogFrame, createSession, findSession, input, killSession, recordHistory, removeSession, repaint,
+  createSession, findSession, input, killSession, recordHistory, removeSession, repaint,
   replay, sessions, submit, switchMode,
 } from "./desk.ts";
 import { setBudget } from "./budget.ts";
 import { fireBuild, NO_DESKTOP } from "./builds.ts";
+import { demoHaltPreview } from "./halt.ts";
 import { setFollowUp } from "./followup.ts";
+import { backlogFrame, intentsFrame, patchItem, sayBacklog, type Flagged } from "./twins.ts";
 import { addWaiting } from "./waiting.ts";
 import { machineSamples } from "./machine.ts";
 import { inRepos, mint, NOT_A_DEMO_REPO } from "./model.ts";
@@ -98,7 +100,9 @@ function fireItem(c: { desk: Desk; attach(id: string): void }, id: string): void
   const target = it.targetSessionId ? findSession(d.m, it.targetSessionId) : undefined;
   const sid = target?.running ? target.id : createSession(d, { cwd: it.repoDir, title: `backlog · ${it.label ?? it.text.slice(0, 40)}` }).id;
   Object.assign(it, { status: "running", sessionId: sid, startedAt: d.now() });
-  d.broadcast(backlogFrame(d.m));
+  // From here the item says how it goes: its record is made from it again (`twins.ts`).
+  if (!d.m.runs?.includes(id)) d.m.intents = intents(d.m).filter((x) => x.id !== id);
+  sayBacklog(d);
   submit(d, sid, it.text);
 }
 
@@ -130,7 +134,7 @@ export const demoUsage = (at: number): Frame<"usage.status">["usage"] => ({
 
 /** The frames the real host sends unasked on `hello` (routes/system.ts),
  *  minus the ones whose number the scenario does not carry. */
-export function helloFrames(md: DemoModel): HostMessage[] {
+export function helloFrames(md: DemoModel, now: number): HostMessage[] {
   const n = md.numbers ?? {};
   const out: (HostMessage | null)[] = [
     // The skills switch is a host fact; the demo claims it only where the scenario carries the screen's data (`numbers.skills`).
@@ -156,7 +160,7 @@ export function helloFrames(md: DemoModel): HostMessage[] {
     { t: "pull.list", items: md.pulls ?? [] },
     { t: "schedule.list", entries: md.schedules ?? [] },
     { t: "launch.list", launches: md.launches ?? [] },
-    { t: "intent.list", intents: md.intents ?? [] },
+    intentsFrame(md, now),
     { t: "delivery.list", items: md.deliveries ?? [] },
     { t: "settings.all", doc: md.settings ?? {} },
     n.clihealth ? { t: "clihealth", health: n.clihealth.health, rollup: n.clihealth.rollup } : null,
@@ -243,8 +247,10 @@ export const HANDLERS = {
         ...(msg.autoFire != null ? { autoFire: msg.autoFire } : {}),
         ...(msg.resume != null ? { resume: msg.resume } : {}),
         ...(msg.closeWhenDone != null ? { closeWhenDone: msg.closeWhenDone } : {}),
+        // As the desktop does: held words, and words the app rescued, wait for a tap.
+        ...(msg.hold || msg.rescued ? { manual: true } : {}), ...(msg.rescued ? { rescued: msg.rescued } : {}),
       });
-      desk.broadcast(backlogFrame(desk.m));
+      sayBacklog(desk);
       if (msg.fire) fireItem(c, id);
       // *When it's free* to one session: judged and run the way the host's
       // ladder runs it (waiting.ts) — held by a spent budget, a turn, a limit.
@@ -257,7 +263,7 @@ export const HANDLERS = {
     run: (c) => {
       const md = m(c);
       md.backlog = { ...md.backlog, items: bl(md).filter((x) => x.id !== c.msg.id) };
-      c.broadcast(backlogFrame(md));
+      sayBacklog(c.desk);
     },
   },
   "backlog.fire": { tier: "A", run: (c) => { fireItem(c, c.msg.id); } },
@@ -271,12 +277,19 @@ export const HANDLERS = {
       const patch = {
         text: msg.text, label: msg.label, repoDir: msg.repoDir, targetSessionId: msg.targetSessionId,
         autoFire: msg.autoFire, resume: msg.resume, headline: msg.headline, category: msg.category,
-        estimate: msg.estimate === "" ? undefined : msg.estimate, value: msg.value === "" ? undefined : msg.value,
+        estimate: msg.estimate, value: msg.value, headlineBy: msg.headline ? "hand" : undefined,
       };
-      for (const [k, v] of Object.entries(patch)) if (v !== undefined) (it as unknown as Record<string, unknown>)[k] = v;
+      // "" takes a field off, as on the desktop.
+      for (const [k, v] of Object.entries(patch)) if (v !== undefined) (it as unknown as Record<string, unknown>)[k] = v === "" ? undefined : v;
       if (msg.closeWhenDone === null) delete it.closeWhenDone;
       else if (typeof msg.closeWhenDone === "boolean") it.closeWhenDone = msg.closeWhenDone;
-      c.broadcast(backlogFrame(m(c)));
+      if (msg.flagWhenDone !== undefined) (it as Flagged).flagWhenDone = msg.flagWhenDone ?? undefined;
+      const own = intents(m(c)).find((x) => x.id === msg.id);
+      if (own) Object.assign(own, {
+        label: it.label, headline: it.headline, category: it.category, estimate: it.estimate, value: it.value,
+        ...(msg.closeWhenDone !== undefined ? { closeWhenDone: it.closeWhenDone } : {}), ...(msg.flagWhenDone !== undefined ? { flagWhenDone: (it as Flagged).flagWhenDone } : {}),
+      });
+      sayBacklog(c.desk);
     },
   },
 
@@ -295,6 +308,7 @@ export const HANDLERS = {
       const at = list.findIndex((x) => x.id === e.id);
       if (at >= 0) list[at] = row; else list.push(row);
       c.broadcast({ t: "schedule.list", entries: list });
+      c.broadcast(intentsFrame(md, c.now));
       return { ok: true, intentId: e.id };
     },
   },
@@ -304,11 +318,12 @@ export const HANDLERS = {
       const md = m(c);
       md.schedules = (md.schedules ?? []).filter((x) => x.id !== c.msg.id);
       c.broadcast({ t: "schedule.list", entries: md.schedules });
+      c.broadcast(intentsFrame(md, c.now));
     },
   },
 
   // ── intents ───────────────────────────────────────────────────────────
-  "intent.list": { tier: "A", run: (c) => { c.reply({ t: "intent.list", intents: m(c).intents ?? [] }); } },
+  "intent.list": { tier: "A", run: (c) => { c.reply(intentsFrame(m(c), c.now)); } },
   "intent.post": {
     tier: "A",
     run: (c) => {
@@ -321,6 +336,34 @@ export const HANDLERS = {
       if (!existing) list.push(row);
       c.broadcast({ t: "intent.changed", intent: row });
       return { ok: true, intentId: row.id, launchId: row.trigger.kind === "files" ? row.id : undefined };
+    },
+  },
+  // Called off while it waits, refused once it runs, as the host does it. The demo keeps the backlog and the clocks in lists of
+  // their own, so what it says about one of those is a row made for the answer.
+  "intent.cancel": {
+    tier: "A",
+    run: (c) => {
+      const md = m(c), id = c.msg.id;
+      const it = bl(md).find((x) => x.id === id), clock = md.schedules?.find((x) => x.id === id), a = clock?.action;
+      const at = it ?? (a?.kind === "backlog" ? a : a?.kind === "fanout" ? { repoDir: a.dirs[0] ?? "", text: a.text } : null);
+      const row = intents(md).find((x) => x.id === id) ?? (at ? cleanIntentRow({
+        id, cwd: at.repoDir, payload: { kind: "prompt", steps: [at.text] }, target: { kind: "repo" }, trigger: { kind: "idle" },
+        state: it && it.status !== "queued" ? "running" : "queued", createdAt: c.now,
+      }, c.now) : null);
+      if (!row || !["queued", "blocked"].includes(row.state)) { c.reply({ t: "toast", text: "that one has already been settled" }); return; }
+      Object.assign(row, { state: "canceled", settledAt: c.now, result: { at: c.now, ok: false, detail: "called off from the phone" } });
+      if (clock) clock.nextAt = null;
+      c.broadcast({ t: "intent.changed", intent: row });
+    },
+  },
+  // An item's words, place or time.
+  "intent.update": {
+    tier: "A",
+    run: (c) => {
+      const { id, patch, details } = c.msg;
+      if (!patchItem(c.desk, id, patch, details)) return { ok: false, reason: "that one has already started or ended" };
+      if (patch.trigger?.kind === "now") fireItem(c, id);
+      return { ok: true, intentId: id };
     },
   },
   "intent.dismiss": {
@@ -424,7 +467,6 @@ export const HANDLERS = {
   "session.star": STORE,
   // Toggled for real, so the docs can show a flag set, coloured and cleared.
   "session.followup": { tier: "A", run: (c) => setFollowUp(c.desk, c.msg.id, c.msg.on) },
-  "session.pin": STORE,
   "session.background": B,
   "session.closecheck": because("check git for changes that are not committed"),
   "session.search": CONVO,
@@ -471,11 +513,18 @@ export const HANDLERS = {
   "decisions.delete": STORE,
   // The HTTP stall record: nothing to keep in a demo.
   "net.stalls": { tier: "A", run: () => {} },
-  "intent.cancel": RUNS,
   "intent.requeue": RUNS,
   "intent.retarget": RUNS,
-  "intent.run": RUNS,
-  "intent.update": RUNS,
+  // An item of the backlog starts as its own start does; a build, a rule or a session that waits for files has no desktop here to run on.
+  "intent.run": {
+    tier: "A",
+    run: (c) => {
+      const { id } = c.msg;
+      if (!bl(m(c)).some((x) => x.id === id && x.status === "queued")) return { ok: false, reason: RUNS.reason };
+      fireItem(c, id);
+      return { ok: true, intentId: id };
+    },
+  },
   "intent.waive": RUNS,
   "launch.cancel": RUNS,
   "launch.run": RUNS,
@@ -483,6 +532,7 @@ export const HANDLERS = {
   "limit.resume": LIMITS,
   "limit.session": LIMITS,
   "host.halt": because("halt every agent session and hold automatic work until lifted"),
+  "host.haltPreview": { tier: "A", run: (c) => { c.reply({ t: "halt.preview", preview: demoHaltPreview(sessions(m(c)), c.desk.now()) }); } },
   "limit.setAuto": LIMITS,
   "netretry.set": NETRETRY,
   "limit.setMode": LIMITS,
@@ -508,8 +558,23 @@ export const HANDLERS = {
   "plugin.set": PLUGINS,
   "pull.add": STORE,
   "pull.dismiss": STORE,
-  "pull.get": STORE,
-  "pull.save": STORE,
+  // Every demo repo sends its files until a tap says otherwise; the rule lives as long as the demo does.
+  "pull.get": {
+    tier: "A",
+    run: (c) => {
+      if (!inRepos(m(c), c.msg.repoDir)) return;
+      c.reply({ t: "pull.config", repoDir: c.msg.repoDir, config: m(c).pullRules?.[c.msg.repoDir] ?? { ...DEFAULT_AUTOPULL, enabled: true, builds: true, apps: true } });
+    },
+  },
+  "pull.save": {
+    tier: "A",
+    run: (c) => {
+      const { repoDir, config } = c.msg;
+      if (!inRepos(m(c), repoDir)) return;
+      (m(c).pullRules ??= {})[repoDir] = config;
+      c.broadcast({ t: "pull.config", repoDir, config });
+    },
+  },
   "recent.clear": STORE,
   "schedule.run": RUNS,
   "schedule.setEnabled": STORE,

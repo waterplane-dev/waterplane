@@ -465,7 +465,7 @@ export function createHttp(ctx: ServerCtx) {
           usage: ctx.usage.get(), readings: ctx.usageSources.readings(), billing: ctx.billing.status(),
           budget: ctx.budget.get(), periods: ctx.budget.periods(), backends: backendInfos(),
         }),
-        intents: ctx.intents, acks: ctx.acks, backlog: ctx.backlog, fanout: ctx.fanout, decision: (row) => ctx.decisionLog.add(row), containRepoDir: (d) => ctx.containRepoDir(d), onboard: ctx.onboard, slowJobs,
+        intents: ctx.intents, acks: ctx.acks, backlog: ctx.backlog, fanout: ctx.fanout, decision: (row) => ctx.decisionLog.add(row), meter: (e) => ctx.meter.record(e), containRepoDir: (d) => ctx.containRepoDir(d), onboard: ctx.onboard, slowJobs,
         pluginHook: (id, payload) => ctx.plugins.hook(id, payload),
         pluginRoute: (id, method, parts) => ctx.plugins.route(id, method, parts),
         pluginAsset: (id, file) => ctx.plugins.assetFile(id, file),

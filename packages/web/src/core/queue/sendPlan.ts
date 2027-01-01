@@ -103,7 +103,7 @@ export function armLaneRows(list: readonly OutboxEntry[], sessionId: string): { 
 }
 
 export function armLaneToast(parked: number): string {
-  return `sending ${parked} earlier queued message${parked > 1 ? "s" : ""} first`;
+  return `sending ${parked} earlier message${parked > 1 ? "s" : ""} first`;
 }
 
 /**

@@ -31,7 +31,7 @@ export function useLimitCfg(): LimitCfg {
 /**
  * The network-error retry switch (`netretry.config`, host `netretrycfg.ts`):
  * the store lives in the top-level `netRetryCfg.ts`, because a stalled backlog
- * or Activity row draws the same switch and may not import a feature. ONE
+ * or Backlog item draws the same switch and may not import a feature. ONE
  * writer still: `onNetRetryConfig` in `actions.ts`.
  */
 export { netRetryCfg, useNetRetryCfg } from "../../netRetryCfg";

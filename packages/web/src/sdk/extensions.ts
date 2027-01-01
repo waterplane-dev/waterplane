@@ -20,7 +20,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import type { PluginView } from "@waterplane/shared";
 import { core } from "../core/api.ts";
 import { createStore, type Store } from "./store.ts";
-import type { AppsDoorCut } from "./appsDoor.ts";
+import type { AppsDoor, AppsDoorCut } from "./appsDoor.ts";
 import type { FeatureManifest, ImageTextReader } from "./types.ts";
 
 /** What "is it on" reads of a listed plugin — all a cached list keeps (`features/plugins/logic.ts`). */
@@ -65,13 +65,14 @@ export function pickAppsDoor(fs: readonly FeatureManifest[], enabled: (id: strin
 }
 
 /** The door core opens that screen through, bound to the core: `open(cut)`. */
-export interface OpenAppsDoor {
+export interface OpenAppsDoor extends Pick<AppsDoor, "RunLine" | "DownloadsLine"> {
   open(cut: AppsDoorCut): void;
 }
 
 function bindDoor(p: ReturnType<typeof pickAppsDoor>): OpenAppsDoor | null {
   if (!p) return null;
   return {
+    RunLine: p.door.RunLine, DownloadsLine: p.door.DownloadsLine,
     open: (cut) => {
       const c = core();
       try { p.door.open(c, cut); } catch (e) {

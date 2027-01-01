@@ -513,8 +513,8 @@ export class FireSlice {
     row.settledAt = result.at;
     // A one-off that has reached a terminal state is not ARMED any more, and
     // `nextAt` is the only field on the wire that can say so: `intentToSchedule`
-    // derives `enabled` from it and the schedule sheet renders `inWords(nextAt)`
-    // as the row's chip. Left standing, a `once` that missed its grace window
+    // derives `enabled` from it and the phone renders `inWords(nextAt)`
+    // on the item's line. Left standing, a `once` that missed its grace window
     // wore a bright "due now" for ever — the one thing it could not be, a
     // terminal row being exactly what the tick skips — and `isSpentOnce` could
     // not correct it, keying as it does on the null this never became. Recurring

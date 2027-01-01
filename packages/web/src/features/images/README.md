@@ -1,8 +1,8 @@
 # images
 
 Pictures and repo files on the phone: the two hidden pickers, the annotator and every round trip
-through it (the session's compose box, the Send sheet's draft, the pad's editor, a backlog item
-being re-marked), the combine-or-not question, the full-screen viewer, the "new N" strip a turn
+through it (the session's compose box, the Send sheet's draft, a backlog item
+being re-marked, the start page's box, which HOLDS the result until a repo is known), the combine-or-not question, the full-screen viewer, the "new N" strip a turn
 leaves, the gallery, the file tree and the transport-directory sweep. Rules for the components it
 wraps (`ImageAnnotator`, `annNote`/`annClip`/`annKnobs`, `Gallery`): skill `web-files`, imported
 from the flat root. `CollageSheet`, `FilesSheet`, `FileReview`, `SweepSheet`, `ImageSwiper` and
@@ -34,13 +34,13 @@ core's (`core().queue.uploads`) and every park goes through `queueImageUpload`.
 screen it opens — the attached session, or the pending one `launch.openCwd` returns — never the box
 being left) and the
 sheet-draft trio (`loadSheetDraft`/`seedSheetDraft`/`appendSheetDraft`, keyed by `SEND_DRAFT` from
-`sendIntent.ts` and `pad.editor`), `queue.uploads` and `queue.queueImageUpload`, `launch.openCwd`,
+`sendIntent.ts`), `queue.uploads` and `queue.queueImageUpload`, `launch.openCwd`,
 `say`.
 
 **Exports for App and core screens**: App binds `files.*` to `viewImage`, `openArtifact` (a named
 `returnTo` is `files.openFileFrom`, and counts no notification tap), `downloadArtifact`,
 `pickImageFor`, `pickFileFor`, `attachForInbox`, `annotate`, `annotateUrl`, `openSweep`,
-`backlogEditImage` (`editBacklogImage`) and `openBrowseAt` (`browseTo`). Also `RepoFileSheet`
+and `openBrowseAt` (`browseTo`). Also `RepoFileSheet`
 (one file over the git view's diff), `openFileRef`,
 `openGalleryFor`, `openOutboxFor`, `openGalleryForSend`, `openBrowseFor`, `openNewImages`,
 `seedFromRoute` (App calls it in render with its first `parseHash()` — on every render, and a

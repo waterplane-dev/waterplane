@@ -15,7 +15,7 @@
  */
 import {
   addCost, addTotals, type CostBreakdown, type TokenDay, type TokenGroup, type TokenHour, type TokenHourSlot,
-  fmtCount, tokenTotal, type TokenTotals, undatedSince, undatedText, undatedWhy, zeroCost, zeroTotals,
+  fmtCount, tokenTotal, type TokenTotals, type ModelSlice, undatedSince, undatedText, undatedWhy, windowStartHour, zeroCost, zeroTotals,
 } from "@waterplane/shared";
 import { TREND_DAYS } from "./constants.ts";
 import { foldModels, type LiveWindowId, type WindowCut } from "./usageCut.ts";
@@ -65,11 +65,12 @@ export function calendarFrom(n: number, now: number): number {
  * The instants a span covers, `[from, to)`, or null for all time.
  *
  * A live span is its CUT's (`fromHour` is the hour edge the cut actually starts on, stated by
- * `cutSpan`), ending at its reset or now, whichever is first. A calendar span starts at local
+ * `cutSpan`), ending at its reset or now, whichever is first; a past one ends at the hour the next
+ * one starts on, the edge its totals were folded to. A calendar span starts at local
  * midnight and runs to now. A live span with no cut has no instants — the caller falls back.
  */
 export function spanRange(sel: SpanSel, cut: WindowCut | null, now: number): { from: number; to: number } | null {
-  if (isLiveSpan(sel.id)) return cut ? { from: cut.fromHour, to: Math.min(cut.resetAt, now) } : null;
+  if (isLiveSpan(sel.id)) return cut ? { from: cut.fromHour, to: cut.back ? windowStartHour(cut.resetAt) : Math.min(cut.resetAt, now) } : null;
   const n = spanDayCount(sel.id);
   return n ? { from: calendarFrom(n, now), to: now } : null;
 }
@@ -85,6 +86,30 @@ export function spanDays(days: readonly TokenDay[], range: { from: number; to: n
   const lo = dayKeyOf(range.from);
   const hi = dayKeyOf(Math.max(range.from, range.to - 1));
   return days.filter((d) => d.day >= lo && d.day <= hi);
+}
+
+/**
+ * A limit window's day rows cut at its hours, so the days add up to the window's own total: a day the window opens or
+ * closes inside keeps only the hours in it, and goes when it has none. `hours` are the span's (`spanHours`) and must
+ * cover all of it. Launches are kept by the day and not by the hour, so a cut day carries none (`agents` absent).
+ */
+export function cutEdgeDays(days: readonly TokenDay[], hours: readonly TokenHour[], range: { from: number; to: number }): TokenDay[] {
+  const next = (day: string) => { const [y, m, d] = day.split("-").map(Number); return new Date(y!, m! - 1, d! + 1).getTime(); };
+  return days.flatMap((d) => {
+    if (dayKeyOf(range.from - 1) !== d.day && next(d.day) <= range.to) return [d];
+    const inIt = hours.filter((h) => h.hour.slice(0, 10) === d.day);
+    if (!inIt.length) return [];
+    const models = new Map<string, ModelSlice>();
+    for (const m of inIt.flatMap((h) => h.byModel ?? [])) {
+      const s = models.get(m.model) ?? models.set(m.model, { model: m.model, totals: zeroTotals(), cost: zeroCost() }).get(m.model)!;
+      addTotals(s.totals, m.totals);
+      addCost(s.cost, m.cost);
+    }
+    return [{
+      day: d.day, ...inIt.reduce<TokenTotals>((a, h) => addTotals(a, h), zeroTotals()), cost: inIt.reduce<CostBreakdown>((a, h) => addCost(a, h.cost), zeroCost()),
+      ...(inIt.some((h) => h.byModel) ? { byModel: [...models.values()] } : {}),
+    }];
+  });
 }
 
 /** The hour rows inside `[from, to)`, by each bucket's own top-of-hour. */

@@ -158,7 +158,7 @@ export function openNotif(n: NotificationItem): void {
       // the wrong repo's list is worse than the unscoped one.
       const dir = backlogRepoFor(n.title, c.world.visibleRepos);
       if (dir) c.nav.openBacklogCut(dir);
-      else c.nav.open("backlog");
+      else c.nav.open("waiting");
       return;
     }
     case "repohealth": {

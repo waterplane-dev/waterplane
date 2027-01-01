@@ -642,6 +642,14 @@ export interface AutoPullConfig {
    *  the same build queued over an afternoon is 115 MB of a roaming link spent
    *  on four files nobody wants. Default on. */
   supersede: boolean;
+  /**
+   * Fetch this repo's Android apps (`*.apk`, newest of each) whatever the rest of the rule says:
+   * `enabled` off, a pattern that leaves them out, a size cap. It is the repo's half of an app's
+   * "updates by itself", kept apart from the switch for files so that turning one off never stops
+   * the other. False: an APK is a file like any other. ABSENT in what a host answers = a host from
+   * before this field, which would drop it (`web/pullRules.ts` `withApps` then uses the old switch).
+   */
+  apps?: boolean;
 }
 
 export const DEFAULT_AUTOPULL: AutoPullConfig = {

@@ -65,7 +65,7 @@ export function WeekBurnSheet() {
 
   const body = () => {
     if (!st || !d) return <Empty res={res} empty={!st} thing="the week-end burn" />;
-    const stale = <><Empty res={res} empty={false} thing="the week-end burn" noun="plan" />{res.inflight && <Loader2 size={13} className="spin" aria-label="refreshing" />}{gate.note}</>;
+    const stale = <><Empty res={res} empty={false} thing="the week-end burn" noun="plan" />{res.inflight && res.state === "fresh" && <Loader2 size={13} className="spin" aria-label="refreshing" />}{gate.note}</>;
     if (!st.available) {
       return <Unavailable cants={[{ label: "the week-end burn", reason: st.unavailableText ?? "Not available on this desktop." }]} />;
     }

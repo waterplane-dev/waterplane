@@ -35,7 +35,6 @@
 /packages/web/src/features/weekburn/ @johanneshoh
 /packages/web/src/features/questions/ @johanneshoh
 /packages/web/src/features/search/ @johanneshoh
-/packages/web/src/features/history/ @johanneshoh
 /packages/web/src/features/scrollback/ @johanneshoh
 /packages/web/src/features/tools/ @johanneshoh
 /packages/web/src/features/context/ @johanneshoh
@@ -44,15 +43,14 @@
 /packages/web/src/features/toolbarCfg/ @johanneshoh
 /packages/web/src/features/schedule/ @johanneshoh
 /packages/web/src/features/backlog/ @johanneshoh
-/packages/web/src/features/activity/ @johanneshoh
-/packages/web/src/features/queue/ @johanneshoh
+/packages/web/src/features/waiting/ @johanneshoh
+/packages/web/src/features/waiting/ @johanneshoh
 /packages/web/src/features/setup/ @johanneshoh
 /packages/web/src/features/setupCheck/ @johanneshoh
 /packages/web/src/features/askRules/ @johanneshoh
 /packages/web/src/features/appLock/ @johanneshoh
 /packages/web/src/features/hostTools/ @johanneshoh
 /packages/web/src/features/hosts/ @johanneshoh
-/packages/web/src/features/pad/ @johanneshoh
 /packages/web/src/features/images/ @johanneshoh
 /packages/web/src/features/share/ @johanneshoh
 /packages/web/src/features/shells/ @johanneshoh
@@ -66,6 +64,7 @@
 /packages/web/src/features/skills/ @johanneshoh
 /packages/web/src/features/slowjobs/ @johanneshoh
 /packages/web/src/features/starAsk/ @johanneshoh
+/packages/web/src/features/padleft/ @johanneshoh
 /packages/web/src/features/whatsnew/ @johanneshoh
 /packages/web/src/features/workspaces/ @johanneshoh
 

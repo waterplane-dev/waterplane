@@ -259,7 +259,7 @@ export function requeueFailed(
     return { ok: false, reason: "it is already running" };
   }
   if (row.state === "queued" || row.state === "blocked") return { ok: false, reason: "it is already waiting its turn" };
-  if (row.state === "done") return { ok: false, reason: "it already ran — a done item is re-fired, not put back in the queue" };
+  if (row.state === "done") return { ok: false, reason: "it already ran — a done item is run again, not put back in line" };
   if (row.state === "canceled") return { ok: false, reason: "it was called off — post it again if you still want it" };
   if (core.pending().length >= PENDING_MAX) {
     // The same sentence `post()` refuses with, because it is the same ceiling
@@ -322,7 +322,7 @@ export function requeueFailed(
  */
 function wouldNotRun(core: IntentCore, probe: Intent): string | null {
   if (probe.archived) {
-    return "it is set aside — bring it back first, or it would sit in the queue as a row the ladder never looks at";
+    return "it is set aside — bring it back first, or nothing would ever start it";
   }
   if (probe.target.kind === "repos" && !core.lastKnownDirs()) return null;
   const sessions = core.deps.sessions();
@@ -377,7 +377,7 @@ export function dismiss(core: IntentCore, id: string): boolean {
   return true;
 }
 
-/** Delete a row outright — the schedule sheet's "remove", and the ONLY way a
+/** Delete a row outright — the phone's "remove" on a schedule, and the ONLY way a
  *  row leaves this store other than compaction. It is archived first: an
  *  explicit delete is a user's decision, but the words were still theirs. */
 export function remove(core: IntentCore, id: string): boolean {
@@ -420,7 +420,7 @@ export async function runNow(core: IntentCore, id: string): Promise<{ ok: boolea
     // ── A FAILED row is put back before it is fired ────────────────────────
     //
     // This branch used to refuse it — `it is already failed` — while
-    // `ActivitySheet` offered *run it now* on exactly those rows, which is the
+    // the phone offered *run it now* on exactly those rows, which is the
     // whole of the bug: the phone showed the verb, the host answered that the
     // row was in the state the verb exists for. A person tapping fire on a
     // failed item means "do this again", and the row is the account of that

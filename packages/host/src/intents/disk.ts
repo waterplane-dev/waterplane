@@ -175,16 +175,16 @@ export class DiskSlice {
     if (!p) return null;
     if (p.kind === "corrupt") {
       return {
-        title: "Scheduled work could not be read",
-        body: `${this.path} was unreadable at start-up (${p.error}), so the backlog and schedules start empty. ` +
+        title: "The backlog could not be read",
+        body: `${this.path} was unreadable at start-up (${p.error}), so it starts empty, repeating ones included. ` +
           (p.movedTo ? `The damaged file is kept as ${p.movedTo}; nothing has overwritten it.` : "It could not be moved aside; it is left where it was."),
         tag: "intents-corrupt",
       };
     }
     return {
-      title: "Scheduled work is read-only",
+      title: "The backlog is read-only",
       body: `${this.path} was written by a newer version of this host (schema ${p.schema}; this one knows ${STORE_SCHEMA}). ` +
-        "Its rows are shown as far as this version understands them, but nothing is saved and nothing fires, so the file is never downgraded. Update the host to run them.",
+        "Its items are shown as far as this version understands them, but nothing is saved and nothing starts, so the file is never downgraded. Update the host to run them.",
       tag: "intents-newer",
     };
   }
@@ -473,13 +473,13 @@ export class DiskSlice {
    *
    * Never evicted: `queued`, `blocked`, `starting`, `running`, and every
    * recurring `at` rule (standing policy). May leave: `done`, `canceled`, and
-   * `failed` only once it has been dismissed — "a terminal state the user has
-   * seen", made mechanical. What leaves is APPENDED to the archive first, which
+   * `failed` only once it has been put away (`archived`, or `dismissedAt` from an
+   * older phone) — "a terminal state the user has seen", made mechanical. What leaves is APPENDED to the archive first, which
    * is what keeps "where did my words go" answerable.
    */
   private compact(serialized: string): boolean {
     const evictable = (i: Intent): boolean =>
-      !isRecurring(i) && (i.state === "done" || i.state === "canceled" || (i.state === "failed" && !!i.dismissedAt));
+      !isRecurring(i) && (i.state === "done" || i.state === "canceled" || (i.state === "failed" && (!!i.dismissedAt || !!i.archived)));
     const settled = this.core.rows().filter(evictable).sort((a, b) => (a.settledAt ?? a.createdAt) - (b.settledAt ?? b.createdAt));
     let over = Math.max(0, settled.length - SETTLED_KEEP);
     if (Buffer.byteLength(serialized) > FILE_MAX_BYTES) over = Math.max(over, Math.ceil(settled.length / 2));

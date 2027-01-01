@@ -1,13 +1,12 @@
 /** The readouts under the filters: the week stepper, the composition strip, the six tiles and the live window's four. */
-import { dayText } from "@waterplane/sdk";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  cacheHitPct, type CostBreakdown, dayToMs, fmtCount, fmtExact, fmtUsd, perTurn, type TokenStatsDoc,
-  tokenTotal,
-} from "@waterplane/shared";
+  cacheHitPct, type CostBreakdown, dayToMs, fmtCount, fmtExact, fmtUsd, type TokenStatsDoc,
+  tokenTotal, chartDayText } from "@waterplane/shared";
 import { type WindowCut } from "./usageCut.ts";
-import { KindBar, shiftWeek, until, type WeekDay, weekDelta, weekLabel, weekStart, Button } from "@waterplane/kit";
-import { shareNote, spanDays, spanWord, whenShort } from "./when.ts";
+import { KindBar, shiftWeek, type WeekDay, weekDelta, weekLabel, weekStart, Button } from "@waterplane/kit";
+import { carriedNote } from "./turnWords.ts";
+import { shareNote, spanDays } from "./when.ts";
 
 /**
  * Stepping through calendar weeks, and what the week being looked at came to.
@@ -121,11 +120,10 @@ export function Composition({ totals, cost, money }: {
     : <KindBar bag={bag} whole={tokenTotal(totals)} />;
 }
 
-/** The KPI row. Each tile is a number plus what it is — never a number alone. */
+/** The KPI row. Each tile is a number plus what it is — never a number alone. What the bar above says of a kind (the output) is not said again here. */
 export function Tiles({ doc, money = false }: { doc: TokenStatsDoc; money?: boolean }) {
   const t = doc.totals;
   const hit = cacheHitPct(t);
-  const per = perTurn(t);
   const busiest = [...doc.days].sort((a, b) => tokenTotal(b) - tokenTotal(a))[0];
   const subPct = tokenTotal(t) > 0 ? (tokenTotal(doc.subagents) / tokenTotal(t)) * 100 : 0;
   const dearest = [...doc.days].sort((a, b) => b.cost.total - a.cost.total)[0];
@@ -140,22 +138,20 @@ export function Tiles({ doc, money = false }: { doc: TokenStatsDoc; money?: bool
     { label: "Per active day", value: fmtUsd(perDay), note: `over ${doc.days.length} days` },
     ...(dearest ? [{
       label: "Dearest day", value: fmtUsd(dearest.cost.total),
-      note: dayText(dayToMs(dearest.day)),
+      note: chartDayText(dayToMs(dearest.day)),
     }] : []),
     { label: "Subagents", value: fmtUsd(doc.subagentCost.total), note: `${Math.round((doc.subagentCost.total / Math.max(1e-9, doc.cost.total)) * 100)}% of the spend` },
-    { label: "Output", value: fmtUsd(doc.cost.output), note: `${Math.round((doc.cost.output / Math.max(1e-9, doc.cost.total)) * 100)}% of the spend, 0.2% of the tokens` },
     { label: "Cache", value: fmtUsd(doc.cost.cacheRead + doc.cost.cacheWrite), note: `${Math.round(((doc.cost.cacheRead + doc.cost.cacheWrite) / Math.max(1e-9, doc.cost.total)) * 100)}% of the spend` },
   ];
   const tiles: { label: string; value: string; note?: string; title?: string }[] = [
-    { label: "Turns", value: fmtCount(t.turns), note: `${fmtCount(per ?? 0)} per turn`, title: `${fmtExact(t.turns)} assistant turns` },
+    { label: "Turns", value: fmtCount(t.turns), note: carriedNote(t), title: `${fmtExact(t.turns)} assistant turns` },
     { label: "Active days", value: String(doc.days.length), note: doc.days.length ? `of ${spanDays(doc)} since the first` : undefined },
     { label: "Served from cache", value: hit == null ? "—" : `${hit.toFixed(1)}%`, note: "of everything sent in" },
     { label: "Subagents", value: fmtCount(tokenTotal(doc.subagents)), note: `${subPct.toFixed(0)}% of the total` },
     ...(busiest ? [{
       label: "Busiest day", value: fmtCount(tokenTotal(busiest)),
-      note: dayText(dayToMs(busiest.day)),
+      note: chartDayText(dayToMs(busiest.day)),
     }] : []),
-    { label: "Output", value: fmtCount(t.output), note: "what the model wrote" },
   ];
   return (
     <div className="ts-tiles">
@@ -187,33 +183,16 @@ export function Tiles({ doc, money = false }: { doc: TokenStatsDoc; money?: bool
 export function WindowTiles({ cut, money = false }: { cut: WindowCut; money?: boolean }) {
   const t = cut.totals;
   const hit = cacheHitPct(t);
-  const per = perTurn(t);
-  const tok = tokenTotal(t);
-  const left = Math.max(0, cut.resetAt - Date.now());
   const costPerTurn = t.turns ? cut.cost.total / t.turns : 0;
   const tiles = money
     ? [
       { label: "Per turn", value: fmtUsd(costPerTurn), note: `over ${fmtCount(t.turns)} turns` },
-      { label: "Output", value: fmtUsd(cut.cost.output), note: shareNote(cut.cost.output, cut.cost.total) },
       { label: "Cache", value: fmtUsd(cut.cost.cacheRead + cut.cost.cacheWrite), note: shareNote(cut.cost.cacheRead + cut.cost.cacheWrite, cut.cost.total) },
-      // A window that has CLOSED does not reset in anything — it ran, and when
-      // it ran is the fact a reader stepping back through them needs. Two
-      // different claims, so two different tiles rather than one tile with a
-      // clock that quietly counts a past instant down to "any moment".
-      cut.back > 0
-        ? { label: "Ran until", value: whenShort(cut.resetAt), note: `${cut.back} window${cut.back === 1 ? "" : "s"} ago` }
-        : { label: "Resets in", value: until(cut.resetAt), note: left > 0 ? "on this window" : "any moment" },
+      // When it ran or resets is said by the caption, the stepper and the limit bar: never a fourth time here.
     ]
     : [
-      { label: "Turns", value: fmtCount(t.turns), note: `${fmtCount(per ?? 0)} per turn`, title: `${fmtExact(t.turns)} assistant turns` },
+      { label: "Turns", value: fmtCount(t.turns), note: carriedNote(t), title: `${fmtExact(t.turns)} assistant turns` },
       { label: "Served from cache", value: hit == null ? "—" : `${hit.toFixed(1)}%`, note: "of everything sent in" },
-      // Only where this side HAS the buckets. A window folded by the host
-      // arrives with its totals and no hours, and "0 hours counted" under a
-      // window with tokens in it is the readout contradicting itself.
-      cut.hours
-        ? { label: "Hours counted", value: String(cut.hours.length), note: "buckets with a turn in them" }
-        : { label: "Ran", value: whenShort(cut.openedAt), note: `for ${spanWord(cut.resetAt - cut.openedAt)}` },
-      { label: "Output", value: fmtCount(t.output), note: tok ? shareNote(t.output, tok) : "what the model wrote" },
     ];
   return (
     <div className="ts-tiles">
@@ -243,25 +222,22 @@ export function DaysTiles({ days, totals, cost, calendarDays, money = false }: {
 }) {
   const t = totals;
   const hit = cacheHitPct(t);
-  const per = perTurn(t);
   const busiest = [...days].sort((a, b) => tokenTotal(b) - tokenTotal(a))[0];
   const dearest = [...days].sort((a, b) => b.cost.total - a.cost.total)[0];
-  const date = (day: string) => dayText(dayToMs(day));
+  const date = (day: string) => chartDayText(dayToMs(day));
   const tiles: { label: string; value: string; note?: string; title?: string }[] = money
     ? [
       { label: "Per turn", value: fmtUsd(t.turns ? cost.total / t.turns : 0), note: `over ${fmtCount(t.turns)} turns` },
       { label: "Per active day", value: fmtUsd(days.length ? cost.total / days.length : 0), note: `over ${days.length} days` },
       ...(dearest ? [{ label: "Dearest day", value: fmtUsd(dearest.cost.total), note: date(dearest.day) }] : []),
-      { label: "Output", value: fmtUsd(cost.output), note: shareNote(cost.output, cost.total) },
       { label: "Cache", value: fmtUsd(cost.cacheRead + cost.cacheWrite), note: shareNote(cost.cacheRead + cost.cacheWrite, cost.total) },
     ]
     : [
-      { label: "Turns", value: fmtCount(t.turns), note: `${fmtCount(per ?? 0)} per turn`, title: `${fmtExact(t.turns)} assistant turns` },
+      { label: "Turns", value: fmtCount(t.turns), note: carriedNote(t), title: `${fmtExact(t.turns)} assistant turns` },
       { label: "Active days", value: String(days.length), note: `of ${calendarDays}` },
       { label: "Served from cache", value: hit == null ? "—" : `${hit.toFixed(1)}%`, note: "of everything sent in" },
       ...(busiest ? [{ label: "Busiest day", value: fmtCount(tokenTotal(busiest)), note: date(busiest.day) }] : []),
-      { label: "Output", value: fmtCount(t.output), note: "what the model wrote" },
-    ];
+      ];
   return (
     <div className="ts-tiles">
       {tiles.map((x) => (

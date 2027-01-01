@@ -33,13 +33,13 @@ export const FILES = {
 
 /** Bytes of what is in `public/demo/media/<repoId>/` — a test pins these to the files. */
 export const MEDIA_SIZES = {
-  [FILES.empty]: 4324,
-  [FILES.picker]: 6080,
-  [FILES.grouped]: 6142,
-  [FILES.sorted]: 31628,
+  [FILES.empty]: 55703,
+  [FILES.picker]: 72398,
+  [FILES.grouped]: 103691,
+  [FILES.sorted]: 105821,
   [FILES.html]: 852,
   [FILES.md]: 430,
-  [FILES.ridge]: 4174,
+  [FILES.ridge]: 81475,
   [FILES.sketch]: 2169,
 } as const;
 

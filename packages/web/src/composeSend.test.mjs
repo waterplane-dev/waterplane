@@ -14,7 +14,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   composeMenu, composeWhere, composeAimNote, sendButtonTitle, sendModeLabel, sendModeTitle,
-  sendModeToast, sendWhereLabel, whereGoneToast, AIM_HERE_LABEL, PAD_EMPTY_TOAST, PAD_KEPT_TOAST,
+  sendModeToast, sendWhereLabel, whereGoneToast, AIM_HERE_LABEL,
   WHERE_LEAD, WHERE_UNPICKED_TOAST, MORE_WAYS_LABEL, OPEN_WAITING_LABEL, newWhenFreeReceipt, backlogAddReceipt,
 } from "./composeSend.ts";
 
@@ -43,7 +43,7 @@ test("`now` says nothing — the composer emptying is the receipt", () => {
 test("`when free` names the desktop, and says what a dead link changes", () => {
   assert.equal(
     sendModeToast("idle", { online: true, holder: "desktop" }),
-    "Queued. Runs when this session is free.");
+    "It starts by itself when this session is free.");
   assert.match(sendModeToast("idle", { online: false, holder: "desktop" }), /link is back/);
 });
 
@@ -51,17 +51,17 @@ test("the one send the desktop cannot hold is worded as the phone's", () => {
   // A prompt chained behind a session that does not exist yet: there is no
   // session id for a pinned item to name, so the create's own lane is the queue.
   const t = sendModeToast("idle", { online: true, holder: "phone" });
-  assert.equal(t, "queued — it runs in this session when it opens");
+  assert.equal(t, "kept — it runs in this session when it opens");
   assert.doesNotMatch(t, /desktop/, "the desktop is not holding this one — do not claim it is");
 });
 
-test("the menu is the glossary's five ways to send, then the pad (journey spec T9)", () => {
+test("the menu is the glossary's five ways to send (journey spec T9)", () => {
   const m = composeMenu();
   assert.deepEqual(m.map((e) => e.label),
-    ["Send now", "Send when free", "Send at a time...", "Add to backlog", "Start a new session when free", "Keep on the pad"]);
-  assert.deepEqual(m.map((e) => e.mode), ["now", "idle", null, null, null, null]);
+    ["Send now", "Send when free", "Send at a time...", "Add to backlog", "Start a new session when free"]);
+  assert.deepEqual(m.map((e) => e.mode), ["now", "idle", null, null, null]);
   // The rows a caller switches on by key: none of them sends to the aimed session.
-  assert.deepEqual(m.filter((e) => e.mode === null).map((e) => e.key), ["at", "backlog", "newIdle", "pad"]);
+  assert.deepEqual(m.filter((e) => e.mode === null).map((e) => e.key), ["at", "backlog", "newIdle"]);
   // Retired words (glossary row 9): no "later", no bare "now", no "elsewhere".
   for (const e of m) assert.doesNotMatch(e.label, /\blater\b|^now$|elsewhere|when it's free/i, e.label);
   assert.equal(MORE_WAYS_LABEL, "More ways to send");
@@ -78,33 +78,7 @@ test("the receipts say where the words went and what became of the empty session
   assert.match(newWhenFreeReceipt({ repo: "r", offline: true, closed: "kept" }), /link is back/);
   assert.match(backlogAddReceipt({ repo: "r", offline: false }), /^Added to the backlog of r\. Nothing runs it/);
   assert.match(backlogAddReceipt({ repo: "r", offline: true }), /link is back/);
-  assert.equal(OPEN_WAITING_LABEL, "Open Waiting work");
-});
-
-/**
- * **The pad row is the one answer here that nothing fires.**
- *
- * That is the whole reason it exists: `now`, `when it's free` and every WHEN in
- * the send sheet end in something that runs itself, and an idea to reconsider
- * or a bug to check by hand once more is not work anybody has decided to do
- * yet. If this row's words ever start promising a backlog, a queue or a
- * trigger, the promise is wrong — so they are pinned NEGATIVELY as well.
- */
-test("the pad row promises that nothing runs it", () => {
-  const pad = composeMenu().find((e) => e.key === "pad");
-  assert.equal(pad.icon, "pad", "not the send icon — this row sends nothing");
-  assert.match(pad.title, /nothing runs them/);
-  assert.match(pad.title, /no backlog/);
-  assert.match(PAD_KEPT_TOAST, /nothing runs it/);
-  // Where the words went. The pad has no strip on the compose screen, so a
-  // note that lands silently is a note nobody finds again.
-  assert.match(PAD_KEPT_TOAST, /open the pad/);
-  for (const s of [pad.label, PAD_KEPT_TOAST]) {
-    assert.doesNotMatch(s, /\bqueued\b|\bscheduled\b|\bwill run\b/i,
-      "a pad note is never queued, scheduled or run — do not word it as if it were");
-  }
-  // An empty box is answered in words, never by a dimmed row.
-  assert.match(PAD_EMPTY_TOAST, /nothing in the box/);
+  assert.equal(OPEN_WAITING_LABEL, "Open the backlog");
 });
 
 /**
@@ -141,7 +115,6 @@ test("every menu row carries a title that says something its label does not", ()
   assert.match(by.idle.title, /desktop/, "the holder is the whole difference between the two modes");
   assert.match(by.at.title, /clock time/, "the errand names the WHEN the two modes cannot reach");
   assert.match(by.newIdle.title, /empty session on screen is closed/, "the close is said before the tap");
-  assert.match(by.pad.title, /decide later/, "the pad row's fact is that the decision is postponed, not made");
   for (const e of composeMenu()) {
     assert.notEqual(e.title.trim().toLowerCase(), e.label.trim().toLowerCase(),
       `${e.key}: a title repeating its own label has told nobody anything`);

@@ -5,23 +5,19 @@
  * - `TopConvos` — the dearest conversations, agents folded in, each with the
  *   door the context sheet already has: *explain the cost*, which starts a new
  *   session that reads that one log and proposes fixes without making any.
- * - `ScopeCard` — the box a filter lives in. The chip row is the card's HEAD
- *   and everything it changes is inside the border, so which data a filter
- *   moves is read off the edge of the box rather than off the order of the
- *   screen. Every section inside repeats the scope in its own heading
- *   (`ScopeTag`), so a chart scrolled to in the middle still says what it shows.
+ * - `ScopeCard` — a named group of charts. Which span they show is in each chart's own
+ *   headline and in the group's caption.
  */
-import { dayText } from "@waterplane/sdk";
 import { useState, type ReactNode } from "react";
 import { SearchCheck, BarChart3 } from "lucide-react";
 import { firstRequestWords } from "./headline.ts";
 import { firstBarPcts, FIRST_BAR_CAPTION } from "./firstBars.ts";
-import { agentModelInsight, fmtCount, fmtUsd, tokenTotal, type TokenConvo } from "@waterplane/shared";
+import { agentModelInsight, fmtCount, fmtUsd, tokenTotal, type TokenConvo, chartDayText } from "@waterplane/shared";
 import { Button } from "@waterplane/kit";
 
 function when(ms: number | null): string {
   if (ms == null) return "";
-  return dayText(ms);
+  return chartDayText(ms);
 }
 
 /** A conversation's span as a date or a date range. */
@@ -83,7 +79,7 @@ export function TopConvos({ rows, total, pts, nameOf, onExplain, isLive, canOpen
             </div>
             <div className="ts-convo-facts">
               {c.label} · {span(c)} · {fmtCount(tokenTotal(c.totals))} tokens
-              {c.agents > 0 && <> · {c.agents} subagents ({agentShare}% of it)</>}
+              {c.agents > 0 && <> · {c.agents} {c.agents === 1 ? "subagent" : "subagents"} ({agentShare}% of it)</>}
               {c.coldUsd ? <> · {fmtUsd(c.coldUsd)} re-caching after breaks</> : null}
               {p ? <> · {p}</> : null}
             </div>
@@ -120,11 +116,11 @@ export function TopConvos({ rows, total, pts, nameOf, onExplain, isLive, canOpen
   );
 }
 
-/** A filter-scoped region: the chip row is the head, the content is inside. */
+/** A group of charts with its name over them: a hairline and a small heading, no frame, so the charts stand on the page itself. */
 export function ScopeCard({ title, chips, caption, children }: {
   title: string;
   chips: ReactNode;
-  /** What the chips currently select, in words — "last 30 days, Aug 28 – Sep 26". */
+  /** What span the group is about, in words: "last 30 days, Aug 28 to Sep 26". */
   caption?: ReactNode;
   children: ReactNode;
 }) {
@@ -132,7 +128,7 @@ export function ScopeCard({ title, chips, caption, children }: {
     <section className="ts-scope">
       <div className="ts-scope-head">
         <div className="ts-scope-title">{title}</div>
-        <div className="ts-scope-chips">{chips}</div>
+        {chips && <div className="ts-scope-chips">{chips}</div>}
         {caption && <div className="ts-scope-caption">{caption}</div>}
       </div>
       <div className="ts-scope-body">{children}</div>
@@ -140,7 +136,7 @@ export function ScopeCard({ title, chips, caption, children }: {
   );
 }
 
-/** The scope a section inside a `ScopeCard` is showing, repeated in its head. */
+/** The span a contributed tab's section is showing, in its head. */
 export function ScopeTag({ children, muted = false }: { children: ReactNode; muted?: boolean }) {
   return <span className={`ts-scope-tag${muted ? " ts-scope-tag-muted" : ""}`}>{children}</span>;
 }

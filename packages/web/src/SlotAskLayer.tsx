@@ -42,7 +42,7 @@ export function SlotAskLayer() {
           onClick={() => {
             track("action:slotask.check");
             closeSlotAsk();
-            if (!openSlotCheck(ask.check)) showToast("the check could not be opened from here — the backlog's check these verb does the same");
+            if (!openSlotCheck(ask.check, ask.id)) showToast("the check could not be opened from here — the backlog's check these verb does the same");
           }}>
           {SLOT_ASK_CHECK}
         </Button>

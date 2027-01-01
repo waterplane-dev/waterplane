@@ -100,8 +100,8 @@ export interface AssessSheetProps {
    * writing. Nothing is run, and the ticks are kept (see the header).
    */
   onOpenPlan?: (planPath: string) => void;
-  /** Show one item where its words actually live (its Activity row, its pad
-   *  note). Optional; the "open" button appears only when it is given. */
+  /** Show one item where its words actually live (its Backlog item).
+   *  Optional; the "open" button appears only when it is given. */
   onOpenItem?: (item: AssessItem) => void;
   /**
    * **This repo's LIVE backlog rows** — the only live state this sheet reads,

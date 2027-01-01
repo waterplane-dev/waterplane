@@ -9,8 +9,9 @@
  * `slotMates` / `slotsOf` and the ids a check sends are the SAME ids the number
  * was counted from — never a second walk of the list.
  *
- * Nothing here applies anything. The ask opens a sheet; the sheet produces a
- * proposal; a conflict is words with no apply choice at all; a split is applied
+ * Nothing here applies anything. The ask opens the page of the items that start
+ * together (`features/backlog/TogetherSheet.tsx`), where a check is one tap more;
+ * the check produces a proposal; a conflict is words with no apply choice at all; a split is applied
  * only when ticked and only by the host.
  *
  * Pure and node-tested (`slotCheck.test.mjs`); the ask's store and its
@@ -80,12 +81,6 @@ export const SLOT_ASK_ON_LABEL = "ask after a timed send";
 export function slotAskOffToast(repoName: string): string {
   return `won't ask in ${repoName} again — “${SLOT_ASK_ON_LABEL}” in its backlog brings it back`;
 }
-export function slotAskOnToast(repoName: string): string {
-  return `will ask again in ${repoName} when a timed send lands beside others`;
-}
-export const SLOT_ASK_ON_TITLE =
-  "after you post a timed row here that runs together with others, offer to check them as a group";
-
 /**
  * A timed send this phone made, waiting for the host's list to hold it.
  * `was` is the row's clock as the list showed it at the tap (null for a new
@@ -128,13 +123,9 @@ function slotWhere(c: Pick<SlotCheck, "kind" | "at" | "period">): string {
   return c.kind === "reset" ? `at the ${c.period ?? "usage"} reset, ${fmtWhen(c.at)}` : `at ${fmtWhen(c.at)}`;
 }
 
-/** The verb: N is exactly `ids.length`, the rows the run will read. */
-export function slotCheckLabel(c: SlotCheck, now: number): string {
-  return `check these ${c.ids.length} · ${inWords(c.at, now)}`;
-}
 export function slotCheckTitle(c: SlotCheck): string {
-  return `the ${c.ids.length} rows that run together ${slotWhere(c)} — one assessment reads them as a group `
-    + "(rows that contradict each other, a row that is two jobs, their order). Nothing changes until you approve it.";
+  return `see the ${c.ids.length} items that start together ${slotWhere(c)}, in the order they start, and what you can do about them. `
+    + "Opening it starts nothing; Claude checks them only when you ask it to there.";
 }
 
 // ── The sheet ────────────────────────────────────────────────────────────────
@@ -143,10 +134,10 @@ export function slotCheckTitle(c: SlotCheck): string {
 export function assessSlotIntro(scope: AssessScope | undefined | null, n: number | undefined, now: number): string | null {
   if (!scope || scope.kind !== "slot") return null;
   const k = parseSlotKey(scope.key);
-  const these = n ? (n === 2 ? "these two" : `these ${n}`) : "these rows";
-  if (!k) return `A slot check: ${these} run together.`;
-  return `A slot check: ${these} run together ${slotWhere(k)} (${inWords(k.at, now)}). `
-    + "It looks for rows that contradict each other, a row that is two jobs, and the order they should go in.";
+  const these = n ? `These ${n} items` : "These items";
+  if (!k) return `${these} start together.`;
+  return `${these} start together ${slotWhere(k)} (${inWords(k.at, now)}). `
+    + "The check looks for items that contradict each other, an item that is two jobs, and the order they should go in.";
 }
 
 /** The run button when the next run is a slot check. */
@@ -186,35 +177,25 @@ export function assessSplitCards(p: AssessProposal | null, items: readonly Asses
 }
 
 /**
- * **What *check* does when the repo already has a run.** One run per repo is
- * the host's rule, and an unapplied proposal is a decision somebody has not
- * made yet — so a check never replaces one silently:
+ * **Where this group's check stands, off the repo's newest run.** One run per repo is the host's rule, and an
+ * unapplied proposal is a decision somebody has not made yet, so a check never replaces one silently:
  *
- *  - `run`: nothing running, nothing waiting (or the last one was applied or
- *    failed) — start the slot check;
- *  - `same`: the proposal on file IS this slot's check — open it, spend nothing;
- *  - `busy`: a run is going — open it; the slot check is one tap on the sheet
- *    once it ends;
- *  - `waiting`: another proposal is waiting for a decision — open it, and the
- *    sheet's run button is the slot check (`slotRunLabel`).
+ *  - `run`: nothing running, nothing waiting (or the last one was applied or failed);
+ *  - `same`: the proposal on file IS about exactly these items (their clock may have moved since);
+ *  - `busy`: a run is going, this group's or another's;
+ *  - `waiting`: a proposal about other items waits for a decision.
+ *
+ * The page that says each of them in words is `features/backlog/togetherLogic.ts`'s.
  */
 export type SlotCheckStart = "run" | "same" | "busy" | "waiting";
 export function slotCheckStart(
   run: { status: string; scope?: AssessScope; scopedIds?: string[] } | null | undefined,
-  c: Pick<SlotCheck, "ids" | "scope">,
+  c: Pick<SlotCheck, "ids">,
 ): SlotCheckStart {
   if (!run || run.status === "applied" || run.status === "failed") return "run";
   if (run.status === "running") return "busy";
   const ids = run.scopedIds ?? [];
-  const same = run.scope?.kind === "slot" && run.scope.key === c.scope.key
-    && ids.length === c.ids.length && c.ids.every((id) => ids.includes(id));
-  return same ? "same" : "waiting";
-}
-/** The receipt for each of those; null where opening the sheet says it all. */
-export function slotCheckStartToast(s: SlotCheckStart, n: number): string | null {
-  if (s === "busy") return "an assessment is already running here — when it ends, the sheet's check button runs this one";
-  if (s === "waiting") return `another proposal is waiting here — decide it, or tap “${slotRunLabel(n, true)}” to replace it`;
-  return null;
+  return run.scope?.kind === "slot" && ids.length === c.ids.length && c.ids.every((id) => ids.includes(id)) ? "same" : "waiting";
 }
 
 /**

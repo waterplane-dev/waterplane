@@ -117,22 +117,30 @@ export function codeButton(s: Pick<DiskState, "code">): string | null {
   return c.at == null ? "look for them" : "look again";
 }
 
+/** A simulator is emptied, not removed: its words say erase. */
+const isSim = (e: Pick<DiskEntry, "id">): boolean => e.id.startsWith("sim:");
+
+/** The rows clean all takes: every one but those deleted only by their own button. */
+export const sweepable = (rows: readonly DiskEntry[]): DiskEntry[] => rows.filter((e) => !e.alone);
+
 /** The armed delete's question. */
 export function deleteAsk(e: DiskEntry, scannedAt: number | null, ago: (ts: number) => string): { title: string; lines: string[]; confirmLabel: string } {
   const size = entrySize(e);
   const when = scannedAt != null ? ` by the scan ${ago(scannedAt)}` : "";
+  const erase = isSim(e);
   return {
-    title: `Delete ${e.label}?`,
+    title: erase ? `Erase simulator ${e.label}?` : `Delete ${e.label}?`,
     lines: [
       e.sizeKb == null ? `Its size is unknown${e.sizeNote ? ` (${e.sizeNote})` : ""}.` : `${size}${when}.`,
       ...(e.note ? [e.note] : []),
       ...(e.regen ? [`What puts it back: ${e.regen}`] : []),
       ...(sideLine(e.side) ? [sideLine(e.side)!] : []),
       e.id.startsWith("ollama:") ? "Removed with `ollama rm` on the desktop."
+        : erase ? "Erased with `xcrun simctl erase` on the desktop — not moved to the Trash."
         : e.id.startsWith("docker:") ? "Removed with `docker image prune -a` and `docker builder prune -a` on the desktop."
         : "Removed from the desktop for good — not moved to the Trash.",
     ],
-    confirmLabel: e.sizeKb == null ? "Delete" : `Delete ${size}`,
+    confirmLabel: `${erase ? "Erase" : "Delete"}${e.sizeKb == null ? "" : ` ${size}`}`,
   };
 }
 
@@ -164,7 +172,7 @@ export function resultLine(r: DiskDeleteResult, profile?: DiskProfile): string {
   const why = r.side || profile === "linux" ? "" : " (a Time Machine local snapshot can hold deleted files until it expires)";
   const rose = r.freeDeltaKb == null ? "" : r.freeDeltaKb > 0 ? `; ${where} rose by ${sizeText(r.freeDeltaKb)}` : `; ${where} did not rise${why}`;
   const wsl = r.side === "wsl" ? " Windows gets this space back only after the WSL disk is compacted." : "";
-  return `Deleted ${r.label}${size}${rose}.${wsl}`;
+  return `${isSim(r) ? "Erased simulator" : "Deleted"} ${r.label}${size}${rose}.${wsl}`;
 }
 
 /** The large-file section's status line. */

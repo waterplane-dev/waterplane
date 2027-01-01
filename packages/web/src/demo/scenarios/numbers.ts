@@ -126,7 +126,7 @@ export function numbers(now: number): DemoScenario {
         [g1]: {
           sessionId: g1, claudeSessionId: "c-garden-4", updatedAt: now, samples,
           events: [{ t: compactAt, kind: "compact", trigger: "auto", preTok: 130_000, postTok: 30_000 }],
-          windowTok: WINDOW_TOK, windowFrom: "model", model: "sonnet", autoCompactTok: 160_000, truncated: false, turns: 14,
+          windowTok: WINDOW_TOK, windowFrom: "model", model: "sonnet", autoCompactTok: 130_000, truncated: false, turns: 14,
         },
         // The model's context map is untyped JSON per id; the document is served as-is.
         [g2]: fan as unknown as { updatedAt: number },

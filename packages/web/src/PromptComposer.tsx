@@ -303,7 +303,7 @@ function SnippetButton({ prompts, onPrompts, focusRef }:
 /**
  * Dictation, beside the attach buttons.
  *
- * It used to live in the Backlog sheet's own add form. That form was a fifth
+ * It used to live in the Backlog's own add form. That form was a fifth
  * prompt textarea and was deleted for being one; the microphone went out with
  * it, and speaking a backlog item became three screens — open a session,
  * dictate into the compose bar, then *elsewhere or later…* — for something that

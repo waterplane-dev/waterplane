@@ -25,10 +25,10 @@ that a session is waiting on one. The wire types and every sentence about a wait
   Pills and lines are `sessionFacts.tsx`'s (`peerSpendPill`, `peerOriginPill`, `peerJobLines`) over
   shared `peerSpendSplit` / `peerJobOriginText` / `peerJobLine`. A total is never printed without
   its split.
-- `PeerJobsSection.tsx` — Activity's "peer jobs" section off `GET /api/peerjobs` (the asker's
-  ledger, trusted path, read-only): state, age, the peer's measured cost (tokens by kind), both
-  labels, and links to both sessions. Absent on a desktop that never delegated; words are
-  `logic.ts`'s `peerJobRowFacts`.
+- `jobsActions.ts` — the jobs this desktop sent, off `GET /api/peerjobs` (the asker's ledger, trusted
+  path, read-only), handed to the Backlog as plain rows through `peersSlot.ts` (`waitingJobOf` in
+  `logic.ts`; the cost is already in words there). The Backlog decides the group and draws them; this
+  feature only reads and opens the job's session on the other desktop.
 
 **Cost**: every figure is the PEER's own ledger reading (`PeerJobView.cost`, host `peerJobCostOf`),
 absent field by field. The weekly calibration (`features/tokens` `calibrateWeek`) adds peer-job spend

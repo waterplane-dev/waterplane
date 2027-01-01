@@ -1,7 +1,7 @@
 /** A person's date pattern (`src/datefmt.ts`): tokens, the year dropped this year, a bad pattern falls back to the device's. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanDateFmt, dateText, dayText, dayTimeText, fillDate, withoutYear } from "../dist/index.js";
+import { chartDayText, cleanDateFmt, clockText, dateText, dayText, dayTimeText, fillDate, whenText, withoutYear } from "../dist/index.js";
 
 const NOW = new Date(2026, 10, 26, 17, 0).getTime();
 const T = new Date(2026, 1, 6, 9, 5).getTime();
@@ -31,4 +31,20 @@ test("a stored pattern without a day and a month, too long or not a string is th
   assert.equal(cleanDateFmt("x".repeat(40) + "dd mm"), "");
   assert.notEqual(dateText(T, ""), "", "the device's own still writes something");
   assert.equal(dateText(NaN, "yyyy.mm.dd"), "");
+});
+
+test("a past moment is as short as it can be said without doubt", () => {
+  const at = (days, h = 0) => NOW - days * 86_400_000 - h * 3_600_000;
+  const clock = clockText;
+  assert.equal(whenText(NOW, NOW), clock(NOW));
+  assert.equal(whenText(at(3), NOW), `${new Date(at(3)).toLocaleDateString([], { weekday: "short" })} ${clock(at(3))}`);
+  assert.doesNotMatch(whenText(at(7), NOW), /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/, "a weekday seven days back reads as this week's");
+});
+
+test("a chart names a near day without its year on both sides of New Year, and a far one with it", () => {
+  const jan1 = new Date(2027, 0, 1, 0, 30).getTime(), at = (y, m, d) => new Date(y, m - 1, d).getTime();
+  assert.equal(chartDayText(at(2026, 12, 26), "yyyy.mm.dd", jan1), "12.26");
+  assert.equal(chartDayText(at(2027, 1, 7), "yyyy.mm.dd", at(2026, 12, 31)), "01.07");
+  assert.equal(chartDayText(at(2026, 1, 1), "yyyy.mm.dd", jan1), "2026.01.01", "the same day a year ago would share its name");
+  assert.equal(chartDayText(at(2025, 12, 26), "yyyy.mm.dd", jan1), "2025.12.26");
 });

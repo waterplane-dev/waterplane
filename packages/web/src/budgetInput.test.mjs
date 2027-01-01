@@ -428,8 +428,8 @@ test("a set-aside cap survives the annotator round trip, and is never sent (r4-2
   const src = readFileSync(new URL("./send/useSendSheet.ts", import.meta.url), "utf8");
   assert.match(src, /useState<KeptCap \| null>\(\(\) => resumeKept\(resume\)\)/, "seeded from the resume");
   assert.match(src, /decideRef\.current\?\.\(\{[^}]*\bkept\b[^}]*\}\)/, "reported with the decision, like parkedAt");
-  assert.match(src, /\[target, when, sequential, kept\]/, "a change of kept is a change of the decision");
-  assert.match(src, /const intent: SendIntent = \{ prompts, target, when, sequential \};/, "never part of what is sent");
+  assert.match(src, /\[target, when, sequential, kept, details\]/, "a change of kept is a change of the decision");
+  assert.match(src, /const intent: SendIntent = \{ prompts, target, when, sequential, details \};/, "never part of what is sent");
   const to = readFileSync(new URL("./send/ToSection.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(to, /useState<KeptCap/, "ToSection reads the sheet's kept, holds none of its own");
 });

@@ -1,6 +1,6 @@
 import { SLOW_OP_TIMEOUT_MS } from "@waterplane/shared";
 import type { CompactSettingsDoc, CompactSettingsReply, CompactSettingsWrite } from "@waterplane/shared";
-import type { AgentCountHistory, BackendTokensDoc, CostWindowDoc, LocalCallersDoc, LocalUsageDoc, TokenStatsDoc, TokenWindowsDoc, UsageHistoryDoc, UsageSourceHistoryDoc, PeerJobLedgerRow, PeerWeekSpendRow, WeekBurnStatus } from "@waterplane/shared";
+import type { AgentCountHistory, MachineHistory, BackendTokensDoc, CostWindowDoc, LocalCallersDoc, LocalUsageDoc, TokenStatsDoc, TokenWindowsDoc, UsageHistoryDoc, UsageSourceHistoryDoc, PeerJobLedgerRow, PeerWeekSpendRow, WeekBurnStatus } from "@waterplane/shared";
 import { jget, jgetBody, jpost, jpostOk } from "./webapiFetch";
 
 /** A read or write that waits for the desktop to run `claude -p "/context"` (cold CLI: up to ~20 s). */
@@ -10,6 +10,8 @@ const COMPACT_PROBE_MS = 45_000;
 export const statsApi = {
   /** How many agents ran at once over `from`..`to`, as the desktop recorded it (`shared/agentcount.ts`). */
   hostAgentCount: (from: number, to: number, signal?: AbortSignal) => jget<AgentCountHistory>(`/api/host/agentcount?from=${Math.round(from)}&to=${Math.round(to)}`, undefined, signal),
+  /** The desktop's record of itself over `from`..`to`: CPU, memory, disk, GPU and the local models (`shared/machinelog.ts`). */
+  hostMachine: (from: number, to: number, signal?: AbortSignal) => jget<MachineHistory>(`/api/host/machine?from=${Math.round(from)}&to=${Math.round(to)}`, undefined, signal),
   /**
    * Token usage across every conversation log on this desktop.
    *

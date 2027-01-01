@@ -9,7 +9,7 @@
  * In each case the words stayed under an id no screen will ever load again —
  * reported 2026-11-12 as words written offline after `+ now` that were simply
  * gone. So a draft under a pending id that `isLive` no longer names becomes a
- * PAD NOTE, and is cleared only once the pad holds it; a refusal leaves it
+ * held backlog row, and is cleared only once the row is queued; a refusal leaves it
  * where it is to be tried again. `pending:later:` is excluded: that screen is
  * per repo and finds its draft again by design.
  *
@@ -28,26 +28,25 @@ export interface StrandedEffects {
   cwdOf: (screenId: string) => string | undefined;
   /** `outbox.ts`'s `saveDraft` (redirects a write on an adopted pending id to its session); `false` = refused. */
   saveDraft: (sessionId: string, text: string) => boolean;
-  /** `outbox.ts`'s `rescueAuto`: file the words as a held backlog row, else the pad. */
+  /** `outbox.ts`'s `rescueAuto`: file the words as a held backlog row, or say why not. */
   rescue: (p: { text: string; steps?: string[]; cwd?: string | null; why: string }) => RescueOutcome;
 }
 
 export type StrandedTally = {
-  moved: number;
   refused: number;
   adopted: { sessionId: string; n: number }[];
   filed: { cwd: string; n: number; offline: boolean }[];
 };
 
 export function rescueStranded(drafts: Readonly<Record<string, string>>, adoptions: Adoptions, fx: StrandedEffects): StrandedTally {
-  let moved = 0, refused = 0;
+  let refused = 0;
   const adopted: { sessionId: string; n: number }[] = [];
   const filed: { cwd: string; n: number; offline: boolean }[] = [];
   for (const [id, text] of Object.entries(drafts)) {
     if (!parsePendingId(id) || fx.isLive(id)) continue;
     const keep = draftToRescue(text, "");
     if (!keep) { fx.saveDraft(id, ""); continue; }
-    // The session DID open: the words belong in its draft box, not on the pad.
+    // The session DID open: the words belong in its draft box.
     const sid = adoptedSession(adoptions, id);
     if (sid) {
       if (fx.saveDraft(id, text)) {
@@ -57,13 +56,12 @@ export function rescueStranded(drafts: Readonly<Record<string, string>>, adoptio
       continue;
     }
     // Never opened: the words go to THAT repo's backlog as a rescued row (`rescueFile.ts`),
-    // and the draft is cleared only once the row is queued (or the pad holds it).
+    // and the draft is cleared only once the row is queued.
     const out = fx.rescue({ ...keep, cwd: fx.cwdOf(id), why: RESCUE_WHY.neverOpened });
-    if (out.where === "pad" && out.refusal) { refused++; continue; }
+    if (out.where === "kept") { refused++; continue; }
     fx.saveDraft(id, "");
-    if (out.where === "pad") { moved++; continue; }
     const hit = filed.find((f) => f.cwd === out.cwd);
     if (hit) { hit.n++; hit.offline ||= out.offline; } else filed.push({ cwd: out.cwd, n: 1, offline: out.offline });
   }
-  return { moved, refused, adopted, filed };
+  return { refused, adopted, filed };
 }

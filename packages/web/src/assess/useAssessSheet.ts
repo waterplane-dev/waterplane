@@ -232,7 +232,7 @@ export function useAssessSheet(p: AssessSheetProps) {
    *
    * `assessBulkWords` decides whether there is a button at all and what it is
    * called — `null` for the strips where a bulk tap could mean nothing (merged,
-   * unclear, a strip of pad notes), which is drawn as NO BUTTON rather than as a
+   * unclear), which is drawn as NO BUTTON rather than as a
    * dead one. Two things can happen behind it:
    *
    * - **accept all N.** The 84-row triage's rule, because it is the same danger:

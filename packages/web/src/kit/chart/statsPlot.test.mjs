@@ -12,10 +12,10 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dayText } from "../../dateFmt.ts";
+import { addLocalDays, chartDayText } from "@waterplane/shared";
 
 // A day label is the person's own date format; the tests name the day, not the spelling.
-const dl = (y, m, d) => dayText(new Date(y, m - 1, d).getTime());
+const dl = (y, m, d) => chartDayText(new Date(y, m - 1, d).getTime());
 import {
   areaRuns,
   areaUnder,
@@ -125,7 +125,9 @@ test("a day axis names days, never clock times", () => {
 
   const t3 = dayTicks(plot([pt("2026-10-01", 1), pt("2026-10-03", 1)]));
   assert.equal(t3.length, 3);
-  assert.deepEqual(t3.map((x) => x.anchor), ["start", "middle", "end"]);
+  assert.deepEqual(t3.map((x) => x.anchor), ["middle", "middle", "middle"], "a name that fits stands under its own column");
+  const tight = dayTicks(makeDayPlot({ width: 90, height: 150, pad: PAD, points: [pt("2026-10-01", 1), pt("2026-10-03", 1)] }));
+  assert.deepEqual(tight.map((x) => x.anchor), ["start", "middle", "end"], "one that does not leans in from the edge");
   assert.ok(t3[0].label === dl(2026, 10, 1) && t3[2].label === dl(2026, 10, 3));
   assert.ok(t3[0].x < t3[1].x && t3[1].x < t3[2].x);
   noClock(t3);
@@ -144,6 +146,15 @@ test("a day axis names days, never clock times", () => {
   assert.ok(eight[0].label === dl(2026, 10, 10) && eight[2].label === dl(2026, 10, 17), JSON.stringify(eight));
 });
 
+test("the names under a week of columns never touch: last week keeps them short past New Year, a far year draws three", () => {
+  const week = (from) => dayTicks(plot(Array.from({ length: 7 }, (_, i) => ({ day: "x", t: addLocalDays(from, i), v: 1 }))));
+  const midnight = new Date().setHours(0, 0, 0, 0), near = week(addLocalDays(midnight, -20)), far = week(addLocalDays(midnight, -800));
+  assert.equal(near.length, 7);
+  assert.ok(near.every((x) => !/\d{4}/.test(x.label)), JSON.stringify(near));
+  assert.equal(far.length, 3);
+  assert.ok(far.every((x) => /\d{4}/.test(x.label)), JSON.stringify(far));
+});
+
 test("a day axis survives a DST day in the running zone", (t) => {
   // Find a 23h/25h day this year; zone-free otherwise (skips in UTC).
   let start = null;
@@ -159,11 +170,11 @@ test("a day axis survives a DST day in the running zone", (t) => {
   const p = plot(pts);
   const ticks = dayTicks(p);
   assert.equal(ticks.length, 4);
-  assert.deepEqual(ticks.map((x) => x.label), days.map((dt) => dayText(dt.getTime())), JSON.stringify(ticks));
+  assert.deepEqual(ticks.map((x) => x.label), days.map((dt) => chartDayText(dt.getTime())), JSON.stringify(ticks));
   ticks.forEach((x, i) => assert.ok(Math.abs(x.x - p.px(pts[i].t)) < 0.001, `tick ${i} off its column`));
   // a gap series ending on the far side of the change
   const gap = dayTicks(plot([pts[0], pts[3]]));
-  assert.deepEqual(gap.map((x) => x.label), days.map((dt) => dayText(dt.getTime())));
+  assert.deepEqual(gap.map((x) => x.label), days.map((dt) => chartDayText(dt.getTime())));
 });
 
 test("an intraday plot keeps its clock labels, and a plot knows its step", () => {
@@ -623,7 +634,7 @@ test("the marks are explained only where they are DRAWN", () => {
   // a break is a stretch nobody read — an absence, so it is `lead` (open).
   const rolled = usageSegments([sample(t0, 1, 20, r1), sample(t0 + 8 * MIN, 2, 20, r2)], "session");
   const rw = usageMarksText(rolled);
-  assert.match(rw.more, /dashed rule/);
+  assert.match(rw.more, /dotted line/);
   assert.equal(rw.lead, null, "no gap was drawn, so no gap is described");
 
   const gapped = usageSegments([sample(t0, 1, 20, r1), sample(t0 + 300 * MIN, 2, 20, r1)], "session", 45 * MIN);

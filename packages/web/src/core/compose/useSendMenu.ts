@@ -86,7 +86,7 @@ export function useSendMenu(p: ComposeBarProps): { queueFromBox(kind: "backlog" 
     c.compose.pushHistory(compose);
     setCompose("");
     if (kind === "backlog") {
-      showReceipt({ text: backlogAddReceipt({ repo, offline }), open: { run: () => openWaiting("backlog"), label: OPEN_WAITING_LABEL } });
+      showReceipt({ text: backlogAddReceipt({ repo, offline }), open: { run: () => openWaiting({ repo: cwd }), label: OPEN_WAITING_LABEL } });
       return;
     }
     const sid = active.id;
@@ -110,7 +110,7 @@ export function useSendMenu(p: ComposeBarProps): { queueFromBox(kind: "backlog" 
     const closed = elsewhere ? "kept" as const : isPendingId(sid) ? "opening" as const : !empty ? "kept" as const
       : c.conn.status !== "open" ? "nolink" as const : "closed" as const;
     if (closed === "closed") c.nav.closeSession(active);
-    showReceipt({ text: newWhenFreeReceipt({ repo, offline, closed }), open: { run: () => openWaiting("backlog"), label: OPEN_WAITING_LABEL } });
+    showReceipt({ text: newWhenFreeReceipt({ repo, offline, closed }), open: { run: () => openWaiting({ repo: cwd }), label: OPEN_WAITING_LABEL } });
   }
   return { queueFromBox };
 }

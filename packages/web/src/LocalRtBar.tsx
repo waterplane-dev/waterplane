@@ -4,7 +4,7 @@ import {
   acquireLocalRtWatch, barVisible, cpuBusyPct, cpuSeries, diskToShow, freshSample, gbText, heldBytes, heldSeries, heldUntil,
   localRtState, machineText, memAvailBytes, memTight, seriesCeiling, useDiskMark, useLocalRt, type LocalRtSnapshot, type LocalRtReading,
 } from "./localRt";
-import type { LoadedModel, LocalRuntimeSample } from "@waterplane/shared";
+import { speedShort, type LoadedModel, type LocalRuntimeSample } from "@waterplane/shared";
 import { useLink } from "./link";
 import { dur } from "./format";
 import { agentCountText, agentLevel, dismissAgentStrip, useAgentCount, useAgentForced } from "./agentCount";
@@ -40,11 +40,8 @@ import { TabsListButton, useTabsButtonInBar } from "./SessionTabsBar";
  * one, evicts one or refuses a launch. The strongest thing the whole feature
  * does anywhere is put a sentence under a model picker.
  *
- * **Tokens per second is deliberately absent.** There is no slot for it, no
- * dash and no placeholder: nothing this app can read publishes live throughput,
- * and the available estimate (PTY bytes over wall clock) is wrong in the two
- * directions that matter — a TUI repaints, and a model thinking emits nothing
- * while doing the expensive part.
+ * **Tokens per second stands beside the bytes held** when the runner logged it for this
+ * model (`LoadedModel.speed`); nothing is drawn, and nothing estimated, when it did not.
  *
  * Every reading is its own tap target with its own hint, and each one opens the
  * sheet AT ITS OWN SECTION (`app:open-localrt` carries a focus) — four facts
@@ -75,10 +72,10 @@ function openLocalRt(focus: LocalRtFocus, e?: { stopPropagation(): void }): void
  * space rather than stretching four points across it and implying a history
  * that does not exist.
  */
-export function HeldSpark({ series, ceiling, w = W, h = H }: { series: readonly (number | null)[]; ceiling: number; w?: number; h?: number }) {
-  const n = Math.max(2, Math.round(w / (W / GRAPH_N)));
-  const shown = series.slice(-n);
-  const step = w / (n - 1);
+export function HeldSpark({ series, ceiling }: { series: readonly (number | null)[]; ceiling: number }) {
+  const w = W, h = H;
+  const shown = series.slice(-GRAPH_N);
+  const step = w / (GRAPH_N - 1);
   const x = (i: number) => w - (shown.length - 1 - i) * step;
   const y = (b: number) => h - Math.min(1, b / ceiling) * (h - 1) - 0.5;
 
@@ -101,7 +98,7 @@ export function HeldSpark({ series, ceiling, w = W, h = H }: { series: readonly 
     .filter((d): d is { i: number; v: number } => d != null);
 
   return (
-    <svg className="lrt-spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className="lrt-spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       {shown.map((v, i) => (v == null ? (
         <rect key={`m${i}`} x={Math.max(0, x(i) - step / 2)} y={0} width={Math.max(1.5, step)} height={h} className="lrt-miss" />
       ) : null))}
@@ -183,7 +180,7 @@ export function LocalRtBar() {
   // Past a parallel-agent mark the strip shows itself whatever the mode, until
   // the person closes it (`agentCount.ts`'s `stripForced`).
   const forced = useAgentForced();
-  // With the tab strip off (the phone default) the list button lives here, so
+  // On a wide window with the tab strip off the list button lives here, so
   // the strip stays up to hold it whatever the mode.
   const tabsHere = useTabsButtonInBar();
   const enabled = vis || forced || tabsHere;
@@ -239,6 +236,8 @@ function Strip({ closable }: { closable: boolean }) {
   // The machine's numbers ride on every answered sample, runner or not.
   const m = r.kind === "holding" || r.kind === "idle" || r.kind === "unreachable" ? s.last : null;
   const model = r.kind === "holding" && r.sample ? r.sample : null;
+  // An old sample's speed is not a speed: the bytes may still be held, the answer is long over.
+  const speed = model && !r.stale ? model.models.find((x) => x.speed)?.speed : undefined;
   const tight = m ? memTight(m) : false;
   const series = model ? heldSeries(s.samples) : cpuSeries(s.samples);
 
@@ -256,6 +255,7 @@ function Strip({ closable }: { closable: boolean }) {
           {/* The name gives way at phone width; the bytes held never do. */}
           <span className="lrt-lead-text">{modelNames(model.models)}</span>
           <span className="lrt-lead-size">{gbText(heldBytes(model.models))}{age ? <span className="lrt-age"> · {age} ago</span> : null}</span>
+          {speed && <span className={`lrt-lead-speed${speed.phase === "done" ? " last" : ""}`}>{speedShort(speed)}</span>}
         </span>
       ) : m ? null : (
         // No machine reading at all: disabled, unanswered or still asking.
@@ -270,7 +270,7 @@ function Strip({ closable }: { closable: boolean }) {
             ? `held memory over the last ${series.length} samples — a sample the runner did not answer is drawn as its own mark. Tap for the larger graph`
             : `CPU busy over the last ${series.length} samples, 0-100%. Tap for the larger graph`}
           onClick={(e) => openLocalRt("history", e)}>
-          <HeldSpark series={series} ceiling={model ? seriesCeiling(series) : 100} w={model ? 56 : W} />
+          <HeldSpark series={series} ceiling={model ? seriesCeiling(series) : 100} />
         </span>
       )}
       {/* Read left to right (owner, 2026-11-20): the graph, then the numbers
@@ -368,8 +368,8 @@ function AgentOnlyStrip() {
 }
 
 /** The desktop strip is switched off (or `auto` has nothing to show) but the
- *  tab strip is off too: the strip stays up to hold the open-tabs button,
- *  which is then the only way to the list on a phone. Agents, if any, ride
+ *  tab strip is off too, on a wide window: the strip stays up to hold the
+ *  open-tabs button, which is nowhere else then. Agents, if any, ride
  *  along; never a row of machine zeros, and no status dot — there is no
  *  machine reading for it to colour. */
 function TabsOnlyStrip() {

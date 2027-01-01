@@ -19,7 +19,7 @@
  * script, grown into a longer, readable session. Everything is fictional — no
  * path, name or number comes from this machine; `scenarios.test.mjs` runs the
  * recording tool's scrub (`findLeaks`) over the result so a hand edit cannot
- * leak one. The three simulator screenshots are drawn by `scripts/media/demo-shots.mjs`.
+ * leak one. The app screenshots are drawn by `scripts/media/demo-shots.mjs`.
  *
  * Time: every instant is relative to `now`. The shipped build calls
  * `firstLook(Date.now())`, so a reviewer opening the demo in a year still reads
@@ -69,8 +69,8 @@ const RIDGE = ".claude/outbox/trail-log-ridge-loop.png";
 
 /** Bytes of what is in `public/demo/media/r1/` — a test pins these to the files. */
 export const MEDIA_SIZES = {
-  [SORTED]: 31628, [BEFORE]: 31174, [SKETCH]: 2169, [RIDGE]: 4174,
-  [IOS_SHOT]: 32068, [ANDROID_SHOT]: 28428, [ANDROID_FIXED]: 31187,
+  [SORTED]: 105821, [BEFORE]: 105063, [SKETCH]: 2169, [RIDGE]: 81475,
+  [IOS_SHOT]: 117755, [ANDROID_SHOT]: 109102, [ANDROID_FIXED]: 115804,
 } as const;
 
 /** The model the todo-garden session runs, as its log names it — what `facts` are priced at. */
@@ -141,6 +141,12 @@ function nextMonday(now: number): number {
   const d = new Date(now);
   const add = (8 - d.getUTCDay()) % 7 || 7;
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + add, 7, 0, 0);
+}
+
+/** Tomorrow at 7 where the visitor is. */
+function tomorrowAt7(now: number): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 7).getTime();
 }
 
 export function firstLook(now: number): DemoScenario {
@@ -241,7 +247,7 @@ export function firstLook(now: number): DemoScenario {
         + tool("Bash", `adb exec-out screencap -p > ${ANDROID_SHOT}`, "(No output)"),
       afterMs: 1_200,
     },
-    { kind: "output", text: tool("Read", IOS_SHOT, "Read image (31KB)") + tool("Read", ANDROID_SHOT, "Read image (28KB)"), afterMs: 150 },
+    { kind: "output", text: tool("Read", IOS_SHOT, "Read image (115KB)") + tool("Read", ANDROID_SHOT, "Read image (107KB)"), afterMs: 150 },
     { ...ctx(104_000, 74_000, 88_000), afterMs: 0 },
     { kind: "artifact", repoId: "r1", relPath: IOS_SHOT, size: MEDIA_SIZES[IOS_SHOT], afterMs: 300 },
     { kind: "artifact", repoId: "r1", relPath: ANDROID_SHOT, size: MEDIA_SIZES[ANDROID_SHOT], afterMs: 150 },
@@ -270,7 +276,7 @@ export function firstLook(now: number): DemoScenario {
         + tool("Agent", "code-reviewer: the QuickAdd change", "Done · no findings")
         + tool("Bash", `xcrun simctl io booted screenshot ${IOS_SHOT}`, `Wrote screenshot to: ${IOS_SHOT}`)
         + tool("Bash", `adb exec-out screencap -p > ${ANDROID_FIXED}`, "(No output)")
-        + tool("Read", ANDROID_FIXED, "Read image (30KB)"),
+        + tool("Read", ANDROID_FIXED, "Read image (113KB)"),
       afterMs: 150,
     },
     { kind: "artifact", repoId: "r1", relPath: ANDROID_FIXED, size: MEDIA_SIZES[ANDROID_FIXED], afterMs: 150 },
@@ -360,6 +366,8 @@ export function firstLook(now: number): DemoScenario {
         { id: "b3", text: "Make the empty state friendlier", status: "queued", repoDir: GARDEN, createdAt: ago(20 * HOUR), order: 3, label: "Empty state" },
         { id: "b4", text: "Rename 'Tasks' to 'Beds' in the settings screen", status: "done", repoDir: GARDEN, createdAt: ago(2 * DAY), order: 0, label: "Rename in settings", startedAt: ago(2 * DAY - HOUR), finishedAt: ago(2 * DAY - 90 * MIN) },
         { id: "b5", text: "Sync notes in the background every 15 minutes", status: "queued", repoDir: NOTES, createdAt: ago(5 * HOUR), order: 1, label: "Background sync" },
+        { id: "b6", text: "Write the release notes for this week from the finished tasks", status: "queued", repoDir: NOTES, createdAt: ago(3 * HOUR), order: 2, label: "Release notes", autoFire: true,
+          at: { rule: { kind: "once", at: tomorrowAt7(now) }, graceMin: 120, nextAt: tomorrowAt7(now) } },
       ],
     },
     schedules: [

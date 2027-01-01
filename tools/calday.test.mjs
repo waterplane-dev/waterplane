@@ -68,6 +68,8 @@ const inScope = (rel) => rel.startsWith("packages/") && EXT.test(rel) && !OUT.te
 const ALLOWED = {
   "packages/web/src/keep/keptDoc.ts": [["GOOD_FOR_MS", "age limit of a kept document on ms stamps, no calendar day"]],
   "packages/web/src/kit/chart/chartFmt.ts": [["spanMs < 14 * 86_400_000", "a span-length threshold for label detail, not a date step"]],
+  "packages/web/src/kit/chart/time/timeGeom.ts": [["map((d) => ({ ms: d * 24 * HOUR, d }))", "candidate label widths in ms, matched against a ms span; the labels walk the local calendar"]],
+  "packages/web/src/kit/chart/time/timeWords.ts": [["15 * 86_400_000", "a span-length threshold for label detail, not a date step"]],
   "packages/web/src/kit/chart/stats/splotUsage.ts": [
     ["6 * HOUR_MS, 12 * HOUR_MS, DAY_MS, 2 * DAY_MS, 7 * DAY_MS", "candidate tick widths in ms, matched against a ms span"],
     ["Math.round(step / DAY_MS)", "converts a chosen tick width to a whole day count; walked with setDate"],
@@ -79,6 +81,10 @@ const ALLOWED = {
     ["t = from - DAY_MS; t < to + DAY_MS; t += DAY_MS", "UTC days have 24 h: walks the UTC day files a window touches"],
     ["now - AGENT_KEEP_DAYS * DAY_MS", "a retention age, elapsed"],
   ],
+  "packages/host/src/machinelog.ts": [
+    ["now - MACHINE_KEEP_DAYS * DAY_MS", "a retention age, elapsed"],
+  ],
+  "packages/host/src/routes/apimachinelog.ts": [["(MACHINE_KEEP_DAYS + 10) * 24 * 3_600_000", "a span-length limit on a requested range"]],
   "packages/host/src/routes/apiagentcount.ts": [["(AGENT_KEEP_DAYS + 10) * 24 * 3_600_000", "a span-length limit on a requested range"]],
   "packages/host/src/agentclass.ts": [["base - i * 7 * 86_400_000", "UTC days have 24 h: Monday-UTC week keys, printed with toISOString"]],
   "packages/host/src/pricefetch.ts": [
@@ -185,7 +191,10 @@ const ALLOWED = {
     ['ms: 30 * 86_400_000 }', "the graph's window lengths, elapsed"],
     ['ms: 90 * 86_400_000 }', "the graph's window lengths, elapsed"],
   ],
-  "packages/web/src/demo/host/machine.ts": [["now - 21 * 86_400_000", "demo fixture: how far back the fake record reaches"]],
+  "packages/web/src/demo/host/machine.ts": [
+    ["now - KEPT_DAYS * DAY_MS", "demo fixture: how far back the fake records reach, elapsed"],
+    ["(now - at) / DAY_MS", "demo fixture: the age of a reading, for a disk that fills by the elapsed day"],
+  ],
   "packages/web/src/demo/host/demohttp.ts": [["to - from <= 35 * 24 * 3_600_000", "a span-length limit on a requested range"]],
   "packages/web/src/demo/host/ledger.ts": [
     ["WEEK_MS = 7 * 24 * HOUR", "demo ledger: the weekly rate-limit window, 168 elapsed hours"],
@@ -199,6 +208,9 @@ const ALLOWED = {
   "packages/web/src/resumeRoute.ts": [["RESUME_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000", "an age threshold, elapsed"]],
   "packages/web/src/scheduleWeekPlot.ts": [["WEEK_MS = 7 * 24 * 3600e3", "the weekly rate-limit window: 168 elapsed hours"]],
   "packages/web/src/stow.ts": [["STOW_KEEP_MS = 7 * 24 * 3600_000", "a retention age, elapsed"]],
+  "packages/web/src/waiting/group.ts": [["RECENT_MS = 7 * 86_400_000", "how long what did not run stays open: an age, elapsed"]],
+  "packages/web/src/waiting/times.ts": [["const DAY = 24 * HOUR", "\"2 days ago\": an age, elapsed; calendar days there go through localDaysBetween"]],
+  "packages/web/src/waiting/waitingHarness.mjs": [["DAY = 24 * HOUR", "test fixture: offsets for fake timestamps"]],
 };
 
 // Each extension's allowances, from its own folder: present only where the extension is.

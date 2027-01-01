@@ -31,15 +31,14 @@ const WORDS = /apps? (screen|list|sheet)|android apps/gi;
 
 /** Allowed hits per file (P0 list, shrunk by P4). Shrinks with P5/P6; never grows. */
 const ALLOW = {
-  // after P4: the Downloads sheet's two door buttons ("android apps", drawn only while the
-  // extension owns the screen: the files pane's hint, and the rules pane's pointer, which moved
-  // with the shell-settings rows into PullShellSettings.tsx) and four false positives / P6 words.
-  "packages/web/src/PullSheet.tsx": 1,
-  "packages/web/src/PullShellSettings.tsx": 1,
+  // after P4 and the Downloads rework (R-downloads-020): four false positives / P6 words.
   "packages/web/src/settingsIndex.ts": 1,
   "packages/host/src/appready.ts": 1,
   "packages/host/src/doctor.ts": 1,
   "packages/host/src/reposkilltext.ts": 2,
+  // The closed list of screens a typed request may ask for ("show me my apps"): a wire value, no import and no
+  // wording of the extension's (docs/decisions/2026-12-28-routing-call-suggests-only.md).
+  "packages/shared/src/promptroute.ts": 1,
 };
 
 function walk(dir, out = []) {

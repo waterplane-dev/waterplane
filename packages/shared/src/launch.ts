@@ -18,7 +18,7 @@
  * or be closed for the night; the launch still happens the moment the last file
  * arrives, because nothing about it depends on that tab any more.
  *
- * The rule is pure and lives here so both ends agree on it (the queue sheet has
+ * The rule is pure and lives here so both ends agree on it (the Backlog has
  * to be able to say WHY a launch has not fired without asking) and so
  * `scripts/e2e-launchwait.mjs` can pin it directly.
  *

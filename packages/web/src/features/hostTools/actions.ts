@@ -103,7 +103,7 @@ export async function toggleShellLink(): Promise<void> {
   if (!st) { say.toast("No paired host yet — set one under Paired host first"); return; }
   say.toast(st.notifications
     ? "Background link on"
-    : "Background link on — notifications are blocked, so it will drain the queue silently");
+    : "Background link on — notifications are blocked, so it will send what is not sent yet silently");
 }
 
 /**

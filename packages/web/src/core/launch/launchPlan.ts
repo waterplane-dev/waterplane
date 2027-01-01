@@ -81,7 +81,7 @@ export function forkQueueLabel(req: ForkReq, curTitle: string): string {
 }
 export function forkToast(req: ForkReq, offline: boolean): string {
   return offline
-    ? "queued — the link dropped; it runs when it is back"
+    ? "not sent yet — the link dropped; it runs when it is back"
     : req.mode === "fork"
       ? `forking before #${req.n} — a new session opens here`
       : `resetting to before #${req.n}…`;
@@ -110,8 +110,8 @@ export function splitChain(prompts: readonly string[]): { list: string[]; first:
 export function chainToast(offline: boolean, total: number, more: number): string {
   const many = more > 0;
   return offline
-    ? many ? `queued — the session opens and runs ${total} prompts when the link is back` : "queued — the session opens and runs this when the link is back"
-    : many ? `starting… ${more} more queued behind it` : "starting…";
+    ? many ? `not sent yet — the session opens and runs ${total} prompts when the link is back` : "not sent yet — the session opens and runs this when the link is back"
+    : many ? `starting… ${more} more after it` : "starting…";
 }
 
 /** The `budget` a re-entered start carries: the ask's answer wins (`null` is

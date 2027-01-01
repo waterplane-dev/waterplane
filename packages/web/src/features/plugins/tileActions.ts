@@ -98,14 +98,14 @@ export function setTileAuto(id: string, on: boolean): void {
   syncPoll(id);
 }
 
-/** Fold (one line, nothing fetched) or unfold one tile on one repo card, on this phone. */
-export function setTileFolded(id: string, worktreePath: string, fold: boolean): void {
-  const next = withAuto(folded.get(), tileFoldKey(id, worktreePath), fold);
+/** Fold (one line, nothing fetched) or unfold one tile on one repo card (its path) or view (`view:<name>`), on this phone. */
+export function setTileFolded(id: string, at: string, fold: boolean): void {
+  const next = withAuto(folded.get(), tileFoldKey(id, at), fold);
   lsSetJson(LS.pluginTileFolded, next);
   folded.set(next);
 }
 
-/** `at`: the repo card it was opened from (main worktree path); none = a session's header tab. */
+/** `at`: the repo card it was opened from (main worktree path); none = a session's header tab, or a view of the start page. */
 export function openTile(id: string, at: string | null = null): void {
   enlarged.set(id);
   enlargedAt.set(at);

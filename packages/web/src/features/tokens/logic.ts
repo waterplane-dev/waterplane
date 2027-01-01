@@ -78,6 +78,8 @@ export function launcherReadings(readings: readonly UsageReading[], sessions: re
  *  `noSess` = the account has NO 5-hour window (`UsageInfo.sessionGoneSince`): the segment
  *  collapses to the week and its long press says why — never a `?` for a window that is not there. */
 export interface ClaudeFigures { sess: number | null; sessResetAt: number | null; wk: number | null; noSess?: boolean; reading?: boolean }
+/** The start page's one figure: the week, and the 5-hour window beside it only once that one is nearly spent. */
+export const weekFigures = (f: ClaudeFigures): ClaudeFigures => (f.wk != null && (f.sess ?? 0) < 80 ? { ...f, noSess: true } : f);
 
 /** The host has taken NO `/usage` reading yet (it just started: `checkedAt` 0, nothing kept to
  *  offer). Drawn `reading…`, not `?/?` — a `?` there read as a failure. A failed scrape stamps

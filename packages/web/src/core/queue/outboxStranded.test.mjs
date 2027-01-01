@@ -9,7 +9,7 @@ const { rescueStranded } = await import("./outboxStranded.ts");
 const { RESCUE_WHY } = await import("@waterplane/shared");
 
 /** Effects that record every call, in order. */
-function effects({ live = [], cwd = {}, save = () => true, rescue = () => ({ where: "pad", because: "no-repo", refusal: null }) } = {}) {
+function effects({ live = [], cwd = {}, save = () => true, rescue = () => ({ where: "backlog", cwd: "/last", offline: false }) } = {}) {
   const calls = [];
   return {
     calls,
@@ -26,14 +26,14 @@ test("only a pending:<ack> id that no screen stands on is touched; sessions, liv
   const { calls, fx } = effects({ live: ["pending:live"] });
   const r = rescueStranded({ s1: "real session", "pending:live": "on screen", "pending:later:/r": "later", "pending:gone": "lost" }, {}, fx);
   assert.deepEqual(calls.map((c) => c[0] === "save" ? `save ${c[1]}` : `rescue ${c[1].text}`), ["rescue lost", "save pending:gone"]);
-  assert.deepEqual(r, { moved: 1, refused: 0, adopted: [], filed: [] });
+  assert.deepEqual(r, { refused: 0, adopted: [], filed: [{ cwd: "/last", n: 1, offline: false }] });
 });
 
 test("a blank stranded draft is just cleared — nothing rescued", () => {
   const { calls, fx } = effects();
   const r = rescueStranded({ "pending:a": "   " }, {}, fx);
   assert.deepEqual(calls, [["save", "pending:a", ""]]);
-  assert.deepEqual(r, { moved: 0, refused: 0, adopted: [], filed: [] });
+  assert.deepEqual(r, { refused: 0, adopted: [], filed: [] });
 });
 
 test("an ADOPTED pending id: the words are written (saveDraft redirects them to the session), counted per session", () => {
@@ -47,7 +47,7 @@ test("an ADOPTED pending id: the words are written (saveDraft redirects them to 
 test("an adopted draft whose write is REFUSED counts as refused", () => {
   const { fx } = effects({ save: () => false });
   const r = rescueStranded({ "pending:a": "one" }, { a: { sid: "s9", at: 1 } }, fx);
-  assert.deepEqual(r, { moved: 0, refused: 1, adopted: [], filed: [] });
+  assert.deepEqual(r, { refused: 1, adopted: [], filed: [] });
 });
 
 test("never opened: rescued with its repo, chain and the never-opened reason, THEN cleared", () => {
@@ -59,11 +59,11 @@ test("never opened: rescued with its repo, chain and the never-opened reason, TH
   ]);
 });
 
-test("a pad refusal clears NOTHING: the draft stays to be tried again", () => {
-  const { calls, fx } = effects({ rescue: () => ({ where: "pad", because: "refused", refusal: "the pad is full" }) });
+test("a rescue nothing could take clears NOTHING: the draft stays to be tried again (R-queue-031)", () => {
+  const { calls, fx } = effects({ rescue: () => ({ where: "kept", because: "no-repo", refusal: "no repo is known" }) });
   const r = rescueStranded({ "pending:a": "words" }, {}, fx);
   assert.equal(calls.filter((c) => c[0] === "save").length, 0);
-  assert.deepEqual(r, { moved: 0, refused: 1, adopted: [], filed: [] });
+  assert.deepEqual(r, { refused: 1, adopted: [], filed: [] });
 });
 
 test("filed rows are tallied per repo, offline if ANY of them was", () => {
@@ -71,5 +71,4 @@ test("filed rows are tallied per repo, offline if ANY of them was", () => {
   const { fx } = effects({ rescue: () => outs.shift() });
   const r = rescueStranded({ "pending:a": "1", "pending:b": "2", "pending:c": "3" }, {}, fx);
   assert.deepEqual(r.filed, [{ cwd: "/r1", n: 2, offline: true }, { cwd: "/r2", n: 1, offline: false }]);
-  assert.equal(r.moved, 0);
 });

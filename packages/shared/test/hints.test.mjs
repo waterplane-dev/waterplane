@@ -20,7 +20,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 // The decision table
 const hold = HINTS["queue.hold"];        // curated, interrupts once
-const move = HINTS["queue.moveup"];      // curated copy, but never interrupts
+const move = HINTS["launcher.proposals"];// curated copy, but never interrupts
 
 test("the decision table: a curated action explains itself once, a plain one never interrupts", () => {
   assert.equal(decideHint({ mode: "first", explain: false, def: hold, seen: false }), "explainThenAct",
@@ -52,12 +52,12 @@ test("explain mode outranks every other state", () => {
 });
 
 // An `askAgain` entry (the logo) interrupts in the default mode too, until told not to.
-test("R-tabs-020: the logo explains itself on a tap, long-press mode included", () => {
+test("R-tabs-023: the logo explains itself on a tap, long-press mode included", () => {
   const ask = HINTS["tabs.logo"];
   assert.ok(
     decideHint({ mode: "press", explain: false, def: ask, seen: false }) === "explainThenAct"
     && decideHint({ mode: "first", explain: false, def: ask, seen: false }) === "explainThenAct",
-    "R-tabs-020: the logo explains itself on a tap, long-press mode included");
+    "R-tabs-023: the logo explains itself on a tap, long-press mode included");
   assert.equal(decideHint({ mode: "press", explain: false, def: ask, seen: true }), "act",
     "...and never again once the person said so");
   assert.equal(decideHint({ mode: "off", explain: false, def: ask, seen: false }), "act", "...and not with hints off");

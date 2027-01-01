@@ -28,7 +28,7 @@ sendIntent/*.ts         pure rules, no React, `.ts` specifiers (node --test load
   Dependencies point one way: every sibling imports `sendTypes` and nothing else.
 - `send/` imports top-level modules like any flat module; never a feature (`local/feature-boundary`).
 - **A hook in a region component is forbidden**: a child's effects run before its parent's, so moving a
-  hook down reorders effects. The one hook is `useSendSheet`; regions get `m` and destructure what they
+  hook down reorders effects. The one hook is `useSendSheet` (it calls `useRuleFields` and `useEdit`, which calls `useLeaveEdit`); regions get `m` and destructure what they
   draw. The `ref`s (`promptsRef`, `atMemo`, `ruleMemo`, `decideRef`, `focusStep`) stay inside it.
 - The one send path is untouched: `go()` → `onSend(...)`; the one prompt textarea stays in
   `PromptComposer.tsx`; draft read once at mount, written per keystroke and cleared once after a post.
@@ -49,9 +49,31 @@ sendIntent/*.ts         pure rules, no React, `.ts` specifiers (node --test load
 | `send/WindowRule.tsx` | the usage-window rule's fields |
 | `send/LeadPick.tsx` | *how long before*: lead presets, a typed lead, its kept chip |
 | `send/MoreRule.tsx` | lead time, run hours, late runs, name |
+| `send/DetailsSection.tsx` | an edited item's name, kind, estimate and value |
+| `send/MoreSection.tsx` | the fold "More", drawn from `itemSlot.ts` |
+| `send/ItemVerbs.tsx` | the footer of an item nobody changed yet: the verbs from `itemSlot.ts` |
+| `send/useEdit.ts` | what the sheet was opened ON decides: changed or not, why it can't be saved, the button, the way out |
+| `send/useLeaveEdit.ts` | leaving an edited item: asked when touched, and the draft goes with it |
 | `send/SendActions.tsx` | the footer: attach buttons, cancel, the one primary button |
 | `sendIntent.ts` | barrel |
 | `sendIntent/send{Types,Clock,Lead,Labels,Chain,Rule,Retime}.ts` | the vocabulary and rules by subject: the four answers + seed; clock chips; a typed lead time; summary rows and refusals; chain candidates; the two rare clauses; re-time and budget holds. `send` prefix because file basenames must be unique across packages (`hostshape`: `clock.ts` is the host's) |
+| `sendIntent/editOpened.ts` | the sheet opened ON an item, a rule or an unsent message: what it was, as answers |
+| `sendIntent/sendEdit.ts` | what an edit changed, and every sentence about it |
+| `core/send/editPlan.ts` + `editItem.ts` | the frames of a saved edit, and the effects around them |
+| `core/send/unsentEdit.ts` + `settleEdit.ts` | an unsent message as answers and what its save does, and the saves that are no send |
+
+## Editing a backlog item
+
+`seedFromIntent` on an item that waits gives a seed with `edit: {row}`; everything that differs in the sheet reads that
+one field. A save is a DIFFERENCE against `edit.row` (`editChanges`), so a field nobody touched is never written back.
+One frame: `intent.update` with the words, place and time as its `patch` and the name, kind, estimate, value and budget
+as its `details`, which the desktop writes after them in the same breath. It rides the send queue (`queueOp`, lane
+`intent:<id>`), so "Saved" is said on its receipt (`editReceipt.ts`); refused, the words are rescued into the backlog.
+`held` is a WHEN only an edited item has: `manual` on
+the wire. Any other time picked on a held item sends `manual: false`, or it would wait for a tap under a receipt that
+says when it starts. An item that ended opens as a new one, except one whose set time passed: a new time brings that
+one back, as the desktop's `update()` allows. The Back step is armed one commit after the sheet: armed as it mounts it
+lands under the sheet's own route entry.
 
 ## Caps and pins
 

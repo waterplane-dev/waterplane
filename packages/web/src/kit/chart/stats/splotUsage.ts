@@ -192,7 +192,7 @@ export function usageMarksText(segs: UsageSegment[]): { lead: string | null; mor
   if (holes <= 0 && rolls <= 0) return null;
   return {
     lead: holes > 0 ? "A break in the line is a stretch nobody took a reading in." : null,
-    more: rolls > 0 ? "A dashed rule is where the window rolled over and the count started again." : null,
+    more: rolls > 0 ? "A dotted line is where the window rolled over and the count started again." : null,
   };
 }
 

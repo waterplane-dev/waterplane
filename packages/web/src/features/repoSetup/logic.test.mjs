@@ -110,9 +110,9 @@ test("fix outcomes: one row carries the desktop's words, several get a verdict e
   assert.equal(fixOutcomes([req], { ok: false, applied: [], notes: [], error: "timed out" }, true).outcomes.requirements.text, "no answer from the desktop (timed out)");
 });
 
-test("a queued post reads queued until the receipt; refused may be tried again, unknown may not", () => {
+test("a posted one reads not confirmed until the receipt; refused may be tried again, unknown may not", () => {
   const q = { s: "queued", ackId: "a1", after: 7 };
-  assert.match(outcomeWords(q), /^queued/);
+  assert.match(outcomeWords(q), /not confirmed it yet$/);
   assert.equal(settled(q, null), null);
   assert.equal(settled(q, { kind: "pending" }), null);
   assert.deepEqual(settled(q, { kind: "acked" }), { s: "done", text: "in the backlog", after: 7 });
@@ -195,7 +195,7 @@ test("the footer: nothing ticked is a sentence, running has no button, a result 
   const busy = footerView(planNow(rows, NO_RUN, none), run({ busy: true, outcomes: { basics: { s: "running" }, requirements: { s: "waiting" } } }), o);
   assert.deepEqual(busy, { line: "Setting up: 2 to go.", go: null, leave: "done" });
   const outcomes = { basics: { s: "done", text: "" }, requirements: { s: "failed", text: "", retry: true }, "local-ci": { s: "queued", ackId: "a", after: 0 } };
-  assert.deepEqual(footerView(empty, run({ outcomes }), o), { line: "1 done, 1 queued, 1 did not work.", go: null, leave: "done" });
+  assert.deepEqual(footerView(empty, run({ outcomes }), o), { line: "1 done, 1 not confirmed yet, 1 did not work.", go: null, leave: "done" });
   assert.equal(resultWords(shownOutcomes(rows.filter((r) => r.key === "basics"), { ...outcomes, basics: { s: "done", text: "" } })), "1 done.");
   // More can be ticked after a run: the button is back, the way out stays `done`.
   assert.equal(footerView(planNow(rows, run({ outcomes }), none), run({ outcomes }), o).leave, "done");

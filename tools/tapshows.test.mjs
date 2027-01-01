@@ -17,7 +17,7 @@ const NOT_A_COPY_BUTTON = {
   "packages/web/src/Terminal.tsx": 1, // a selection made with the finger: the selection itself is the sign, a refusal is said
   "packages/web/src/core/queue/uploads.ts": 1, // the paths also go into the compose box
   "packages/web/src/features/clipboard/actions.ts": 3, // return the outcome to a button that shows it (LinkActions, CopyRefButton), or a menu that closes
-  "packages/web/src/features/images/actions.ts": 5, // the annotator closes onto the box that took the path
+  "packages/web/src/features/images/actions.ts": 4, // the annotator closes onto the box that took the path
   "packages/web/src/features/images/galleryActions.ts": 2, // the gallery closes onto the session that took the path
   "packages/web/src/features/images/navActions.ts": 1, // the path also goes into the compose box
   "packages/web/src/features/share/actions.ts": 1, // the share sheet closes

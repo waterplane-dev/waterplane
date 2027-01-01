@@ -4,6 +4,7 @@
 import { execFile, spawn } from "node:child_process";
 import { HALT_REFUSAL } from "@waterplane/shared";
 import { claudeBackend } from "../backends/index.js";
+import { noteOwnCall } from "../ownspend.js";
 import { isHalted, trackRun } from "../halt.js";
 import { sayOnce, sidecarPlan } from "./sidecarroute.js";
 import type { SidecarTask } from "./sidecarroute.js";
@@ -28,6 +29,8 @@ export interface HeadlessRequest {
   readonly prompt: string;
   readonly timeoutMs: number;
   readonly maxBuffer: number;
+  /** The feature this call is counted under (`ownspend.ts`), read off its envelope. Absent = the caller meters it itself. */
+  readonly feature?: string;
   /** On top of the daemon's own: another server for the CLI to talk to (`OneShotRoute`). Not read by a streamed run. */
   readonly env?: Readonly<Record<string, string>>;
   /**
@@ -77,7 +80,37 @@ function elsewhereEnv(env: Readonly<Record<string, string>>): NodeJS.ProcessEnv 
  * verdict JSON and the usage-limit read are the CALLERS' contracts and stay
  * where they are. This function's only opinion is that a run is a process.
  */
-export function runHeadlessClaude(req: HeadlessRequest): Promise<HeadlessRun> {
+export async function runHeadlessClaude(req: HeadlessRequest): Promise<HeadlessRun> {
+  const run = await startHeadless(req);
+  if (req.feature) {
+    const line = envelopeLine(run.stdout), { usage, usd } = envelopeUsage(line);
+    // A failed run that was billed says so in the same envelope; one with none is not counted.
+    if (usage && (usd || usage.inTok + usage.outTok + usage.cacheRead + usage.cacheWrite > 0)) {
+      noteOwnCall({ feature: req.feature, model: envelopeModel(line) ?? argOf(req.args, "--model") ?? "", ...usage, ...(usd != null ? { usd } : {}), ts: Date.now() });
+    }
+  }
+  return run;
+}
+
+const argOf = (args: readonly string[], flag: string): string | undefined => { const i = args.indexOf(flag); return i < 0 ? undefined : args[i + 1]; };
+
+/** The result envelope in a run's stdout: all of it, or the last `result` line of a streamed run. "" when there is none. */
+function envelopeLine(stdout: string): string {
+  const text = stdout.trim();
+  if (!text.includes("\n")) return text;
+  const line = text.split("\n").reverse().find((l) => l.startsWith("{") && l.includes('"type":"result"'));
+  return line ?? text;
+}
+
+/** The model that cost the most in the run, out of `modelUsage`. */
+export function envelopeModel(stdout: string): string | undefined {
+  try {
+    const by = (JSON.parse(stdout) as { modelUsage?: Record<string, { costUSD?: number }> } | null)?.modelUsage;
+    return by && typeof by === "object" ? Object.entries(by).sort((a, b) => (b[1]?.costUSD ?? 0) - (a[1]?.costUSD ?? 0))[0]?.[0] : undefined;
+  } catch { return undefined; }
+}
+
+function startHeadless(req: HeadlessRequest): Promise<HeadlessRun> {
   // Halted (`halt.ts`): a run that never started, in the shape every caller
   // already reads as a failure — no caller learns a new verdict.
   if (isHalted()) return Promise.resolve({ stdout: "", stderr: HALT_REFUSAL, failed: true, err: new Error(HALT_REFUSAL) });
@@ -216,6 +249,8 @@ function streamClaude(req: HeadlessRequest, onOut: (chunk: string) => void): Pro
       if (timedOut) return;
       done(code !== 0, code === 0 ? null : new Error(`exited with code ${code}`));
     });
+    // A child that ends before it has read it all (signed out, and a picture is a megabyte) breaks the pipe; its exit says why.
+    proc.stdin?.on("error", () => {});
     try { proc.stdin?.end(req.prompt); } catch { /* the error event has it */ }
   });
 }
@@ -331,5 +366,5 @@ export async function runToolTask(task: SidecarTask, req: HeadlessRequest, opts:
     sayOnce(untrusted);
     return { stdout: "", stderr: "", failed: true, err: null, refused: untrusted };
   }
-  return runHeadlessClaude(req);
+  return runHeadlessClaude({ feature: task, ...req });
 }

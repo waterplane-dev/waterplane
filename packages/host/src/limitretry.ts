@@ -40,6 +40,11 @@
  * as the next occurrence of that time, and an attempt there that finds the wall
  * still standing re-arms at the SAME time the next day: one attempt per day at
  * the earliest possible reset, never a loop.
+ *
+ * A fifth (owner, 2026-12-31): **no attempt before a reset somebody knows**
+ * (`known`). The ladder used to run underneath a dated reset more than six hours
+ * away, to notice an early lift; a wall dated 18:00 was asked four times that
+ * morning. The ladder is now only for a wall whose end nobody knows.
  */
 
 import { nextLocalOccurrence } from "@waterplane/shared";
@@ -71,20 +76,21 @@ export interface LimitRetryInput {
    *
    * A dated instant from the CLI's own log belongs here whether the window is
    * weekly or five-hourly. A weekly notice's bare clock time belongs here too,
-   * resolved by the detector to its next occurrence — but only with `daily`,
-   * because on its own it is a lower bound, not the reset.
+   * resolved by the detector to its next occurrence. `known` says which it is.
    */
   resetAt: number | null;
   /**
-   * `resetAt` is a weekly wall's BARE clock time (no date) — the earliest the
-   * window can lift, on an unknown day. Treated as a daily recurring instant:
-   * a `resetAt` already past rolls forward by whole days to its next
-   * occurrence, and after the first probe every attempt lands ON that
-   * occurrence — no ladder underneath, so a wall that is still up at 7pm costs
-   * one attempt and is asked again at 7pm tomorrow. The patience clock, the
-   * attempts cap and the host-wide hold-off apply exactly as elsewhere.
+   * How far `resetAt` can be trusted. Set ⇒ no attempt is ever made before it.
+   *
+   *  - `dated`: an instant the CLI's own log (or a backend's channel) recorded.
+   *  - `daily`: a weekly wall's BARE clock time (no date) — the earliest the window can
+   *    lift, on an unknown day. A time already past rolls to its next local occurrence,
+   *    so a wall still up at 7pm costs one attempt and is asked again at 7pm tomorrow.
+   *
+   * Absent: a time read some other way, which may be wrong; the ladder runs under it.
+   * The patience clock, the attempts cap and the host-wide hold-off apply to all three.
    */
-  daily?: boolean;
+  known?: "dated" | "daily";
   /** When this block started (`SessionLimit.blockedSince`). */
   blockedSince: number;
   now: number;
@@ -143,22 +149,21 @@ export function nextLimitAttempt(i: LimitRetryInput): LimitRetry {
     return { kind: "giveup", why: `${i.attempts} attempts on one block — stopping rather than retrying for ever` };
   }
   const floor = Math.max(i.now, i.holdUntil ?? 0);
-  // The two candidates, and the answer is the EARLIER of them.
-  //
-  //  - the ladder: when the next check-in would be if nobody had dated
-  //    anything. The first rung is short on purpose (an upgraded plan, or a
-  //    banner left over from a wall that has already lifted, both answer
-  //    immediately and cost one attempt to find out), and it widens from there.
-  //  - the reset: an instant somebody actually recorded, trusted whatever the
-  //    window is. A reset in the PAST is not an instant to wait for and falls
-  //    through to the ladder rather than firing in a loop.
-  //
-  // Taking the earlier is what keeps BOTH properties. Waiting only for the
-  // reset means a wall that lifts early — an upgraded plan, a reset parsed a
-  // day late — is never noticed; hammering only the ladder is the cadence that
-  // ran a weekly wall out of attempts in an afternoon. So: check in on the
-  // ladder while the reset is far away, and land exactly on the reset once it
-  // is the nearer of the two.
+  // **A reset somebody KNOWS is waited for, however far away, and nothing is typed
+  // before it** (owner, 2026-12-31). No early probe and no ladder underneath: each
+  // `continue` before the reset is a turn in the conversation the wall has already
+  // answered. A wall that lifts early (an upgraded plan) is the person's "resume now".
+  if (i.known && i.resetAt != null) {
+    const target = i.resetAt + i.buffer;
+    // A bare time already past means its next local occurrence: the attempt that fired at
+    // today's 7pm and came back blocked gets TOMORROW's 7pm, never an instant that fires at once.
+    const at = i.known === "daily" ? nextLocalOccurrence(target, i.now) : target;
+    if (at > i.now) return { kind: "at", at: Math.max(floor, at), why: "reset" };
+    // A dated instant already past was tried and did not lift: nobody knows any more, so the ladder.
+  }
+  // Nobody is sure. The ladder checks in, and a reset of unknown origin is waited for only
+  // inside the ladder's slowest rung; further out it may simply be wrong (a five-hour notice
+  // left in the scrollback resolves to tomorrow), so the ladder runs underneath it.
   const ladder = i.ladder?.length ? i.ladder : LADDER_MS;
   const rung = i.attempts === 0 && i.probeMs != null && i.probeMs > 0
     ? i.probeMs
@@ -168,25 +173,6 @@ export function nextLimitAttempt(i: LimitRetryInput): LimitRetry {
   if (rung === undefined || horizon === undefined) return { kind: "giveup", why: "no retry ladder" };
   const rungAt = i.now + rung;
   const target = i.resetAt != null ? i.resetAt + i.buffer : null;
-  // **A reset we can sit out is sat out.** Within one slowest check-in of now,
-  // the instant IS the answer — second-guessing it would spend attempts at a
-  // wall somebody has already told us the end of, and typing `continue` at a
-  // live wall costs a queue slot and the host-wide hold-off behind it.
-  //
-  // Past that horizon the ladder runs underneath the wait instead, because the
-  // instant may be days out and a wall that lifts EARLY — an upgraded plan, a
-  // reset parsed a day late — would otherwise never be noticed. The attempt
-  // still lands exactly on the reset once it comes inside the horizon.
-  if (i.daily && target != null) {
-    // The next occurrence of the bare time, strictly after now: the attempt that
-    // fired at today's 7pm and came back still blocked is re-asked here a moment
-    // later and gets TOMORROW's 7pm, never a past instant that would fire at once.
-    const next = nextLocalOccurrence(target, i.now);
-    // Attempt 0 keeps its one cheap probe when the reset is beyond the horizon
-    // (an upgraded plan serves at once); every later attempt sits the wait out.
-    const probe = i.attempts === 0 && next - i.now > horizon && rungAt < next;
-    return { kind: "at", at: Math.max(floor, probe ? rungAt : next), why: probe ? "probe" : "reset" };
-  }
   const useReset = target != null && target > i.now && (target <= rungAt || target - i.now <= horizon);
   const at = Math.max(floor, useReset ? (target as number) : rungAt);
   return { kind: "at", at, why: useReset ? "reset" : i.attempts === 0 ? "probe" : "backoff" };

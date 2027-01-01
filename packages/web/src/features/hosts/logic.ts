@@ -5,7 +5,7 @@
  * getter over either the bare keys (the active host) or its parked ones.
  */
 import { agoText } from "../../format.ts";
-import { deviceEndsAt, parsePad, waitingTotal, type DeviceRow, type NotificationKind, type PairTarget, type PeerKind, type SavedHost, type WaitingAttention, type WaitingSummary } from "@waterplane/shared";
+import { clockText, deviceEndsAt, parsePad, waitingTotal, type DeviceRow, type NotificationKind, type PairTarget, type PeerKind, type SavedHost, type WaitingAttention, type WaitingSummary } from "@waterplane/shared";
 
 /** What "pair by code" opens on for a row: its own address, and its LAN address beside it for a phone
  *  with no tailnet (`pairAddressOf`). Both are the row's: nothing here came from a reply. */
@@ -71,7 +71,7 @@ export function wordsText(w: HostWords): string | null {
   const parts = [
     w.drafts ? plural(w.drafts, "draft", "drafts") : null,
     w.notes ? plural(w.notes, "pad note", "pad notes") : null,
-    w.queued ? plural(w.queued, "queued prompt", "queued prompts") : null,
+    w.queued ? plural(w.queued, "prompt not sent yet", "prompts not sent yet") : null,
   ].filter((p): p is string => !!p);
   if (!parts.length) return null;
   return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -199,7 +199,7 @@ export function deviceWhere(row: Pick<DeviceRow, "lastKind" | "under" | "created
   if (ends === null) return deviceRouteText(row.lastKind);
   const at = new Date(ends);
   const day = at.toDateString() === new Date(now).toDateString() ? "" : `${at.toLocaleDateString([], { weekday: "short" })} `;
-  return `under the name ${row.under}, ends ${day}${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  return `under the name ${row.under}, ends ${day}${clockText(at.getTime())}`;
 }
 
 /** `just now` · `4 min ago` · `3 h ago` · `2 d ago` — `agoText`, under the name this screen uses. */

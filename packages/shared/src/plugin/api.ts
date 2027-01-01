@@ -169,7 +169,7 @@ export type PluginSessionMatch = PluginSession & {
   how: "pane" | "pid" | "scratchpad" | "cwd";
   tabTitle?: string;
   lastPrompt?: string;
-  /** The pinned prompt, present ONLY when that history entry is the person's words (`person`, `person-earlier`); a pin proves nothing about the author. */
+  /** @deprecated Always absent: prompts can no longer be pinned. Kept so a plugin written against 2.x still compiles. */
   pinnedPrompt?: string;
   lastPromptAt?: number;
   /** Who wrote `lastPrompt` (2.19). ABSENT = unknown: never call that text the person's. */
@@ -281,7 +281,7 @@ export interface HostPluginApi extends PluginWorkApi {
    *  their words go. Reads this desktop's settings, asks nobody and spends nothing. `sessionId` (since 2.25): who
    *  answers a question that names this session. */
   modelInfo(sessionId?: string): PluginModelInfo;
-  /** `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. */ notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; tag?: string }): void;
+  /** `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. `attention` (since 2.29): something is wrong and a person should look, with nothing to approve; it reaches the phone as a push without "Push information too" and waits in the feed until handled or `notifyDone`. */ notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; attention?: boolean; tag?: string }): void;
   /**
    * (since 2.6) The thing a `notify({tag})` was about is settled (a card approved, denied or expired):
    * every still-waiting attention item THIS plugin filed under that tag stops counting as waiting

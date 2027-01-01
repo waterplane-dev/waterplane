@@ -2,8 +2,8 @@
  * Favourite files in the session header: a button that exists only while this
  * repo has at least one (`store.ts` `favFiles`), and the list it drops down.
  *
- * The header puts the button first in its control group (`.hdr-ctl`), not in
- * the command strip beside it: that strip scrolls, and a door to the file you
+ * The header puts the button at the still end of its button row (`.hdr-view`), not in
+ * the strip beside it: that strip scrolls, and a door to the file you
  * look things up in must not be one you scroll to. The list is a full-width
  * child of the header like the burger's menu (`.toolbar`), for the reason that
  * one gives — the header WRAPS, so a row cannot end up off-screen — and the

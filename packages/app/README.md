@@ -21,7 +21,7 @@ the tunnel:
 
 - **Any navigation while the tunnel is down destroys the app.** A reload, a watchdog reload, or
   Chrome restoring a discarded tab re-fetches `index.html` from a host that is not answering and
-  shows the browser's timeout page. The send queue, drafts, prompt pad and cached transcripts are
+  shows the browser's timeout page. The send queue, drafts and cached transcripts are
   still in localStorage, but the code that reads them is gone.
 - **A service worker cannot cache the shell** in the common setup: it needs a secure context, and
   plain `http://100.x.y.z:8770` is not one. `tailscale serve --https` fixes that, but people skip it
@@ -174,7 +174,7 @@ Capacitor 8 registers nothing on the activity's back dispatcher, so by default B
 Android 13+ predictive swipe) finishes the activity. `MainActivity.registerBackNavigation()` registers
 an `OnBackPressedCallback`, and the web side decides:
 
-- **The web decides, not `WebView.canGoBack()`.** Sheets (queue, pad, files) serialize to the same
+- **The web decides, not `WebView.canGoBack()`.** Sheets (queue, files) serialize to the same
   URL as the screen under them, so only the web knows they are separate screens; it pushes one history
   entry per screen keyed on `history.state` (`App.tsx`, `routeKey`). And the WebView's history contains
   the documents an OTA bundle swap loaded, so `canGoBack()` is true at the root.
@@ -273,6 +273,25 @@ pull.ts ─► ShellPull.enqueue ─► ShellPullService  ──OkHttp Range─�
 - **The LAN gate's cookie is borrowed** from `CookieManager`; a 401 is permanent and says to open the app.
 
 `web/nativePull.ts` is the page's side and keeps every decision: queue, order, words, give-up rule.
+
+### Sound in the background (`ShellMediaPlugin`, `ShellMediaService`)
+
+What is read aloud or played as a podcast stays the page's `<audio>` element. A WebView tells Android nothing
+about it: no media session, so a Bluetooth key goes to another app, and no foreground service, so the process is
+frozen soon after the app leaves the screen. The page says what it plays (`sdk/nowPlaying.ts`, `ShellMedia.show` / `clear`) and a
+`mediaPlayback` foreground service holds the media session, its notification, a CPU and a Wi-Fi lock while it plays.
+
+- **Every key goes to the page** (`window.shellMediaKey`: play, pause, previous, next, back). The service shows
+  only what the page then says; it decides nothing. Headphones pulled out is a pause.
+- **It stays in the foreground while paused, for an hour.** From Android 12 on such a service may not be started from the
+  background, and a headset's play key comes with the app there.
+- **A page that plays is not frozen; a paused one is, after 300 s.** `play()` on a frozen page thaws it
+  (measured, API 34 / WebView 113, screen off). The queue relay's 330 s wait therefore begins when the sound stops.
+- Audio focus is the WebView's own: it asks for it when the element plays and pauses when a call takes it.
+- A page that is reloaded, or an app swiped out of Recents, ends it: the sound is gone with the page.
+
+iOS needs none of it: WKWebView carries `navigator.mediaSession` to the lock screen itself, and `UIBackgroundModes: audio` keeps the
+sound going. Not tried on an iPhone.
 
 ### Other apps of the phone (`ShellAppsPlugin`, `ShellShare`)
 
@@ -720,6 +739,7 @@ frame the list:
 |---|---|
 | `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | reaching your desktop; noticing the network changed so the link reconnects; the Wi-Fi name on Android 11 and older |
 | `FOREGROUND_SERVICE`, `_SPECIAL_USE`, `_DATA_SYNC` | the background link (one WebSocket to your desktop) and the download engine. Each shows its own ongoing notification while it runs, and the link runs only after you switch it on |
+| `_MEDIA_PLAYBACK`, `WAKE_LOCK` | what is read aloud or played goes on with the app in the background, with a media notification (`ShellMediaService`). It runs only while something is on |
 | `RECEIVE_BOOT_COMPLETED` | restarting the background link after a reboot. It does nothing unless you switched the link on |
 | `USE_BIOMETRIC` | a fingerprint-locked key for an extension's secrets, and the optional app lock (`ShellKeystorePlugin`). Off until you turn it on |
 | `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (**`dev` flavor only**) | after the first confirmed install of an app, its later builds update without a dialog. The `play` build does not declare it |
@@ -848,7 +868,7 @@ unchecked. The step never runs gradle or reads a keystore.
 `dev.waterplane.app` belongs to the Play build; the sideloaded build is `dev.waterplane.app.dev`. A
 sideloaded app still installed under the Play id is not replaced: the dev build is a **new, side-by-side
 install** with empty WebView storage (storage is per app; nothing copies it). Before switching, empty the
-old app's send queue and copy out drafts and pad notes. Then install and pair the dev build (synced
+old app's send queue and copy out drafts. Then install and pair the dev build (synced
 settings, including the auto-install allow-list, re-sync on connect), re-grant the per-app permissions
 (*install unknown apps*, notifications, background link, battery exemption, location), and uninstall the
 old app; until then both answer `waterplane://pair` and Android asks which. Apps the old shell

@@ -98,6 +98,18 @@ export const CHECKS = [
     },
   },
   {
+    // Only the asks that buy nothing: real words are a paid call on the real host.
+    name: "/api/routewords refuses an ask without a list in words, at 200",
+    async run(target) {
+      for (const body of [{ text: 7 }, {}]) {
+        const r = await target.http("POST", "/api/routewords", body);
+        assert.equal(r.status, 200, `status (${r.text})`);
+        assert.equal(r.json?.ok, false, `refused (${r.text})`);
+        assert.ok(typeof r.json.why === "string" && r.json.why.trim() !== "", `with a sentence (${r.text})`);
+      }
+    },
+  },
+  {
     name: "/api/health has the shape the watchdog probes",
     async run(target) {
       const r = await target.http("GET", "/api/health");

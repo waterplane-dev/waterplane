@@ -17,6 +17,16 @@ export const LS_WORK = {
   lastAsks: lsKey("lastAsks"),
   composeOutbox: lsKey("compose.outbox"),
   composeSheets: lsKey("compose.sheets"),
+  /** By the same key: the words a box put into that sheet and still held itself (`outbox.ts` `isSheetCopy`). */
+  sheetCopies: lsKey("compose.sheets.copies"),
+  /** Unsaved changes in the Send sheet opened on something that waits, per thing (`core/send/parkedEdit.ts`). */
+  sendEdits: lsKey("compose.sheets.edits"),
+  /** The start page's box (`core/start/startStore.ts`): its words, per keystroke, and what has been chosen for them. Its
+   *  pictures are in IndexedDB (`core/start/heldFiles.ts`). */
+  startBox: lsKey("compose.start"),
+  startChoices: lsKey("compose.start.choices"),
+  /** The typed words an "earlier" tap wrote over, and where the browsing stands: the box is unmounted under every sheet. */
+  startStash: lsKey("compose.start.stash"),
   /** Uploads whose bytes are gone: what `attachState` reads as a dead file. */
   deadUploads: lsKey("deadUploads"),
   /**
@@ -69,7 +79,7 @@ export const LS_WORK = {
    *  resurrecting rows the user has since dealt with. */
   giveupsMigrated: lsKey("giveups.migrated"),
   /**
-   * Activity rows filed as seen-and-not-wanted: row key → when.
+   * Backlog items filed as seen-and-not-wanted: row key → when.
    *
    * NOT synced, deliberately. Most of what it names is this phone's own ledger
    * (a give-up row's key is an ackId this device minted, and another device has
@@ -79,7 +89,7 @@ export const LS_WORK = {
    */
   activityDismissed: lsKey("activity.dismissed"),
   /**
-   * Activity rows this device's OWNER, not the desktop, decided actually ran:
+   * Backlog items this device's OWNER, not the desktop, decided actually ran:
    * row key → when. The desktop's own detector degraded and never confirmed
    * it (`DeliveryTruth === "unconfirmed"` — typed into the session, screen
    * unreadable back), a person looked at the terminal and saw it worked, and
@@ -110,6 +120,13 @@ export const LS_WORK = {
    *  resurrecting notes the user has since dealt with. Written only after the
    *  pad write SUCCEEDED, so a quota refusal retries on the next boot. */
   padRescueMigrated: lsKey("padRescue.migrated"),
+  /** The pad's raw string as it was before the first note left it for a backlog (`core/queue/padMove.ts`). Written once, never read back by the app. */
+  padRaw: lsKey("pad.raw"),
+  /** The rows those notes became and the launcher has not been told "ok" about, and the ones it has (`PadMovedDoc`). */
+  padMoved: lsKey("pad.moved"),
+  /** Words of the pad a merge dropped, until the desktop has answered for them; text of a pad that could not be read; and why
+   *  a note could not be moved, by note and words (`core/queue/padKeep.ts`, `usePadMove.ts`). */
+  padAsk: lsKey("pad.ask"), padUnread: lsKey("pad.unread"), padStuck: lsKey("pad.stuck"),
   /** Star and follow-up flag presses made with no link, replayed on reconnect (`pendingMarks.ts`). */
   pendingStars: lsKey("pendingStars"), pendingFollowUps: lsKey("pendingFollowUps"),
   /** The download queue's own state. */
@@ -140,6 +157,7 @@ export const LS_WORK = {
   snapRecent: lsKey("snap.recent"),
   snapClosed: lsKey("snap.closed"),
   snapBacklog: lsKey("snap.backlog"),
+  /** RETIRED: the History sheet's prompts. Kept only so `offlineCache.ts` can delete it. */
   snapHistory: lsKey("snap.history"),
   /**
    * Per-repo build commands, keyed by worktree path, each with the moment the

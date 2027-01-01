@@ -42,6 +42,8 @@ import {
 import { isNativeShell, savedHostBase } from "./hostUrl";
 import { activeHost, listHosts, realHosts } from "./hosts";
 import { shellLinkSet, type ShellLinkCreds, type ShellLinkSpec } from "./shellLinkSet";
+import { giveAppPairAsk, readAppPairAsk } from "./sdk/appPairs";
+import { installMediaKeys } from "./sdk/nowPlaying";
 import { hasShellTls } from "./sdk/shellTls";
 import { DEVICE_TOKEN_EVENT, WS_BASE_PROTOCOL, heldTokens, sealedMode, tokenForHost } from "./deviceToken";
 import { LS, lsGet } from "./storage";
@@ -428,6 +430,7 @@ export function onShellPair(fn: (t: PairTarget) => void): () => void {
  * the traffic meter's transport patches are.
  */
 export function installShellBridge(): void {
+  installMediaKeys();
   // A token minted, re-minted or dropped on the active desktop re-points a link that is on
   // (`resyncShellLink` resends only a changed set, and never turns the link on).
   try { window.addEventListener(DEVICE_TOKEN_EVENT, () => { void resyncShellLink(); }); } catch { /* no window */ }
@@ -454,7 +457,10 @@ export function installShellBridge(): void {
   // retries a falsy answer for 20 s, and a link held here (no listener yet) is
   // taken: the next `onShellPair` drains it. An invalid link is said once and
   // dropped; a valid one only ever opens the form (never a redeem).
+  // One that names an app (`for=`) is that app's question, not a desktop to add (`sdk/appPairs.ts`).
   defineShellGlobal("Pair", (url: string): boolean => {
+    const app = readAppPairAsk(url);
+    if (app) { giveAppPairAsk(app); return true; }
     const r = pairLinkRequest(url);
     if (r.kind === "invalid") { showToast(PAIR_LINK_INVALID); return true; }
     if (pairHandlers.size === 0) { pendingPair = r.target; return true; }

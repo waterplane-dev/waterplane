@@ -8,7 +8,7 @@
  * goes through `useSend`'s `dispatchIntent` and nowhere else.
  */
 import type { OutboxEntry } from "../../outbox";
-import { clearSheetDraft, removePadNotes } from "../../outbox";
+import { clearSheetDraft } from "../../outbox";
 import { SendSheet } from "../../SendSheet";
 import type { BackendInfo, LaunchOpts, RepoTarget, SessionInfo, UsageInfo, Intent } from "@waterplane/shared";
 import type { SheetId } from "../../sdk/types.ts";
@@ -22,6 +22,7 @@ import { noteAsk } from "../../lastAsk";
 import { seedAfterCut } from "./sendCut.ts";
 import { sameSheet, sheetKeyOf } from "./sheetKey.ts";
 import { settling } from "./settle.ts";
+import { dropParkedEdit } from "./parkedEdit.ts";
 
 export interface SendSheetEntryProps {
   send: SendApi;
@@ -77,6 +78,8 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
       onReplace={send.pickReplacement}
       onSend={(intent) => {
         if (settling(sendSeed)) return false; // another app opened this sheet a moment ago: that tap was not for it, and the words stay
+        const settled = send.settleEdit(intent, sendSeed.edit);
+        if (settled !== "send") return settled === "saved";
         const went = dispatchIntent(intent, sendSeed);
         if (went === false) return false;
         // Refused PART-way (`sendCut.ts`): what was queued is queued and the sheet keeps only the
@@ -93,7 +96,8 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
         // cannot be re-offered (a chain, a one-off already come round).
         const aimed = intent.target.kind === "session" || intent.target.kind === "repo"
           ? intent.target.cwd : null;
-        if (aimed) noteSendAim(aimed, { when: intent.when });
+        // An edited item or rule says nothing about how the next prompt here should go.
+        if (aimed && (!sendSeed.edit || sendSeed.edit.kind === "unsent")) noteSendAim(aimed, { when: intent.when });
         retireSendSource(sendSeed);
         sendSeed.onPosted?.();
         // A re-send lands you on the session it went to. Read the target off
@@ -105,7 +109,7 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
         if (sendSeed.askKey && intent.target.kind === "session") noteAsk(sendSeed.askKey, { sid: intent.target.sessionId, cwd: intent.target.cwd });
         return true;
       }}
-      onDiscard={sendSeed.ackId || sendSeed.padId
+      onDiscard={sendSeed.ackId
         ? () => {
             track("action:send.discard");
             // Refused (the background link already sent it): the sheet stays, nothing is "discarded".
@@ -113,10 +117,9 @@ export function SendSheetEntry(p: SendSheetEntryProps) {
             // "discarded" would claim a cancel of a prompt that ran. The sheet's own words go.
             const row = seedDiscard(sendSeed.ackId, p.outbox, removeQueued);
             if (row === "refused") return;
-            // A refused pad delete is said instead of "discarded": the note is still on the pad.
-            const kept = sendSeed.padId ? removePadNotes([sendSeed.padId]) : null;
             clearSheetDraft(SEND_DRAFT);
-            showToast(kept ?? (row === "gone" ? SEED_ROW_GONE_DISCARD : "discarded"));
+            if (sendSeed.edit) dropParkedEdit(sendSeed.edit);
+            showToast(row === "gone" ? SEED_ROW_GONE_DISCARD : "discarded");
           }
         : undefined}
       // `closeSheet`, never a bare `setOverlay(null)`: the send this sheet

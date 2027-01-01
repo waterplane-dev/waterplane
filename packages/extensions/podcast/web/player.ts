@@ -1,11 +1,11 @@
 /** The player as the app has it: `engine.ts` with the real sound, desktop and storage, and what a tap on the screen calls. */
-import { core, createStore, extDeviceStorage, extStorage, isDemo, micOpen, pluginFileBytes, watchExtensionEnabled, watchMic } from "@waterplane/sdk";
+import { core, createStore, extDeviceStorage, extStorage, isDemo, micOpen, pluginFileBytes, showNowPlaying, watchExtensionEnabled, watchMic } from "@waterplane/sdk";
 import { PODCAST_ID, QUESTION_MAX } from "../shared/wire.mts";
 import { demoBytes } from "./demofixture.ts";
 import { createEngine } from "./engine.ts";
 import { watchSounds, type OneVoice } from "./oneVoice.ts";
 import { keepPlace, readPlaces } from "./place.ts";
-import { linesOf, partOf, partsOf, placeIn, placeOf, soundOf, type Event, type Playing } from "./playerLogic.ts";
+import { hasNext, isGoing, linesOf, partOf, partsOf, placeIn, placeOf, soundMs, soundOf, type Event, type Playing } from "./playerLogic.ts";
 import { createShelf } from "./shelf.ts";
 import { createSoundOut } from "./sound.ts";
 import { ask, askWhy, desk, loadEpisode, questions, readings, refresh, rowWhy, setQuestion, status } from "./state.ts";
@@ -21,8 +21,8 @@ export const places = createStore(readPlaces(here.read<unknown>("places", {})));
 
 const sound = createSoundOut();
 const shelf = createShelf({ url: (b) => URL.createObjectURL(b), free: (u) => URL.revokeObjectURL(u) });
-/** Not for the screen: the watch over other sounds, when the place was last written down, and what the phone's own controls show. */
-const latch: { others: OneVoice | null; keptAt: number; shown: string } = { others: null, keptAt: 0, shown: "" };
+/** Not for the screen: the watch over other sounds, and when the place was last written down. */
+const latch: { others: OneVoice | null; keptAt: number } = { others: null, keptAt: 0 };
 
 /** While it plays, the place is written down this often: a phone may end the app without a word. */
 const KEEP_EVERY_MS = 5000;
@@ -34,18 +34,16 @@ function keep(p: Playing, lasting: boolean): void {
   here.write("places", places.get());
 }
 
-/** The phone's own controls (lock screen, headset): they name the chapter and work the keys. Not every browser has them. */
-const KEYS: readonly [MediaSessionAction, Event][] = [
-  ["play", { t: "play" }], ["pause", { t: "pause" }], ["previoustrack", { t: "step", by: -1 }], ["nexttrack", { t: "step", by: 1 }], ["seekbackward", { t: "back" }],
-];
+/** The phone's own controls (lock screen, headset, car): they name the chapter and work the keys. */
 function phoneKeys(p: Playing | null): void {
   // An answer has one name for all its lines, and keeps it while the next one is waited for.
-  const media = navigator.mediaSession as MediaSession | undefined, part = soundOf(p), a = p?.aside;
-  const key = !p || p.status === "ended" ? "" : a ? a.talk : part ? `${p.id} ${part.key}` : "";
-  if (!media || key === latch.shown) return;
-  latch.shown = key;
-  media.metadata = key && typeof MediaMetadata === "function" ? new MediaMetadata({ title: a ? a.question : part!.title, artist: a ? "Your question" : part!.project, album: p!.title }) : null;
-  for (const [name, e] of KEYS) try { media.setActionHandler(name, key ? () => tell(e) : null); } catch { /* this browser has no such key */ }
+  const part = soundOf(p), a = p?.aside;
+  if (!p || p.status === "ended" || !(a || part)) { showNowPlaying(PODCAST_ID, null); return; }
+  showNowPlaying(PODCAST_ID, {
+    title: a ? a.question : part!.title, artist: a ? "Your question" : part!.project, album: p.title, playing: isGoing(p),
+    ...(a || !part ? {} : { ms: soundMs(p), durationMs: part.ms }), rate: speed.get(),
+    keys: { play: () => { if (!micOpen()) tell({ t: "play" }); }, pause: () => tell({ t: "pause" }), previous: () => tell({ t: "step", by: -1 }), back: () => tell({ t: "back" }), ...(hasNext(p) ? { next: () => tell({ t: "step", by: 1 }) } : {}) },
+  });
 }
 
 const engine = createEngine({
@@ -91,10 +89,21 @@ export async function playEpisode(id: string): Promise<void> {
   playFrom(id);
 }
 
+/** In a tap, for an episode that is still to be made. Not while the element holds one, which would lose its place in it. */
+export function readySound(): void { if (!playing.get() && !micOpen()) sound.unlock(); }
+/** Begin an episode nobody tapped on just now: only when nothing else sounds and no microphone is open. False = it did not. */
+export function playWhenQuiet(id: string): boolean {
+  const p = playing.get();
+  if (micOpen() || latch.others?.busy() || (p && !["paused", "ended", "problem"].includes(p.status))) return false;
+  void playEpisode(id);
+  return true;
+}
+
 export function setSpeed(next: number): void {
   speed.set(speedOf(next));
   phone.write("speed", speed.get());
   sound.setRate(speed.get());
+  phoneKeys(playing.get());
 }
 
 // ── a question while listening ──

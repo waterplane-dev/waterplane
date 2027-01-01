@@ -46,6 +46,7 @@
 import type { ReactNode } from "react";
 import { stalenessNote, type ResourceState } from "./useRemoteResource";
 import type { StaleGap } from "./format";
+import { ReadAgain } from "./kit/ReadAgain";
 
 export interface EmptyProps {
   /**
@@ -56,7 +57,7 @@ export interface EmptyProps {
    * own arrival stamp), and forcing them through the hook to get the wording
    * would be the tail wagging the dog.
    */
-  res?: { state: ResourceState; age?: number | null; error?: string | null; inflight?: boolean; gap?: StaleGap | null };
+  res?: { state: ResourceState; age?: number | null; error?: string | null; inflight?: boolean; gap?: StaleGap | null; reload?: (opts?: { quiet?: boolean }) => void };
   /**
    * Whether there is anything to show. Defaults true, because most call sites
    * already render this inside their own `rows.length === 0` test.
@@ -90,7 +91,11 @@ export function Empty({ res, empty = true, thing, offlineNote, note, noun = "lis
   // The age line stands whether or not there are rows, which is the whole
   // reason `empty` is a prop and not an assumption.
   const ageLine = res ? stalenessNote(res, noun) : null;
-  const stale = ageLine ? <div className="empty empty-stale">{ageLine}</div> : null;
+  // An old copy, a dead link and a refusal each carry the same two things: a sign that something is being tried, and the tap
+  // that tries again (owner's note, 2026-11-15). Only for a read that can be asked again: a list pushed over the socket brings no `reload`.
+  const reload = res?.reload;
+  const again = reload ? <ReadAgain inflight={res?.inflight} onAgain={() => reload({ quiet: true })} /> : null;
+  const stale = ageLine ? <div className="empty empty-stale"><span>{ageLine}</span>{again}</div> : null;
   if (!empty) return stale;
 
   const what = thing ?? "this";
@@ -117,5 +122,6 @@ export function Empty({ res, empty = true, thing, offlineNote, note, noun = "lis
     }
   }
   if (!body) return stale;
-  return <>{stale}<div className="empty empty-msg">{body}{note ? <> {note}</> : null}</div></>;
+  const failed = !stale && (res?.state === "offline" || res?.state === "error");
+  return <>{stale}<div className="empty empty-msg">{body}{note ? <> {note}</> : null}{failed && again}</div></>;
 }

@@ -8,13 +8,13 @@
  * is the pipe/CLI surface and the per-session draft, the one the compose bar
  * has always had (`web-send`) — nothing new is hand-rolled.
  */
-import { useEffect, useLayoutEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
-  AppWindow, ArrowDown, ArrowUp, Camera, Check, ChevronsUpDown, CircleAlert, Clock, Eye, EyeOff, Hourglass, KeyRound, ListPlus, ListTodo, Loader, NotebookPen, Paperclip,
-  Plus, Quote, SendHorizontal, Terminal as TerminalIcon, Trash2, Waypoints, X, Zap,
+  Check, ChevronsUpDown, CircleAlert, Clock, Eye, EyeOff, Hourglass, KeyRound, ListPlus, ListTodo, Loader,
+  Plus, SendHorizontal, Terminal as TerminalIcon, Waypoints, X, Zap,
 } from "lucide-react";
-import { sessionPickLabel } from "@waterplane/shared";
-import type { BacklogItem, RepoTarget, SessionInfo } from "@waterplane/shared";
+import { repoShown, sessionPickLabel } from "@waterplane/shared";
+import type { RepoTarget, SessionInfo } from "@waterplane/shared";
 import type { OutboxEntry } from "../../outbox";
 import type { UploadProgress } from "../../sdk/types.ts";
 import type { Overlay } from "../../routing";
@@ -24,10 +24,8 @@ import {
 } from "../../composeSend";
 import { AttachStrip } from "../../AttachStrip";
 import { dropFileRef } from "../../fileRefs";
-import { VoiceButton } from "../../VoiceButton";
 import { Empty } from "../../Empty";
 import { SessionName } from "../../SessionName";
-import { backlogBadgeCut, badgeCutLabel, badgeCutWords } from "../../backlogFilter";
 import { PIPE_PAD } from "../../cliKeys";
 import { baseName } from "../../format";
 import { showToast } from "../../toast";
@@ -35,12 +33,13 @@ import { track } from "../../usage";
 import { useSnippetView } from "../../features/snippets";
 import { SnippetPicker } from "../../SnippetPicker";
 import { joinSnippets } from "../../snippetPicks";
-import { openBacklogCut, openBacklogIn } from "../../features/backlog";
+import { openBacklogIn, useWaitingList } from "../../waitingWork";
+import { composerBadge } from "../waitingCounts";
 import { takeBoxReturn, useBoxReturn } from "../../features/images";
 import type { ComposeApi } from "./useCompose";
 import { attach, useFileDrop } from "./useFileDrop";
 import { useSendMenu } from "./useSendMenu";
-import { canPickWindow, pickWindowShot } from "./windowShot";
+import { ComposeTools, keepFocus } from "./ComposeTools";
 import { isShellBackend } from "../../backendCaps";
 import { isLaterId, isPendingId } from "../queue/logic.ts";
 import { secretFillers } from "../extensionPoints";
@@ -50,8 +49,7 @@ import { RowTitle, RowSub } from "../../kit/Row";
 
 const ICON = 16;
 
-/** Stop a tap from blurring the compose box (which would dismiss the keyboard). */
-export const keepFocus = (e: ReactPointerEvent) => e.preventDefault();
+export { keepFocus };
 
 function coarsePointer(): boolean {
   try { return window.matchMedia?.("(pointer: coarse)").matches ?? false; } catch { return false; }
@@ -73,12 +71,15 @@ export interface ComposeBarProps {
   pickImageFor(repoId: string): void;
   pickFileFor(repoId: string): void;
   /** The backlog as the launcher cuts it (hidden repos, focus) — the badge counts this repo's share. */
-  visibleBacklogItems: BacklogItem[];
   setOverlay(o: Overlay): void;
 }
 
 export function ComposeBar(p: ComposeBarProps) {
-  const { api, active, sessions, outbox, online, repoForCwd, activeRepoId, pickImageFor, pickFileFor, visibleBacklogItems, setOverlay } = p;
+  const { api, active, sessions, outbox, online, repoForCwd, activeRepoId, pickImageFor, pickFileFor, setOverlay } = p;
+  const here = repoForCwd(active.cwd);
+  const work = useWaitingList();
+  // The badge opens this repo's own page, which shows a hidden repo's items too.
+  const badge = composerBadge(active.cwd ? [...work.items, ...work.aside] : work.items, active.cwd, here ? repoShown(here) : baseName(active.cwd));
   const { uploading, parking, upProg, uploadPending, uploadRowLinger, cancelUploads } = p.uploads;
   const [canceled, setCanceled] = useState(false);
   useEffect(() => { if (uploadPending) setCanceled(false); }, [uploadPending]);
@@ -86,7 +87,7 @@ export function ComposeBar(p: ComposeBarProps) {
     compose, setCompose, composeRef, cmdHistory, histIdx, setHistIdx, clearArmed, setClearArmed, setComposeFocused,
     snippetOpen, setSnippetOpen, sendMode, sendWhere, setSendWhere, sendWhereSid, setSendWhereSid,
     sendMenu, setSendMenu, cliMode, enterSends, voice, aimedSession, stepHistory, clearCompose, appendSnippet,
-    chord, toggleCliMode, onPipeInput, flushPipe, onPipeKey, onComposeKey, aimHere, sendCompose, openComposeSend, keepOnPad, noteSendAim,
+    chord, toggleCliMode, onPipeInput, flushPipe, onPipeKey, onComposeKey, aimHere, sendCompose, openComposeSend, noteSendAim,
     secretAskLine, secret, setSecret, secretShown, setSecretShown, dismissSecret, sendSecret, secretFillContext,
   } = api;
   // A shell takes commands, not sentences: the keyboard's capital first letter
@@ -208,7 +209,7 @@ export function ComposeBar(p: ComposeBarProps) {
                   ? "Send goes as soon as the picture is readable"
                   : "your prompt is ready to go — it is delivered after the picture lands"}</span>
                 <Button onPointerDown={keepFocus} data-hint="queue.sendnow"
-                  title="post it now — if it names a picture still moving, the queue still delivers it after the bytes"
+                  title="post it now — if it names a picture still moving, it is still delivered after the bytes"
                   onClick={() => { track("action:upload.sendnow"); sendCompose("now"); }}>
                   <Zap size={14} /> send now
                 </Button>
@@ -264,8 +265,7 @@ export function ComposeBar(p: ComposeBarProps) {
                 session" two screens apart is two decisions as far as anybody
                 reading them is concerned.
 
-                It applies to every row under it, including *keep it on the pad*
-                — a note is filed against the repo its words were aimed at. */}
+                It applies to every row under it, *Add to backlog* included. */}
             {/* Not on `+ later`: a new session is the only answer there is. */}
             {!later && <div className="send-where">
               <span className="send-where-lead">{WHERE_LEAD}</span>
@@ -326,9 +326,6 @@ export function ComposeBar(p: ComposeBarProps) {
                 onClick={() => {
                   setSendMenu(false);
                   if (m.key === "now" || m.key === "idle") { sendCompose(m.key); return; }
-                  // The row that keeps words instead of aiming them: no target,
-                  // no trigger, nothing that fires itself.
-                  if (m.key === "pad") { keepOnPad(); return; }
                   if (m.key === "backlog" || m.key === "newIdle") { queueFromBox(m.key); return; }
                   // `Send at a time...`: the same words in the Send sheet, whose
                   // When row holds the clock. The box is not cleared until the
@@ -339,8 +336,7 @@ export function ComposeBar(p: ComposeBarProps) {
                   : m.icon === "clock" ? <Clock size={ICON} />
                     : m.icon === "backlog" ? <ListPlus size={ICON} />
                       : m.icon === "newsession" ? <Plus size={ICON} />
-                        : m.icon === "pad" ? <NotebookPen size={ICON} />
-                          : <SendHorizontal size={ICON} />}
+                        : <SendHorizontal size={ICON} />}
                 {m.label}
               </button>
             ))}
@@ -449,7 +445,7 @@ export function ComposeBar(p: ComposeBarProps) {
               {chord.armed
                 ? ` ${chord.heldName} held — the next key you type or tap goes with it${online ? "" : " (link is down: it is dropped, not held)"}`
                 : online
-                ? " keys go straight to the session — nothing is queued or confirmed"
+                ? " keys go straight to the session — nothing is kept or confirmed"
                 : " link is down — these keystrokes are dropped, not held"}
             </span>
             {chord.armed ? (
@@ -459,72 +455,35 @@ export function ComposeBar(p: ComposeBarProps) {
               </button>
             ) : (
             <button className="send" onPointerDown={keepFocus} onClick={toggleCliMode}
-              title="Back to composing — messages queue, survive a dead link and are confirmed on the host">
+              title="Back to composing — messages survive a dead link and are confirmed on the host">
               <X size={ICON} /> leave CLI
             </button>
             )}
           </div>
         ) : (
         <div className="compose-bar">
-          <div className="compose-scroll">
-          {/* Never greyed (CLAUDE.md): at an end of the history, or with an
-              empty box, the tap says why nothing moved instead. */}
-          <button className="mic" onPointerDown={keepFocus}
-            onClick={() => cmdHistory.length === 0 ? showToast("nothing sent yet — no earlier message to recall") : stepHistory(-1)}
-            aria-label="Earlier" title="Previous sent command"><ArrowUp size={18} /></button>
-          <button className="mic" onPointerDown={keepFocus}
-            onClick={() => histIdx === -1 ? showToast("this is your draft — there is nothing newer") : stepHistory(1)}
-            aria-label="Newer" title="Next sent command"><ArrowDown size={18} /></button>
-          <button className={`mic ${clearArmed ? "on" : ""}`} onPointerDown={keepFocus}
-            onClick={() => compose ? clearCompose() : showToast("the message box is already empty")}
-            aria-label="Clear" title={clearArmed ? "Tap again to clear" : "Clear message box"}><Trash2 size={18} /></button>
-          {/* Voice input: the one control every dictation surface draws
-              (`VoiceButton.tsx`, where its states are argued). `useVoice` is
-              wired in `useCompose` — this bar dictates into `compose`. */}
-          <VoiceButton voice={voice} onPointerDown={keepFocus} />
-          <button className="mic" onPointerDown={keepFocus} onClick={() => activeRepoId ? pickImageFor(activeRepoId) : showToast("not a known repo")} aria-label="Photo" title="Send image to this repo"><Camera size={18} /></button>
-          {/* Desktop browsers only (macOS/Windows web app): any window or screen,
-              through the browser's own picker, attached exactly like a Cmd/Ctrl+V.
-              Not drawn where the browser cannot capture (phone, the APK). */}
-          {canPickWindow() && (
-            <button className="mic" onPointerDown={keepFocus}
-              onClick={() => activeRepoId ? void pickWindowShot().then((r) => {
-                if ("file" in r) attach([r.file], "window");
-                else if ("error" in r) showToast(r.error);
-              }) : showToast("not a known repo")}
-              aria-label="Window" title="Picture of a window or screen on this computer — opens in the annotator, then attached"><AppWindow size={18} /></button>
-          )}
-          <button className="mic" onPointerDown={keepFocus} onClick={() => activeRepoId ? pickFileFor(activeRepoId) : showToast("not a known repo")} aria-label="Attach" title="Attach a file of any kind (PDF, doc, zip, audio…) to this repo — images open in the annotator"><Paperclip size={18} /></button>
-          <button className={`mic ${snippetOpen ? "on" : ""}`} onPointerDown={keepFocus} onClick={() => setSnippetOpen((v) => !v)}
-            aria-label="Snippets" title="Insert a saved snippet"><Quote size={18} /></button>
-          <button className="mic" onPointerDown={keepFocus} onClick={() => setOverlay("pad")}
-            aria-label="Pad" title="Prompt pad — park this thought without picking a target yet"><NotebookPen size={18} /></button>
-          {/* A COUNT ON A CONTROL IS A FILTER. This badge counted every repo in
-              focus and then opened the list on whatever repo the sheet had last
-              been left scoped to — so "7" opened a page showing two, and the
-              other five were somewhere the reader had to go and find. The tap
-              now scopes the sheet to the session on screen, and the number is
-              the length of what that tap opens. */}
-          {(() => {
-            // Two numbers, never done rows (`backlogBadgeCut`): waiting work
-            // and failed work ask different things of you. The tap opens both
-            // as ONE cut (`n of N`, with its clear) whose status chips split
-            // them further; with neither, no number and the whole list.
-            const c = backlogBadgeCut(active ? visibleBacklogItems.filter((it) => it.repoDir === active.cwd) : visibleBacklogItems);
-            const ids = [...c.waiting, ...c.failed];
-            return (
-              <button className="mic show-backlog" onPointerDown={keepFocus}
-                onClick={() => active && ids.length
-                  ? openBacklogCut(active.cwd, ids, badgeCutLabel(c))
-                  : openBacklogIn(active?.cwd)}
-                title={active ? `Backlog for this repo — ${badgeCutWords(c)}` : "Show backlog"}>
-                <ListTodo size={18} />
-                {c.waiting.length > 0 && <span className="mic-badge"><Hourglass size={9} />{c.waiting.length}</span>}
-                {c.failed.length > 0 && <span className="mic-badge failed"><CircleAlert size={9} />{c.failed.length}</span>}
-              </button>
-            );
-          })()}
-          </div>
+          {/* Dictation is wired in `useCompose` — this bar dictates into `compose`. */}
+          <ComposeTools
+            history={{ count: cmdHistory.length, idx: histIdx, step: stepHistory }}
+            clear={{ armed: clearArmed, empty: !compose, run: clearCompose }}
+            voice={voice}
+            noFiles={activeRepoId ? undefined : "not a known repo"}
+            onPhoto={() => { if (activeRepoId) pickImageFor(activeRepoId); }}
+            onAttach={() => { if (activeRepoId) pickFileFor(activeRepoId); }}
+            onWindow={(shot) => attach([shot], "window")}
+            snippets={{ open: snippetOpen, toggle: () => setSnippetOpen((v) => !v) }}
+            titles={{
+              photo: "Send image to this repo",
+              window: "Picture of a window or screen on this computer — opens in the annotator, then attached",
+              attach: "Attach a file of any kind (PDF, doc, zip, audio…) to this repo — images open in the annotator",
+            }}>
+          {/* What is open in this repo, the number its list opens with; in red beside it how much of it did not run. */}
+          <button className="mic show-backlog" onPointerDown={keepFocus} title={badge.title} onClick={() => openBacklogIn(active?.cwd)}>
+            <ListTodo size={18} />
+            {badge.open > 0 && <span className="mic-badge">{badge.open}</span>}
+            {badge.notRun > 0 && <span className="mic-badge failed"><CircleAlert size={9} />{badge.notRun}</span>}
+          </button>
+          </ComposeTools>
           <div className="send-split">
             {/* The button says what it will do, and the chevron is what changes
                 that — a split button, which is what it looks like. It is

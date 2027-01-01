@@ -45,21 +45,21 @@ Wire:
   AGAIN while the phone was offline still passes a state-only guard, re-running work on a failure
   nobody read — so the op carries `failedAt`, the `settledAt` the TAPPER saw, and the host refuses a
   mismatch. THAT, not the state, is what makes a LATE delivery safe; `expectPrompt`'s posture,
-  absence included — an older client that cannot say is accepted on the state alone. The assessment
+  absence included — an older client that cannot say is accepted on the state alone. `intent.run` carries
+  `settledAt` the same way (`null` = not finished when tapped): one that has finished since is refused. The assessment
   path needs the same fact per row: `AssessItem.failedAt`),
   `intent.cancel`/`dismiss` (deliberately NOT durable and never queued offline: a cancel
   delivered an hour late calls off work that has since run), `intent.list`; back come `intent.list`
   and `intent.changed`. The client READS the store: `intent.list` on hello and on a bare `onChange`
   (a row LEAVING is not expressible as a changed row), `intent.changed` per transition.
   `intent.retarget` carries an optional `cwd`, because a re-aim across REPOS is one decision
-  (`backlog.update` always carried `repoDir`). **`intent.dismiss` must actually be SENT**
-  (`features/activity/actions.ts`'s `dismissOnHost`, off Activity's file-away): `Intent.dismissedAt`
-  is the gate a terminal row passes before `compact()` may ever evict it. Safe to fire and forget —
-  the host's `dismiss()` refuses anything not terminal or already dismissed. There is no
-  un-dismiss message; a restored row may later be compacted, which appends every word to
-  `intents-archive.jsonl` rather than deleting it.
-  **The web client speaks BOTH vocabularies**: it sends `intent.post/update/waive/run/cancel/retarget/requeue/dismiss`
-  (`core/send/useSend.tsx`, `core/compose/NextPromptStrip.tsx`, `features/backlog`, `features/activity`) and
+  (`backlog.update` always carried `repoDir`). **A failed row leaves the live
+  file only after a person put it away**: `compact()` takes `archived` (the phone's *put away*,
+  `backlog.archive`) or `dismissedAt` (`intent.dismiss`, sent by older phones only; still served). A row
+  brought back may be compacted later, which appends every word to `intents-archive.jsonl` rather than
+  deleting it.
+  **The web client speaks BOTH vocabularies**: it sends `intent.post/update/waive/run/cancel/requeue`
+  (`core/send/useSend.tsx`, `core/compose/NextPromptStrip.tsx`, `features/waiting`) and
   receives `intent.list`/`intent.changed`, AND it still sends `backlog.*`/`schedule.*`/`launch.*` for the
   sheets on them. So `intents/adapters.ts` stays: it serves the old messages and an APK
   pinned to an old bundle — do not delete it.

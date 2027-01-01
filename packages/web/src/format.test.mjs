@@ -108,7 +108,7 @@ test("inactivityKnown is false only for a running, non-mid-turn session with no 
 // one locale and one timezone).
 
 const at = (d) => d.getTime();
-const hhmmOf = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const hhmmOf = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 test("today is the bare time — a date on it would be noise", () => {
   const d = new Date();
@@ -225,7 +225,7 @@ test("clamp holds a value inside the range", () => {
 test("clock never adds a weekday; hhmm does once the moment is far off", () => {
   const near = Date.now() + 3600e3, far = Date.now() + 30 * 3600e3;
   assert.equal(clock(near), hhmm(near));
-  assert.equal(clock(far), new Date(far).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  assert.equal(clock(far), hhmmOf(new Date(far)));
   assert.notEqual(hhmm(far), clock(far));
 });
 

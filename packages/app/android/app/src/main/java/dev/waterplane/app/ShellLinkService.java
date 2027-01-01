@@ -1552,7 +1552,8 @@ public class ShellLinkService extends Service {
     }
 
     private boolean relayOwns(ShellRelay r) {
-        long since = hiddenSince;
+        // A page that plays is not frozen: it sends its own queue, so the wait begins when it falls silent.
+        long since = hiddenSince == 0 ? 0 : Math.max(hiddenSince, ShellMediaService.soundedAt());
         long hiddenFor = since == 0 ? 0 : SystemClock.elapsedRealtime() - since;
         return ShellRelay.mayOwn(r.released(), APP_FOREGROUND.get(), MainActivity.hasLiveActivity(), hiddenFor);
     }

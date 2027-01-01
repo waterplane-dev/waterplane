@@ -555,7 +555,7 @@ export class WatchSlice {
       //
       // And a second attempt needs something to wait FOR. The occurrence was
       // spent before the executor was invoked, so a restart mid-delivery used
-      // to write *"nothing ran, so it is queued again"* onto a one-off whose
+      // to write *"nothing ran, so it waits its turn again"* onto a one-off whose
       // `nextAt` was already null, and the very next tick overwrote that with
       // the *"that instant has passed"* gravestone — the same shape `unspend`
       // was reproduced on, reached by the restart path instead of by `retry`.
@@ -565,7 +565,7 @@ export class WatchSlice {
       this.core.unspend(row, occurrence);
       row.state = "queued";
       row.startedAt = undefined;
-      row.result = { at: now, ok: false, detail: "the host restarted before this was typed — nothing ran, so it is queued again", occurrence };
+      row.result = { at: now, ok: false, detail: "the host restarted before this was typed — nothing ran, so it waits its turn again", occurrence };
       return;
     }
     fail(alive

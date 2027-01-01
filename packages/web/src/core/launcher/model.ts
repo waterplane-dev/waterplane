@@ -10,12 +10,10 @@
  * module node cannot load. Handing it in keeps this file testable without a
  * second copy of the rule.
  */
-import type { Intent, RepoSetupState, RepoTarget, SessionInfo } from "@waterplane/shared";
-import { branchLabel, glueCompanions, isBacklogRow, isRescuedOpen, isScheduleRow, isWorkspaceTarget, repoLabel, repoShown } from "@waterplane/shared";
-import type { OutboxEntry, OutboxStatus } from "../../outbox";
+import type { RepoSetupState, RepoTarget, SessionInfo } from "@waterplane/shared";
+import { branchLabel, glueCompanions, isWorkspaceTarget, repoLabel, repoShown } from "@waterplane/shared";
+import type { OutboxStatus } from "../../outbox";
 import { baseName } from "../../format.ts";
-import { intentRowKey, queueRowKey } from "../../activityRows.ts";
-import { bucketOf } from "../../activity/activityBucket.ts";
 import { isFlagged } from "../sessions/followUpFacts.ts";
 import type { ListRead } from "../../listRead.ts";
 
@@ -84,11 +82,11 @@ export const sessionRowTitleIn = (repos: readonly RepoTarget[], s: SessionInfo) 
 // spinner: a chip that says something is waiting and refuses to say how much,
 // on the one screen whose job is to answer that. One is a number too.
 export const openingText = (o: { status: OutboxStatus; n: number }) =>
-  `${o.status === "pending" ? "opening…" : "queued"} ${o.n}`;
+  o.status === "pending" ? `opening… ${o.n}` : `${o.n} not sent yet`;
 export const openingTitle = (o: { status: OutboxStatus; n: number }) =>
   `${o.n > 1 ? `${o.n} sessions ` : ""}${o.status === "pending"
     ? "opening — waiting for the desktop to confirm"
-    : "queued — opens when the link is back"}`;
+    : "not sent yet — opens when the link is back"}`;
 /** The setup rollup in words, ONE copy: the two row chips and the two menu
  *  entries all say it, and four hand-rolled copies of one sentence is four
  *  chances for the amber wording and the red wording to drift apart. */
@@ -302,130 +300,6 @@ export function repoGroupsOf(shown: readonly SessionInfo[], visibleRepos: readon
 export function noReposWords(list: ListRead): string | null {
   if (list === "rows") return null;
   return list === "unread" ? "Waiting for the desktop's repo list." : "No repos in the code folder yet.";
-}
-
-/**
- * **Commands waiting to run in each repo**, as Activity ROW KEYS — the phone's
- * queue (not failed) and the desktop's held intents (`queued`/`blocked`, not
- * archived, not a standing schedule rule), minus what this phone has FILED.
- * Keys and not a number, because the number is a filter: the chip's count and
- * the cut its tap opens are the same `keys.length`.
- */
-export function queuedKeysByRepo(outbox: readonly OutboxEntry[], intents: readonly Intent[], filed: { has(key: string): boolean },
-  repoNameOfCwd: (cwd: string) => string): Map<string, string[]> {
-  const m = new Map<string, string[]>();
-  const bump = (cwd: string, key: string) => {
-    if (filed.has(key)) return; // already dealt with
-    const name = repoNameOfCwd(cwd);
-    if (!name) return;
-    const cur = m.get(name);
-    if (cur) cur.push(key); else m.set(name, [key]);
-  };
-  for (const e of outbox) {
-    if (e.status === "failed") continue; // a failure is not "waiting" — Activity triages those
-    // A rescued row has its OWN, red chip (`rescuedKeysByRepo`): counted once, not on both chips.
-    if (e.rescued) continue;
-    if (e.cwd) bump(e.cwd, queueRowKey(e.ackId));
-  }
-  for (const i of intents) {
-    if (i.archived) continue;
-    if (i.state !== "queued" && i.state !== "blocked") continue;
-    if (isRescuedOpen(rescueFactsOf(i))) continue;
-    // A timed one-off is this repo's waiting work and is counted; only a
-    // standing RULE (or a one-off sweep, which belongs to no single repo) is
-    // left to the schedules chip.
-    if (isScheduleRow(i)) continue;
-    if (i.cwd) bump(i.cwd, intentRowKey(i.id));
-  }
-  return m;
-}
-
-/** An intent as the facts `isRescuedOpen` reads — its lifecycle is the `status`. */
-const rescueFactsOf = (i: Intent) => ({ rescued: i.rescued, status: i.state, archived: i.archived });
-
-/**
- * **Words the app rescued by itself, per repo, as Activity ROW KEYS** — the red "N rescued" chip.
- *
- * Rows the app filed from rescued words (`shared/rescued.ts`) that still wait for a person: the
- * desktop's intents (`isRescuedOpen`: marked, not archived, `queued`/`blocked`) and the phone's own
- * backlog entries not yet on the desktop (not failed). Sending or discarding a row takes it out of
- * the count; so does this phone's Activity "filed" mark, as for the queued chip. Keys and not a
- * number because the number is a filter: the chip's count and the cut its tap opens are the same
- * `keys.length` (`queuedChipCut` decides where the tap opens). A rescued row is NOT in
- * `queuedKeysByRepo`: one row, one chip.
- */
-export function rescuedKeysByRepo(outbox: readonly OutboxEntry[], intents: readonly Intent[], filed: { has(key: string): boolean },
-  repoNameOfCwd: (cwd: string) => string): Map<string, string[]> {
-  const m = new Map<string, string[]>();
-  const bump = (cwd: string | undefined, key: string) => {
-    if (!cwd || filed.has(key)) return;
-    const name = repoNameOfCwd(cwd);
-    if (!name) return;
-    const cur = m.get(name);
-    if (cur) cur.push(key); else m.set(name, [key]);
-  };
-  for (const e of outbox) {
-    if (e.mode === "backlog" && e.rescued && e.status !== "failed") bump(e.cwd, queueRowKey(e.ackId));
-  }
-  for (const i of intents) {
-    if (isRescuedOpen(rescueFactsOf(i))) bump(i.cwd, intentRowKey(i.id));
-  }
-  return m;
-}
-
-/**
- * **The menu's activity count, as the Activity row keys it opens** — what is still open.
- *
- * Two sources. This phone's send queue: words not yet on the desktop, and the
- * failed ones (a gravestone is the one row somebody has to come back to). And
- * the desktop's rows in the `needsYou` bucket — a dead session, a gate, a box
- * waiting for an answer, an agent-posted item that waits for a tap. Those will
- * never move without a person, and leaving them out (the badge used to count
- * the queue only) meant an item waiting three hours for a tap sat behind the
- * menu with no mark at all. Host work that clears itself — idle-waits, clocks —
- * stays out: that is not news.
- *
- * Keys, not a number, because the number is a filter: the menu's tap opens
- * exactly these. Archived and child-of-a-sweep intents are skipped because
- * Activity draws no row for them; a launch still in the queue counts once,
- * under the host's row
- * (`selectActivity`'s dedupe), and not at all unless that row needs you. `marked` is this
- * phone's filed + confirmed-done marks.
- */
-export function activityOpenKeys(outbox: readonly OutboxEntry[], intents: readonly Intent[],
-  marked: { has(key: string): boolean }): string[] {
-  const needs = intents.filter((i) => !i.archived && (i.groupId == null || i.groupId === i.id)
-    && bucketOf(i.state, i.blockReason ?? null) === "needsYou");
-  // `selectActivity`'s dedupe: a launch the host already holds drops its queue row.
-  const hostHas = new Set(intents.filter((i) => !i.archived
-    && (i.state === "queued" || i.state === "blocked" || i.state === "starting")).map((i) => i.id));
-  const keys = [
-    ...outbox.filter((e) => (e.status === "queued" || e.status === "failed") && !hostHas.has(e.ackId))
-      .map((e) => queueRowKey(e.ackId)),
-    ...needs.map((i) => intentRowKey(i.id)),
-  ];
-  return keys.filter((k) => !marked.has(k));
-}
-
-/**
- * **Where the "waiting" chip's tap opens**, off the SAME keys that gave its number.
- *
- * The Backlog is a view of the intent store (`isBacklogRow`), and Activity lists every row. So the
- * chip may open the Backlog only when every row it counted is one of the Backlog's rows, in one
- * checkout: a queued launch, build or sweep child is counted here yet has no Backlog row, and a
- * Backlog cut over its id shows "0 of N" for something that is waiting. Anything else (a phone-side
- * send, a mixed set) opens Activity, which reads all of it.
- */
-export function queuedChipCut(keys: readonly string[], intents: readonly Intent[]):
-  { kind: "backlog"; cwd: string; ids: string[] } | { kind: "activity" } {
-  const keySet = new Set(keys);
-  const rows = intents.filter((i) => keySet.has(intentRowKey(i.id)));
-  const cwds = new Set(rows.map((i) => i.cwd));
-  const first = rows[0];
-  if (rows.length === keys.length && cwds.size === 1 && first?.cwd && rows.every(isBacklogRow)) {
-    return { kind: "backlog", cwd: first.cwd, ids: rows.map((i) => i.id) };
-  }
-  return { kind: "activity" };
 }
 
 // ── Bulk close ─────────────────────────────────────────────────────────────

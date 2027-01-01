@@ -7,8 +7,8 @@ import { routeKey, stepKey } from "./routing.ts";
 
 function setup() {
   let cut = "the 10 waiting";
-  setSheetKeeper((key) => key === routeKey(null, "backlog") ? ((v) => () => { cut = v; })(cut) : null);
-  routeStack.keys = [routeKey(null, null), routeKey(null, "backlog")];
+  setSheetKeeper((key) => key === routeKey(null, "waiting") ? ((v) => () => { cut = v; })(cut) : null);
+  routeStack.keys = [routeKey(null, null), routeKey(null, "waiting")];
   routeStack.depth = 1;
   return { get: () => cut, clear: () => { cut = null; } };
 }
@@ -17,7 +17,7 @@ test("a sheet covered by a pushed screen gets its cut back on the pop that retur
   const s = setup();
   keepCovered(1); // the session is pushed over the backlog…
   s.clear();      // …and the backlog's onLeave drops the cut
-  restoreKept(1, routeKey(null, "backlog"));
+  restoreKept(1, routeKey(null, "waiting"));
   assert.equal(s.get(), "the 10 waiting");
 });
 
@@ -26,7 +26,7 @@ test("a tap that re-opens the same entry keeps what the tap set", () => {
   keepCovered(1);
   s.clear();
   forgetKept(1);
-  restoreKept(1, routeKey(null, "backlog"));
+  restoreKept(1, routeKey(null, "waiting"));
   assert.equal(s.get(), null);
 });
 
@@ -37,7 +37,7 @@ test("a pop onto a different entry at that depth restores nothing", () => {
   restoreKept(1, routeKey("s1", null));
   assert.equal(s.get(), null);
   // …and the kept closure is spent either way
-  restoreKept(1, routeKey(null, "backlog"));
+  restoreKept(1, routeKey(null, "waiting"));
   assert.equal(s.get(), null);
 });
 
@@ -141,21 +141,21 @@ test("a pop onto a step over the screen reads the screen's own", async () => {
 });
 
 // ── A return to the sheet a screen covered is a Back, not a fresh open (bughunt 2026-10-29, review E2) ──
-// The annotator came back to the backlog through `nav.open("backlog")`: the route unwound onto the
+// The annotator came back to the backlog through `nav.open("waiting")`: the route unwound onto the
 // backlog's own key, which is a FRESH open (`forgetKept`), so the kept cut and search were dropped.
 
 test("closeLandsOn: the sheet ONE close of the top screen lands on", async () => {
   const m = await import("./backStep.ts");
-  routeStack.keys = [S(null, null), S(null, "backlog"), S(null, "image")];
+  routeStack.keys = [S(null, null), S(null, "waiting"), S(null, "image")];
   routeStack.depth = 2;
-  assert.equal(m.closeLandsOn("backlog"), true, "the annotator over the backlog closes onto it");
+  assert.equal(m.closeLandsOn("waiting"), true, "the annotator over the backlog closes onto it");
   assert.equal(m.closeLandsOn("send"), false);
   routeStack.keys = [S(null, null), S(null, "image")];
   routeStack.depth = 1;
-  assert.equal(m.closeLandsOn("backlog"), false, "nothing of the backlog under it: the caller opens it");
-  routeStack.keys = [S(null, null), S("s1", null), S("s1", "backlog"), S("s1", "image")];
+  assert.equal(m.closeLandsOn("waiting"), false, "nothing of the backlog under it: the caller opens it");
+  routeStack.keys = [S(null, null), S("s1", null), S("s1", "waiting"), S("s1", "image")];
   routeStack.depth = 3;
-  assert.equal(m.closeLandsOn("backlog"), true, "over a session too");
+  assert.equal(m.closeLandsOn("waiting"), true, "over a session too");
 });
 
 test("the backlog the annotator covered comes back with its cut: close + pop restores, open forgets", () => {
@@ -163,7 +163,7 @@ test("the backlog the annotator covered comes back with its cut: close + pop res
   routeStack.keys.push(routeKey(null, "image"));
   keepCovered(1); s.clear();
   // the Back path: the pop lands on the backlog's entry and restores
-  restoreKept(1, routeKey(null, "backlog"));
+  restoreKept(1, routeKey(null, "waiting"));
   assert.equal(s.get(), "the 10 waiting");
 });
 
@@ -173,13 +173,13 @@ test("the backlog the annotator covered comes back with its cut: close + pop res
 
 test("returnVerb: close when one close lands on the named sheet, open otherwise, close for null", async () => {
   const m = await import("./backStep.ts");
-  routeStack.keys = [S(null, null), S(null, "backlog"), S(null, "browse")];
+  routeStack.keys = [S(null, null), S(null, "waiting"), S(null, "browse")];
   routeStack.depth = 2;
-  assert.equal(m.returnVerb("backlog", "browse"), "close", "closeBrowse back to the backlog keeps its cut");
+  assert.equal(m.returnVerb("waiting", "browse"), "close", "closeBrowse back to the backlog keeps its cut");
   assert.equal(m.returnVerb("schedule", "browse"), "open", "nothing of it under the tree: open it");
   assert.equal(m.returnVerb(null, "browse"), "close");
   assert.equal(m.returnVerb(null, null), null, "nothing on top, nothing to do");
-  assert.equal(m.returnVerb("backlog", null), "open");
+  assert.equal(m.returnVerb("waiting", null), "open");
 });
 
 // review R2-2b L2: driven through the routing effect and the popstate handler's own bodies
@@ -191,15 +191,31 @@ test("the backlog a file tree covered comes back with its cut through the return
   const s = setup();
   routeStack.keys = []; routeStack.depth = 0;
   landRoute(null, null, null, true);
-  landRoute(null, "backlog", null, false);
+  landRoute(null, "waiting", null, false);
   landRoute(null, "browse", null, false); // pushed over the backlog: its cut is kept…
   s.clear();                              // …and its onLeave drops it
-  assert.equal(m.returnVerb("backlog", "browse"), "close");
+  assert.equal(m.returnVerb("waiting", "browse"), "close");
   // goTo's close: the browse sheet closes itself, the route unwinds ONE entry, and its popstate lands
   landRoute(null, null, null, false);
-  assert.equal(h.state.navRoute, routeKey(null, "backlog"), "history.go(-1) went to the backlog's entry");
-  assert.equal(landPop()?.overlay, "backlog");
+  assert.equal(h.state.navRoute, routeKey(null, "waiting"), "history.go(-1) went to the backlog's entry");
+  assert.equal(landPop()?.overlay, "waiting");
   assert.equal(s.get(), "the 10 waiting");
+  delete globalThis.history; delete globalThis.location;
+});
+
+test("R-tabs-023: the top-left button's landing passes the sheet a close stops at", async () => {
+  const { landPop, landRoute } = await import("./core/route/landRoute.ts");
+  const h = browserHistory();
+  setup();
+  const walk = () => { landRoute(null, "waiting", null, false); landRoute(null, "browse", null, false); };
+  routeStack.keys = []; routeStack.depth = 0;
+  landRoute(null, null, null, true);
+  walk(); landRoute(null, null, null, false, true);
+  assert.equal(h.state.navRoute, routeKey(null, null), "the start page itself");
+  assert.equal(routeStack.depth, 0, "Back from there leaves the app, as after the back arrow");
+  assert.equal(landPop()?.overlay, null);
+  walk(); landRoute(null, null, null, false);
+  assert.equal(h.state.navRoute, routeKey(null, "waiting"), "a close is one Back");
   delete globalThis.history; delete globalThis.location;
 });
 
@@ -209,11 +225,11 @@ test("an OPEN of the backlog from the file tree is fresh: its kept cut is forgot
   const s = setup();
   routeStack.keys = []; routeStack.depth = 0;
   landRoute(null, null, null, true);
-  landRoute(null, "backlog", null, false);
+  landRoute(null, "waiting", null, false);
   landRoute(null, "browse", null, false);
   s.clear();
-  landRoute(null, "backlog", null, false); // nav.open("backlog"): unwinds onto it, forgetting
-  assert.equal(landPop()?.overlay, "backlog");
+  landRoute(null, "waiting", null, false); // nav.open("waiting"): unwinds onto it, forgetting
+  assert.equal(landPop()?.overlay, "waiting");
   assert.equal(s.get(), null);
   delete globalThis.history; delete globalThis.location;
 });
@@ -225,10 +241,8 @@ test("wiring: the images feature has ONE return path, and the annotator and coll
   assert.match(nav, /const how = returnVerb\(o, nav\.overlay\);/);
   assert.match(nav, /if \(how === "close" && nav\.overlay\) nav\.close\(nav\.overlay\);\s*else if \(how === "open" && o\) nav\.open\(o\);/);
   const a = readFileSync(new URL("./features/images/actions.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(a, /nav\.open\("backlog"\)/, "a fresh open forgets the kept cut");
   assert.doesNotMatch(a, /returnFromAnnotator|closeLandsOn/, "one return path: goTo");
   assert.equal((a.match(/ann\.set\(null\); goTo\(back\);/g) || []).length, 2, "afterUpload, closeAnnotator");
-  assert.equal((a.match(/ann\.set\(null\); goTo\("backlog"\);/g) || []).length, 2, "afterText, skipImage");
   assert.match(a, /collage\.set\(null\);\n  goTo\(back\);/, "collageClose");
 });
 
@@ -276,7 +290,7 @@ test("routeLanding: every branch of the routing effect and what it files", async
 test("wiring: the routing effect files through routeLanding, once", async () => {
   const { readFileSync } = await import("node:fs");
   const r = readFileSync(new URL("./core/route/landRoute.ts", import.meta.url), "utf8");
-  assert.match(r, /const plan = routeLanding\(routeStack\.keys, routeStack\.depth, key, first, known, takeAdoption\(\)\);/);
+  assert.match(r, /const plan = routeLanding\(routeStack\.keys, routeStack\.depth, key, first, known, takeAdoption\(\), home\);/);
   assert.match(r, /routeLanded\(routeStack\.depth, routeStack\.keys\[routeStack\.depth\] \?\? "", plan\.how\);/);
   assert.equal((r.match(/routeLanded\(/g) || []).length, 2, "the effect's one call and the pop's (landPop)");
   const u = readFileSync(new URL("./core/route/useRoute.ts", import.meta.url), "utf8");
@@ -387,7 +401,7 @@ test("the seed takes nothing from a step over ANOTHER screen", async () => {
   const { landRoute } = await import("./core/route/landRoute.ts");
   const { stepKey } = await import("./routing.ts");
   const h = browserHistory();
-  h.replaceState({ navRoute: stepKey(S("s1", "backlog"), 3), navDepth: 3, navParams: { overlay: "git", params: { repoId: "Y", failureId: null } } });
+  h.replaceState({ navRoute: stepKey(S("s1", "waiting"), 3), navDepth: 3, navParams: { overlay: "git", params: { repoId: "Y", failureId: null } } });
   b.routeStack.keys = []; b.routeStack.depth = 0;
   b.routeLanded(0, S(null, null), "push");
   landRoute("s1", "git", null, true);
@@ -399,7 +413,7 @@ test("the seed takes nothing from a step over ANOTHER screen", async () => {
 // Driven through the routing effect's and popstate's own bodies; the ROUTE LAYER dispatches the
 // leaves itself (`setSheetLeave`, registered by `core/sheets.ts` with the sheet table), off the
 // stack before and after it moved — no React effect, so no effect order, is involved.
-async function leaveRig(ids = ["backlog", "browse", "git"]) {
+async function leaveRig(ids = ["waiting", "browse", "git"]) {
   const b = await import("./backStep.ts");
   const { landPop, landRoute } = await import("./core/route/landRoute.ts");
   const { createSheetTable } = await import("./core/featureRun.ts");
@@ -419,28 +433,28 @@ async function leaveRig(ids = ["backlog", "browse", "git"]) {
 
 test("onLeave gets the route's reason: cover on a push over it, close on ×, Back and an unwind past it", async () => {
   const { got, land, pop, done } = await leaveRig();
-  land("backlog");
+  land("waiting");
   land("browse");               // pushed over the backlog
-  assert.deepEqual(got, ["backlog:cover"]);
+  assert.deepEqual(got, ["waiting:cover"]);
   pop();                        // Back off the file tree
   assert.deepEqual(got.slice(1), ["browse:close"]);
   pop();                        // Back off the backlog
-  assert.deepEqual(got.slice(2), ["backlog:close"]);
-  land("backlog");
+  assert.deepEqual(got.slice(2), ["waiting:close"]);
+  land("waiting");
   land("git");                  // covered again…
   land(null, null);             // …then the launcher tapped: an unwind past both closes BOTH (review r4-7 M1)
-  assert.deepEqual(got.slice(3), ["backlog:cover", "git:close", "backlog:close"]);
+  assert.deepEqual(got.slice(3), ["waiting:cover", "git:close", "waiting:close"]);
   done();
 });
 
 test("each removed sheet is told close exactly once; a step over a sheet covers nothing", async () => {
   const { b, got, land, pop, done } = await leaveRig();
-  land("backlog");
+  land("waiting");
   land("browse");
   b.pushStep();                 // an opened file inside the file tree: a step, not a screen
-  assert.deepEqual(got, ["backlog:cover"]);
+  assert.deepEqual(got, ["waiting:cover"]);
   land(null, null);             // the launcher tapped from under the step
-  assert.deepEqual(got.slice(1), ["browse:close", "backlog:close"]);
+  assert.deepEqual(got.slice(1), ["browse:close", "waiting:close"]);
   land(null, "s1");
   land("git");
   pop();
@@ -451,38 +465,38 @@ test("each removed sheet is told close exactly once; a step over a sheet covers 
 test("a Back that skips a dead step: the sheet it closed is told once, the one it lands on nothing", async () => {
   const { b, got, land, pop, done } = await leaveRig();
   const { VACANT } = await import("./routing.ts");
-  land("backlog");
+  land("waiting");
   const { depth } = b.pushStep();  // an item's detail pane over the backlog…
   land("git");                     // …git pushed over it: the backlog is covered
   routeStack.keys[depth] = VACANT; // the pane unmounted with its sheet: a dead step under git
-  assert.deepEqual(got, ["backlog:cover"]);
+  assert.deepEqual(got, ["waiting:cover"]);
   pop();                           // Back off git: lands on the dead step, goes on to the backlog
   assert.deepEqual(got.slice(1), ["git:close"]);
-  assert.equal(routeStack.keys[routeStack.depth], S("s1", "backlog"));
+  assert.equal(routeStack.keys[routeStack.depth], S("s1", "waiting"));
   pop();
-  assert.deepEqual(got.slice(2), ["backlog:close"]);
+  assert.deepEqual(got.slice(2), ["waiting:close"]);
   done();
 });
 
 test("the same sheet over another session lower down: a Back off the top one is a CLOSE (review r4-7 L2)", async () => {
   const { got, land, pop, done } = await leaveRig();
-  land("backlog", "s1");        // backlog over session 1
+  land("waiting", "s1");        // backlog over session 1
   land(null, "s2");             // session 2 tapped from it: the backlog is covered
-  land("backlog", "s2");        // backlog over session 2
-  assert.deepEqual(got, ["backlog:cover"]);
+  land("waiting", "s2");        // backlog over session 2
+  assert.deepEqual(got, ["waiting:cover"]);
   pop();                        // Back off session 2's backlog: that entry is gone
-  assert.deepEqual(got.slice(1), ["backlog:close"]);
+  assert.deepEqual(got.slice(1), ["waiting:close"]);
   done();
 });
 
 test("re-targeting the sheet on top (same sheet, new entry) is no leave for it, either way", async () => {
   const { got, land, pop, done } = await leaveRig();
-  land("backlog", "s1");
-  land("backlog", "s2");        // the same sheet opened on another session, over the first
+  land("waiting", "s1");
+  land("waiting", "s2");        // the same sheet opened on another session, over the first
   pop();                        // Back to the first: the sheet never stopped being on top
   assert.deepEqual(got, []);
   land(null, "s1");             // the session itself
-  assert.deepEqual(got, ["backlog:close"]);
+  assert.deepEqual(got, ["waiting:close"]);
   done();
 });
 
@@ -692,10 +706,10 @@ test("after a reload, a dead step and a sheet the URL cannot bring back under a 
 
 test("after a reload, a sheet the URL does bring back is still a Back of its own", async () => {
   const { h } = await urlHistory();
-  h.boot(null, null, null); h.to(null, "backlog", null); h.to("s1", null, null);
+  h.boot(null, null, null); h.to(null, "waiting", null); h.to("s1", null, null);
   h.boot("s1", null, null);
   h.back(); await sleep(20);
-  assert.deepEqual(h.app, [null, "backlog", null]);
+  assert.deepEqual(h.app, [null, "waiting", null]);
   dropGlobals();
 });
 

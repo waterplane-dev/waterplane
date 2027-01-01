@@ -25,6 +25,10 @@ export { armStep, useBackStep } from "../backStep.ts";
 export { useConnStatus, watchConnStatus } from "./connStatus.ts";
 /** Another app of this phone, by its name; "cannot" in a browser and in an older app shell. */
 export { openApp, type AppOpened } from "./shellApps.ts";
+/** Another app of this phone asks to be connected to this desktop: register for its name in `boot`, show the question, nothing more. */
+export { onAppPairAsk } from "./appPairs.ts";
+/** What sounds, for the lock screen and a headset's keys; in the Android app it is also what keeps the sound going in the background. */
+export { showNowPlaying, type NowPlaying, type PlayKey } from "./nowPlaying.ts";
 export { activeHostBase, activeHostName, otherDesktopAt, savedDesktops, savedEntries, type SavedDesktop } from "./hostName.ts";
 export { prefRef, setPref, usePref, type DevicePrefs, type PrefKey } from "../core/prefs.ts";
 /** Every date an extension prints goes through these: the person's own pattern (Settings › date format). */
@@ -49,7 +53,9 @@ export { setInstallAllow, shellInstall, useInstallAllow, useInstallCaps, useInst
 /** This phone's download records (read-only) and the per-repo auto-download rules. */
 /** What became of an op queued with `track` (`core/queue/fireFate.ts`), outside React. */
 export { fireFateNow, watchFires } from "./fires.ts";
-export { canShareSaved, enableBuilds, pullBytes, pullRules, shareSaved, usePullRecords, watchPullRecords, type PullRecord } from "./downloads.ts";
+export { canShareSaved, enableBuilds, fetchBuild, phoneDownloads, pullBytes, pullRules, setRepoApps, shareSaved, stopFetch, usePullRecords, watchPullRecords, type PullRecord } from "./downloads.ts";
+/** A repo's build buttons: what ran, and running one. `setBuildSource` is the build feature's own, at its boot. */
+export { repoBuilds, setBuildSource, useBuildRuns } from "./builds.ts";
 /** This phone's stable id (the one the desktop's install log and link log name it by). */
 export { deviceId } from "../link/linkLog.ts";
 export { deviceModel, deviceName, setDeviceName } from "../deviceInfo.ts";
@@ -70,6 +76,10 @@ export { conversationWay } from "../archiveOpen.ts";
 export { liveSessionFor, type ConversationDoor, type ConversationRef } from "./conversationDoor.ts";
 export { secretFillers } from "./secretFillers.ts";
 export { approvalLines } from "./approvalLines.ts";
+/** What an extension offers when something on the desktop looks wrong, for another extension's screen to draw. */
+export { emergencyActions, registerEmergencyAction, type EmergencyAction, type EmergencyActionDef } from "./emergencyActions.ts";
+/** What an extension has waiting for a "fine as it is now", for another extension's screen to lead to. */
+export { registerSettleLine, settleLines, type SettleLine, type SettleLineDef } from "./settleLines.ts";
 /** Open a URL outside the app — the one call that works in both a browser tab and the Android shell. */
 export { openExternal } from "../openExternal.ts";
 /** The button for a screen that asks to have this app's storage cleared: what is only on this phone goes to the desktop first. */

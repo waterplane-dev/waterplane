@@ -128,7 +128,7 @@ export function queueAndSchedule(now: number): DemoScenario {
     target: { kind: "session", sessionId: g1, resumeConvId: "c-garden-2" }, trigger: { kind: "idle" },
     state: "queued", createdAt: ago(30_000), label: "Group by day", ...over,
   });
-  const intentList = (row: Intent) => ({ t: "intent.list" as const, intents: [row, ...scheduleIntents] });
+  const intentList = (row: Intent) => ({ t: "intent.list" as const, edits: true as const, intents: [row, ...scheduleIntents] });
 
   /**
    * The same prompt as the BACKLOG row it is. On a real host a prompt aimed at a session "when it is

@@ -18,7 +18,7 @@
 }
 /* A build row with rules: the run button and, UNDER it, the clock cue — two
    taps side by side in a column, never a button in a button. The cue is its own
-   44 px target (it opens Automation cut to those rules); it wraps rather than
+   44 px target (it opens the Backlog cut to those); it wraps rather than
    clipping, since "2 schedules · next in 3h" is the whole point of the line. */
 .build-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
 .build-main > .row.grow { flex: 0 0 auto; }
@@ -116,10 +116,23 @@
 .slot-ask-what svg { flex: none; margin-top: var(--sp-4); }
 .slot-ask-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
 .slot-ask-acts .key { flex: 0 1 auto; min-width: 0; white-space: normal; }
+/* The page its *check* opens (`features/backlog/TogetherSheet.tsx`): the moment under the head, what can be done
+   about all of them, then the items as the backlog draws them (`.bl-row`). */
+.tg-when { padding: var(--sp-8) var(--gutter); border-bottom: 1px solid var(--line); color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); overflow-wrap: anywhere; }
+.tg-all { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-10); padding: var(--sp-12) var(--gutter); border-bottom: 1px solid var(--line); }
+.tg-check { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-6); }
+.tg-all .form-hint { padding: 0; }
+.tg-all .link-btn { display: inline; padding: 0; margin: 0; white-space: normal; font-size: inherit; }
+.tg-tags { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.tg-title { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.tg-title > svg { margin-right: var(--sp-4); vertical-align: -1px; color: var(--muted); }
+.tg-est { margin-left: var(--sp-8); font-weight: var(--fw-regular); color: var(--muted); font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-variant-numeric: tabular-nums; }
+.tg-acts { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.tg-moving { align-self: center; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
 
 /* ── lucide icon alignment ─────────────────────────────────────────── */
 .key, .send, .rc, .back, .row-act, .run, .approve-btn, .btw { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-6); }
-.tag, .row-sub, .git-ab, .bl-meta { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.tag, .row-sub, .git-ab { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .gstat { display: inline-flex; align-items: center; }
 /* lucide svgs inherit text color via currentColor; keep them from shrinking */
 svg.lucide { flex: 0 0 auto; }
@@ -147,7 +160,7 @@ svg.lucide { flex: 0 0 auto; }
    matters. */
 .usage-key { gap: var(--sp-4); }
 .usage-key .usage-sep { color: var(--muted); }
-.usage-key .usage-unit { color: var(--muted); font-size: calc(var(--fs-10) * var(--ui-font, 1)); }
+.usage-key :is(.usage-unit, .usage-reading) { color: var(--muted); font-size: calc(var(--fs-10) * var(--ui-font, 1)); }
 .usage-key .usage-hot { color: var(--dead); font-weight: var(--fw-semibold); }
 /* Reset clock rides right after the 5-hour number it belongs to: same muted weight as "wk", with the
    icon baseline-nudged so the row height doesn't change. */
@@ -473,7 +486,7 @@ button.notif-dl:active { background: var(--raise); border-radius: var(--r-8); }
 .seal-desktops .row:active { background: none; }
 .set-row label { display: flex; flex-direction: column; gap: var(--sp-4); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); }
 .set-row select { background: var(--well); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-8); padding: var(--sp-6) var(--sp-8); font-size: calc(var(--fs-14) * var(--ui-font, 1)); }
-.set-note { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); line-height: var(--lh-14); flex-basis: 100%; }
+.set-note { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); line-height: var(--lh-14); flex-basis: 100%; overflow-wrap: anywhere; }
 /* A setting that removes a safety check reads as dangerous, not as a preference. */
 .set-row select.danger { border-color: var(--dead); color: var(--dead); }
 .danger-note { color: var(--dead); border: 1px solid var(--dead); border-radius: var(--r-8); padding: var(--sp-8) var(--sp-10); background: var(--dead-wash); }
@@ -547,8 +560,6 @@ button.notif-dl:active { background: var(--raise); border-radius: var(--r-8); }
 .bl-modal-backdrop { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 30; padding: var(--sp-16); }
 .bl-modal { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-12); padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-12); box-shadow: var(--elev-3); }
 .bl-modal-title { font-size: calc(var(--fs-15) * var(--ui-font, 1)); font-weight: var(--fw-semibold); color: var(--fg); }
-.bl-modal-repo { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
-.bl-modal-repo b { color: var(--fg); }
 .bl-modal-actions { display: flex; flex-direction: column; gap: var(--sp-8); }
 .bl-modal-actions .send, .bl-modal-actions .key { justify-content: center; }
 
@@ -608,8 +619,3 @@ button.notif-dl:active { background: var(--raise); border-radius: var(--r-8); }
 [data-counts="off"] .notif-badge, [data-counts="off"] .count-badge { display: none; }
 /* The ☰ button's sum wears the bell's grey, not the accent: one look for "this many waiting". */
 .mic-badge.count-badge { background: var(--muted); color: var(--bg); }
-
-/* *This desktop*'s agent graph: the window chips, then Older on the left and Newer / Now on the right. */
-.fchips.lrt-agents-spans { padding: 0; margin: 0 0 var(--sp-2) -3px; }
-.lrt-agents-nav { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-6); margin: 0 0 var(--sp-6); }
-.lrt-agents-nav-new { display: inline-flex; gap: var(--sp-4); margin-left: auto; }

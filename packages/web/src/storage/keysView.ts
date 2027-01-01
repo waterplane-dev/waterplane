@@ -63,7 +63,7 @@ export const LS_VIEW = {
    *  (the on-screen keyboard is up). Per device, NOT synced: it is a fact about
    *  how much screen THIS device has left once its keyboard opens. */
   typingRoom: lsKey("typingRoom"),
-  /** The `?` explain-mode chip in the launcher and session headers:
+  /** The `?` explain-mode chip on a wide window's bar:
    *  "" (never asked) · "asked" (kept after the one-time ask) · "hidden". */
   hintChip: lsKey("hintChip"),
   termCornerPos: lsKey("termCornerPos"), // corner group's dragged offset (`useCornerDrag.ts`), per device
@@ -193,11 +193,8 @@ export const LS_VIEW = {
    * finished shortlist gets cleared — so it is a toggle, not a guard.
    */
   closeKeepStar: lsKey("closeKeepStar"),
-  /** Backlog sheet: last repo, its draft, whether archived rows show, and run order over newest first. */
-  backlogRepo: lsKey("backlogRepo"),
+  /** Words typed into the old backlog's own box and never saved. Nothing writes it: the Backlog offers them once more ("Kept from before"). */
   backlogDraft: lsKey("backlogDraft"),
-  backlogShowArchived: lsKey("backlogShowArchived"),
-  backlogSortRun: lsKey("backlogSortRun"),
   /** Fan-out sheet: the composed sweep, kept across a close. */
   fanoutText: lsKey("fanout.text"),
   fanoutSel: lsKey("fanout.sel"),

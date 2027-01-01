@@ -62,7 +62,7 @@ export function BuildRunAsk({ build, options, online, onApprove, onCancel, onRun
       </div>
       {!online && (
         <Hint>
-          <CloudOff size={13} style={{ verticalAlign: "-2px" }} /> No connection: the run is queued and starts with these values once the link is back.
+          <CloudOff size={13} style={{ verticalAlign: "-2px" }} /> No connection: the run stays on this phone and starts with these values once the link is back.
         </Hint>
       )}
     </div>

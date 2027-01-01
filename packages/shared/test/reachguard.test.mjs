@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseOutageLine, parseOutageLog, reachCauseWords, reachSpanWords, reconnectNoteText, reconnectOutage } from "../dist/index.js";
+import { guardUnloaded, parseOutageLine, parseOutageLog, reachCauseWords, reachSpanWords, reconnectNoteText, reconnectOutage } from "../dist/index.js";
 
 const o = (id, start, end, cause, action = null) => ({ id, start, end, cause, readings: {}, action });
 
@@ -38,4 +38,15 @@ test("the note is one sentence: the span and the cause", () => {
   assert.equal(t, "The desktop was out of reach for 41 min: memory ran out (details on This desktop).");
   assert.equal(reachSpanWords(125 * 60_000), "2 h 5 min");
   assert.equal(reachCauseWords("unresponsive"), "the desktop stopped responding");
+});
+
+test("R-local-models-010 the guard's unloading of a local model is named from its own words, for half a day", () => {
+  const H = 3_600_000, now = 100 * H;
+  const o = (start, action) => ({ id: String(start), start, end: start + 60_000, cause: "memory", readings: {}, action });
+  const real = "unloaded qwen3-vl:30b-a3b-instruct; LM Studio unload ok; stopped llama-server (llama.cpp, pid 75504, 43.4 GB)";
+  assert.deepEqual(guardUnloaded({ ongoing: null, outages: [o(now - H, null), o(now - 2 * H, real), o(now - 3 * H, "unloaded other")] }, now), { names: "qwen3-vl:30b-a3b-instruct", at: now - 2 * H });
+  assert.equal(guardUnloaded({ ongoing: null, outages: [o(now - 13 * H, real)] }, now), null, "old news");
+  assert.equal(guardUnloaded({ ongoing: null, outages: [o(now - H, "LM Studio unload ok"), o(now - H, null)] }, now), null, "nothing named, nothing said");
+  assert.equal(guardUnloaded({ ongoing: null, outages: [o(now - H, "unloaded nothing (could not stop a:1)")] }, now), null, "a stop that failed took nothing");
+  assert.equal(guardUnloaded({ ongoing: { start: now - 5, cause: "memory", action: "unloaded a:1" }, outages: [o(now - H, real)] }, now).names, "a:1");
 });

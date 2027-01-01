@@ -18,6 +18,7 @@ import { readSnapshot, SNAPSHOT_V } from "./snapshot.ts";
 import type { DemoSnapshot } from "./snapshot.ts";
 import type { DemoClock, DemoHost, DemoHttpRequest, DemoHttpResponse, DemoOut, DemoSink } from "./types.ts";
 import { ackIdOf, NOT_IN_DEMO, receiptFor, refuse } from "./verdict.ts";
+import { sayBacklog } from "./twins.ts";
 import { tickWaiting } from "./waiting.ts";
 
 export type { DemoClock, DemoConnection, DemoHost, DemoHttpRequest, DemoHttpResponse, DemoOut, DemoSink } from "./types.ts";
@@ -128,7 +129,7 @@ function build(scenario: DemoScenario, clock: DemoClock, defaults: DemoHostDefau
   function dispatch(sink: DemoSink, msg: ClientMessage): void {
     if (msg.t === "hello") {
       emit(sink, welcome());
-      for (const f of helloFrames(desk.m)) emit(sink, f);
+      for (const f of helloFrames(desk.m, desk.now())) emit(sink, f);
       return;
     }
     const entry = (HANDLERS as Record<string, Handler<ClientMessage["t"]> | undefined>)[msg.t];
@@ -256,6 +257,12 @@ function build(scenario: DemoScenario, clock: DemoClock, defaults: DemoHostDefau
         return { rule: i, count: m.times == null ? n : Math.min(n, m.times) };
       }),
       builds(b) { desk.m.builds = plain(b); changed(); },
+      item(it, auto) {
+        const b = (desk.m.backlog ??= {});
+        if (auto !== undefined) b.auto = auto;
+        b.items = [...(b.items ?? []).filter((x) => x.id !== it.id), plain(it)];
+        sayBacklog(desk); changed();
+      },
       emit(msg) { for (const k of sinks) k({ kind: "frame", msg: plain(msg) }); },
     },
   };

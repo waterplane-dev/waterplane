@@ -1,6 +1,7 @@
 /**
  * Two one-shot migrations the queue runs on mount: the retired pad rescue
- * store back onto the pad, and the retired give-ups ledger back into the queue
+ * store back onto the pad (from where `padMove.ts` takes its notes to the
+ * backlogs like every other), and the retired give-ups ledger back into the queue
  * as failed rows. Neither deletes its source.
  */
 import { loadPad, loadPadDoc, newAckId, writePadDoc, type OutboxEntry } from "../../outbox";

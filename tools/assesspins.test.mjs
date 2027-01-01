@@ -23,17 +23,17 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const SRC = join(ROOT, "packages", "web", "src");
 
 const ROWS_SURFACE = [
-  "ASSESS_MISSING_BLOCKED:value", "ASSESS_NOTE_OFFERED:value", "ASSESS_QUIET_MS:value",
+  "ASSESS_MISSING_BLOCKED:value", "ASSESS_QUIET_MS:value",
   "ASSESS_SAMPLE:value", "AssessAcceptWords:type", "AssessAnswers:type", "AssessApplySummary:type",
-  "AssessBulkWords:type", "AssessDisplayRow:type", "AssessFiled:type", "AssessGroup:type",
+  "AssessBulkWords:type", "AssessDisplayRow:type", "AssessGroup:type",
   "AssessGuide:type", "AssessMergeCard:type", "AssessReadyRow:type", "AssessRowHead:type",
   "AssessStepCounts:type", "AssessWatch:type", "LEAVE_WORDS:value", "NEW_ITEM_WORDS:value",
-  "NOTE_ITEM_WORDS:value", "assessAcceptBlocker:value", "assessAcceptWords:value",
+  "assessAcceptBlocker:value", "assessAcceptWords:value",
   "assessAppliedWords:value", "assessApplyBlocker:value", "assessApplyLabel:value", "assessApplyNote:value",
   "assessApplySummary:value", "assessBulkLines:value", "assessBulkWords:value", "assessCutLabel:value",
-  "assessDowngradeTally:value", "assessElapsed:value", "assessFiledSplit:value", "assessFiledWords:value",
+  "assessDowngradeTally:value", "assessElapsed:value",
   "assessGroups:value", "assessGuide:value", "assessMergeLines:value", "assessMissingWords:value",
-  "assessNewItemNote:value", "assessNoteItemNote:value", "assessNotesFiledWords:value",
+  "assessNewItemNote:value",
   "assessOpenBacklogLabel:value", "assessOpenBacklogNote:value", "assessPickedCount:value",
   "assessPickedLabel:value", "assessReadyCut:value", "assessRetires:value", "assessRowHead:value",
   "assessRowPosition:value", "assessRunBlocker:value", "assessStepCounts:value", "assessStepVerb:value",

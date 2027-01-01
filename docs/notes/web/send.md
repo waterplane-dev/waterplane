@@ -2,6 +2,10 @@
 
 _Moved verbatim out of [web.md](../../web.md) (compose, queue, outbox, attachments, pad, send sheet, dictation). Old deep links: see the index there._
 
+> The queue sheet (`QueueSheet.tsx`), the Activity and Schedules sheets and the Backlog's rows that this
+> page names are gone: waiting work is one list ([what lives where](../backlog-architecture.md)), and what
+> the queue sheet did is on its "Not sent yet" page (`features/waiting/`). The reasons below still hold.
+
 - `ws.ts` — `HostConnection`: single WebSocket, message queue while reconnecting, JSON encode/decode of shared types.
 - `dialFuse.ts` — **a dial that never completes is cut and dialled again.** A WebSocket handshake stuck in CONNECTING fires no `onclose` until the browser's own TCP connect timeout (minutes on a phone whose 5G path was swapped under it), and `ws.ts`'s 1 s retry runs only after a close; the reload watchdog is armed by a wake or a tap, not by a drop while the app is in front. Observed 2026-10-27: tailnet ping direct at 240 ms, an upload landing over HTTP, and the socket on *connecting* until a manual reload. So every dial arms a fuse — 10 s, doubling per consecutive cut to 40 s so a link that is merely slow still gets a dial long enough to finish, reset when a socket opens — and on expiry the socket is detached (a late open or close from the abandoned handshake cannot touch its replacement) and the ordinary retry dials again. The first fuse outlasts `RELOAD_AFTER_MS`, so a wake's reload is never pre-empted. Nothing is re-sent from the fuse: frames wait in the RAM queue for the next `onopen`, and the outbox retries with the same ackId. Pure timing in `dialFuse.ts` (node-tested); the wiring in `ws.ts` is pinned by source in `dialFuse.test.mjs` because `ws.ts` cannot load under node.
 - **A resize repaints the whole screen — so layout churn IS the flicker** (`Terminal.tsx`, `sessions.ts` `resize`, `useLinger.ts`). `.term-wrap` is `flex: 1`, so every strip that mounts above or below the terminal (the queue bar, the composer's upload row, the connection banner) takes height from it; the container resize refits the xterm grid, the fit reports new geometry, the host SIGWINCHes the PTY and the claude TUI answers a SIGWINCH by CLEARING and redrawing everything. That is why the flicker was never confined to the strip that caused it, and why it appeared exactly during sends and reconnects — the moments when those strips come and go. Four rules keep it down: geometry is reported only when cols/rows actually CHANGED (a keyboard closing, a re-fit, a reattach mostly land on the same grid), `sessions.resize` no-ops on an unchanged size (the one place every client and every reattach passes through — `repaintTerminal`'s deliberate rows-1 jiggle still differs, so it still forces its redraw), transient strips LINGER (`useLinger`) so a burst of sends or a retrying upload is one mount instead of one per attempt, and their height is stable across states (`.outbox-recover`'s `min-height`, the upload track always rendered, a "sent"/"uploads done" frame of the same shape). The connection banner does not participate at all: it FLOATS inside `.term-wrap` (`.conn-banner.floating`), because a flapping tunnel is precisely when it mounts and unmounts, so the indicator for a bad link was repainting the screen twice per blip.
@@ -24,9 +28,9 @@ _Moved verbatim out of [web.md](../../web.md) (compose, queue, outbox, attachmen
 - **Artifact read/download marks** (`artifactMarks.ts`): the gallery grid badges each file `new` / opened / downloaded so an outbox stream shows what's already been worked through. Per-device localStorage (`waterplane.artMarks`), keyed repo+relPath and validated against mtime (a regenerated file at the same path is `new` again) — deliberately no host state: it's a per-phone reading position, like the reader view's `waterplane.trSeen.<sessionId>`. Set on open in the viewer; the `downloaded` mark is written when a transfer FINISHES (`download.ts`'s watcher), never on the tap — a transfer that fails must not leave the grid claiming the file was downloaded. `new` renders only in the outbox scope; repo/all-repos scopes show only positive marks, because "never opened" is the default for every file in a repo. **A second, separate badge shows auto-download state** (`pull.ts` records matched on repo+path+**mtime**, so a rebuilt file at the same path never inherits the old build's "on phone"): a phone icon for bytes already here, a spinner+percent while they arrive, `queued`/`stalled` otherwise. It is deliberately not the read mark's eye/`Download` vocabulary — "did I read this" and "do I have this" are different questions, and one badge answering both is what got a 90 MB APK queued twice. The badge and the viewer's single download button read the same `downloadStatus()` (`download.ts`), so the grid cannot say "on phone" about bytes the eviction sweep cleared while the button under the file says otherwise.
 - `ZoomableImage.tsx` — the shared pinch/pan/double-tap zoom stage (pointer events, no library). At fit scale a horizontal drag past ~60 px fires `onNav(±1)`, so the same component gives swipe-between-images wherever a list exists. Used by the gallery viewer and `ImageSwiper.tsx`. **Three anti-black-screen invariants** (the symptom was: pinch an outbox image on Android Chrome → all black, browser Back the only way out): the pan is CLAMPED to the stage so the image can never be dragged off it (a near-black overlay with the image gone looks exactly like a crash); the scale ceiling is derived from the GPU's `MAX_TEXTURE_SIZE` (probed once via WebGL, 4096 fallback) because a composited layer past that limit renders black on many Android GPUs; and `will-change: transform` is applied ONLY while a gesture is live, never as a standing CSS declaration that pins an oversized layer for as long as the viewer is open. Pinch is anchored at the finger midpoint (which also carries two-finger pan), and a `zoom-reset` chip is always visible while zoomed — double-tap alone is undiscoverable when the screen looks broken.
 - `useViewport.ts`, `useVoice.ts` — mobile keyboard / viewport quirks, and the microphone: two engines (the desktop's whisper, the Web Speech API) over one button. `dictateHold.ts` + `dictateQueue.ts` are what make a recording survive a bad link — parked before the first attempt, retried for as long as it takes, landing in the box that asked or on the pad. A *Send unread* rides ON the clip (`core/compose/useUnreadSend.ts`): it used to live in the compose bar's memory, and a reload or a walk to another session meant the words came back to a box nobody would send — the prompt the person had sent, lost to them (2026-12-04). With the box gone, the words now go as the send aimed them: a work item pinned to that session (or the one the bar was aimed at; a new-session aim files the repo's row), the desktop running it when the session is free. A picture's submit arms the same way — it only asks once its bytes have landed, so its paths are already in the box the row carries. The phone's recogniser has no clip to carry anything, so its waiting send is filed from the box the moment the page goes hidden (`hiddenFlush`), and the recogniser is cut so no late result rewrites a box that was just sent.
-- `QueueSheet.tsx` — **manage the offline queue**: every queued/in-flight/failed send, grouped by session in delivery order, each entry editable in place (offline text goes stale — the agent may have done half of it by the time the link is back), reorderable within its own session, sendable on its own, restorable into the compose box, or discardable. A `pending` entry is read-only — it may already be on a live PTY. **Retarget** moves a queued send to another session/repo (or flips input↔backlog) and MINTS A NEW ackId, because the old one may already hold a host ledger verdict for the old target; **hold** (`Hourglass`) parks an entry until that session's turn ends. `op` entries are edit-restricted: a fan-out prompt is free text and editable, a `build.run` payload is not, and neither can be "restored into the compose box" — their `text` is a label, not something to paste. A `session.create` row is the exception in both directions: tapping it rewrites the **prompt** that runs once the CLI is up (`op.prompt`), and a `+` button appends further prompts to its chain — a queued open with nothing behind it delivers an empty terminal, which is never what anyone queued. Those chained rows read "runs once that session is open"; discarding the create (or its delivery failing/ageing out) fails them with a reason rather than leaving them parked on a session id that will never exist, and one whose create is gone entirely (the outbox cap evicts oldest-first, and the create is the oldest entry in its lane) is caught by a mount sweep. The queue bar itself carries an **`auto` toggle** next to "Send now": it drives BOTH switches that decide whether queued work leaves on its own (auto-send, and the ask-on-reconnect confirmation), because either one left in the way turns "sends the moment the link is back" into another tap. Same state as the Settings pair, not a third setting. Reached from the "Manage" *Review* button on the reconnect prompt (the "these were typed offline — send, review or hold" bar) and from Settings → Install & offline, whose *manage N queued* button only appears when there is something queued. The standing queue bar it used to hang off is gone: `ActivitySheet` is where a posted piece of work is now followed for its whole life, and this sheet is kept only while that proves out.
+- `QueueSheet.tsx` (screen gone, now "Not sent yet") — **manage the offline queue**: every queued/in-flight/failed send, grouped by session in delivery order, each entry editable in place (offline text goes stale — the agent may have done half of it by the time the link is back), reorderable within its own session, sendable on its own, restorable into the compose box, or discardable. A `pending` entry is read-only — it may already be on a live PTY. **Retarget** moves a queued send to another session/repo (or flips input↔backlog) and MINTS A NEW ackId, because the old one may already hold a host ledger verdict for the old target; **hold** (`Hourglass`) parks an entry until that session's turn ends. `op` entries are edit-restricted: a fan-out prompt is free text and editable, a `build.run` payload is not, and neither can be "restored into the compose box" — their `text` is a label, not something to paste. A `session.create` row is the exception in both directions: tapping it rewrites the **prompt** that runs once the CLI is up (`op.prompt`), and a `+` button appends further prompts to its chain — a queued open with nothing behind it delivers an empty terminal, which is never what anyone queued. Those chained rows read "runs once that session is open"; discarding the create (or its delivery failing/ageing out) fails them with a reason rather than leaving them parked on a session id that will never exist, and one whose create is gone entirely (the outbox cap evicts oldest-first, and the create is the oldest entry in its lane) is caught by a mount sweep. The queue bar itself carries an **`auto` toggle** next to "Send now": it drives BOTH switches that decide whether queued work leaves on its own (auto-send, and the ask-on-reconnect confirmation), because either one left in the way turns "sends the moment the link is back" into another tap. Same state as the Settings pair, not a third setting. Reached from the "Manage" *Review* button on the reconnect prompt (the "these were typed offline — send, review or hold" bar) and from Settings → Install & offline, whose *manage N queued* button only appears when there is something queued. The standing queue bar it used to hang off is gone: `ActivitySheet` is where a posted piece of work is now followed for its whole life, and this sheet is kept only while that proves out.
 - **An explicit send beats the park** (`sendQueuedNow` / `flushOutbox(armAll)` / `holdWall` / `unpark` in `core/queue` (`verbs.ts`, `send.ts`, `logic.ts`)). `holdUntilIdle` is one flag over four different facts (`laneBusy`), and only three of them survive a decision made by a person. A turn in flight is the ordinary case — typing into a working session is what every UN-parked entry does — so "send this one now" and "send all" already cleared the retry backoff and `serial` on exactly that argument, and quietly did not clear the park: the row said *waiting until the session can take it*, the tap armed it, `selectSendable` blocked it `held` again, and the flush sent nothing. With the toast invisible inside the sheet (above) that was a button with no effect and no explanation — the reported bug. The other three facts are not a wait but a WALL: prose delivered into an open question box goes INTO the box (it neither runs nor answers) and one delivered into a limit-blocked session is typed at a menu, so those keep the hold and are named instead ("a question is on screen in that session — answer it first"), because "nothing happened" is the one answer a tap must never give. Two details are load-bearing. The entries AHEAD of the tapped one in its lane lose their park too — a lane is delivered in order and a held entry HOLDS it, so releasing only the tapped one leaves it queued behind a message that is still waiting, i.e. the same dead tap one row up. And a `pendingCreate` entry is the exception in both paths: its lane is a session that does not exist yet, so its park is not a wait it is serving now but the flag it needs AFTER `bindPendingSession` gives it a real id — stripping it would let a chained prompt be typed while the CLI is still starting up.
-- **One session at a time per repo** (`serial` / `busySerialGroups` / `applyHold` in `shared/queue.ts`, `isSerializable` in `outbox.ts`, the `waterplane.serialSessions` switch). The lane rule stops two messages being TYPED into one composer at once; it says nothing about the work they START. `op.ack` means *accepted and started*, and a `session.create` is acked the moment the host has spawned the CLI and typed the first prompt — so a lane holding five queued opens for one repo drains in seconds and leaves five agents running at once. Observed exactly as designed and exactly wrong: prompts written on a dead tunnel, the link comes back, one account's usage limit is spent five ways in parallel, nothing finishes, and five sessions edit the same working tree. A serialized entry therefore waits for its GROUP, not just its lane. The group is the **cwd** (`serialGroup`), which is the whole reason a worktree exists — `parallel` backlog mode makes one per item precisely so the checkouts can't collide — so two opens in two worktrees remain independent, and the setting is about a repo, not about the app. Busy is `laneBusy` folded up to the directory: the same three facts (mid-turn, parked on a question, blocked on a usage limit) that the host gates auto-fire on and that `holdUntilIdle` already waits out, over ANY live session in that directory, including one opened by hand — "don't edit this repo from two agents at once" is not a statement about who started them. Three things make it hold in practice. (a) An entry still on the wire marks its group busy, not just its lane: between the write and the ack there is no session yet to look at. (b) `SerialWatch` covers the next gap — between `op.ack` naming the session and that session reporting its first turn the CLI is still coming up, so the live session list says *idle* and the next open would start a second later; the watch holds the group until the session has a `turnStartedAt` or `SERIAL_STARTUP_MS` runs out, so a session that never comes up cannot wedge the queue for ever. (c) The TTL is split, which is the part that is easy to get wrong: waiting is the behaviour that was ASKED for and routinely outlasts `QUEUE_TTL_MS` (ten queued opens at ten minutes each is over an hour), so a never-attempted entry is parked BEFORE the clock is consulted and handed back in `plan.hold` for `applyHold` to push its `ts` forward — but an entry that has already been on the wire falls through to the ordinary expiry, because the host's ack ledger forgets a verdict after 45 minutes and a retry outliving it is a prompt typed twice. Scope is deliberately narrow: only a `session.create` that CARRIES A PROMPT is serialized. A bare "open a CLI here" runs nothing and edits nothing, and making an interactive tap wait for another session to finish would be an obstruction rather than a safeguard; a fan-out is parallel across repos by definition and has its own host-side concurrency cap; ordinary text is already serialized by the lane of the session it names. Overridable at both altitudes — the sheet's switch decides the default for what gets queued next, the list icon on a row flips one queued open either way, and "send this one now" clears `serial` outright, because a tap is a decision about this message and a default is not.
+- **Messages from this phone wait their turn**, one session at a time per repo (`serial` / `busySerialGroups` / `applyHold` in `shared/queue.ts`, `isSerializable` in `outbox.ts`, the `waterplane.serialSessions` switch). The lane rule stops two messages being TYPED into one composer at once; it says nothing about the work they START. `op.ack` means *accepted and started*, and a `session.create` is acked the moment the host has spawned the CLI and typed the first prompt — so a lane holding five queued opens for one repo drains in seconds and leaves five agents running at once. Observed exactly as designed and exactly wrong: prompts written on a dead tunnel, the link comes back, one account's usage limit is spent five ways in parallel, nothing finishes, and five sessions edit the same working tree. A serialized entry therefore waits for its GROUP, not just its lane. The group is the **cwd** (`serialGroup`), which is the whole reason a worktree exists — `parallel` backlog mode makes one per item precisely so the checkouts can't collide — so two opens in two worktrees remain independent, and the setting is about a repo, not about the app. Busy is `laneBusy` folded up to the directory: the same three facts (mid-turn, parked on a question, blocked on a usage limit) that the host gates auto-fire on and that `holdUntilIdle` already waits out, over ANY live session in that directory, including one opened by hand — "don't edit this repo from two agents at once" is not a statement about who started them. Three things make it hold in practice. (a) An entry still on the wire marks its group busy, not just its lane: between the write and the ack there is no session yet to look at. (b) `SerialWatch` covers the next gap — between `op.ack` naming the session and that session reporting its first turn the CLI is still coming up, so the live session list says *idle* and the next open would start a second later; the watch holds the group until the session has a `turnStartedAt` or `SERIAL_STARTUP_MS` runs out, so a session that never comes up cannot wedge the queue for ever. (c) The TTL is split, which is the part that is easy to get wrong: waiting is the behaviour that was ASKED for and routinely outlasts `QUEUE_TTL_MS` (ten queued opens at ten minutes each is over an hour), so a never-attempted entry is parked BEFORE the clock is consulted and handed back in `plan.hold` for `applyHold` to push its `ts` forward — but an entry that has already been on the wire falls through to the ordinary expiry, because the host's ack ledger forgets a verdict after 45 minutes and a retry outliving it is a prompt typed twice. Scope is deliberately narrow: only a `session.create` that CARRIES A PROMPT is serialized. A bare "open a CLI here" runs nothing and edits nothing, and making an interactive tap wait for another session to finish would be an obstruction rather than a safeguard; a fan-out is parallel across repos by definition and has its own host-side concurrency cap; ordinary text is already serialized by the lane of the session it names. Overridable at both altitudes — the sheet's switch decides the default for what gets queued next, the list icon on a row flips one queued open either way, and "send this one now" clears `serial` outright, because a tap is a decision about this message and a default is not.
 - **What became of a delivery nobody could confirm.** This used to be the phone's job: `settleFailed`/`applySettled`/`retireStaleFailed` swept `failed` rows on a client timer, asked the host `input.settle`, and `retireToPad` moved a row's words to the prompt pad `FAILED_RETIRE_MS` after it failed with nothing resolved. That was the wrong end of the wire — the sweep only ran from a tab that reloads on the worst link, so on a bad day nothing ever revisited the row. **The host holds the question now** (`opendeliveries.ts`): it re-asks the CLI's own conversation log on its own sweep whether or not anybody is connected, re-sends a provably-absent prompt exactly once, and broadcasts the resolution as `input.settled`. All the client does is apply the verdict to the row it names (`applyDeliverySettled` in `core/queue/useQueue.ts`) — `landed` drops the row and says it ran after all, `composer`/`unknown` restate the row with the host's current sentence, `absent` re-sends once under a new ackId. Nothing retires a row on a clock any more: a failed row keeps its own row, its full words and its `cwd`, for as long as it takes, and Activity is where it is triaged.
   - **One delivery in flight per session** (`shared/queue.ts` `selectSendable`; the flusher only picks the head of each free lane, the ack handler releases it `LANE_GAP_MS` later). Writing two queued messages for the same session at once concatenates them in the PTY composer and the trailing Returns submit the mush — which is exactly what "typed three things while the tunnel was down" produced before. Lanes for DIFFERENT sessions still drain together.
   - **A flush that sends nothing SAYS WHY, and the reason comes from the ladder that decided.** `flushOutbox()` returning 0 was read by every caller as proof the link was down — "still offline — staying queued" — on a screen whose own header simultaneously read `open · 100.64.0.5` and whose queue bar said "going out one per session" while nothing went out. Three statements about one instant, two of them false, and the true one (the queue was held / backing off / behind another send / waiting for a session to open) discarded. Zero-sent has at least seven causes and the dead link is only one of them. So `selectSendable` now emits `plan.blocked` — one `{ ackId, sessionId, reason }` per queued entry it refused, tagged at the `continue` that refused it (`inflight` · `pendingCreate` · `held` · `backoff` · `lane`), with the sixth (`gate`, the user's own auto-send/reconnect switches) appended by `flushOutbox` since `sendEligible` is deliberately a separate question ("did the user mean to send it?" vs "would it corrupt the session?"). `queueIdleReason` picks one sentence, ordered by what a tap can FIX rather than by queue position, so the switch outranks facts about a session; `App.tsx` parks it in `flushIdleReason` for the four "Send now"-shaped call sites and the queue bar. Same rule as the backlog's `waiting()` and `pulls.whyIdle()`: an explanation re-derived from a second reading of the state drifts from the behaviour it describes, which is worse than saying nothing. Verified by `e2e-queue.mjs` (every parked entry is accounted for, a sent one is never "blocked", and with the socket open no reason may claim the link is down).
@@ -86,7 +90,7 @@ what it cost is the two rules only some of them knew.
 
 **A note that already knows its repo says so.** A retired send carries the `cwd` its words were
 written against, and every picker was still listing eleven repos alphabetically to a note that had
-already answered. `PadSheet` fixed that for itself and nothing inherited it. `home` now sorts that
+already answered. `home` now sorts that
 repo first and labels the row with WHY it is first — and never preselects it, because a note may
 legitimately be re-aimed and a picker that acts on its own is worse than one that guesses.
 
@@ -246,9 +250,8 @@ delete and drops the tombstone with it — an edit is words somebody typed, and 
 a device that had not seen them.
 
 The one place this could bite is a duplicate delivery: without a tombstone on dispatch the other
-device unions the sent note straight back in and it is sent twice. So every removal path goes
-through `removePadNotes` — the sheet's trash, "emptied = deleted", `retireSendSource`, the Send
-sheet's discard, and *file it*.
+device unions the sent note straight back in and it is sent twice. So whatever takes a
+note off the pad writes the tombstone with it; the mover (`retireMoved`) is the only one left that does.
 
 The last piece is `BootGuard`. Its hard reset kept the outbox and the pad and dropped everything
 else, including `waterplane.syncTs` — the local write times. With those gone every remote value is newer
@@ -275,6 +278,36 @@ shape can make it throw; `steps`/`cwd` come across when present and stay ABSENT 
 `lostAt` and `how` are dropped (there is one pad now); a row with no usable `ts` is stamped `now`,
 which is the only honest answer; and the count is what was actually ADDED, because that number is a
 sentence somebody reads about their own notes.
+
+## The pad's notes leave, and rescued words do not go there
+
+The pad is removed (`docs/decisions/2026-12-28-the-pad-goes-away.md`). Two modules carry the words out:
+
+- `core/queue/padMove.ts` + `usePadMove.ts` — on every connect, and whenever the pad changes (an older bundle on another
+  phone can still write to it), the notes go to `POST /api/pad/move` in batches and only the ones the desktop names, with the
+  words still on the pad, get a tombstone. It asks only when the desktop's own copy was merged in on THIS connection
+  (`desktopHeard`, forgotten when the link goes) and nothing in it is missing here: before that a note deleted on another
+  phone may still stand here, and would be filed. The desktop refuses to store a pad over its size limit; that pad moves all
+  the same, for it holds all of the desktop's copy. The raw pad is kept once under `LS.padRaw` first.
+  The order inside one answer is notice, then pad: a reload in between tells twice, never not at all. What the retired rescue
+  store held goes the same way (`migratePadRescue` puts it on the pad), and so does the draft of the removed editor
+  (`pad.editor`): as a note, or as the edit of the note it names. It takes that note's place only if it still has all of its
+  words, else both move. `PadMovedRow.tsx` on the launcher says where the notes went, one button per repo because the backlog
+  shows one repo at a time. The host's half: `padmove.ts`.
+- `core/queue/padKeep.ts` — what a merge would lose. The move stamps a delete on every note, and a stamp does not say what
+  its author had seen: an edit made offline can be as old as that delete, or older. The merge drops it, as it must for a note
+  deleted by hand, so the pad's adopt guard puts the dropped words on a list on this phone (`LS.padAsk`) and the mover asks
+  about them. No field travels, so an older bundle that strips unknown fields changes nothing. Words deleted by hand after the
+  desktop was heard to hold them are not asked about. After a reload nobody knows when that was, so a note deleted elsewhere
+  can come back once, as a held row: a tap, where the other way is a silent loss. The same file keeps the text of a pad that cannot be read before a
+  write replaces it.
+- `features/padleft` — what could not move: a line on the launcher and the list behind it, read only. The reasons are kept
+  (`LS.padStuck`), so the line also stands after a reload without a link. "The desktop gave no answer" is said only while the
+  link is up, and nothing at all for a 404, which is an older desktop.
+- `rescueFile.ts` — words the app saves by itself become a held `rescued` row of their own repo, else of the last one on
+  screen, else of the workspace. With none of them nothing took the words: the outcome is `kept`, the caller leaves the draft
+  or the recording where it is and says why. A rescued row may name an upload that failed (`guardUploadRefs`): refused, the
+  words would stand under an id no screen loads.
 
 ## The split button, and why the mode came back
 
@@ -375,6 +408,9 @@ The strip sits ABOVE the compose bar in flow (`.row-more`, the launcher's own me
 than floating over it: a popover and a phone keyboard is a coin toss about which one wins.
 
 ### And a fourth answer that runs nothing: *keep it on the pad*
+
+_Gone since 2026-12-28, with the prompt pad. Words that should run nothing are *Add to backlog*, a held row; the rest of
+this section says why the row existed._
 
 Every other exit from this composer ends in something that fires itself. `now` types it in, *when
 it's free* hands it to the desktop, and every WHEN in the send sheet is a trigger — a backlog row
@@ -767,10 +803,7 @@ says so and points at the attachment's own button instead of pretending it has t
   jobs went: what never ran, the button that re-posts it to that repo, and the dismissal mark.
   `OUTBOX_CAP` is 500 (was 50, against a phone holding 47 stuck sends) and overflow FAILS the oldest
   rather than dropping it — with no ledger, an eviction is the last way this app could delete typed
-  words. It is also the localStorage half of the PAD (`loadPadDoc`/`writePadDoc`/`addPadNote`/
-  `updatePadNote`/`removePadNotes`, the rules themselves being `shared/pad.ts`'s): adds REFUSE past
-  the cap or the byte budget instead of shedding, `removePadNotes` is the one delete and writes the
-  tombstone every removal path needs, and `seedSheetDraft` answers `seeded`/`kept`/`refused` so the
+  words. It is also the localStorage half of the retired pad (`loadPadDoc`/`writePadDoc`), and `seedSheetDraft` answers `seeded`/`kept`/`refused` so the
   one path where a rescue can itself fail does not become a delete. What became of an ambiguous delivery is the HOST's question now
   (`opendeliveries.ts`): it re-asks the CLI's own log with nobody connected, re-sends a provably
   `absent` prompt once, and broadcasts `delivery.settled` — which App applies to the row by ackId
@@ -831,53 +864,6 @@ says so and points at the attachment's own button instead of pretending it has t
   other read), then `offerCollage` exactly as a picker's files would. Asked for the demo's hero story
   (docs/requirements/demo.md R-demo-033: "make ② look like ①").
 
-### `PadSheet.tsx`
-
-- `PadSheet.tsx` — a note is target-less, but it can now be a CHAIN and it can carry FILES.
-  `PadDraft.steps` sits beside `text` (never inside it), so everything that reads a note as one
-  string still works and a chained note degrades to its first step; dispatch turns the chain into
-  several held sends (session), one work item per step (repo), or the create's own chain (start).
-  Fan-out takes ONE prompt across N repos, so it sends the first step and the rest STAY on the pad.
-  Attaching is the one act that makes a note name a repo early — bytes need an inbox and a path
-  minted now — so it asks once and remembers the answer as the note's `cwd`; uploads park in that
-  repo's `create:` lane, and ordering holds wherever the note is finally sent because text naming an
-  upload adopts that upload's lane (`adoptReferencedUploads`). **A note that knows its repo says
-  so** — the row names it, and its own repo is FIRST in the target pickers, labelled: a retired send
-  has carried `cwd` all along, and every picker was still asking a note that had already answered.
-  Marked, never preselected (a note may legitimately be re-aimed). `focusId` scrolls to and flashes
-  one note, which is what makes "your words are on the pad" an answer rather than a search — and it
-  is only pointed at a note that EXISTS: App checks first and says so, since focusing an id nothing
-  matches opens the pad scrolled nowhere and reads as the pad having lost the words.
-  **The pad is synced, and the merge is PER NOTE** (`shared/pad.ts`, on adopt, with tombstones so a
-  delete travels). The whole-list last-write-wins it replaces deleted every note the other device
-  held, with no diff and nothing on the wire that told it apart from a deliberate delete — and the
-  device-local rescue store, the amber *N notes were kept for you* block and `notesToRescue`'s
-  judgement about which drops read as a loss were all compensation for that one fact. Fixing the
-  merge deleted all three; the argument is above, under *the pad's last-write-wins problem*.
-  `BootGuard`'s reset still keeps `waterplane.syncTs`: with no recorded write times every remote value is
-  newer than everything local, so the crash recovery replaced the pad with whatever the host last
-  heard from any device.
-  **The trash is a `ConfirmButton`** because the tap is still the last moment those words exist on
-  every device — a delete here writes a tombstone that TRAVELS, which is the point, and it sits a
-  thumb's width from **send…** on a phone. Emptying the editor still deletes without arming: the
-  words are on screen, and clearing a box you are looking at is not a mis-tap.
-  **The pad REFUSES rather than sheds.** `addPadNote` returning a reason (`padFullText`,
-  `PAD_WRITE_REFUSED`, both `shared/pad.ts`'s) leaves the editor open with the buffer intact and the
-  sentence under the hint — the refusal is checked BEFORE the buffer is cleared, or a pad at its cap
-  would have answered a Save by deleting the words it declined to keep. Shedding the oldest note was
-  the old behaviour and it deleted a note for being old, which is exactly when nobody has dealt with
-  it yet.
-  **`file it`** is the one thing a note can do without the Send sheet, and only because it has
-  already answered that sheet's first question: it names a repo. `queueBacklog` with the EXISTING
-  `mode: "backlog"` entry — `backlog.add`, its own ackId, de-duped by the host ledger, no new send
-  path and no wire change. Drawn only where the `cwd` resolves to a known repo; a note with no repo
-  draws NOTHING there (`send…` is its path and the hint says so) rather than a dimmed sibling whose
-  reason would live in a `title` no phone renders. No `label` is passed: the flusher's
-  `text.slice(0, 40)` is what `typedName` recognises as DERIVED, so the row arrives untitled by
-  anybody and the Backlog's *name these N* names it like any other. The note is removed only once
-  the row is in the durable queue — `retireSendSource`'s rule — and a refusal (a dead upload
-  reference) leaves the words on the pad.
-
 ### `RepoPicker.tsx`
 
 - `RepoPicker.tsx` — **"which repo?", asked once.** Seven sheets hand-rolled it and only some knew
@@ -890,9 +876,9 @@ says so and points at the attachment's own button instead of pretending it has t
 
 ### `PromptComposer.tsx`
 
-- `PromptComposer.tsx` — **the one prompt-writing surface** (`SendSheet`, `PadSheet`'s editor). A prompt box has one right height — whatever the sheet is not using — so the
-  primary box GROWS (`flex: 1 0 auto` inside a scrolling column) instead of being `rows={N}`: the
-  pad's note editor was eight rows with half a phone screen of black under it. It also carries the
+- `PromptComposer.tsx` — **the one prompt-writing surface** (`SendSheet`, the backlog's and the queue's rows). A prompt box has one right height — whatever the sheet is not using — so the
+  primary box GROWS (`flex: 1 0 auto` inside a scrolling column) instead of being `rows={N}`, which
+  left half a phone screen of black under eight rows. It also carries the
   prompt CHAIN (steps delivered one turn at a time, never concatenated), an `inline` mode for a box
   that sits INSIDE something else (a queue row being rewritten, a backlog item being edited — there
   the sheet IS using the room, and a `flex:1` box with an 8.5em floor either eats the fields below
@@ -912,9 +898,8 @@ nobody chose that: it fell out of a deletion. Re-adding a mic to the Backlog she
 the same loss again.
 
 So `DictateButton` is part of `AttachButtons`, and its two props are **required**. A sheet that
-draws the action bar has voice; a sheet that forgets does not type-check. `SendSheet` and
-`PadSheet`'s editor got it back at once, and `SendSheet` is the route the backlog's own `send…`
-takes, which is what actually restores dictating a backlog item.
+draws the action bar has voice; a sheet that forgets does not type-check. `SendSheet` got
+it back at once, and it is the route the backlog's own `send…` takes, which is what actually restores dictating a backlog item.
 
 **It dictates into the turn the caret is in**, not into turn one. `AttachButtons` is mounted in the
 sheet's action bar and cannot see the focus, so `PromptComposer` writes it on every `onFocus` into a
@@ -1418,8 +1403,7 @@ queue eventually marks a delivery `failed`, because an undelivered prompt is
 still on screen in full and can be sent again by hand; a recording cannot be,
 since nobody re-says a sentence the same way. What is bounded instead is how
 much may be waiting — `HOLD_CAP` clips and `HOLD_MAX_BYTES` of them — and the
-cap REFUSES a new recording rather than shedding an old one, `addPadNote`'s
-rule: a clip is old exactly because nobody has had their words back yet. A
+cap REFUSES a new recording rather than shedding an old one: a clip is old exactly because nobody has had their words back yet. A
 reconnect (`subscribeLink`, `online`) clears every backoff at once, because a
 link that just came back is new information.
 
@@ -1571,3 +1555,40 @@ is settled by the same code whether the page or the relay sent it. The localStor
 source of truth: a row the relay wrote is `relayedAt`-marked, never re-aimed, and re-sent with the
 same ackId if the receipt never arrived. Rows held by the reconnect question (`needsRelease`) go only on
 a person's "Send N". Tests: `ShellRelayTest`, `swRelay.test.mjs`, `e2e-relay.mjs`.
+
+## The start page's box (`core/start/`)
+
+One box above the list, for words that have no repo yet. It is not a second send path: `startActions.ts` ends in
+`dispatchIntent` or `queueBacklog`, exactly as the Send sheet does, and `SendSeed.stay` only changes where the person
+is afterwards (on the page they were on, with a receipt line instead of an opened session).
+
+- `startLogic.ts` — the choices (repo, session, when, model, what to do, which screen), each with `by: you | words | default`.
+  What the words mean (`routeByWords` in `shared/routewords.ts`, by the list in Settings) fills only what nobody tapped, and
+  only a repo and a session that still exist. `fillIn` works it out at every look and nothing of it is stored, so it
+  cannot belong to older words. No model and no connection is needed. "Which repo?" waits for 600 ms without a key.
+- `startPlan.ts` — ONE plan answers "what does the button do", and the button's words, its glyph and the tap all
+  read it. A missing repo is a plan too (`pick`): the button then says "Pick the repo" and opens that list. The model
+  is left off the button because its chip stands right above it; the repo and the time are what a tap must not get wrong.
+- `startStore.ts` — the one writer of the words, the choices, the held files and the receipt. Words are on disk per
+  keystroke, so a reload or the round trip through the annotator loses nothing.
+- `heldFiles.ts` — a picture needs a repo's inbox, and here no repo is known. The bytes wait in IndexedDB under
+  `start:` and are parked in the send's own lane at the tap, BEFORE the send, so the path in the words names a file that is
+  on its way. A file that cannot be parked refuses the start in words, and the box keeps everything.
+- `useStartBox.ts` — the wiring. A tap within 400 ms of a change of the button that the person
+  did not make themselves (the link going, the chosen session closing) is refused with a sentence: the
+  finger was on its way to a button that said something else. The rule compares what the button PROMISES (`planMeaning`,
+  `shownNext` in `startPlan.ts`), not what caused the change, so a new cause is covered without being named.
+
+**Undo is a question to the desktop, not a tap that is over when the frame has left.** A row it holds is called off with
+`intent.cancel`, which refuses a row that has started; `backlog.remove` and `schedule.remove` delete one in any state, so
+words once stood in the box while they ran. The words return when the row itself says `canceled` with no start on it
+(`undoWord`), and only then is it removed from its list. Nothing new is on the wire, so an older desktop answers the
+same way; one that says nothing within 8 s ends in a sentence that claims neither. Typed on meanwhile, the box keeps the new words and
+the old ones are under "earlier".
+
+**More choices puts a copy into the send sheet** (`SendSeed.boxKeeps`, `isSheetCopy` in `outbox.ts`, on disk). Unedited it is
+nobody's last copy and the next opening writes over it; one edit in the sheet makes it the person's own, and it is
+rescued like any other draft.
+
+Words and files leave the box after the send path has taken them, never before: `startActions.test.mjs` refuses a
+send and a backlog row, withdraws a send at its question and fails a picture, and each time looks at what is still in the box.

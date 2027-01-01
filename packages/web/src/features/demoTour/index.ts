@@ -10,7 +10,7 @@ import { isDemo } from "../../demoEntry";
 import { DemoTourSheet } from "./DemoTourSheet";
 import { bootDemoTour } from "./actions";
 
-export { DemoHookCard, DemoHookHint, DemoStartCue } from "./DemoHook";
+export { DemoHookCard, DemoHookHint, DemoStartCue, useDemoCue } from "./DemoHook";
 
 export const manifest: FeatureManifest = {
   id: "demoTour",

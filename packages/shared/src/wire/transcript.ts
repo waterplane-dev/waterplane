@@ -1,4 +1,5 @@
 /** The reader view's document — the CLI's own conversation log, parsed. */
+import { clockText } from "../datefmt.js";
 
 /**
  * ── Structured transcript (the "reader" view of a conversation) ───────
@@ -317,8 +318,7 @@ export interface TranscriptToolDetail {
  */
 export function transcriptText(doc: TranscriptDoc): string {
   const indent = (t: string) => t.split("\n").map((l) => `    ${l}`).join("\n");
-  const clock = (ts?: number) =>
-    ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  const clock = (ts?: number) => (ts ? clockText(ts) : "");
   const out: string[] = [];
   for (const turn of doc.turns) {
     const when = clock(turn.sentAt);

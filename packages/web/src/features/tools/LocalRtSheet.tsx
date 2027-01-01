@@ -1,40 +1,43 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, Bot, ChevronRight, Cpu, Monitor, Fan, Gauge, HardDrive, Loader, MemoryStick, PowerOff, Thermometer } from "lucide-react";
 import {
-  RING_CAP, acquireLocalRtWatch, cpuSeries, cpuTempSeries, diskToShow, ejecting, evictLocalModel, fanSeries, gbText, gpuSeries,
-  gpuTempSeries, heldSeries, localRtState, machineText, memUsedSeries, seriesCeiling, useDiskMark, useLocalRt,
+  acquireLocalRtWatch, cpuTempSeries, diskToShow, ejecting, evictLocalModel, fanSeries, gbText, gpuTempSeries, heldBytes, heldSeries,
+  localRtState, machineText, useDiskMark, useLocalRt,
   type LocalRtSnapshot,
 } from "../../localRt";
-import type { LocalRtFocus } from "../../LocalRtBar";
-import { SysGraph } from "../../SysGraph";
 import { AgentsSection } from "../../AgentsSection";
 import { useAgents } from "../../agentCount";
-import { roomyCeiling } from "../../graphGeom";
 import { useLink } from "../../link";
-import { dur, hhmm, until } from "../../format";
+import { agoText, dur, hhmm, until } from "../../format";
 import { SheetHead } from "../../Sheet";
 import { StripsGear } from "../../StripsGear";
-import { BRAND, localCallersElsewhere, localCallersOf, localSessionsOn, type ProcRow, type SessionCpuRow } from "@waterplane/shared";
+import { localCallersElsewhere, localCallersOf, localSessionsOn, speedText, type ProcRow, type SessionCpuRow } from "@waterplane/shared";
 import { ConfirmButton } from "../../Confirm";
 import { Empty } from "../../Empty";
 import { SetWarn, SetNote } from "../../SettingsKit";
 import {
-  cpuCulpritsText, cpuSplitText, holdTop, topSessions, TOP_LISTS_LEAD, TOP_LISTS_MORE, type HeldRow, diskLow, diskSize, diskText, diskUsedPct, loadText, memNote, memSlices, procFoldText,
-  rssSumText, slowAgeSec, swapText, tempText, uptimeText,
+  absentWords, cpuSplitText, diskLow, diskRowText, diskSize, diskText, diskUsedPct, holdTop, loadText, memNote, memSlices, procFoldText, programRows, rssSumText, slowAgeSec, swapText, tempText,
+  topSessions, uptimeText, TOP_LISTS_LEAD, TOP_LISTS_MORE, type HeldRow,
 } from "./sysStat";
-import { ReachOutages } from "./ReachOutages";
+import { GuardUnloadedNote, ReachOutages } from "./ReachOutages";
 import { LocalCallerRows, LocalCallersNote, type CallerWorld } from "./LocalCallers";
 import { callersAsRead, callersLine } from "./logic";
 import { api } from "../../api";
 import { useRemoteResource } from "../../useRemoteResource";
-import { CopyButton } from "../../kit";
+import { Button, CopyButton } from "../../kit";
 import { useStore } from "../../sdk";
+import { useBackStep } from "../../backStep";
+import { SUBJECT_TITLE, type DesktopSubject } from "./logic";
+import { DeskHistory, LiveChart, liveWait, useDeskHistory } from "./DeskHistory";
+import { GB, fansAsDrawn, gbWords } from "./deskHistoryLogic";
+import { LocalModelsHistory } from "./LocalModelsHistory";
 
 /**
  * **This desktop, in full** — the tap destination for every reading on the
- * strip. Two orders, one set of sections: with a local model resident, that
- * model is the hero at the top (it is the thing holding gigabytes on its own);
- * with none, the machine leads — CPU, memory, what is holding it — and the
+ * strip. One order for the whole and for a cut to one subject: the figures of
+ * now, the charts, then the long lists of rows; and each figure once, where a
+ * reader looks first. With a local model resident, that model is the hero at
+ * the top (it is the thing holding gigabytes on its own); with none, the
  * runner's state is a short section at the bottom, because "holding nothing"
  * is not a headline.
  *
@@ -70,9 +73,7 @@ import { useStore } from "../../sdk";
  *    names what it is about to do, and the session count is said BEFORE the
  *    tap, not discovered after.
  *
- * Tokens per second is absent here too, for the reason stated in
- * `localRt.ts` — no measurement path exists, and an estimate would be wrong in
- * both directions that matter.
+ * Tokens per second is on the model's row when the runner logged it (`LoadedModel.speed`).
  *
  * ── The desktop half (`sysStat.ts`) ─────────────────────────────────────────
  *
@@ -91,19 +92,13 @@ import { useStore } from "../../sdk";
 
 const ICON = 16;
 
-/** An axis label in GB: whole numbers once they are big enough to read that way. */
-const gbAxis = (v: number) => {
-  const gb = Math.max(0, v) / 2 ** 30;
-  return `${gb >= 10 || gb === 0 ? Math.round(gb) : gb.toFixed(1)} GB`;
-};
-const pctAxis = (v: number) => `${Math.round(v)}%`;
 const tempAxis = (v: number) => `${Math.round(v)}°C`;
 const rpmAxis = (v: number) => `${Math.round(v)} rpm`;
 
 interface Props {
   onClose: () => void;
   /** Which strip reading sent the user here; scrolled to and flashed once. */
-  focus?: LocalRtFocus;
+  focus?: DesktopSubject;
   /** A row in the agents section, tapped: that session. */
   onOpenSession?: (id: string) => void;
   /** What the rows of who used a local model need: the repos' names, and the way into a session. */
@@ -130,14 +125,25 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
   }, []);
   const known = who.data?.available ? { ...who.data, rows: callersAsRead(who.data.rows, who.state === "fresh") } : null;
 
+  // A reading that was tapped opens its own subject and nothing else (R-desktop-033); the rest is one button away.
+  const [whole, setWhole] = useState(false);
+  const subject = focus ?? null;
+  const cut = whole ? null : subject;
+  const hist = useDeskHistory({ machine: cut !== "agents", agents: !cut || cut === "agents" });
+  const wholeOver = whole && subject !== null;
+  useBackStep(wholeOver, () => setWhole(false));
+  const on = (...k: DesktopSubject[]) => !cut || k.includes(cut);
+  /** What explains a number: on the whole screen, not in a cut to one subject. */
+  const why = (n: ReactNode) => (cut ? null : n);
+
   const focusRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = focusRef.current;
-    if (!focus || !el) return;
+    if (!focus || !el || cut) return; // a cut starts with its subject: nothing to scroll to
     const land = () => el.scrollIntoView({ block: "start" });
     land();
     el.classList.add("nh-flash");
-    // The agents graph above arrives after the sheet does and pushes a lower section (memory, disk) off the
+    // The charts above arrive after the sheet does and push a lower section (memory, disk) off the
     // screen again: land once more whenever something above grows, until the flash ends or a finger takes over.
     const grow = new ResizeObserver(land);
     for (const sib of el.parentElement?.children ?? []) if (sib !== el) grow.observe(sib);
@@ -146,30 +152,16 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
     window.addEventListener("wheel", stop, { once: true, passive: true });
     const t = window.setTimeout(() => { el.classList.remove("nh-flash"); stop(); }, 1400);
     return () => { window.clearTimeout(t); stop(); window.removeEventListener("pointerdown", stop); window.removeEventListener("wheel", stop); };
-  }, [focus]);
+  }, [focus, cut]);
 
   const r = localRtState({
     last: s.last, disabled: s.disabled, online,
     askedAt: s.askedAt, answeredAt: s.answeredAt, now: s.now,
   });
-  const series = heldSeries(s.samples);
-  const gpuS = gpuSeries(s.samples);
-  const cpuS = cpuSeries(s.samples);
-  const memS = memUsedSeries(s.samples);
-  const memTotal = r.sample?.memTotal ?? 0;
-  const cpuTS = cpuTempSeries(s.samples);
-  const gpuTS = gpuTempSeries(s.samples);
-  const tempRead = cpuTS.some((v) => v != null) || gpuTS.some((v) => v != null);
+  const ats = s.samples.map((x) => x.at);
   // Fans by the labels the latest reading names: a fan that stopped being
   // reported is not drawn as a line that ends, it is simply not listed now.
-  const fanLines = (r.sample?.sys?.thermal?.fans ?? []).map((f, i) => ({
-    key: `fan-${f.label}`, label: f.label, tone: (["app", "wired", "compressed"] as const)[i % 3] ?? "app",
-    series: fanSeries(s.samples, f.label),
-  }));
-  const fanHi = roomyCeiling(fanLines.flatMap((l) => l.series), 2000, 500);
-  const spanFrom = s.samples[0], spanTo = s.samples[s.samples.length - 1];
-  const span = spanFrom && spanTo && s.samples.length > 1 ? { from: spanFrom.at, to: spanTo.at } : {};
-  const gpuRead = gpuS.some((v) => v != null);
+  const fanLines = (r.sample?.sys?.thermal?.fans ?? []).map((f) => ({ key: `fan-${f.label}`, label: f.label, series: fanSeries(s.samples, f.label) }));
   const models = r.sample?.models ?? [];
   // The machine's own numbers, absent wholesale on a host that predates them
   // and section by section on a platform with no reader for one.
@@ -182,9 +174,6 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
   const procAge = sys?.procs && r.sample ? slowAgeSec(sys.procs.at, r.sample.at) : null;
   const thermAge = sys?.thermal && r.sample ? slowAgeSec(sys.thermal.at, r.sample.at) : null;
   const diskAge = sys?.disks && r.sample ? slowAgeSec(sys.disks.at, r.sample.at) : null;
-  // The volume holding the home folder (the host lists ours first) — the one
-  // the top section names, because it is where repos, builds and swap land.
-  const homeDisk = sys?.disks?.volumes[0];
   const diskMark = useDiskMark();
   // Which row says it is on the strip: the strip's own rule, and only while the strip measures at all.
   const diskShown = s.mode === "off" ? null : diskToShow(r.sample, diskMark);
@@ -201,17 +190,17 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
       ? holdTop(heldSessions.current, sys.procs.bySession, (r) => r.sessionId, procsAt)
       : [];
   }
-  const culprits = sys?.procs ? cpuCulpritsText(heldProcs.current, procsAt, procAge) : null;
+  const programs = sys?.procs ? programRows(sys.procs.byCpu, heldProcs.current, procsAt) : [];
   const hot = sys?.procs ? topSessions(heldSessions.current, procsAt, (id) => agentRows.find((a) => a.id === id)?.label) : [];
 
   const elsewhere = known ? localCallersElsewhere(known.rows, models.map((m) => m.name)) : [];
   const modelsPart = (
     <>
         <section className={`set-group${models.length > 0 ? " lrt-hero" : ""}`} ref={focus === "models" ? focusRef : undefined}>
-          <h3 className="set-title">{models.length > 0 ? "Local model, resident" : "Local models"}</h3>
+          <h3 className="set-title">{models.length > 1 ? `Loaded now, ${gbText(heldBytes(models))} together` : models.length > 0 ? "Loaded now" : "Local models"}</h3>
+          <GuardUnloadedNote loaded={models.map((m) => m.name)} />
           {models.length > 0 ? (
             <>
-              {known && <Empty res={who} empty={false} noun="list of who used it" />}
               <div className="lrt-rows">
                 {models.map((m) => {
                   const rows = known ? localCallersOf(known.rows, m.name) : null;
@@ -221,6 +210,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                   <div className="lrt-row">
                     <span className="lrt-name mono">{m.name}</span>
                     <span className="lrt-size">{gbText(m.size)}</span>
+                    {m.speed && !r.stale && <span className="lrt-speed"><Gauge size={12} aria-hidden="true" /> {speedText(m.speed, (at) => agoText(Date.now() - at))}</span>}
                     {/* Only when the host answered the join at all (`localrt.ts`'s
                         `installSessionModels`) — absent, never a guessed zero, on
                         a host that never wired it (see `wire/localrt.ts`). This is
@@ -259,18 +249,15 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                     {m.expiresAt != null && (
                       <span className="lrt-evict">
                         {r.sample != null && m.expiresAt > r.sample.at
-                          ? <>evicts in {until(m.expiresAt)}</>
-                          : <>was due to be evicted by then</>}
+                          ? <>leaves memory in {until(m.expiresAt)}</>
+                          : <>was due to leave memory by then</>}
                       </span>
                     )}
                   </div>
-                  {/* The card's count, opened: exactly these. */}
-                  {rows && rows.length > 0 && <LocalCallerRows rows={rows} model={m.name} world={callers} />}
                   </Fragment>
                   );
                 })}
               </div>
-              {known && <LocalCallersNote since={known.since} why={known.why} />}
             </>
           ) : (
             // Four different reasons there is no list, and they are four
@@ -278,6 +265,27 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
             <SetNote as="span">{r.text}</SetNote>
           )}
         </section>
+    </>
+  );
+  /** Under the charts: a card's count, opened, is exactly the rows with its name over them. */
+  const callersPart = (
+    <>
+        {models.length > 0 && known && (
+          <section className="set-group">
+            <h3 className="set-title">Who used {models.length > 1 ? "them" : "it"}</h3>
+            <Empty res={who} empty={false} noun="list of who used it" />
+            {models.map((m) => {
+              const rows = localCallersOf(known.rows, m.name);
+              return rows.length > 0 && (
+                <Fragment key={m.name}>
+                  {models.length > 1 && <span className="lrt-name mono">{m.name}</span>}
+                  <LocalCallerRows rows={rows} world={callers} model={m.name} />
+                </Fragment>
+              );
+            })}
+            <LocalCallersNote since={known.since} why={known.why} />
+          </section>
+        )}
         {elsewhere.length > 0 && known && (
           <section className="set-group">
             <h3 className="set-title">{models.length > 0 ? "Also used a local model" : "Used a local model"}</h3>
@@ -286,221 +294,127 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
             {models.length === 0 && <LocalCallersNote since={known.since} why={known.why} />}
           </section>
         )}
-
     </>
   );
   const heldPart = (
     <>
-        <section className="set-group" ref={focus === "history" && models.length > 0 ? focusRef : undefined}>
-          <h3 className="set-title">Held memory, recently</h3>
-          {series.length > 1 ? (
-            <>
-              <SysGraph lines={[{ key: "held", label: "held", tone: "app", series }]}
-                lo={0} hi={seriesCeiling(series)} fmt={gbAxis} {...span} />
-              <SetNote as="span">
-                The last {series.length} reading{series.length === 1 ? "" : "s"} (at most {RING_CAP}, roughly ten
-                minutes). A model being loaded or evicted is a step, not a slope. A reading where the
-                runner did not answer is drawn as its own full-height mark rather than averaged into
-                the line or bridged across — those are a different kind of event, not a small number.
-              </SetNote>
-              <SetNote as="span">
-                It is a series of READINGS, not a time axis: nothing is measured while this device is
-                in a pocket or off the tunnel, so the marks are not evenly spaced in time. Kept in
-                memory only — a chart rebuilt from an old buffer after a reload would look exactly as
-                current as this one, which is the failure this whole readout exists to avoid.
-              </SetNote>
-            </>
-          ) : (
-            <SetNote as="span">
-              Nothing to draw yet. Readings arrive every few seconds while this screen or the strip is
-              open, and they are not kept across a reload.
-            </SetNote>
-          )}
-        </section>
-
+      {liveWait(ats)}
+      <LiveChart ats={ats} what="Memory held by local models" lines={[{ key: "held", label: "held", series: heldSeries(s.samples), scale: 1 / GB }]} fmt={gbWords}
+        sub="Across: time. Up: memory held; lower leaves room for more. A gap: the runner did not answer." />
     </>
   );
-  const gpuPart = (
-    <>
-        <section className="set-group">
-          <h3 className="set-title">GPU utilization, recently</h3>
-          {gpuS.length > 1 && gpuRead ? (
-            <>
-              <SysGraph lines={[{ key: "gpu", label: "GPU busy", tone: "app", series: gpuS }]}
-                lo={0} hi={100} fmt={pctAxis} {...span} />
-              <SetNote as="span">
-                Same shape as the memory graph above, but fixed 0-100% rather than fitted to the
-                data — a line drawn to a floating ceiling makes 20% look identical to 80% across two
-                readings. A gap is a stretch this device was not watching, drawn as a break, never
-                bridged.
-              </SetNote>
-            </>
-          ) : s.samples.length > 1 ? (
-            <SetNote as="span">
-              No GPU reading from this desktop. Today that reader only exists for Apple Silicon
-              (the OS's own utilization figure) — a discrete-GPU host or one running Linux has none
-              yet, and this says so rather than drawing a flat line at 0%.
-            </SetNote>
-          ) : (
-            <SetNote as="span">
-              Nothing to draw yet. Readings arrive every few seconds while this screen or the strip is
-              open, and they are not kept across a reload.
-            </SetNote>
-          )}
-        </section>
-
-    </>
+  /** The models over time: off the desktop's record, or, where it keeps none, this phone's own readings of a loaded one. */
+  const modelsOverTime = hist.none ? models.length > 0 && heldPart : <LocalModelsHistory data={hist} led={!cut} />;
+  const cpuLoadOnly = sys?.cpu ? null : (
+    <div className="lrt-row">
+      <span className="lrt-name"><Cpu size={11} aria-hidden="true" /> CPU load</span>
+      <span className="lrt-size">{Math.round(r.sample?.cpuPct ?? 0)}%</span>
+      <span className="lrt-vram">the one-minute load average over the core count — a queue length, not a utilization figure</span>
+    </div>
   );
-  const deskPart = (
+  const gpuHeld = r.sample?.gpuMemInUse != null && (
+    <div className="lrt-row">
+      <span className="lrt-name"><HardDrive size={11} aria-hidden="true" /> GPU memory in use</span>
+      <span className="lrt-size">{gbText(r.sample.gpuMemInUse)}</span>
+    </div>
+  );
+  /** A cut's own figures of now, right over its charts. The whole screen says them in the line at its top. */
+  const factsPart = r.sample && (
+    <section className="set-group">
+      <div className="lrt-rows">
+        {/* Two different questions, never one standing in for the other: "how much of the machine is busy" is a delta between
+            two readings, the load average is how long the queue is. The first sample of a watch has no delta. */}
+        {cut === "cpu" && (sys?.cpu ? (
+          <div className="lrt-row">
+            <span className="lrt-name"><Cpu size={11} aria-hidden="true" /> CPU busy</span>
+            <span className="lrt-size">{Math.round(sys.cpu.userPct + sys.cpu.sysPct)}%</span>
+            <span className="lrt-vram">{cpuSplitText(sys.cpu)}</span>
+          </div>
+        ) : cpuLoadOnly)}
+        {/* ABSENT, not 0 — today that is every host but Apple Silicon (`host.ts`'s `readGpuStat`), never a borrowed CPU number. */}
+        {cut === "cpu" && r.sample.gpuPct != null && (
+          <div className="lrt-row">
+            <span className="lrt-name"><Gauge size={11} aria-hidden="true" /> GPU busy</span>
+            <span className="lrt-size">{Math.round(r.sample.gpuPct)}%</span>
+          </div>
+        )}
+        {/* Available FIRST where the host measured it: free memory read 1.1 GB on a machine with 33 GB going spare. */}
+        {cut === "memory" && (
+          <div className="lrt-row">
+            <span className="lrt-name"><MemoryStick size={11} aria-hidden="true" /> memory {sys?.mem?.availableBytes != null ? "available" : "free"}</span>
+            <span className="lrt-size">{gbText(sys?.mem?.availableBytes ?? r.sample.memFree)}</span>
+            <span className="lrt-vram">
+              of {gbText(r.sample.memTotal)}
+              {sys?.mem?.availableBytes != null ? ` · ${gbText(r.sample.memFree)} of it untouched` : ""}
+            </span>
+          </div>
+        )}
+        {cut === "memory" && gpuHeld}
+      </div>
+    </section>
+  );
+  const cores = sys?.cpu?.cores ?? [], split = cut ? null : cpuSplitText(sys?.cpu);
+  /** What the CPU is doing in detail: the cores, the queue, the sessions and the programs behind it. */
+  const cpuPart = r.sample && on("cpu") && (
     <>
-        <section className="set-group" ref={focus === "cpu" || (focus === "memory" && !(slices.length > 0 && sys?.mem)) ? focusRef : undefined}>
-          <h3 className="set-title">The desktop</h3>
-          {r.sample ? (
-            <>
-              <div className="lrt-rows">
-                {/* Two different questions, both drawn, never one standing in
-                    for the other: "how much of the machine is busy" is a delta
-                    between two readings, and the load average is how long the
-                    queue is. A build can be 100% busy at a load of 2, or sit at
-                    a load of 30 with the CPU idle and everything waiting on
-                    disk. The busy figure needs a PREVIOUS reading, so the first
-                    sample of a watch has none and this falls back to the one
-                    the strip has always shown. */}
-                {sys?.cpu ? (
-                  <div className="lrt-row">
-                    <span className="lrt-name"><Cpu size={11} aria-hidden="true" /> CPU busy</span>
-                    <span className="lrt-size">{Math.round(sys.cpu.userPct + sys.cpu.sysPct)}%</span>
-                    <span className="lrt-vram">{cpuSplitText(sys.cpu)}</span>
-                    {culprits && <span className="lrt-vram">{culprits}</span>}
-                  </div>
-                ) : null}
-                {/* The sessions behind it: every process under a session's
-                    pane summed, so a test run a session started counts as that
-                    session's. Tap opens it. */}
-                {sys?.cpu && hot.map((h) => (
-                  <button key={`hot-${h.id}`} className="lrt-row lrt-agent-row" onClick={() => onOpenSession?.(h.id)}
-                    title={`open ${h.label}`}>
-                    <span className="lrt-name"><Bot size={12} aria-hidden="true" /> {h.label}</span>
-                    <ChevronRight size={14} aria-hidden="true" className="lrt-agent-go" />
-                    <span className="lrt-vram lrt-agent-doing">{h.detail}</span>
-                  </button>
-                ))}
-                {sys?.cpu && (culprits || hot.length > 0) && <SetNote more={TOP_LISTS_MORE}>{TOP_LISTS_LEAD}</SetNote>}
-                {sys?.cpu ? null : (
-                  <div className="lrt-row">
-                    <span className="lrt-name"><Cpu size={11} aria-hidden="true" /> CPU load</span>
-                    <span className="lrt-size">{Math.round(r.sample.cpuPct)}%</span>
-                    <span className="lrt-vram">the one-minute load average over the core count — a
-                      queue length, not a utilization figure</span>
-                  </div>
-                )}
-                {/* One bar per logical core. A machine at "25% busy" is either
-                    four cores flat out or sixteen ticking over, and those are
-                    different machines to be looking at. */}
-                {sys?.cpu && sys.cpu.cores.length > 0 && (
-                  <div className="lrt-row lrt-cores">
-                    <span className="lrt-name"><Activity size={11} aria-hidden="true" /> per core</span>
-                    <span className="sys-cores" aria-hidden="true">
-                      {sys.cpu.cores.map((pct, i) => (
-                        <span className="sys-core" key={i} title={`core ${i + 1}: ${pct}%`}>
-                          <span className="sys-core-fill" style={{ height: `${Math.max(2, Math.min(100, pct))}%` }} />
-                        </span>
-                      ))}
+      <section className="set-group">
+        <h3 className="set-title">CPU in detail</h3>
+        <div className="lrt-rows">
+          {!cut && cpuLoadOnly}
+          {/* One bar per logical core: "25% busy" is either four cores flat out or sixteen ticking over. */}
+          {(cores.length > 0 || split) && (
+            <div className="lrt-row lrt-cores">
+              <span className="lrt-name"><Activity size={11} aria-hidden="true" /> {cores.length > 0 ? "per core" : "what it does"}</span>
+              {cores.length > 0 && (
+                <span className="sys-cores" aria-hidden="true">
+                  {cores.map((pct, i) => (
+                    <span className="sys-core" key={i} title={`core ${i + 1}: ${pct}%`}>
+                      <span className="sys-core-fill" style={{ height: `${Math.max(2, Math.min(100, pct))}%` }} />
                     </span>
-                    <span className="lrt-vram">{sys.cpu.cores.filter((p) => p >= 80).length} of {sys.cpu.cores.length} cores above 80%</span>
-                  </div>
-                )}
-                {sys && (
-                  <div className="lrt-row">
-                    <span className="lrt-name"><Gauge size={11} aria-hidden="true" /> load</span>
-                    <span className="lrt-size">{sys.loadavg[0].toFixed(2)}</span>
-                    <span className="lrt-vram">{loadText(sys)} · up {uptimeText(sys.uptimeSec)}</span>
-                  </div>
-                )}
-                {/* Available FIRST where the host measured it: free memory is
-                    the number that read 1.1 GB on a machine with 33 GB going
-                    spare, and it is kept beside it rather than replaced,
-                    because it is still what the model-pressure sentence uses. */}
-                <div className="lrt-row">
-                  <span className="lrt-name"><MemoryStick size={11} aria-hidden="true" /> memory {sys?.mem?.availableBytes != null ? "available" : "free"}</span>
-                  <span className="lrt-size">{gbText(sys?.mem?.availableBytes ?? r.sample.memFree)}</span>
-                  <span className="lrt-vram">
-                    of {gbText(r.sample.memTotal)}
-                    {sys?.mem?.availableBytes != null ? ` · ${gbText(r.sample.memFree)} of it untouched` : ""}
-                  </span>
-                </div>
-                {/* ABSENT, not 0 — today that is every host but Apple Silicon
-                    (`host.ts`'s `readGpuStat`), never a borrowed CPU number. */}
-                {r.sample.gpuPct != null && (
-                  <div className="lrt-row">
-                    <span className="lrt-name"><Gauge size={11} aria-hidden="true" /> GPU utilization</span>
-                    <span className="lrt-size">{Math.round(r.sample.gpuPct)}%</span>
-                  </div>
-                )}
-                {r.sample.gpuMemInUse != null && (
-                  <div className="lrt-row">
-                    <span className="lrt-name"><HardDrive size={11} aria-hidden="true" /> GPU memory in use</span>
-                    <span className="lrt-size">{gbText(r.sample.gpuMemInUse)}</span>
-                  </div>
-                )}
-                {homeDisk && (
-                  <div className="lrt-row">
-                    <span className="lrt-name"><HardDrive size={11} aria-hidden="true" /> disk free</span>
-                    <span className="lrt-size">{diskSize(homeDisk.availBytes)}</span>
-                    <span className="lrt-vram">
-                      of {diskSize(homeDisk.totalBytes)} · {homeDisk.name}
-                      {diskLow(homeDisk) ? " · nearly full" : ""}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <SetNote as="span">
-                These are the operating system's numbers, not the model's. Free memory understates
-                what is really available — a page cache and a compressor are not in it — which is why
-                this app warns about a second local model in a sentence and never refuses to start one.
-                {r.sample.gpuPct != null && (
-                  <> GPU figures are the driver's own, system-wide — not just what a model above is
-                    holding, and absent entirely on a host this app has no reader for.</>
-                )}
-              </SetNote>
-            </>
-          ) : (
-            <SetNote as="span">No reading from this desktop yet.</SetNote>
-          )}
-        </section>
-
-    </>
-  );
-  const agentsPart = <AgentsSection ref={focus === "agents" ? focusRef : undefined} onOpenSession={onOpenSession} />;
-  const graphsPart = (
-    <>
-        <section className="set-group" ref={focus === "history" && models.length === 0 ? focusRef : undefined}>
-          <h3 className="set-title">The desktop, recently</h3>
-          {cpuS.some((v) => v != null) && cpuS.length > 1 ? (
-            <>
-              <SysGraph lines={[{ key: "cpu", label: "CPU busy", tone: "app", series: cpuS }]}
-                lo={0} hi={100} fmt={pctAxis} {...span} />
-              {memS.some((v) => v != null) && memTotal > 0 && (
-                <SysGraph lines={[{ key: "mem", label: "memory in use", tone: "wired", series: memS }]}
-                  lo={0} hi={memTotal} fmt={gbAxis} {...span} />
+                  ))}
+                </span>
               )}
-              <SetNote as="span">
-                CPU busy, then memory in use, over the last {cpuS.length} readings — both drawn against the
-                whole machine (0-100%, 0 to {gbText(memTotal)}), never fitted to the data, so a flat line
-                means a flat machine. A break is a stretch this device was not watching, never bridged.
-                Kept in memory only, so a reload starts it again rather than drawing an old buffer as
-                current.
-              </SetNote>
-            </>
-          ) : (
-            <SetNote as="span">
-              Nothing to draw yet. Readings arrive every few seconds while this screen or the strip is
-              open, and they are not kept across a reload.
-            </SetNote>
+              {cores.length > 0 && <span className="lrt-vram">{cores.filter((p) => p >= 80).length} of {cores.length} cores above 80%</span>}
+              {split && <span className="lrt-vram">{split}</span>}
+            </div>
           )}
+          {sys && (
+            <div className="lrt-row">
+              <span className="lrt-name"><Gauge size={11} aria-hidden="true" /> load</span>
+              <span className="lrt-size">{sys.loadavg[0].toFixed(2)}</span>
+              <span className="lrt-vram">{loadText(sys)} · up {uptimeText(sys.uptimeSec)}</span>
+            </div>
+          )}
+        </div>
+      </section>
+      {(hot.length > 0 || programs.length > 0) && (
+        <section className="set-group">
+          <h3 className="set-title">What is using it</h3>
+          <div className="lrt-rows">
+            {/* Every process under a session's pane summed, so a test run a session started counts as that session's. */}
+            {hot.map((h) => (
+              <button key={`hot-${h.id}`} className="lrt-row lrt-agent-row" onClick={() => onOpenSession?.(h.id)} title={`open ${h.label}`}>
+                <span className="lrt-name"><Bot size={12} aria-hidden="true" /> {h.label}</span>
+                <ChevronRight size={14} aria-hidden="true" className="lrt-agent-go" />
+                <span className="lrt-vram lrt-agent-doing">{h.detail}</span>
+              </button>
+            ))}
+            {programs.map((p) => (
+              <div className="lrt-row" key={`c-${p.key}`}>
+                <span className="lrt-name mono">{p.name}</span>
+                <span className="lrt-size">{p.cpu}</span>
+                <span className="lrt-vram">{p.detail}</span>
+              </div>
+            ))}
+          </div>
+          <SetNote more={TOP_LISTS_MORE}>{TOP_LISTS_LEAD}{procAge != null && ` Read ${procAge}s before the rest.`}</SetNote>
         </section>
+      )}
+      {!sys?.procs && !on("memory") && <section className="set-group"><span className="set-note">{sys?.procsNote ?? absentWords(r.sample, "its programs")}</span></section>}
     </>
   );
+  const historyPart = <DeskHistory data={hist} on={on} samples={s.samples} />;
+  const agentsPart = <AgentsSection ref={focus === "agents" ? focusRef : undefined} onOpenSession={onOpenSession} />;
   const restPart = (
     <>
         {/* ── Where the memory has gone ──────────────────────────────────────
@@ -510,15 +424,15 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
             untouched pages only. The bar adds up to the machine, every slice
             says what it IS, and the caption leads with what is genuinely
             available. */}
-        {slices.length > 0 && sys?.mem && (
+        {on("memory") && (slices.length > 0 || (!cut && gpuHeld)) && (
           <section className="set-group" ref={focus === "memory" ? focusRef : undefined}>
             <h3 className="set-title">Where the memory has gone</h3>
-            <div className="sys-bar" role="img"
+            {slices.length > 0 && <div className="sys-bar" role="img"
               aria-label={slices.map((s) => `${s.label} ${gbText(s.bytes)}`).join(", ")}>
               {slices.map((s) => (
                 <span className={`sys-seg sys-${s.tone}`} key={s.key} style={{ width: `${s.pct}%` }} />
               ))}
-            </div>
+            </div>}
             <div className="lrt-rows">
               {slices.map((s) => (
                 <div className="lrt-row" key={s.key}>
@@ -542,9 +456,13 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                   </span>
                 </div>
               )}
+              {!cut && gpuHeld}
             </div>
-            {/* raw: memNote can be null, and SetNote would drop the empty box this draws */}
-            <span className="set-note">{memNote(sys.mem, r.sample?.memFree ?? 0)}</span>
+            {why(<SetNote more={<>
+              {sys?.mem && <p>{memNote(sys.mem, r.sample?.memFree ?? 0)}</p>}
+              <p>Free memory understates what is really available, because the file cache and the compressor are not in it. That is why this app warns about a second local model in a sentence and never refuses to start one.</p>
+              {r.sample?.gpuPct != null && <p>GPU figures are the driver's own and count the whole machine, not only what a local model holds. A desktop this app cannot read them from shows none.</p>}
+            </>}>These are the operating system's numbers.</SetNote>)}
           </section>
         )}
 
@@ -553,7 +471,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
             folded BY PROGRAM: twenty-three `claude` processes holding 11.7 GB
             is the answer somebody is looking for, and twenty-three identical
             rows is not. */}
-        <section className="set-group">
+        {on("memory") && <section className="set-group">
           <h3 className="set-title">What is holding it</h3>
           {sys?.procs ? (
             <>
@@ -566,46 +484,24 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                   </div>
                 ))}
               </div>
-              <SetNote as="span">
-                {rssSumText(sys.procs.rssSumBytes, r.sample?.memTotal ?? 0)} {sys.procs.count} processes are
-                running; these are the {sys.procs.byMem.length} biggest.
-                {procAge != null ? ` Read ${procAge}s before the rest of this sample.` : ""}
-              </SetNote>
-              {sys.procs.byCpu.length > 0 && (
-                <>
-                  <h3 className="set-title">…and what is using the CPU</h3>
-                  <div className="lrt-rows">
-                    {sys.procs.byCpu.map((p) => (
-                      <div className="lrt-row" key={`c-${p.name}`}>
-                        <span className="lrt-name mono">{p.name}</span>
-                        <span className="lrt-size">{p.cpuPct.toFixed(0)}%</span>
-                        <span className="lrt-vram">{procFoldText(p)} · {gbText(p.rssBytes)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <SetNote as="span">
-                    A percentage per core, summed across the fold, exactly as `top` reports it — so a
-                    row can read well past 100% and that is several cores, not an error.
-                  </SetNote>
-                </>
-              )}
+              {why(<SetNote more={rssSumText(sys.procs.rssSumBytes, r.sample?.memTotal ?? 0)}>
+                The {sys.procs.byMem.length} biggest of {sys.procs.count} processes{procAge != null ? `, read ${procAge}s before the rest` : ""}.
+              </SetNote>)}
             </>
           ) : (
             // Switched off, unreadable, or a host that predates this — three
             // different facts, and the host words which. Never "nothing is
             // running", which is not a thing this can mean.
             // raw: a host-sent note may be "" (?? keeps it); SetNote would drop the empty box
-            <span className="set-note">
-              {sys?.procsNote ?? `This desktop is not sending a process list — its ${BRAND.name} predates this readout.`}
-            </span>
+            <span className="set-note">{sys?.procsNote ?? absentWords(r.sample, "its programs")}</span>
           )}
-        </section>
+        </section>}
 
         {/* ── Disk space ─────────────────────────────────────────────────────
             One row per VOLUME, not per folder: home, the code root and the
             state dir are usually the same disk, and `holds` says so. Each bar
             is the whole volume, used against free, never fitted. */}
-        <section className="set-group" ref={focus === "disk" ? focusRef : undefined}>
+        {on("disk") && <section className="set-group" ref={focus === "disk" ? focusRef : undefined}>
           <h3 className="set-title">Disk space</h3>
           {sys?.disks ? (
             <>
@@ -615,8 +511,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                     <span className="lrt-name"><HardDrive size={11} aria-hidden="true" /> {v.name}</span>
                     <span className="lrt-size">{diskSize(v.availBytes)} free</span>
                     <span className="lrt-vram">
-                      {diskText(v)} · {Math.round(diskUsedPct(v))}% used
-                      {v.holds.length > 0 ? ` · holds ${v.holds.join(", ")}` : ""}
+                      {diskRowText(v)}
                     </span>
                   </div>
                   <div className="sys-bar" role="img" aria-label={`${v.name}: ${diskText(v)}`}>
@@ -625,8 +520,7 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                   </div>
                   {diskLow(v) && (
                     <SetWarn>
-                      {v.name} is nearly full — builds, model downloads and the swap file are what
-                      fill the last of a disk, and a full one fails them part-way.
+                      {v.name} is nearly full{cut ? "." : " — builds, model downloads and the swap file are what fill the last of a disk, and a full one fails them part-way."}
                     </SetWarn>
                   )}
                   {v === diskShown && (
@@ -636,27 +530,24 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                   )}
                 </div>
               ))}
-              <SetNote as="span">
-                Free is what a program could still write. On a Mac it leaves out purgeable space
-                (local snapshots, files iCloud can fetch again), so Finder may say more is free.
-                What this app itself keeps on the desktop is listed on the Storage screen.
-                {diskAge != null ? ` Read ${diskAge}s before the rest of this sample.` : ""}
-              </SetNote>
+              {why(<SetNote more="On a Mac free leaves out purgeable space (local snapshots, files iCloud can fetch again), so Finder may say more is free. What this app itself keeps on the desktop is listed on the Storage screen.">
+                Free is what a program could still write.{diskAge != null ? ` Read ${diskAge}s before the rest.` : ""}
+              </SetNote>)}
             </>
           ) : (
             // raw: a host-sent note may be "" (?? keeps it); SetNote would drop the empty box
             <span className="set-note">
-              {sys?.disksNote ?? `This desktop is not sending disk readings — its ${BRAND.name} predates this readout.`}
+              {sys?.disksNote ?? absentWords(r.sample, "its disks")}
             </span>
           )}
-        </section>
+        </section>}
 
         {/* ── Temperature and fans ───────────────────────────────────────────
             Absent on macOS by default, and the sentence says why: the SMC
             sensors are root-only and a daemon that spawns your CLI has no
             business asking for a password. An unexplained blank reads as a bug
             in this app, which is why the note is as load-bearing as the row. */}
-        <section className="set-group">
+        {on("cpu") && <section className="set-group">
           <h3 className="set-title">Temperature and fans</h3>
           {sys?.thermal ? (
             <>
@@ -680,36 +571,16 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
                   </div>
                 ))}
               </div>
-              {tempRead && s.samples.length > 1 && (
-                <SysGraph
-                  lines={[
-                    ...(cpuTS.some((v) => v != null) ? [{ key: "cpu-t", label: "CPU", tone: "app" as const, series: cpuTS }] : []),
-                    ...(gpuTS.some((v) => v != null) ? [{ key: "gpu-t", label: "GPU", tone: "wired" as const, series: gpuTS }] : []),
-                  ]}
-                  lo={20} hi={Math.max(100, ...[...cpuTS, ...gpuTS].filter((v): v is number => v != null))}
-                  fmt={tempAxis} {...span} />
-              )}
-              {fanLines.length > 0 && s.samples.length > 1 && (
-                <SysGraph lines={fanLines} lo={0} hi={fanHi} fmt={rpmAxis} {...span} />
-              )}
-              <SetNote as="span">
-                {s.samples.length > 1 && (tempRead || fanLines.length > 0) && (
-                  <>Temperature is drawn 20-100°C, fixed, so a warm minute is not stretched into a
-                    fever. Fans are the one fitted axis — the sensor names no maximum — so read their
-                    rpm, not the height. The sensor is read on a slower beat than the rest, so a step
-                    is a fresh reading arriving, not a jump. </>
-                )}
-                Read by <span className="mono">{sys.thermal.source}</span> — a sensor tool this app
-                does not own, so these are its numbers and not ours.
+              {why(<SetNote as="span">
+                Read by <span className="mono">{sys.thermal.source}</span>, a sensor tool this app does not own{thermAge != null ? `, ${thermAge}s before the rest` : ""}.
                 {sys.thermal.fans.length === 0 ? " It reported no fans: a fanless machine, or a VM." : ""}
-                {thermAge != null ? ` Read ${thermAge}s before the rest of this sample.` : ""}
-              </SetNote>
+              </SetNote>)}
             </>
           ) : (
             <>
               {/* raw: a host-sent note may be "" (?? keeps it); SetNote would drop the empty box */}
               <span className="set-note">
-                {sys?.thermalNote ?? `This desktop is not sending a temperature reading — its ${BRAND.name} predates this readout.`}
+                {sys?.thermalNote ?? absentWords(r.sample, "its temperature")}
               </span>
               {sys?.thermalFix?.map((cmd) => (
                 <div className="cmd-copy" key={cmd}>
@@ -719,21 +590,24 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
               ))}
             </>
           )}
-        </section>
+        </section>}
+        {on("cpu") && sys?.thermal && (
+          <>
+            <LiveChart ats={ats} what="Temperature" top={100} fmt={tempAxis} rows sub="Across: time. Up: °C; lower is better."
+              lines={[{ key: "cpu-t", label: "CPU", series: cpuTempSeries(s.samples) }, { key: "gpu-t", label: "GPU", series: gpuTempSeries(s.samples) }]} />
+            <LiveChart ats={ats} what="The fans" whole fmt={rpmAxis} rows sub="Across: time. Up: turns a minute; lower is quieter." lines={fansAsDrawn(fanLines)} />
+          </>
+        )}
 
     </>
   );
   const notHerePart = (
     <>
         <section className="set-group">
-          <h3 className="set-title">What is not here</h3>
+          <h3 className="set-title">When the speed is missing</h3>
           <SetNote as="span">
-            There is no tokens-per-second figure anywhere in this app, deliberately. Neither the
-            runner nor the coding CLI publishes live throughput, and the only thing that could be
-            estimated from what this host can see — bytes off the terminal over wall clock — is wrong
-            in both directions that matter: a terminal repaints, so screen bytes are not output
-            tokens, and a model thinking silently produces nothing at all while doing the expensive
-            part. A speed nobody can act on is worse than a blank space.
+            Tokens per second is shown while exactly one local model is loaded: the runner writes the
+            speed to its log without naming the model, so with two loaded nobody can say whose it is.
           </SetNote>
         </section>
     </>
@@ -741,14 +615,12 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
 
   return (
     <div className="sheet">
-      <SheetHead title="This desktop" icon={<Monitor size={ICON} />} onClose={onClose}><StripsGear /></SheetHead>
+      <SheetHead title={cut ? SUBJECT_TITLE[cut] : "This desktop"} icon={<Monitor size={ICON} />} onClose={wholeOver ? () => setWhole(false) : onClose}><StripsGear /></SheetHead>
       <div className="sheet-body">
-        {/* The headline follows the strip: a resident model when there is one,
-            otherwise the machine itself, with the runner's state demoted to
-            its own section at the bottom. */}
-        <p className={`lrt-verdict${r.stale ? " stale" : ""}`}>
-          {models.length === 0 && r.sample ? machineText(r.sample, r.stale) : r.text}
-        </p>
+        {/* The machine in one line. A cut's own figures stand on its cards instead; a loaded model has its card right below. */}
+        {(!cut || !r.sample) && <p className={`lrt-verdict${r.stale ? " stale" : ""}`}>
+          {r.sample ? machineText(r.sample, r.stale) : r.text}
+        </p>}
         {/* The age line, and only when the reading is not current. A timestamp
             printed beside a live number is noise; printed beside a stale one it
             is the entire difference between a readout and a lie. */}
@@ -760,30 +632,27 @@ export function LocalRtSheet({ onClose, focus, onOpenSession, callers }: Props) 
           </SetNote>
         )}
 
-        {/* Arriving from the strip's agent count, the agents lead; otherwise
-            they sit after the machine they run on. */}
-        {focus === "agents" && agentsPart}
-        {models.length > 0 ? (
+        {cut ? (
           <>
-            {modelsPart}
-            {heldPart}
-            {gpuPart}
-            {deskPart}
-            {graphsPart}
-            {focus !== "agents" && agentsPart}
-            {restPart}
-            <ReachOutages />
-            {notHerePart}
+            {cut === "agents" && <><AgentsSection part="count" />{historyPart}<AgentsSection part="rows" onOpenSession={onOpenSession} /></>}
+            {cut === "models" && <>{modelsPart}{modelsOverTime}{callersPart}</>}
+            {(cut === "cpu" || cut === "memory") && <>{factsPart}{historyPart}{cpuPart}{r.sample && restPart}</>}
+            {/* Its few rows are its figures of now. */}
+            {cut === "disk" && <>{r.sample && restPart}{historyPart}</>}
+            <div className="set-group"><Button onClick={() => setWhole(true)}>everything about this desktop</Button></div>
           </>
         ) : (
           <>
-            {deskPart}
-            {graphsPart}
-            {focus !== "agents" && agentsPart}
-            {gpuRead ? gpuPart : null}
-            {restPart}
+            {models.length > 0 && modelsPart}
+            {/* One bar of spans moves every chart of the record, so they stand together under it. */}
+            {historyPart}
+            {modelsOverTime}
+            {agentsPart}
+            {models.length > 0 && callersPart}
+            {cpuPart}
+            {r.sample && restPart}
             <ReachOutages />
-            {modelsPart}
+            {models.length > 0 ? notHerePart : <>{modelsPart}{callersPart}</>}
           </>
         )}
       </div>

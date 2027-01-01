@@ -416,8 +416,8 @@ test("search finds screens by title, tab and the words a person types, and says 
   const all = [{ label: "Images & documents", from: "home menu", to: "gallery", title: "Images & documents" }, ...SEARCH_DOORS];
   const names = (q) => screenResults(q, SEARCH_DOORS, SCREEN_WORDS, all).map((r) => r.name);
   assert.deepEqual(names(""), []);
-  assert.deepEqual(names("backlog"), ["Waiting work › Backlog"]);
-  assert.ok(names("waiting").length === 4, "every tab of Waiting work");
+  assert.deepEqual(names("backlog"), ["Backlog"]);
+  for (const old of ["waiting", "queued", "scheduled", "activity"]) assert.deepEqual(names(old), ["Backlog"], `${old}: the older name finds it`);
   assert.deepEqual(names("token usage"), ["Token usage"]);
   assert.deepEqual(names("photos"), ["Images & documents"]);
   assert.deepEqual(names("speed"), ["Connection › Speed test"]);
@@ -440,4 +440,10 @@ test("a named row set (the gear on a screen) names only rows the catalogue has, 
   }
   assert.equal(m.setScopeRows("set:nope"), null);
   assert.equal(m.setScopeRows("theme"), null);
+});
+
+test("the switch for messages that wait their turn is found by its old name too", () => {
+  assert.equal(SETTING_ROWS.find((r) => r.id === "serial-sessions").label, "messages from this phone wait their turn");
+  assert.ok(rowMatches("serial-sessions", "one session at a time per repo"));
+  assert.ok(!rowMatches("serial-sessions", "wallpaper"));
 });

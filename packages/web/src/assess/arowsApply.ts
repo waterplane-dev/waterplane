@@ -125,8 +125,7 @@ export function assessPickedLabel(n: number): string {
  *     that WAS ticked, or a merge of two the user also ticked reads as four;
  *   • a `wanted` row with no rank has no position to be moved to, so approving
  *     it changes nothing and it is not counted as kept;
- *   • a pad note is counted by the host and left alone (`applyProposal`), and
- *     an item this device does not hold, or one that went in as context, is not
+ *   • an item this device does not hold, or one that went in as context, is not
  *     touched at all.
  *
  * `post` is merges plus new items because both come out of the host as one
@@ -197,7 +196,7 @@ export function assessApplySummary(
    *  not handed over as context. Every other id is a no-op there. */
   const retirable = (id: string): boolean => {
     const it = src.get(id);
-    return !!it && !it.context && it.source === "intent";
+    return !!it && !it.context;
   };
 
   const retired = new Set<string>();
@@ -236,9 +235,7 @@ export function assessApplySummary(
 
   // The naming half. `retirable` is the same gate as everywhere else in this
   // function — an intent row this device holds that was not handed over as
-  // context — because the host will not write a name onto a pad note (the pad
-  // is somebody's typing and this app never edits it) or onto a row it was only
-  // given to read.
+  // context — because the host writes a name onto nothing else.
   let name = 0;
   for (const r of proposal.rows) {
     if (!r.headline && !r.category) continue;

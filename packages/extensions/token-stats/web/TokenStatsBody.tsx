@@ -2,17 +2,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, Loader, RefreshCw, X } from "lucide-react";
 import {
-  coldStartText, type CostBreakdown, fmtCount, ptsCalibration, ptsText, tokenTotal, type TokenTotals, weekUsdPerPct,
+  clockText, coldStartText, type CostBreakdown, fmtCount, ptsCalibration, ptsText, tokenTotal, type TokenTotals, weekUsdPerPct,
   readingAfterResets, type LocalUsageDoc,
 } from "@waterplane/shared";
 import { HostSpendLine } from "./HostSpendLine.tsx";
+import { OwnSpendCard } from "./OwnSpendCard.tsx";
 import { cutTop, focusSpan } from "./tokenFocus.ts";
 import { ScopeCard, ScopeTag } from "./TokenInsights.tsx";
-import { isCut, LIVE_WINDOWS, type LiveWindowId, seriesCut } from "./usageCut.ts";
+import { cutFromHours, isCut, LIVE_WINDOWS, type LiveWindowId, seriesCut, youngWeek } from "./usageCut.ts";
 import { ledgers, type LedgerViewParts, periodCap } from "@waterplane/sdk";
 import { Empty, SheetHead, useBoxWidth, useOfflineGate, useRemoteResource, Button } from "@waterplane/kit";
 import { type SourceId } from "./constants.ts";
 import { dayKeyOf, daysCut, isLiveSpan, allTimeUndatedText, SPANS, type SpanSel } from "./span.ts";
+import { PageBands } from "./pageBands.ts";
 import { WeekCard } from "./WeekCard.tsx";
 import { PeriodCard } from "./PeriodCard.tsx";
 import { convoInWeek } from "./weekBands.ts";
@@ -28,7 +30,7 @@ import { LocalRunnerView } from "./LocalRunnerView.tsx";
 import { showRunnerTab } from "./localRunner.ts";
 import { SourceWindows } from "./SourceWindows.tsx";
 import { openedOnFor, openedTarget, READING_TAB, readingChips, readingForLedger } from "./sourceWords.ts";
-import { allNoteText, splitLocal, splitNoteText } from "./localSplit.ts";
+import { allNoteText, splitLocal, splitNoteMore, splitNoteText } from "./localSplit.ts";
 import { ALL_TAB, RUNNER_TAB } from "./constants.ts";
 import { SourcePicker } from "./SourcePicker.tsx";
 import { useAccountReads } from "./useAccountReads.ts";
@@ -241,7 +243,8 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
    * A window the host folded is preferred for EVERY box including the live one,
    * so the grid and the readouts under it cannot answer differently about the
    * box they share; they agree by construction anyway (the host folds under the
-   * same hour rule this side applies), and the fallback is what keeps an older
+   * same hour rule this side applies), its figures re-added from this side's own hours
+   * where they reach (`cutFromHours`), and the fallback is what keeps an older
    * host drawing the live window exactly as it did.
    *
    * A scope whose window stopped being answerable under it — a rescrape that
@@ -255,12 +258,12 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
     if (!spec) return undefined;
     const grid = grids.get(span.id) ?? null;
     const fromGrid = grid ? seriesCut(spec, grid, span.back, doc?.models ?? []) : null;
-    if (fromGrid && isCut(fromGrid)) return fromGrid;
+    if (fromGrid && isCut(fromGrid)) return cutFromHours(fromGrid, doc);
     return span.back === 0 ? cuts.get(span.id) : (fromGrid ?? undefined);
   }, [span, grids, cuts, doc]);
   const active = picked && isCut(picked) ? picked : null;
   const {
-    daysRefused, effId, range, days, calDays, daily, running, trend, mixRows, bands, canModel, agentDays,
+    daysRefused, effId, range, days, calDays, daily, trend, mixRows, launchRows, bands, canModel, agentDays,
     hourRows, hoursWhole, hoursFromWords, hourly, dailyFilled, mixFilled, hourlyFilled,
   } = useSpanSeries({ doc, span, active, valueOf });
 
@@ -400,7 +403,7 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
               else setExtraId(id);
             }} />
         ) : runner ? (
-          <LocalRunnerView res={runnerRes} />
+          <LocalRunnerView res={runnerRes} minutes={ledgerLead?.(RUNNER_TAB)} />
         ) : readingChip ? (
           <SourceWindows reading={readingNow} online={online} />
         ) : extra ? (<>
@@ -462,13 +465,17 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
           {split && "refused" in split && <div className="empty ts-caveat">{split.refused}</div>}
           {daysRefused && <div className="empty ts-caveat">{daysRefused} So this shows all time.</div>}
           {cut && (
-            <div className="ts-filter" role="group" aria-label="models">
-              <span className="empty ts-caveat">{allModels ? allNoteText(cut, fmtCount) : splitNoteText(cut, fmtCount, localTab)}</span>
+            <div className="ts-filter ts-models" role="group" aria-label="models">
+              <span className="ts-caveat">{allModels ? allNoteText(cut, fmtCount) : splitNoteText(cut, fmtCount)}</span>
               <Button onClick={() => setAllModels((v) => !v)}>
                 {allModels ? `Anthropic’s ${cut.shown} only` : `show all ${cut.all} models`}
               </Button>
             </div>
           )}
+          {cut && !allModels && <details className="hint-more ts-models-more">
+            <summary>which models, and what still counts them</summary>
+            {splitNoteMore(cut, localTab).map((t) => <p key={t}>{t}</p>)}
+          </details>}
 
           <Empty res={res} empty={!doc || !grand} thing="the token statistics" noun="scan"
             note="These are read out of the CLI’s own conversation logs, so a machine that has not run it yet has nothing to count.">
@@ -491,23 +498,24 @@ export function TokenStatsBody({ doc: rawDoc, res, guests = [], usage, spend, ho
                 weekTwin={ss === "week" && !!weekDoc}
                 pts={(usd, c) => (convoInWeek(c, wk?.from) ? ptsText(usd, weekCal) : null)} />
 
-              <div data-ev="hostspend"><HostSpendLine meter={hostSpend} /></div>
+              <div data-ev="hostspend">{doc.own ? <OwnSpendCard own={doc.own} range={range} /> : <HostSpendLine meter={hostSpend} />}</div>
 
               <OverTimeCard doc={doc} money={money} table={table} dayCharts={effId !== "session"} narrow={days.length <= 14}
                 rangeCaption={rangeCaption} rangeWords={rangeWords} clock={clock} hourNote={hourNote}
                 reqSpan={range ? { from: dayKeyOf(range.from), to: dayKeyOf(Math.max(range.from, range.to - 1)) } : null}
                 undatedNote={effId === "all" ? allTimeUndatedText(doc) : null}
                 boxRef={boxRef} width={width}
-                running={running} dayView={dayView} setDayView={setDayView} canModel={canModel} mixBy={mixBy}
+                span={range ? { ...range, lastDay: new Date((active && active.back === 0 ? active.resetAt : range.to) - 1).setHours(0, 0, 0, 0) } : null} hoursWhole={hoursWhole}
+                dayView={dayView} setDayView={setDayView} canModel={canModel} mixBy={mixBy}
                 setMixBy={setMixBy} dayArea={dayArea} setDayShape={setDayShape} dayAreaOk={dayAreaOk}
-                dailyFilled={dailyFilled} daily={daily} trend={trend} mixFilled={mixFilled} mixRows={mixRows}
-                bands={bands} days={days} agentDays={agentDays} hourWords={hourWords} hourRows={hourRows}
+                dailyFilled={dailyFilled} daily={daily} trend={trend} mixFilled={mixFilled} mixRows={mixRows} launchRows={launchRows} edges={!active ? null : hoursWhole ? "cut" : "whole"}
+                bands={bands} days={days} agentDays={agentDays} young={youngWeek(active, Date.now())} hourWords={hourWords} hourRows={hourRows}
                 hourArea={hourArea} setHourShape={setHourShape} hourlyFilled={hourlyFilled} hourly={hourly} />
-              {afterOverTime}
+              <PageBands.Provider value={bands}>{afterOverTime}</PageBands.Provider>
 
               <div className="empty ts-foot">
                 {doc.scannedAt
-                  ? <>Scanned {doc.logs.toLocaleString()} conversation logs{doc.reread ? `, ${doc.reread.toLocaleString()} re-read` : ""} at {new Date(doc.scannedAt).toLocaleTimeString()}. </>
+                  ? <>Scanned {doc.logs.toLocaleString()} conversation logs{doc.reread ? `, ${doc.reread.toLocaleString()} re-read` : ""} at {clockText(doc.scannedAt)}. </>
                   : null}
                 Counts every log currently on this desktop, including {doc.subagentLogs.toLocaleString()} subagent
                 transcripts — a conversation deleted from the archive stops counting.

@@ -135,8 +135,8 @@ export function KeyRow({ active, backends, compose, keysOpen, setKeysOpen }: {
         onPointerDown={keepFocus}
         onClick={toggleCliMode}
         title={cliMode
-          ? "CLI mode is on — every key you type goes straight to the session. Tap to go back to composing (queued, confirmed sends)."
-          : "CLI mode — type directly at the CLI instead of composing a message: keystrokes go through as you type, nothing is queued or echo-checked."}
+          ? "CLI mode is on — every key you type goes straight to the session. Tap to go back to composing (kept, confirmed sends)."
+          : "CLI mode — type directly at the CLI instead of composing a message: keystrokes go through as you type, nothing is kept or echo-checked."}
       ><TerminalIcon size={ICON} /> CLI</Button>
       {/* `(shift+tab to cycle)`: the very end of the row, past CLI, as the owner
           asked (R-cli-010). */}

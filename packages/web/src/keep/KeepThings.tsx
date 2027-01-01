@@ -10,7 +10,7 @@ const clips = async (): Promise<number> => { await pumpDictations().catch(() => 
 export const KEEP_VERB = "Keep my things first";
 /** The receipt. Pure, for its test. "There was none" only when nothing else is said to have stayed. */
 export const keptWords = (r: KeepResult): string => [
-  r.words ? `${r.words} ${r.words === 1 ? "unsent text is" : "unsent texts are"} now on the desktop, in the backlogs as rescued or on the pad.` : r.still.length ? "" : "There was no unsent text.",
+  r.words ? `${r.words} ${r.words === 1 ? "unsent text is" : "unsent texts are"} now on the desktop, in the backlogs as rescued.` : r.still.length ? "" : "There was no unsent text.",
   r.choices ? `${r.choices} settings of this phone wait there for its next pairing.` : "",
 ].filter(Boolean).join(" ");
 

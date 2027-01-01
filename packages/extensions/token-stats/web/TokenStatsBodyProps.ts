@@ -27,7 +27,7 @@ export interface TokenStatsBodyProps {
   afterOverTime?: ReactNode; // drawn after the Over time box: the phone's agent readings, none in VS Code
   /** Drawn first in the NOW block, above the limit windows — the VS Code panel's headline. */
   lead?: ReactNode;
-  /** Drawn above one ledger tab's own view, by its id (VS Code: Copilot's plan and GitHub quota on Copilot Chat). */
+  /** Drawn above one ledger tab's own view, by its id (VS Code: Copilot's plan and GitHub quota on Copilot Chat), or above the local runner's (`RUNNER_TAB`: its minute-by-minute charts). */
   ledgerLead?: (id: string) => ReactNode;
   /**
    * Whether this render has the desktop's live account readings at all. False draws no limit

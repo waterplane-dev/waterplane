@@ -29,7 +29,7 @@
  *    counted once per process holding them) rather than leaving somebody to add
  *    it up and conclude their desktop is overcommitted.
  */
-import type { CpuBusy, DiskVolume, MemBreakdown, ProcRow, SessionCpuRow, SysStat } from "@waterplane/shared";
+import { BRAND, type CpuBusy, type DiskVolume, type LocalRuntimeSample, type MemBreakdown, type ProcRow, type SessionCpuRow, type SysStat } from "@waterplane/shared";
 
 /** One segment of the memory bar. `tone` names a CSS class, never a colour. */
 export interface MemSlice {
@@ -113,8 +113,8 @@ export function swapText(mem: MemBreakdown | undefined): string | null {
 }
 
 /**
- * The CPU split as a sentence — and the reason both numbers are on screen.
- *
+ * The CPU split as a sentence, without the busy figure it adds up to: that one
+ * stands beside or above it. The load is on screen too, because
  * `cpuPct` (load average over cores) and this are different questions: one is
  * how long the queue is, the other is how much of the machine is busy. A build
  * can sit at 100% busy with a load of 2, or a load of 30 with the CPU idle and
@@ -124,10 +124,10 @@ export function cpuSplitText(cpu: CpuBusy | undefined): string | null {
   if (!cpu) return null;
   const span = cpu.spanMs >= 1000 ? `${Math.round(cpu.spanMs / 1000)}s` : `${cpu.spanMs}ms`;
   // Windows under WSL: Task Manager's one busy figure, no user/kernel split — never a "0% in the kernel".
-  if (cpu.splitKnown === false) return `${Math.round(cpu.userPct)}% busy over the last ${span}, as Windows counts it (no split into programs and kernel).`;
+  if (cpu.splitKnown === false) return `Over the last ${span}, as Windows counts it (no split into programs and kernel).`;
   // WSL without the Windows reading: the Linux VM's own load, not the machine's.
   const vm = cpu.source === "wsl-vm" ? " Inside the WSL VM only — Windows programs are not in it." : "";
-  return `${Math.round(cpu.userPct + cpu.sysPct)}% busy over the last ${span} — ${cpu.userPct.toFixed(0)}% running programs, ${cpu.sysPct.toFixed(0)}% in the kernel, ${cpu.idlePct.toFixed(0)}% idle.${vm}`;
+  return `${cpu.userPct.toFixed(0)}% running programs, ${cpu.sysPct.toFixed(0)}% in the kernel, ${cpu.idlePct.toFixed(0)}% idle, over the last ${span}.${vm}`;
 }
 
 /** How many programs, and how many sessions, the CPU row names. */
@@ -168,23 +168,15 @@ function leftAgo(h: HeldRow<unknown>, at: number): string {
   return `left the top ${CPU_CULPRITS} ${Math.max(0, Math.round((at - h.seenAt) / 1000))}s ago`;
 }
 
+export interface ProgramRow { key: string; name: string; cpu: string; detail: string }
 /**
- * The top programs by CPU, as one line under the CPU row — always, not only
- * when the machine is hot (a list that appears at 80% and vanishes at 79% read
- * as broken). Folded by program like the table further down, and `top`'s
- * per-core percentages, so a row past 100% is several cores. A held entry says
- * it left the top and when. The table may be older than the busy figure
- * (slower cadence); `ageSec` says so rather than presenting it as the same instant.
+ * The programs using the CPU, busiest first, folded by name, with `top`'s per-core percentages (past 100% is several
+ * cores). One of the top
+ * few that the reading no longer has keeps its last figure for a while, below.
  */
-export function cpuCulpritsText(held: readonly HeldRow<ProcRow>[], at: number, ageSec: number | null = null): string | null {
-  if (!held.length) return null;
-  const items = held.map((h) => {
-    const p = h.row;
-    if (h.inTop) return `${p.name} ${p.cpuPct.toFixed(0)}%${p.procs > 1 ? ` (${p.procs} processes)` : ""}`;
-    return h.current ? `${p.name} ${p.cpuPct.toFixed(0)}%, ${leftAgo(h, at)}` : `${p.name}, ${leftAgo(h, at)} (was ${p.cpuPct.toFixed(0)}%)`;
-  });
-  const age = ageSec != null && ageSec > 0 ? ` (process list read ${ageSec}s earlier)` : "";
-  return `Using it most: ${items.join(" · ")}${age}.`;
+export function programRows(byCpu: readonly ProcRow[], held: readonly HeldRow<ProcRow>[], at: number): ProgramRow[] {
+  const row = (p: ProcRow, cpu: string, left = ""): ProgramRow => ({ key: p.name, name: p.name, cpu, detail: `${procFoldText(p)} · ${gb(p.rssBytes)}${left}` });
+  return [...byCpu.map((p) => row(p, `${p.cpuPct.toFixed(0)}%`)), ...held.filter((h) => !h.current).map((h) => row(h.row, `was ${h.row.cpuPct.toFixed(0)}%`, ` · ${leftAgo(h, at)}`))];
 }
 
 /**
@@ -207,19 +199,19 @@ export function topSessions(held: readonly HeldRow<SessionCpuRow>[], at: number,
 }
 
 /** How the two lists are made — one line, the rest folded. */
-export const TOP_LISTS_LEAD = `Busiest ${CPU_CULPRITS} programs and sessions, from the desktop's process list.`;
+export const TOP_LISTS_LEAD = `The ${CPU_CULPRITS} busiest sessions, then the busiest programs, from the desktop's process list.`;
 export const TOP_LISTS_MORE =
   `A program is every process with that name added up; a session is every process it started — the CLI, ` +
   `its tools, builds and tests. Percentages are per core as top counts them, so 200% is two cores. ` +
   `One that drops out of the top ${CPU_CULPRITS} stays listed below the others for ${TOP_HOLD_MS / 1000} seconds, ` +
   `saying when it left, so the list does not jump between readings.`;
 
-/** How a load average relates to this machine — a count of cores, not a
- *  percentage, because that is what it is. */
+/** The two longer load averages and what they are measured against, a count of
+ *  cores and never a percentage. The one-minute figure stands beside it. */
 export function loadText(sys: SysStat | undefined): string | null {
   if (!sys) return null;
-  const [a, b, c] = sys.loadavg;
-  return `load ${a.toFixed(2)} · ${b.toFixed(2)} · ${c.toFixed(2)} over 1, 5 and 15 minutes, against ${sys.cores} cores`;
+  const [, b, c] = sys.loadavg;
+  return `over 1 minute; ${b.toFixed(2)} over 5 and ${c.toFixed(2)} over 15, against ${sys.cores} cores`;
 }
 
 /** What a folded process row is. One process says its pid; a fold says how
@@ -285,4 +277,15 @@ export function diskLow(v: DiskVolume): boolean {
 /** "30.9 GB free of 460.4 GB", the row's sentence. Free leads, as memory's does. */
 export function diskText(v: DiskVolume): string {
   return `${diskSize(v.availBytes)} free of ${diskSize(v.totalBytes)}`;
+}
+/** What a disk's row says beside its free figure. */
+export function diskRowText(v: DiskVolume): string {
+  return `of ${diskSize(v.totalBytes)} · ${Math.round(diskUsedPct(v))}% used${v.holds.length > 0 ? ` · holds ${v.holds.join(", ")}` : ""}`;
+}
+
+/** Why a part of the reading is not here, where the desktop did not say: nothing arrived yet, a version that sends no
+ *  such readings at all, or this one is simply missing. Only the second is about the version. */
+export function absentWords(sample: Pick<LocalRuntimeSample, "sys"> | null | undefined, what: string): string {
+  if (!sample) return `No reading of ${what} yet.`;
+  return sample.sys ? `This desktop sent no reading of ${what}.` : `This desktop sends no reading of ${what}: its ${BRAND.name} is an older version.`;
 }

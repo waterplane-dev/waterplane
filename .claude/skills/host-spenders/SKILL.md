@@ -41,6 +41,8 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   a loaded model's window kept. Same halt gate and `localSwapGuard`. `sidecarlocal.test.mjs`.
 - `pluginask.ts` (`plugins/`) — `api.askModel` (plugin API 2.22; `modelInfo` says who answers, 2.24): a plugin's one toolless call through `runCompletionTask` (`runSummaryTask`'s knob and flags + `--thinking disabled`; answer trimmed and capped, never `tidy()`'d; every failure a SENTENCE). Halt and bad input refused BEFORE spending, cwd a private temp folder (never a repo), metered `plugin:<id>`, words never logged, never rejects. `pluginaskmodel.test.mjs`.
   Its long sibling (`pluginwrite.ts`) — `api.write`/`writerInfo` (plugin API 2.26, in-repo extensions only): one LONG text through `runCompletionTask`'s `long` variant (same flags, 6 min, `signal` kills the group, `usd` off the envelope). **Always Claude**: a summary route naming another engine is REFUSED in words (`writeRefusal`), never followed. `best` = `WATERPLANE_WRITER_MODEL`, else opus; one at a time per plugin, 6 started an hour. With `onText` (2.28, a person waits: `sidecar/sidecarstream.ts` reads the text as it is written) 90 s, its own lane and 40 an hour. `pluginwrite.test.mjs`.
+- `routewords.ts` (`routewords/`) — **words for the start page's list** (`POST /api/routewords`, R-prompts-011), on a tap in Settings; the list itself is read on the phone with no model (`shared/routewords.ts`).
+  One `runCompletionTask` `quick` call (120 s) on the SUMMARY route, so repo names, tab titles and earlier first prompts go only where tab names go. It SUGGESTS; `goodWords` drops what fits another repo. Context (`routecontext.ts`) is memory (closed rows, sessions) and README heads, never the sent log, never a log walk. 12 an hour, one at once; an error is logged by its kind alone. `routewords.test.mjs`. [Why](../../../docs/notes/host/spenders.md#routewordsts--words-for-the-start-pages-list-routewords-post-apiroutewords).
 - `probe.ts` (+ `sidecar/sidecarprobe.ts`, the seam half) — **the lookup probe** (R-metrics-071): a seeded
   draw of the repo's committed `.waterplane-shared/probe.json`, asked of THIS desktop's setup in a detached scratch
   worktree under the tmpdir (pool file deleted from it, removed after; ours only, swept by prefix,
@@ -73,15 +75,8 @@ Every place the daemon spends on a model with nobody waiting, and the one engine
   **The prompt's naming caps are INTERPOLATED** from `shared/naming.ts`'s constants (`MAX_HEADLINE_CHARS`). Existing rows are
   titled only under `writeNames`, through `intents.name(…, "assess")`, which REFUSES a `hand` field;
   `counts.named` is what was WRITTEN, not offered. A POSTED row is titled whatever the answer was
-  and wears no `merge of N: …` label (`label` means "the name a person gave this"). **A `wanted` PAD
-  NOTE is OFFERED as a post carrying its own words** — synthesised by `cleanAssessment` from the
-  item's own `text` (`AssessNew.fromNote`), never read off the CLI's `new` (a `new` repeating a
-  note verbatim is DROPPED), exempt from `MAX_NEW`, and posted with **NO `label`**.
-  **The host still never reads or writes `waterplane.pad`** — `fromNote` travels so the PHONE clears the
-  note on the receipt, and **the receipt NAMES which ones landed** (`AssessApplyOutcome.filed` →
-  `op.ack`'s `filed?: string[]`, remembered in `acks.ts` so a replay says the same): **absent means
-  this host cannot tell you, so assume nothing was filed**, while `[]` is the opposite claim (it
-  can, and nothing was). **Slot check** ([host.md](../../../docs/notes/host/work.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit)):
+  and wears no `merge of N: …` label (`label` means "the name a person gave this"). **No pad notes** (R-queue-032): the input is
+  intent rows only, and `withoutPadNotes` (shared) drops them from a stored run on load. **Slot check** ([host.md](../../../docs/notes/host/work.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit)):
   a slot run judges ONLY the caller's ids, each confirmed in `findSlot`'s LIVE slot (else, or <2,
   refused, nothing bought); a split posts both halves on the original's trigger, THEN ARCHIVES it,
   never cancels, and is refused if a row chains `after` it; a conflict has no apply branch. A stop sets every unstarted half aside; a merge takes the members' lowest seat and carries their `latestClock` or is refused in words; count a post only if `intents.post` accepted it — never `ok:true` for an apply that posted nothing. The assess argv has NO

@@ -2,7 +2,7 @@
  * Work routes — schedule slice of `routes/work.ts` (see that file for the whole picture).
  */
 import { scheduleToIntent } from "../../intents/adapters.js";
-import { cleanAction, fmtOffset, windowRuleRefusal } from "@waterplane/shared";
+import { cleanAction, fmtOffset, isTimedWorkRow, windowRuleRefusal } from "@waterplane/shared";
 import type { Route, RouteSpec, RouteTable } from "../types.js";
 import { noteEdited, notePosted, promptSteps } from "../../promptby.js";
 import { personOn } from "../../personlink.js";
@@ -111,7 +111,9 @@ const onScheduleSave: Route<"schedule.save"> = (a) => {
       // notations (the schedule row prints `nextAt` in the reader's own). A
       // duration reads the same everywhere, and the list the broadcast below
       // refreshes carries the instant itself.
-      a.c.send(a.ws, { t: "toast", text: `saved · ${saved.nextAt ? `next run in ${fmtOffset(Math.max(0, Math.round((saved.nextAt - Date.now()) / 60_000)))}` : "nothing armed (disabled)"}` });
+      // Not for a one-off in a repo's backlog: the phone that sent it already says where it went
+      // and when it starts, and the two sentences stood on one screen (owner, 2026-12-30).
+      if (!(isTimedWorkRow(saved) && saved.nextAt)) a.c.send(a.ws, { t: "toast", text: `saved · ${saved.nextAt ? `next run in ${fmtOffset(Math.max(0, Math.round((saved.nextAt - Date.now()) / 60_000)))}` : "nothing armed (disabled)"}` });
       return { ok: true, intentId: saved.id };
     }, a.msg);
 };

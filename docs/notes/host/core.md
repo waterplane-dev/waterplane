@@ -887,7 +887,8 @@ binary, not waterplane, decides whether it exists. `packages/host/test/claudemod
 
 `backends/claude-sources.ts` is claude's hook pipe as a `BackendSources` (`claudeBackend.sources`,
 inherited by `claude-local`/`claude-endpoint`; behaviour-neutral: same edges, same order, same wire).
-`/api/hook` → `turn.ts`'s `onHookEvent` ROUTES the payload (the router needs this host's session
+`/api/hook` → `turn.ts`'s `onHookEvent` ROUTES the payload (by the pane id the hook command
+sends, `HOOK_PANE_HEADER`, else by conversation id, else by cwd; the router needs this host's session
 table, which no source sees) and hands it to `postClaudeHook`, which translates it into the seam's
 edges — health `up` on the first hook, `SessionStart` ⇒ `identified` + `ready`, `UserPromptSubmit` ⇒
 `started` with the words, `Stop` ⇒ `ended`, `SessionEnd` ⇒ `ready` — consumed by `sidechannel.ts`
@@ -1497,9 +1498,15 @@ proved the reinstall killed it — the host logged no exit at all, which is the 
 
 ## `halt.ts` + `sessions/haltall.ts` — the emergency halt: a latch, then a kill
 
-One tap on the phone (launcher **Halt**, or a session's ☰ **halt all AI**, behind a confirm) stops
+One tap on the phone (**Halt all AI**, on the sheet that the launcher's **Halt** and a session's ☰
+**halt all AI** open) stops
 every AI process this host started and keeps it stopped. Asked for 2026-10-15 as "an emergency all AI
 off button that uses hard process kills".
+
+**The list before it** (R-sessions-077, `host.haltPreview` → `halt.preview`). `haltSelection` is the one
+selection: `haltSessions` kills its targets and `previewHalt` lists them, with the tree from `treeOf`, the
+walk `killTrees` signals. Each read has its own short timeout so the answer stays inside the phone's 2 s;
+a fact not read is absent (`uncommitted`, `processes`), never 0, and a silent tmux is said (`unread`).
 
 **Why a latch and not a kill.** This host brings work back by itself: the limit-resume queue reopens
 conversations with `--continue`, schedules / launches / the backlog fire on the intent tick, and the
@@ -1926,7 +1933,7 @@ and signs in once from any of them.
 
 Measured 2026-10-31: qwen3-vl under `claude-local` (the real `claude` CLI against Ollama) ran 20 minutes and made 499 tool calls. 473 of them, back to back, were the SAME Grep (same input) answered with the SAME result, each followed by the same sentence ("I will now search for the correct string to replace"). Nobody was told. Across 4,000 ordinary session logs on this desktop the longest run of identical completed calls was 2.
 
-So the rule (`toolloop.ts`, pure, `packages/host/test/toolloop.test.mjs`) is exactly that shape and nothing looser: a run of completed tool calls whose name, input (key order ignored) and result are all identical. `WATERPLANE_TOOL_LOOP_AT` (default 20, `0` off) is where it speaks — ten times the longest real run. A test-fix-retest loop changes its result or puts an Edit between; a long run of different Reads differs in input; neither can build a run. A result whose call the cursor never saw breaks the run, so a doubt is a miss, never an alarm. A person's prompt breaks it too; a sidechain or meta row is neither progress nor a call.
+So the rule (`toolloop.ts`, pure, `packages/host/test/toolloop.test.mjs`) is exactly that shape and nothing looser: a run of completed tool calls whose name, input (key order ignored) and result are all identical. `WATERPLANE_TOOL_LOOP_AT` (default 20, `0` off) is where it speaks — ten times the longest real run. Calls that all FAILED alike speak at `WATERPLANE_TOOL_LOOP_FAIL_AT` (default 5): on 2026-12-31 a local model ran one failing command 45 times and was told at 20. A test-fix-retest loop changes its result or puts an Edit between; a long run of different Reads differs in input; neither can build a run. A result whose call the cursor never saw breaks the run, so a doubt is a miss, never an alarm. A person's prompt breaks it too; a sidechain or meta row is neither progress nor a call.
 
 The output is the existing follow-up flag, `FollowUp.by: "host"`, with the loop in one line ("looks stuck: the same Grep call 20× in a row over 1 min, same result each time — nothing was stopped"). It was chosen over a new field or message because the flag already does everything the signal needs: it rides `SessionInfo.followUp` on the roster, pushes (`followUpPushText`, attention level), shows on the phone's bell and row in its own colour (`--fu-host`), counts in the flag filter, and only a person's tap clears it. `by: "host"` keeps the claim honest — it is not the session's agent asking — and is additive: an older phone's `cleanFollowUp` drops the unknown setter, so the flag is absent there, never misattributed. A flag somebody else already set is never overwritten. One flag per run (`told`); only a different call or a person's prompt re-arms it, so a loop that keeps going after the person cleared the flag is not re-flagged.
 

@@ -1,6 +1,6 @@
 /**
- * The most expensive subagents of one conversation, as a compact table under
- * the swim lanes, and the one control for the line that calls an agent large.
+ * The subagents of one conversation, dearest first, as a compact table folded
+ * under their bars, and the one control for the line that calls an agent large.
  *
  * Pure paint over `agentTop` (`contextPlot/cplotAgents.ts` decides the rows):
  * a figure nobody measured is an EMPTY cell, never 0 and never a dash that
@@ -14,22 +14,18 @@ import { agentTop } from "./contextPlot/cplotAgentTop";
 import { Hint } from "./kit/Hint";
 import { Button } from "./kit/Button";
 
-const TOP_N = 5;
-
 export function AgentTopList({ agents, models, picked, onPick }: {
   agents: AgentRun[];
   models: string[] | undefined;
   picked: AgentRun | null;
   onPick: (a: AgentRun) => void;
 }) {
-  const rows = agentTop(agents, models, TOP_N);
+  const rows = agentTop(agents, models, agents.length);
   if (!rows.length) return null;
   return (
     <div className="agent-top">
       <div className="ctx-summary">
-        {agents.length > rows.length
-          ? `${rows.length} dearest of ${agents.length} agents`
-          : `${rows.length} agent${rows.length > 1 ? "s" : ""}, dearest first`}
+        {`${rows.length} agent${rows.length > 1 ? "s" : ""}, dearest first`}
       </div>
       <table className="agent-top-t">
         <thead>

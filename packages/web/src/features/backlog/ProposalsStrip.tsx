@@ -12,11 +12,11 @@
  */
 import { Lightbulb } from "lucide-react";
 import { chipRows } from "../../kit";
-import { proposalCut, proposalsCutLabel, proposalsHeadline, proposersWords } from "../../backlogFilter";
+import { proposalCut, proposalsCutLabel, proposalsHeadline, proposersWords } from "./proposalsLogic";
 import { track } from "../../usage";
 import { useStore } from "../../sdk";
 import { backlog } from "./store";
-import { openBacklogCut } from "./actions";
+import { openBacklogCut } from "../../waitingWork";
 
 export function ProposalsStrip({ repoName }: { repoName: (dir: string) => string }) {
   const { items } = useStore(backlog);

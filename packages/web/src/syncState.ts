@@ -131,6 +131,8 @@ export function setSyncOnline(v: boolean): void {
   emit();
 }
 
+export const syncOnline = (): boolean => online;
+
 export function syncStateOf(key: string): SyncState {
   const e = entries.get(key);
   if (!e || (e.wroteAt == null && e.ackedAt == null)) return { phase: "unknown", wroteAt: null, ackedAt: null };
@@ -198,111 +200,6 @@ export function resetSyncState(): void { entries.clear(); online = false; emit()
 // ────────────────────────────────────────────────────────────────────────────
 // The other half: things whose sync rides the SEND QUEUE
 // ────────────────────────────────────────────────────────────────────────────
-
-/**
- * A schedule, a work item, a session that was opened — these do not travel
- * through `settings.ts`'s last-write-wins merge. They are durable ops in
- * `outbox.ts`, and the proof they arrived is different: the host's own list
- * comes back carrying the row.
- *
- * The vocabulary is deliberately the SAME one. A person asking "is this
- * anywhere but this phone?" is asking one question, and answering it with
- * "synced" on the pad and "armed" on a schedule is how two words for one fact
- * become two mental models of one app.
- *
- * The four inputs, and why none is inferred from another:
- *
- *  - `queued`  the send is still in this phone's queue. Nothing about the host.
- *  - `failed`  it gave up. **Not the same as queued**, and it used to render as
- *              it: a `schedule.save` that had exhausted its retries still sat in
- *              the pending list and still drew the amber "queued" chip, so the
- *              one row that will never arrive was the one claiming to be on its
- *              way. A failed row outranks everything for that reason.
- *  - `onHost`  the host's own listing carries this id. This is the ONLY thing
- *              that earns a green mark — an ack says a frame was taken, the
- *              listing says it was stored.
- *  - `online`  splits "waiting for the desktop" from "there is no desktop", the
- *              same split `syncStateOf` makes and for the same reason.
- *
- * `unknown` when none of them holds: a row this phone neither wrote nor has
- * heard the host list. Screens render nothing for it rather than guessing.
- */
-export function queueSync(o: {
-  queued: boolean;
-  failed?: boolean;
-  onHost: boolean;
-  online: boolean;
-}): SyncPhase {
-  if (o.failed) return "failed";
-  if (o.queued) return o.online ? "pending" : "offline";
-  return o.onHost ? "synced" : "unknown";
-}
-
-/**
- * The chip word — what a LIST ROW says, where the full sentence would be the
- * same ten lines of prose ten times over.
- *
- * The sentence still exists: it is the chip's `title`, and on the screens that
- * have room `SyncMark` prints it. What a LIST cannot do is say nothing in the
- * good case — that silence is the entire complaint this whole file answers, and
- * a list is exactly where it bit: a schedule that had reached the desktop and
- * one that was stuck in a phone rendered identically.
- *
- * Saying it on EVERY row was the other failure: ten cards each wearing "on
- * desktop" is one fact printed ten times, and a chip that never changes is a
- * chip the eye stops reading — so the one row NOT on the desktop looked like the
- * rest. A list may therefore say the good case ONCE, at its head
- * (`syncSummary`), and a row then wears a chip only when it is the exception
- * (`rowChipWord(phase, true)`). Never silence on both: a list that drops the
- * row's green chip must draw the head.
- */
-export function syncChipWord(phase: SyncPhase): string | null {
-  switch (phase) {
-    case "synced": return "on desktop";
-    case "pending": return "queued";
-    case "offline": return "queued · offline";
-    case "superseded": return "replaced";
-    case "failed": return "not sent";
-    default: return null;
-  }
-}
-
-/**
- * A row's chip word on a list whose HEAD already says the good case
- * (`saidAbove`): the exceptions only. Without `saidAbove` it is
- * `syncChipWord`, unchanged — a list with no head summary keeps its green
- * chips, because a row may never be silent about where it is.
- */
-export function rowChipWord(phase: SyncPhase, saidAbove = false): string | null {
-  return saidAbove && phase === "synced" ? null : syncChipWord(phase);
-}
-
-/**
- * The good case of a whole list, said once at its head — what lets its rows
- * drop the green chip (`rowChipWord(phase, true)`).
- *
- * The word is `syncChipWord("synced")`: the same claim at a third size. It says
- * a bare "on desktop" only when EVERY row with an answer is there; otherwise it
- * COUNTS ("3 of 4 on desktop"), because a bare "on desktop" over a list holding
- * one queued row is the green light this file was written to retire — the
- * exception still wears its own chip below. `unknown` rows are counted neither
- * way (no honest answer, so no claim), and with no synced row at all the head
- * says nothing: the rows' own chips are then the whole story.
- */
-export function syncSummary(phases: readonly SyncPhase[]): { word: string; title: string } | null {
-  const known = phases.filter((p) => p !== "unknown").length;
-  const synced = phases.filter((p) => p === "synced").length;
-  if (synced === 0) return null;
-  const on = syncChipWord("synced")!;
-  const all = synced === known;
-  const rows = all
-    ? known === 1 ? "the one row here" : `all ${known} rows here`
-    : `${synced} of the ${known} rows here`;
-  return {
-    word: all ? on : `${synced} of ${known} ${on}`,
-    title: syncSentence({ phase: "synced", wroteAt: null, ackedAt: null }, rows, all ? known !== 1 : synced !== 1)!,
-  };
-}
 
 /**
  * How many of these keys this phone is still holding alone.

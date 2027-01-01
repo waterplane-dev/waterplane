@@ -143,7 +143,7 @@ export async function addClientBacklogItem(
   deps: { containRepoDir(dir: unknown): Promise<string | null>; backlog: Pick<BacklogManager, "add"> },
   p: {
     repoDir: unknown; text: string; label?: string; targetSessionId?: string; autoFire?: boolean;
-    steps?: readonly string[]; resume?: boolean; closeWhenDone?: boolean; flagWhenDone?: boolean; budget?: SessionBudget; launch?: LaunchOpts; id?: string; origin?: string; manual?: boolean;
+    steps?: readonly string[]; resume?: boolean; closeWhenDone?: boolean; flagWhenDone?: boolean; budget?: SessionBudget; launch?: LaunchOpts; id?: string; origin?: string; manual?: boolean; last?: boolean;
     estimate?: string; value?: ItemValue; rescued?: Rescued;
   },
 ): Promise<{ ok: false; refusedCwd: true } | { ok: true; item: BacklogItem }> {
@@ -156,7 +156,7 @@ export async function addClientBacklogItem(
   const repoDir = ws?.topic ? ws.ws : contained;
   const launch = ws?.topic ? { ...p.launch, topic: ws.topic } : p.launch;
   const item = deps.backlog.add(p.text, repoDir, p.label, p.targetSessionId, p.autoFire,
-    { steps: p.steps, resume: p.resume, closeWhenDone: p.closeWhenDone, flagWhenDone: p.flagWhenDone, budget: p.budget, launch, id: p.id, origin: p.origin, manual: p.manual, estimate: p.estimate, value: p.value, rescued: p.rescued });
+    { steps: p.steps, resume: p.resume, closeWhenDone: p.closeWhenDone, flagWhenDone: p.flagWhenDone, budget: p.budget, launch, id: p.id, origin: p.origin, manual: p.manual, last: p.last, estimate: p.estimate, value: p.value, rescued: p.rescued });
   return { ok: true, item };
 }
 
@@ -566,7 +566,7 @@ export async function handleAgentIntents(req: IncomingMessage, res: ServerRespon
     if ("refused" in made) { d.json(res, { ok: false, error: made.refused }, 400); return true; }
     const r = await postClientDraft(d, made.draft, { origin: ORIGIN_AGENT });
     if (!r.ok) {
-      d.json(res, { ok: false, error: r.refusedCwd ? "that folder is outside the configured root — nothing was written down" : `not queued: ${r.reason}` }, r.refusedCwd ? 400 : 409);
+      d.json(res, { ok: false, error: r.refusedCwd ? "that folder is outside the configured root — nothing was written down" : `not added: ${r.reason}` }, r.refusedCwd ? 400 : 409);
       return true;
     }
     d.json(res, {

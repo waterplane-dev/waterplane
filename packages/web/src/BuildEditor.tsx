@@ -61,7 +61,7 @@ export function BuildEditor({ draft, candidates, candidatesTotal, online, saved,
   onDelete: () => void;
   onCancel: () => void;
   onSave: (b: BuildConfig, local: boolean) => void;
-  /** *run on a clock…* — the schedule-a-build form for THIS saved entry. */
+  /** *run at a set time…* — the schedule-a-build form for THIS saved entry. */
   onSchedule?: () => void;
 }) {
   const [local, setLocal] = useState(scope?.local ?? false);
@@ -233,7 +233,7 @@ export function BuildEditor({ draft, candidates, candidatesTotal, online, saved,
           them, and a rule over words the file does not hold would lie. */}
       {saved && onSchedule && (dirty
         ? <Hint>Save first — a clock runs the saved command, not these edits.</Hint>
-        : <button className="linkish build-clock" onClick={onSchedule}><CalendarClock size={14} /> run on a clock…</button>)}
+        : <button className="linkish build-clock" onClick={onSchedule}><CalendarClock size={14} /> run at a set time…</button>)}
 
       <div className="sheet-actions">
         <Button onClick={onCancel}><X size={16} /> cancel</Button>

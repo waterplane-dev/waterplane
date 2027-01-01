@@ -20,10 +20,11 @@
  * The socket's receipts arrive as methods (`onOpAck`, `onInputAck`, …) so the
  * cases in App's switch are one line each.
  */
-import { isWaitingId, tabOf } from "../../waitingWork";
+import { onUnsentPage, waitingListNow } from "../../waitingWork";
+import { notDelivered, putAwayWords } from "../waitingCounts";
 import { useEffect, useRef, useState } from "react";
 import {
-  BRAND, MIN_TRY_MS, answerInsertAt, padMigratedToast, relayPlan, SYNCED_SETTING_KEYS,
+  BRAND, MIN_TRY_MS, answerInsertAt, relayPlan, SYNCED_SETTING_KEYS,
   type LaunchIntent, type RelayPlan, type OpenDelivery, type SendBlockReason, type SerialWatch, type SessionInfo,
 } from "@waterplane/shared";
 import {
@@ -52,14 +53,15 @@ import { drainStep, holdWallOf, isParked, laneSweep, requeueOnMount, rollbackStu
 import { sendFns } from "./send.ts";
 import { verbFns } from "./verbs.ts";
 import { useUploadState, uploadFns } from "./uploads.ts";
-import { failToast } from "./phase.ts";
+import { carriesWords, failToast } from "./phase.ts";
 import { wireFns, type WireFns } from "./wire.ts";
 import { migrateGiveUps, migratePadRescue } from "./migrate.ts";
+import { usePadMove } from "./usePadMove.ts";
+import { workspaceAmong } from "../../rescueFile.ts";
 import { noteReceiptRemoval } from "../../relayedRow";
 import type {
   BudgetState, CoreFns, PendingFns, QueueCtx, QueueDeps, QueueEnv, QueueRefs, SendFns, UploadFns, VerbFns,
 } from "./types.ts";
-import { SHEET } from "../../sheetNames.ts";
 
 export type { QueueDeps } from "./types.ts";
 
@@ -99,9 +101,6 @@ export interface QueueApi extends CoreFns, SendFns, PendingFns, VerbFns, WireFns
     uploadRowLinger: boolean;
   };
 }
-
-/** The recovery bar is on screen: the Queued tab, under whichever Waiting work id draws it. */
-const onQueuedTab = (o: string | null): boolean => o === "queue" || (isWaitingId(o) && tabOf(o) === "queued");
 
 export function useQueue(input: QueueDeps): QueueApi {
   seedOutbox(loadOutbox);
@@ -206,7 +205,7 @@ export function useQueue(input: QueueDeps): QueueApi {
    * Which rung of the ladder refused each queued entry, by ackId.
    *
    * The flusher already computes this and then throws it away into ONE sentence
-   * for the recovery bar. The Activity sheet needs it per row, and it has to be
+   * for the recovery bar. The Backlog needs it per row, and it has to be
    * **the flusher's own verdict, not a second reading**: re-deriving "why is
    * this waiting" from the same facts puts a second explanation next to the
    * behaviour it explains, and the two drift the moment one of them is edited.
@@ -224,6 +223,7 @@ export function useQueue(input: QueueDeps): QueueApi {
     getActive: () => sessions.find((s) => s.id === given.activeId) ?? pendingSession,
     budgetRef, setBudget, launchesRef, setLaunches,
     serialSessionsRef: prefRef("serialSessions"), confirmQueueRef, autoSendRef: prefRef("autoSend"),
+    notDeliveredNow: () => notDelivered(waitingListNow()).map((it) => it.id), putAwayNow: () => putAwayWords(waitingListNow()),
   } satisfies QueueEnv;
   const deps = env;
   // ── …and the context every file adds its functions to (`types.ts`) ──
@@ -346,7 +346,7 @@ export function useQueue(input: QueueDeps): QueueApi {
     // loud here, because the second is words going away.
     const { list, stopped, dropped } = capQueue([...cur.slice(0, at), e, ...cur.slice(at)], OUTBOX_CAP, OUTBOX_HARD_MAX, Date.now());
     for (let i = 0; i < stopped; i++) noteSendFailed();
-    if (stopped) showToast(`queue full — ${stopped} older message${stopped > 1 ? "s" : ""} stopped; their words are in ${SHEET.activity}`);
+    if (stopped) showToast(`too many not sent yet — ${stopped} older message${stopped > 1 ? "s" : ""} stopped; their words are in the Backlog`);
     if (dropped) showToast(`${dropped} of the oldest failed sends had to be dropped — this device is out of room for them`);
     writeOutbox(list);
   }
@@ -383,7 +383,7 @@ export function useQueue(input: QueueDeps): QueueApi {
     // times), so it is not announced as a failure: "not delivered" seven
     // seconds after Send was the bug. `unsubmitted` is known and waits on a
     // person's Return. Words in `failToast` (core/queue/phase.ts).
-    showToast(failToast(state, reason, onQueuedTab(deps.overlayRef.current)));
+    showToast(failToast(state, reason, onUnsentPage(deps.overlayRef.current), carriesWords(e)));
     writeOutbox(failRow(cur, ackId, reason, state, Date.now()));
     // Whatever killed the create — refused, aged out, retries exhausted — the
     // prompts queued behind it in that lane have no session to run in and would
@@ -528,7 +528,7 @@ export function useQueue(input: QueueDeps): QueueApi {
     const n = flushOutbox();
     if (n > 0) {
       const total = outboxRef.current.filter((e) => e.status !== "failed").length;
-      showToast(total > n ? `sending ${total} queued messages…` : `sent ${n} queued message${n > 1 ? "s" : ""}`);
+      showToast(total > n ? "Sending what was not sent yet." : "Sent what was not sent yet.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the drain runs on a status edge (or the relay gate opening after one) only; every queue fact is read through a ref (the header's "timers read refs")
   }, [status, relayHeldNow]);
@@ -615,9 +615,7 @@ export function useQueue(input: QueueDeps): QueueApi {
    * Everything here is best-effort and must never throw: no permission, no SW,
    * a non-secure context (plain http over Tailscale) all just mean no notice.
    */
-  const queuedCount = outbox.filter((e) => e.status === "queued").length;
-  const queuedCountRef = useRef(queuedCount);
-  queuedCountRef.current = queuedCount;
+  const anyQueued = outbox.some((e) => e.status === "queued");
   useEffect(() => {
     const TAG = "queue";
     const reg = () => navigator.serviceWorker?.getRegistration?.();
@@ -628,11 +626,11 @@ export function useQueue(input: QueueDeps): QueueApi {
       } catch { /* no SW / no permission API */ }
     };
     const show = () => {
-      const n = queuedCountRef.current;
+      const n = waitingListNow().unsent.length;
       if (n <= 0) { close(); return; }
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       try {
-        void reg()?.then((r) => r?.showNotification("Messages still queued", {
+        void reg()?.then((r) => r?.showNotification("Messages not sent yet", {
           body: `${n} message${n > 1 ? "s" : ""} waiting to go out. Open ${BRAND.name} to send ${n > 1 ? "them" : "it"}.`,
           tag: TAG,
           silent: true, // a reminder, not an alert — it must not buzz the phone
@@ -650,13 +648,13 @@ export function useQueue(input: QueueDeps): QueueApi {
   // Queue drained while the page is open ⇒ drop any notice left from a previous
   // background, so the shade never shows a count that is no longer true.
   useEffect(() => {
-    if (queuedCount > 0) return;
+    if (anyQueued) return;
     try {
       void navigator.serviceWorker?.getRegistration?.()
         ?.then((r) => r?.getNotifications({ tag: "queue" }).then((ns) => ns.forEach((n) => n.close())).catch(() => {}))
         .catch(() => {});
     } catch { /* best effort */ }
-  }, [queuedCount]);
+  }, [anyQueued]);
   // "Send it when the agent is done" — the busy set the scheduler consults, plus
   // the release trigger. `turnActive` is exact on a `hooked` session
   // (UserPromptSubmit → Stop) and the silence guess otherwise; the UI says so
@@ -732,22 +730,21 @@ export function useQueue(input: QueueDeps): QueueApi {
     // reconciles again inside `writeOutboxImpl`. Both halves: `queueEdges.ts`'s `requeueOnMount`.
     const swept = requeueOnMount(outboxRef.current);
     for (let i = 0; i < swept.orphaned; i++) noteSendFailed();
-    writeOutbox(migrateGiveUps(swept.list));
-    const back = migratePadRescue();
-    if (back) showToast(padMigratedToast(back));
+    writeOutbox(migrateGiveUps(swept.list)); migratePadRescue();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only recovery of the previous tab's rows, read off `outboxRef`
   }, []);
+  usePadMove(status === "open");
 
   // Automatic rescues file onto the backlog through THIS queue's `queueBacklog` (`rescueFile.ts`):
   // bound every render so the filer is never stale, with the repo of the screen on top, else the last
-  // one that had a session (where a rescue names no repo of its own). Declared BEFORE the rescue
+  // one that had a session, else the workspace (where a rescue names no repo of its own). Declared BEFORE the rescue
   // effect below: effects run in order, and that one files on mount.
-  const lastCwd = useRef<string | null>(null);
+  const lastCwd = useRef<string | null>(null), strandedSaid = useRef(0), wsCwd = workspaceAmong(given.repos);
   const activeCwd = (sessions.find((s) => s.id === given.activeId) ?? pendingSession)?.cwd ?? null;
   useEffect(() => {
     if (activeCwd) lastCwd.current = activeCwd;
     bindRescue(
-      (f) => c.queueBacklog(f), () => lastCwd.current,
+      (f) => c.queueBacklog(f), () => lastCwd.current ?? wsCwd,
       (cwd) => given.repoForCwd(cwd)?.repoName ?? cwd.split("/").filter(Boolean).pop() ?? cwd,
       (id, to) => c.retargetQueued(id, to),
     );
@@ -756,7 +753,7 @@ export function useQueue(input: QueueDeps): QueueApi {
   // Words typed on a `pending:` screen whose create is gone (dropped, retried,
   // or adopted while the person stood elsewhere) go to that repo's backlog as a
   // rescued row, said — never left under an id no screen loads again
-  // (`rescueStrandedPendingDrafts`). With no repo they fall back to the pad.
+  // (`rescueStrandedPendingDrafts`). Refused, they stay there; said once, and only when the repos are known.
   useEffect(() => {
     const live = new Set(outbox.filter(isCreateOp).map((e) => pendingLaneId(e.ackId)));
     const r = rescueStrandedPendingDrafts(
@@ -768,10 +765,9 @@ export function useQueue(input: QueueDeps): QueueApi {
       showToast(`words written while the session was opening are in the box of ${title ? `"${title}"` : "the session that opened"}`);
     }
     for (const f of r.filed) showToast(rescueFiledToast(f.cwd, f.offline));
-    if (r.moved) showToast(`the words written for a session that never opened are on the pad (${r.moved}) — no repo to file them under`);
-    else if (r.refused) showToast("words written for a session that never opened are kept on this device — the pad is full");
+    if (given.repos.length) { if (r.refused > strandedSaid.current) showToast("words written for a session that never opened are kept on this phone: they could not be filed yet"); strandedSaid.current = r.refused; }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pendingKept is a ref
-  }, [outbox, given.activeId]);
+  }, [outbox, given.activeId, wsCwd]);
 
   const fns = c;
   const pick = <K extends keyof QueueCtx>(...keys: K[]) => Object.fromEntries(keys.map((k) => [k, fns[k]])) as Pick<QueueCtx, K>;
@@ -783,8 +779,8 @@ export function useQueue(input: QueueDeps): QueueApi {
     ...pick("enterPending", "enterOldestPending", "enterLater", "retryPendingCreate", "adoptPendingSession", "queueSessionPrompt",
       "holdForLaunch", "failPendingCreates", "failDependentUploads"),
     ...pick("restoreOutbox", "dismissOutbox", "editQueued", "retargetQueued", "handToDesktop", "toggleHoldQueued",
-      "toggleSerialQueued", "scheduleQueueRows", "dropScheduleQueue", "removeQueued", "addPromptToQueuedCreate",
-      "moveQueued", "sendQueuedNow", "retryFailedQueued", "restoreQueued", "repoIdOfEntry"),
+      "scheduleQueueRows", "dropScheduleQueue", "removeQueued",
+      "moveQueued", "sendQueuedNow", "retryFailedQueued", "repoIdOfEntry"),
     ...wire,
     entries: outbox, outboxRef, blocked: queueBlocked, holdQueueRef, flushIdleReason, parkedSends, sendSettled,
     budget, launches,

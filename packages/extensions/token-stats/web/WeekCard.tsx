@@ -2,16 +2,18 @@
 import { useMemo, useRef, useState } from "react";
 import { BarChart3, ChevronDown, ChevronUp, SearchCheck, X } from "lucide-react";
 import {
-  agentModelInsight, type CostConvo, type CostWindowDoc, fmtCount, fmtUsd, foldLaunches, LAUNCH_KIND_WORD,
+  agentModelInsight, type CostConvo, type CostWindowDoc, fmtCount, fmtUsd, foldLaunches, HOUR_MS, hourFloor, LAUNCH_KIND_WORD,
   type PtsCalibration, type PtsRefusal, ptsText, rankRepos, tokenTotal, type TokenConvo, undatedWhy, type UsageSample, weekCut,
 } from "@waterplane/shared";
-import { useBoxWidth, Button, Tag } from "@waterplane/kit";
-import { ScopeCard, ScopeTag } from "./TokenInsights.tsx";
+import { useBoxWidth, Button, ChartCard, ChartLegend, Tag } from "@waterplane/kit";
+import { ScopeCard } from "./TokenInsights.tsx";
 import { BesideBlock } from "./BesideBlock.tsx";
 import { Composition } from "./Readouts.tsx";
+import { weekTitle } from "./chartWords.ts";
+import { hourStep, stepWords, usdInside, weekSteps } from "./hourSteps.ts";
 import { RepoHourChart, slotFill } from "./charts/RepoHourChart.tsx";
 import {
-  agentPct, calText, type FoldRead, foldStateText, hourText, hourWords, legendEntries, listedText, moreText, priced, repoSlots,
+  agentPct, calText, type FoldRead, foldStateText, hourText, hourWords, legendEntries, listedText, moreText, OTHER_SLOT, priced, repoSlots,
   rowFacts, usdOrTok, weekCaption,
 } from "./weekBands.ts";
 
@@ -19,7 +21,7 @@ import {
 const ROWS_SHOWN = 8;
 const SESSIONS_SHOWN = 8;
 /** The hour chart's height in the compact "now" block. */
-const COMPACT_H = 110;
+const COMPACT_H = 150;
 
 interface Group {
   key: string;
@@ -77,9 +79,12 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [width, boxRef] = useBoxWidth();
   const cut = useMemo(() => (doc ? weekCut(doc) : null), [doc]);
-  // The picked hour, resolved against THIS document: a re-read whose span no longer holds it lets go.
-  const pick = hour && cut?.buckets.some((b) => b.hour === hour) ? hour : null;
-  const shown = useMemo(() => (cut ? cut.convosIn(pick) : []), [cut, pick]);
+  // One hour a column where a finger can pick it, else steps of a few (`hourSteps.ts`); a pick is one column's, whatever it holds.
+  const step = doc && width > 0 ? hourStep((hourFloor(Date.now()) - doc.fromHour) / HOUR_MS + 1, width) : 1;
+  const cols = useMemo(() => (cut ? weekSteps(cut, step, (s) => hourWords(s.t, s.end)) : null), [cut, step]);
+  // The picked column, resolved against THIS document: a re-read whose span no longer holds it lets go.
+  const pick = hour && cols?.steps.some((b) => b.hour === hour) ? hour : null;
+  const shown = useMemo(() => (cols ? cols.convosIn(pick) : []), [cols, pick]);
   // With the folded sessions (`rest`), so a repo's hue and the legend follow its whole spend.
   const ranked = useMemo(() => (doc ? rankRepos(doc.convos, doc.rest) : []), [doc]);
   // A slot follows the repo for the life of the card: the last assignment is kept across re-reads.
@@ -132,14 +137,20 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
   const totalTok = tokenTotal(doc.totals);
   const weekPts = ptsText(total, cal);
   const weekAgents = agentPct(doc.agentCost.total, total);
-  const at = pick ? cut!.buckets.find((b) => b.hour === pick) ?? null : null;
+  const at = pick ? cols!.steps.find((b) => b.hour === pick) ?? null : null;
+  const inside = at && usdInside(at, step);
   const legend = legendEntries(ranked, slots);
   const list = open.has("*all") ? groups : groups.slice(0, ROWS_SHOWN);
   const calLine = calText(cal);
+  /** What a legend colour came to: its repo's spend, or the fold's. */
+  const slotUsd = (slot: number) => {
+    const v = ranked.reduce((n, r) => ((slots.get(r.repo) ?? OTHER_SLOT) === slot ? n + r.cost.total : n), 0);
+    return v > 0 ? fmtUsd(v) : undefined;
+  };
 
   return (
     <ScopeCard title="Where the week went" chips={chips}
-      caption={<>{span ? span.caption : weekCaption(doc, openedAt, now)} <ScopeTag>{span ? span.tag : "since reset"} · in {priced(doc.cost.total) ? "money" : "tokens"}</ScopeTag> {compact ? null : <>The <em>count in</em> switch does not reach this box.</>}</>}>
+      caption={<>{span ? span.caption : weekCaption(doc, openedAt, now)}{compact ? null : <> The <em>count in</em> switch does not reach this box.</>}</>}>
       {/* Compact: the limit bar above already prints the week's tokens and money, and the Totals
           box under the span filter opens on this same week with its full split — so here the
           chart leads and nothing is said twice. */}
@@ -161,35 +172,29 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
       </>}
 
       {!cut!.total ? <div className="empty ts-caveat">Nothing has run on this desktop {span ? `in the ${span.tag}` : "since the weekly reset"}.</div> : <>
-        <div className="ts-week-chart" ref={boxRef}>
-          {width > 0 && cut && (
-            <RepoHourChart buckets={cut.buckets} slots={slots} samples={samples} everyMs={everyMs}
+        <ChartCard title={weekTitle(ranked.map((r) => ({ name: r.label, v: priced(total) ? r.cost.total : tokenTotal(r.totals) })), cut!.buckets.map((b) => ({ t: b.t, v: b.usd })), compact && !span ? (priced(total) ? "money" : "tokens") : priced(total) ? fmtUsd(total) : `${fmtCount(totalTok)} tokens`, span ? `in the ${span.tag}` : "this week")}
+          sub={`Across: hours.${stepWords(step) ? ` ${stepWords(step)}` : ""} Up: dollars at list prices by repo, lower is cheaper.${!span || samples.length > 0 ? " The line is the weekly limit used, in % at the right." : ""}`}>
+        <div className="tc-plot" ref={boxRef}>
+          {width > 0 && cols && (
+            <RepoHourChart buckets={cols.steps} step={step} slots={slots} samples={samples} everyMs={everyMs}
               from={doc.fromHour} now={now} width={width} picked={pick} onPick={setHour}
               limitAxis={!span || samples.length > 0} height={compact ? COMPACT_H : undefined} />
           )}
         </div>
-        <div className="ctx-legend ctx-legend-stack">
-          {legend.map((e) => (
-            <span key={e.key}>
-              <svg width="10" height="10" aria-hidden><rect x="0" y="1" width="10" height="8" rx="2" fill={slotFill(e.slot)} /></svg>
-              {e.label}
-            </span>
-          ))}
-          {(!span || samples.length > 0) && <span>
-            <svg width="14" height="10" aria-hidden><line x1="0" x2="14" y1="5" y2="5" stroke="var(--fg)" strokeOpacity={0.75} strokeWidth={1.5} /></svg>
-            weekly limit, % (right axis)
-          </span>}
-        </div>
-        <div className="ctx-readout">
-          {at ? hourText(at) : "Tap a column to list only the sessions that ran in that hour."}
-        </div>
+        <div className="tc-foot"><span className={at ? undefined : "scrub-hint"}>{at ? hourText(at) : `pick a column to list only the sessions of ${step > 1 ? "those hours" : "that hour"}`}</span></div>
+        {inside && <p className="tc-sub">{inside}</p>}
+        <ChartLegend entries={[
+          ...legend.map((e) => ({ key: e.key, label: e.label, color: slotFill(e.slot), value: slotUsd(e.slot) })),
+          ...(!span || samples.length > 0 ? [{ key: "*limit", label: "weekly limit used", color: "var(--fg)", shape: "line" as const, value: samples[samples.length - 1]?.w != null ? `${samples[samples.length - 1]!.w}%` : undefined }] : []),
+        ]} />
+        </ChartCard>
         {!compact && <div className="empty ts-caveat">
-          An hour is a whole column, so the first one starts on the hour nearest {span ? "the start of the span" : "the reset"} (said above); an hour nothing ran in is a gap.
+          {step > 1 ? `A column is ${step} whole hours` : "An hour is a whole column"}, so the first one starts on the hour nearest {span ? "the start of the span" : "the reset"} (said above); {step > 1 ? "hours" : "an hour"} nothing ran in {step > 1 ? "are" : "is"} a gap.
         </div>}
 
         {pick && (
           <div className="ts-filter ts-week-filter">
-            <span>{cut!.filterText(pick)}</span>
+            <span>{cols!.filterText(pick)}</span>
             <Button onClick={() => setHour(null)}><X size={13} /> clear</Button>
           </div>
         )}
@@ -198,12 +203,12 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
             <ChevronDown size={13} /> list the week by {by === "repo" ? "repo" : "launch"} ({groups.length})
           </Button>
         ) : <>
-        <div className="section section-head">
-          <span>{by === "repo" ? "By repo" : "By launch"} <ScopeTag>{pick ? `sessions that ran ${hourWords(at!.t)} · their week` : span ? span.tag : "since reset"} · in {priced(total) ? "money" : "tokens"}</ScopeTag></span>
+        <div className={at ? "section-head ts-part" : "section section-head"}>
+          <span>{by === "repo" ? "By repo" : "By launch"}{at ? `: the sessions that ran ${hourWords(at.t, at.end)}, each at its whole week` : ""}</span>
         </div>
         <div className="ts-convos">
           {list.map((g) => (
-            <WeekRow key={g.key} g={g} total={total} totalTok={totalTok} cal={cal} open={open.has(g.key)} allSessions={open.has(`${g.key}#all`)}
+            <WeekRow key={g.key} g={g} hue={by === "repo" ? slotFill(slots.get(g.key.slice(2)) ?? OTHER_SLOT) : undefined} total={total} totalTok={totalTok} cal={cal} open={open.has(g.key)} allSessions={open.has(`${g.key}#all`)}
               onToggle={() => toggle(g.key)} onAll={() => toggle(`${g.key}#all`)}
               nameOf={nameOf} onExplain={onExplain} isLive={isLive} onOpenConvo={onOpenConvo} />
           ))}
@@ -213,7 +218,7 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
             </Button>
           )}
           {pick
-            ? (cut!.restText(pick) && <div className="empty ts-caveat">{cut!.restText(pick)} — the host folds the cheapest sessions by repo and launch, without their hours.</div>)
+            ? (cols!.restText(pick) && <div className="empty ts-caveat">{cols!.restText(pick)} — the host folds the cheapest sessions by repo and launch, without their hours.</div>)
             : (listedText(doc.convos.length, cut!) && <div className="empty ts-caveat">{listedText(doc.convos.length, cut!)}</div>)}
           {compact && !pick && (
             <Button className="ts-convos-more" onClick={() => toggle("*list")}><ChevronUp size={13} /> fold the list</Button>
@@ -226,7 +231,7 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
       <details className="hint-more ctx-method">
         <summary>how the week is read</summary>
         {compact && <p>
-          An hour is a whole column, so the first one starts on the hour nearest {span ? "the start of the span" : "the reset"}; an hour nothing ran in is a gap.
+          {step > 1 ? `A column is ${step} whole hours` : "An hour is a whole column"}, so the first one starts on the hour nearest {span ? "the start of the span" : "the reset"}; {step > 1 ? "hours" : "an hour"} nothing ran in {step > 1 ? "are" : "is"} a gap.
         </p>}
         <p>
           The desktop folds every conversation log with a turn {span ? `in the ${span.tag}` : "since the weekly reset"} — closed sessions
@@ -247,8 +252,10 @@ export function WeekCard({ doc: given, res, openedAt, samples, everyMs, cal, spa
 }
 
 /** One repo or launch: its money, share, points and subagent share; a tap lists its sessions. */
-function WeekRow({ g, total, totalTok, cal, open, allSessions, onToggle, onAll, nameOf, onExplain, isLive, onOpenConvo }: {
+function WeekRow({ g, hue, total, totalTok, cal, open, allSessions, onToggle, onAll, nameOf, onExplain, isLive, onOpenConvo }: {
   g: Group;
+  /** The repo's own colour in the chart above; a launch has none, so its bar is ink. */
+  hue?: string;
   total: number;
   totalTok: number;
   cal: PtsCalibration | PtsRefusal | null;
@@ -279,7 +286,7 @@ function WeekRow({ g, total, totalTok, cal, open, allSessions, onToggle, onAll, 
             {open ? <ChevronUp size={14} className="ts-week-chev" /> : <ChevronDown size={14} className="ts-week-chev" />}
           </span>
         </div>
-        <div className="ts-bartrack"><span className="ts-barfill" style={{ width: `${Math.max(1, share * 100)}%` }} /></div>
+        <div className="ts-bartrack"><span className={`ts-barfill${hue ? "" : " ts-barfill-first"}`} style={{ width: `${Math.max(1, share * 100)}%`, background: hue }} /></div>
         <div className="ts-convo-facts">
           {g.facts}{pts ? <> · {pts}</> : null}{ag != null ? <> · {ag}% subagents</> : null}
         </div>

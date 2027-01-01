@@ -11,6 +11,7 @@ import { Button } from "./kit/Button";
 import { CopyButton } from "./kit/CopyButton";
 import { bangLine, shellBlock } from "./bangLine";
 import { MdTable } from "./MdTable";
+import { cellParts } from "./tableFit";
 
 /**
  * Markdown-lite renderer, shared by the reader view (TranscriptView) and the
@@ -78,7 +79,7 @@ export interface FileRefCtx {
 /** CSS width of a mentioned image: big enough that you can tell WHICH
  *  screenshot it is without opening it. On the wide layout there is room to
  *  read it in place — 132px of a 2624px screenshot on a desktop was a smudge.
- *  Keep in step with `.fileref-img img` (07-reader.css, 17-wide-layout.css). */
+ *  Keep in step with `.fileref-img img` (07-reader.css, 18-wide-layout.css). */
 const THUMB_CSS = 132;
 const THUMB_CSS_WIDE = 420;
 
@@ -339,6 +340,18 @@ function inlineDoc(text: string, q: string, key: string, files?: FileRefCtx): (s
   return out;
 }
 
+/** A table cell: inline markdown, plus the `<br>` and `<ul>/<ol>/<li>` a one-line row needs HTML for (`cellParts`). */
+function cellMd(text: string, q: string, key: string, files?: FileRefCtx): (string | JSX.Element)[] {
+  const lines = (s: string, k: string) => s.split("\n").flatMap((l, i) =>
+    [...(i ? [<br key={`${k}br${i}`} />] : []), ...inline(l, q, `${k}n${i}`, files)]);
+  return cellParts(text).flatMap((p, pi) => {
+    const k = `${key}p${pi}`;
+    if (p.kind === "text") return lines(p.text, k);
+    const lis = p.items.map((it, i) => <li key={i}>{lines(it, `${k}i${i}`)}</li>);
+    return [p.ordered ? <ol className="tr-list" key={k}>{lis}</ol> : <ul className="tr-list" key={k}>{lis}</ul>];
+  });
+}
+
 type Align = "left" | "center" | "right"; // MdTable.tsx names the same three
 
 // GFM pipe-table row → cells. Splits on unescaped `|`, drops the optional
@@ -526,7 +539,7 @@ export function Markdown({ src, q, files, lineTag, subLines }: {
         for (; j < lines.length && (lines[j] ?? "").includes("|"); j++) body.push(rowCells(lines[j] ?? ""));
         nodes.push(
           <MdTable key={`tw${k}`} outer={tag(start + li, start + j - 1, "tr-table-block")} header={header} body={body} aligns={aligns}
-            cell={(text, r, c) => inline(text, q, r < 0 ? `th${k}-${c}` : `td${k}-${r}-${c}`, files)} />,
+            cell={(text, r, c) => cellMd(text, q, r < 0 ? `th${k}-${c}` : `td${k}-${r}-${c}`, files)} />,
         );
         li = j - 1;
         continue;

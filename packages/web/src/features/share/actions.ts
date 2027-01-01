@@ -151,7 +151,7 @@ async function shareToInbox(repo: RepoTarget, s: SharedItems, files: File[], fai
   c.say.track("action:share.inbox");
   if (files.length > 3) c.say.toast(`preparing ${files.length} files…`);
   const refs = await c.files.attachForInbox(repo, files, `inbox:${repo.worktreePath}`);
-  if (!refs.length) { c.say.toast("couldn't queue the files — share them again"); return; }
+  if (!refs.length) { c.say.toast("couldn't keep the files — share them again"); return; }
   shared.set(null);
   goTo(null);
   if (s.text) await copyText(s.text);

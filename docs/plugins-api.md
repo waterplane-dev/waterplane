@@ -8,7 +8,7 @@ Start a new plugin from `examples/plugin-template/`; installing one and the list
 it shows up at https://github.com/topics/waterplane-plugin. A plugin is not a fork, so that topic is
 the only place it is counted.
 
-**API version: `2.28.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
+**API version: `2.29.0`** (`PLUGIN_API_VERSION`). A manifest's `apiVersion` loads when it has the
 same major and a minor no newer than this one; the rules for what bumps which number are under
 `PLUGIN_API_VERSION` below. Why the API looks the way it does: `docs/notes/plugins.md`.
 
@@ -303,9 +303,11 @@ of them, so an extension using one declares 2.26. 2.25 plugins load as-is.
 for a way back to it. A 2.26 host sends none, so an extension using it declares 2.27. 2.26 plugins load as-is.
 **2.28** (additive): `PluginWriteRequest.onText` — a text handed over while it is written, for a person who waits. A 2.27
 host never calls it, so an extension using it declares 2.28. 2.27 plugins load as-is.
+**2.29** (additive): `notify({attention})` — something is wrong and a person should look, with nothing to approve. A 2.28
+host files it as plain information, which most phones never push, so a plugin relying on it declares 2.29. 2.28 plugins load as-is.
 
 ```ts
-export const PLUGIN_API_VERSION = "2.28.0";
+export const PLUGIN_API_VERSION = "2.29.0";
 ```
 
 ## PLUGIN_API_V2_DOC
@@ -1073,7 +1075,7 @@ export interface HostPluginApi extends PluginWorkApi { … }
 | `meter` | `meter(call: { service: string; model: string; inTok: number; outTok: number; }): void` | Record a paid model call, so it shows in the phone's usage numbers. |
 | `askModel` | `askModel(req: PluginAskModelRequest): Promise<PluginAskModelAnswer>` | (since 2.22) A plugin's cheap one-shot completion: one toolless call on the host's summary model (the tab-name call's engine and flags, routed by the same knob), run in a neutral folder so no project's instructions ride along. The answer comes back trimmed and capped at `maxChars` (default 4000, at most 16000), never reflowed, so a JSON answer still parses. Never rejects: a halted desktop, a refused route, an account block, a timeout or an empty answer is `ok:false` with a sentence a person can read. Metered as this plugin (`kind: "plugin:<id>"`). Decides nothing: what the answer means, and whether anything happens, is the plugin's. |
 | `modelInfo` | `modelInfo(sessionId?: string): PluginModelInfo` | (since 2.24) Who `askModel` asks when the request names no `local` model, for a plugin that tells a person where their words go. Reads this desktop's settings, asks nobody and spends nothing. `sessionId` (since 2.25): who answers a question that names this session. |
-| `notify` | `notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; tag?: string; }): void` | `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. |
+| `notify` | `notify(n: { title: string; body: string; sessionId?: string; urgent?: boolean; attention?: boolean; tag?: string; }): void` | `urgent` (since 1.6): a request a person must approve now; lands on the loud "approval" kind. Use for nothing else. `tag` (optional, no version bump): a stable key, a later notification with the same tag replaces the earlier one in the OS tray; the host namespaces it per plugin. `attention` (since 2.29): something is wrong and a person should look, with nothing to approve; it reaches the phone as a push without "Push information too" and waits in the feed until handled or `notifyDone`. |
 | `notifyDone` | `notifyDone(tag: string): void` | (since 2.6) The thing a `notify({tag})` was about is settled (a card approved, denied or expired): every still-waiting attention item THIS plugin filed under that tag stops counting as waiting (`handled: {by:"resolved"}`, kept in the feed). Only this plugin's own tags: another plugin's item or a core one is never reached. An unknown or already-settled tag is a silent no-op. |
 | `notifyDoneExcept` | `notifyDoneExcept(keep: readonly string[]): void` | (since 2.7) Every still-waiting attention item THIS plugin filed, EXCEPT those under one of the `keep` tags, stops counting as waiting — for a plugin whose start finds notices a previous run left behind (its cards were in memory and died with that run). Name every tag that is still live in `keep`; an item filed without a tag is under the host's default tag (the session id, or `all`). Another plugin's item or a core one is never reached. |
 | `claudeUsage` | `claudeUsage(): { sessionPct: number \| null; weeklyPct: number \| null; } \| null` | The Claude plan usage (5-hour / weekly %), or null when unknown. |

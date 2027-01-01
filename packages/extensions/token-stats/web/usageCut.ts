@@ -38,7 +38,7 @@
  * three different sentences.
  */
 import {
-  addCost, addTotals, datePattern, dayText, hourKeyMs, normalizeModel, tokenTotal, undatedSince, undatedText, undatedWhy, windowStartHour, zeroCost, zeroTotals,
+  addCost, addTotals, clockText, datePattern, chartDayText, hourKeyMs, normalizeModel, tokenTotal, undatedSince, undatedText, undatedWhy, windowStartHour, zeroCost, zeroTotals,
   type CostBreakdown, type ModelSlice, type TokenGroup, type TokenHour, type TokenStatsDoc,
   type TokenTotals, type TokenWindowsDoc, type TokenWindowSeries, type UsageInfo,
 } from "@waterplane/shared";
@@ -245,17 +245,20 @@ export function foldModels(hours: readonly { byModel?: ModelSlice[] }[], all: To
     .sort((a, b) => tokenTotal(b) - tokenTotal(a));
 }
 
+/** The running week in its first two days: one or two columns by day repeat what the hours say. A finished week is never young. */
+export const youngWeek = (cut: Pick<WindowCut, "id" | "back" | "openedAt"> | null, now: number): boolean =>
+  !!cut && cut.id === "week" && cut.back === 0 && now - cut.openedAt < 48 * HOUR_MS;
+
 /**
  * What the cut covers, as a sentence — the one place the hour-edge caveat is
  * worded, so the readout under the limit bar and the scope line under the hero
  * cannot describe the same cut two different ways.
  */
 export function cutSpan(cut: WindowCut, now: number): string {
-  const at = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  const day = (t: number) => dayText(t, datePattern());
+  const day = (t: number) => chartDayText(t, datePattern());
   const wide = cut.resetAt - cut.fromHour > 26 * HOUR_MS;
-  const from = wide ? `${day(cut.fromHour)}, ${at(cut.fromHour)}` : at(cut.fromHour);
-  const lead = leadWords(cut.leadMs, at(cut.openedAt));
+  const from = wide ? `${day(cut.fromHour)}, ${clockText(cut.fromHour)}` : clockText(cut.fromHour);
+  const lead = leadWords(cut.leadMs, clockText(cut.openedAt));
   // A window that has CLOSED ran to its own reset instant, not to now. Saying
   // "to now" about last Tuesday would put four days nobody counted inside a
   // span the sentence claims to state exactly. Its cut ends where the NEXT
@@ -263,7 +266,7 @@ export function cutSpan(cut: WindowCut, now: number): string {
   // hour — and the sentence prints that hour, the span actually counted.
   if (cut.back > 0) {
     const toHour = windowStartHour(cut.resetAt);
-    const to = wide ? `${day(toHour)}, ${at(toHour)}` : at(toHour);
+    const to = wide ? `${day(toHour)}, ${clockText(toHour)}` : clockText(toHour);
     return `Counted from ${from} to ${to}, ${hoursWord(toHour - cut.fromHour)} of hour buckets.${lead}`;
   }
   return `Counted from ${from} to now, ${hoursWord(now - cut.fromHour)} of hour buckets.${lead}`;
@@ -310,7 +313,7 @@ export function cutRefusalText(spec: (typeof LIVE_WINDOWS)[number], r: CutRefusa
   }
   return r.hoursFrom == null
     ? `No hourly detail on this desktop yet — the host records it from the next scan of the conversation logs onward, and ${spec.long} can only be cut out of hours.`
-    : `Hourly detail is kept from ${dayText(r.hoursFrom, datePattern())} onward, which does not reach back to the start of ${spec.long}.`;
+    : `Hourly detail is kept from ${chartDayText(r.hoursFrom, datePattern())} onward, which does not reach back to the start of ${spec.long}.`;
 }
 
 // ── the windows BEFORE this one ────────────────────────────────────────────
@@ -520,6 +523,25 @@ export function seriesCut(
   };
 }
 
+/**
+ * The same window counted from the hours this side holds, wherever they reach its start. The host's fold counts every
+ * model; these hours are the ones the charts below are drawn from (with the models that are not Anthropic's taken out
+ * unless asked for), so the total and the charts under it cannot differ. An older window keeps the host's fold.
+ */
+export function cutFromHours(cut: WindowCut, doc: Pick<TokenStatsDoc, "hours" | "hoursFrom" | "models"> | null): WindowCut {
+  if (!doc || doc.hoursFrom == null || doc.hoursFrom > cut.fromHour) return cut;
+  const end = cut.back ? windowStartHour(cut.resetAt) : Infinity;
+  const hours = doc.hours.filter((h) => { const t = hourKeyMs(h.hour); return t >= cut.fromHour && t < end; });
+  const modelSplit = !hours.length || hours.some((h) => Array.isArray(h.byModel));
+  return {
+    ...cut,
+    totals: hours.reduce<TokenTotals>((acc, h) => addTotals(acc, h), zeroTotals()),
+    cost: hours.reduce<CostBreakdown>((acc, h) => addCost(acc, h.cost), zeroCost()),
+    models: modelSplit ? foldModels(hours, doc.models) : [],
+    modelSplit,
+  };
+}
+
 /** What a PAST window is called in a sentence — the counterpart of
  *  `LIVE_WINDOWS.long`, which can only ever say "running now". */
 function pastWindowLong(spec: (typeof LIVE_WINDOWS)[number], openedAt: number, resetAt: number): string {
@@ -535,13 +557,12 @@ function pastWindowLong(spec: (typeof LIVE_WINDOWS)[number], openedAt: number, r
  * nothing they can place.
  */
 export function windowWhen(openedAt: number, resetAt: number): string {
-  const at = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  const day = (t: number) => dayText(t, datePattern());
+  const day = (t: number) => chartDayText(t, datePattern());
   if (resetAt - openedAt > 26 * HOUR_MS) return `${day(openedAt)} – ${day(resetAt)}`;
   const sameDay = new Date(openedAt).toDateString() === new Date(resetAt).toDateString();
   return sameDay
-    ? `${day(openedAt)}, ${at(openedAt)}–${at(resetAt)}`
-    : `${day(openedAt)} ${at(openedAt)} – ${day(resetAt)} ${at(resetAt)}`;
+    ? `${day(openedAt)}, ${clockText(openedAt)}–${clockText(resetAt)}`
+    : `${day(openedAt)} ${clockText(openedAt)} – ${day(resetAt)} ${clockText(resetAt)}`;
 }
 
 /** The host's model slices as bar rows — `foldModels`' other half, for a fold

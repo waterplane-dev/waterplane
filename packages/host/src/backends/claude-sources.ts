@@ -59,6 +59,9 @@ export interface ClaudeHookPayload {
   source?: string;
   /** `SessionEnd` only: why the conversation ended (`clear` moves to a new id). */
   reason?: string;
+  /** Not the CLI's: the pane the hook came from (`HOOK_PANE_HEADER`), put here by the
+   *  route and taken off by `onHookEvent` before anything else reads the payload. */
+  hostSessionId?: string;
 }
 
 /**

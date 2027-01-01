@@ -2,8 +2,9 @@
  * The context sheet's pure half — no React, no DOM — so `logic.test.mjs` runs
  * it under `node --test`.
  */
-import { formatTokenWindow, type ContextSeriesDoc } from "@waterplane/shared";
+import { formatTokenWindow, weekShareText, type ContextSeriesDoc } from "@waterplane/shared";
 import { fmtTokens } from "../../contextPlot.ts";
+import { dur } from "../../format.ts";
 
 /**
  * WHICH session the sheet is about: `sid` when a launcher row's cost tile
@@ -16,6 +17,13 @@ export function contextSubject<S extends { id: string }>(sid: string | null, ses
   return (sid ? sessions.find((x) => x.id === sid) : null) ?? active;
 }
 
+/** Under the sheet's title: how long the session has been open, and what it cost as a share of the week.
+ *  Both stood on the session's status line until 2027-01-01 (R-toolbar-017). A half nobody measured is left out; null = neither. */
+export function openLine(s: { createdAt?: number; running?: boolean; contextSpark?: { costUsd?: number } }, usdPerWeekPct: number | null): string | null {
+  const share = weekShareText(s.contextSpark?.costUsd, usdPerWeekPct);
+  return [s.createdAt && s.running ? `open ${dur(s.createdAt)}` : null, share && `its cost is ${share}`].filter(Boolean).join(" · ") || null;
+}
+
 /** Said when a door asked for a conversation and the sheet opened on another: never a silent swap. */
 export function contextFallbackToast(attachedTitle: string | null): string {
   return attachedTitle ? `that conversation is not listed — showing ${attachedTitle}` : "that conversation is not listed, and none is attached";
@@ -23,7 +31,7 @@ export function contextFallbackToast(attachedTitle: string | null): string {
 
 /** The receipt for `/compact` sent from the cost panel. */
 export function compactToast(online: boolean, title: string): string {
-  return online ? `sent /compact to ${title}` : "queued /compact — sends when the link is back";
+  return online ? `sent /compact to ${title}` : "/compact is not sent yet — it goes when the link is back";
 }
 
 /** What the `/compact` button says in its own place: "sent" or "queued" until a compaction newer than the tap is on the chart, then the button is
@@ -35,12 +43,12 @@ export function compactSaid(state: { word: "queued" | "sent"; at: number | null 
 
 /** The receipt for "interrupt and re-plan": the Esc went and the prompt is queued (one sentence, one toast). */
 export function replanDoneToast(title: string): string {
-  return `sent Esc to ${title} and queued the re-plan prompt`;
+  return `sent Esc to ${title} and the re-plan prompt goes next`;
 }
 
 /** Said when the socket is not open: Esc is a live key, so it is never queued and the prompt is not either. */
 export function replanBlockedToast(title: string): string {
-  return `no connection — Esc did not reach ${title}, and the re-plan prompt was not queued. Try again when the link is back.`;
+  return `no connection — Esc did not reach ${title}, and the re-plan prompt was not sent. Try again when the link is back.`;
 }
 
 /** The line under the button: what Esc does, and what it costs. */

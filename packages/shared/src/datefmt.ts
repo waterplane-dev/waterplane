@@ -14,6 +14,7 @@
  * - `dayText`   — the year dropped when it is this year (`11.26`), kept otherwise.
  * - `dayTimeText` — `dayText` plus HH:MM.
  */
+import { localDaysBetween } from "./calday.js";
 
 /** The empty string: the device's own way of writing a date. */
 export const DATE_FMT_DEVICE = "";
@@ -94,6 +95,16 @@ export function dayText(ts: number, pattern: string, now: number = Date.now()): 
   return fillDate(ts, sameYear ? withoutYear(pattern) : pattern);
 }
 
+/** How far a day may lie from now and still be named without its year: short of a year, so no two days share a name. */
+const NEAR_DAYS = 300;
+/**
+ * A day on or beside a chart. `dayText` adds the year from 1 January on, to last week's days too, and seven of those do
+ * not fit under a phone's chart. Here the year is said only where the day could be mistaken for another year's.
+ */
+export function chartDayText(ts: number, pattern: string = datePattern(), now: number = Date.now()): string {
+  return dayText(ts, pattern, Math.abs(localDaysBetween(ts, now)) < NEAR_DAYS ? ts : now);
+}
+
 /** HH:MM, 24-hour, local. */
 export function clockText(ts: number): string {
   const d = new Date(ts);
@@ -110,4 +121,15 @@ export function dayTimeText(ts: number, pattern: string, now: number = Date.now(
 export function dateTimeText(ts: number, pattern: string): string {
   if (!Number.isFinite(ts)) return "";
   return `${dateText(ts, pattern)} ${clockText(ts)}`;
+}
+
+/** A past moment, as short as it can be said without doubt: today the time, within six days "Wed 14:05", else the day and
+ *  time in the person's own date order. A weekday alone seven days back would be read as this week's. */
+export function whenText(ts: number, now: number = Date.now()): string {
+  const d = new Date(ts);
+  const t = clockText(ts);
+  if (d.toDateString() === new Date(now).toDateString()) return t;
+  const days = (now - ts) / 86400e3;
+  if (days >= 0 && days < 6) return `${d.toLocaleDateString([], { weekday: "short" })} ${t}`;
+  return dayTimeText(ts, datePattern(), now);
 }

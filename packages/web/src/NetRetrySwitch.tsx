@@ -1,7 +1,7 @@
 /**
  * THE network-error retry switch — one implementation, drawn in two places:
  * Settings › Sessions (`features/limits/NetRetrySettings.tsx`, the catalogued
- * row `net-retry`) and a STALLED backlog/Activity row (`NetStalled.tsx`), next
+ * row `net-retry`) and a STALLED Backlog item, next
  * to Retry now. Both flip the same host setting (`netretry.set`, host
  * `netretrycfg.ts`), never a setting of their own.
  *

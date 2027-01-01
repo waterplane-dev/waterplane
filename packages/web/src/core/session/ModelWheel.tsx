@@ -21,7 +21,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cacheLikelyCold, sessionCostOf, type BackendInfo, type ClientMessage, type Effort, type LaunchOpts, type SessionInfo } from "@waterplane/shared";
-import { effortChoices, liveEffortHere, modelChoices } from "../../backendCaps";
+import { effortChoices, freeTextNote, liveEffortHere, modelChoices } from "../../backendCaps";
 import { planPick, switchCostText, wheelCandidates, wheelLanded, wheelNow, wheelTop } from "../../modelWheel";
 import { ago } from "../../format";
 import { resumeIdOf } from "../../sessionFacts";
@@ -91,6 +91,9 @@ function WheelBody({ cur, backends, canSlash, submitInput, relaunch, liveAsk, on
   const cat = modelChoices(backends, cur.backend);
   const efforts = effortChoices(backends, cur.backend);
   const [sel, setSel] = useState<WheelPick | null>(null);
+  // Only a pick, like a tap on the chart: Apply lands it.
+  const typed = <TypedModel note={cat.freeText ? freeTextNote(backends, cur.backend) : null}
+    onPick={(model) => setSel((s) => ({ model, effort: s?.effort ?? null }))} />;
 
   useEffect(() => {
     // preventDefault: answered here, so `core/layout/escape.ts` adds no Back.
@@ -99,14 +102,11 @@ function WheelBody({ cur, backends, canSlash, submitInput, relaunch, liveAsk, on
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  if (wheelCandidates(cat).length === 0 && !cur.model) {
+  if (wheelCandidates(cat).length === 0 && !cur.model && !sel) {
     return (
       <div className="model-wheel-pop" role="dialog" aria-label="model wheel">
         <WheelHead onClose={onClose} withMode={withMode} />
-        <Hint>
-          This backend did not name its models, so there is nothing to put on a wheel. Switch model in the menu
-          takes a typed id.
-        </Hint>
+        {typed}
         {modes}
       </div>
     );
@@ -148,7 +148,7 @@ function WheelBody({ cur, backends, canSlash, submitInput, relaunch, liveAsk, on
     if (!plan || plan.kind === "none") return;
     track(`action:modelwheel.${plan.kind}`);
     if (plan.kind === "live") {
-      // submitInput, never a one-chunk "…\r" (`ModelSheet`'s reason: it lands
+      // submitInput, never a one-chunk "…\r" (it lands
       // as a paste). One per command, in order — the queue keeps that order.
       for (const c of plan.commands) submitInput(cur.id, cur.cwd, c, "command");
       sentSwitch.set(cur.id, { commands: plan.commands, model: plan.model, effort: plan.effort, at: Date.now() });
@@ -186,8 +186,34 @@ function WheelBody({ cur, backends, canSlash, submitInput, relaunch, liveAsk, on
             {plan.kind === "live" ? `Switch to ${pickName}` : `Relaunch on ${pickName}`}
           </button>
         )}
+        {typed}
         {modes}
       </WheelPicker>
+    </div>
+  );
+}
+
+/** A model the wheel does not draw, by its id. Never greyed while empty: the tap says what is missing. */
+function TypedModel({ note, onPick }: { note: string | null; onPick(model: string): void }): ReactNode {
+  const [text, setText] = useState("");
+  // Said here, not as a toast: a toast is drawn under this popover.
+  const [empty, setEmpty] = useState(false);
+  const use = () => {
+    const id = text.trim();
+    if (!id) { setEmpty(true); return; }
+    track("action:modelwheel.typed");
+    onPick(id);
+  };
+  return (
+    <div className="mw-typed">
+      {note && <Hint>{note}</Hint>}
+      <div className="mw-typed-row">
+        <input className="search mono" aria-label="another model, by its id" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          placeholder="another model id" value={text}
+          onChange={(e) => { setText(e.target.value); setEmpty(false); }} onKeyDown={(e) => { if (e.key === "Enter") use(); }} />
+        <Button onClick={use}>Pick</Button>
+      </div>
+      {empty && <Hint>Type a model id first.</Hint>}
     </div>
   );
 }

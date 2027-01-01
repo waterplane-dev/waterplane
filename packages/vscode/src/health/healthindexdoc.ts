@@ -10,7 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  DEFAULT_CONTEXT_LIMITS, healthIndexResponseOf, type HealthIndexResponse,
+  DEFAULT_CONTEXT_LIMITS, healthIndexResponseOf, linesOfBytes, type HealthIndexResponse,
 } from "@waterplane/shared";
 
 export { parseHealthRows } from "@waterplane/shared";
@@ -20,7 +20,7 @@ export const STALE_ENGINE_WORDS =
   "this series was measured by an older engine (size has no line-weighted mean), so it has no score until it is measured again under the bundled one";
 
 /** The index over a series' text — shared's `healthIndexResponseOf`, as the desktop app serves it, `commits` included. */
-export function healthIndexOf(text: string | null, now: number, warnChars: number = DEFAULT_CONTEXT_LIMITS.maxChars): HealthIndexResponse {
+export function healthIndexOf(text: string | Iterable<string> | null, now: number, warnChars: number = DEFAULT_CONTEXT_LIMITS.maxChars): HealthIndexResponse {
   return healthIndexResponseOf(text, {
     warnChars, now, lastRefresh: null,
     noSeries: "this folder has no repo-health series yet", staleEngine: STALE_ENGINE_WORDS,
@@ -29,8 +29,8 @@ export function healthIndexOf(text: string | null, now: number, warnChars: numbe
 
 /** `healthIndexOf` over a file; an unreadable file is a sentence, never an index. */
 export function healthIndexOfFile(file: string, now: number): HealthIndexResponse {
-  let text: string;
-  try { text = readFileSync(file, "utf8"); } catch (e) {
+  let text: Iterable<string>;
+  try { text = linesOfBytes(readFileSync(file)); } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return healthIndexOf(null, now);
     return { series: null, move: null, words: null, lastRefresh: null, reason: "the series file could not be read" };
   }

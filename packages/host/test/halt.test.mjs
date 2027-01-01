@@ -109,3 +109,33 @@ test("halted: a headless run never starts and reads as failed", async () => {
     assert.match(run.stderr, /halted/);
   } finally { h.setHalted(false); }
 });
+
+// R-sessions-047, R-sessions-077: the list shown before a halt and the kill share one selection.
+test("R-sessions-077: the preview lists exactly what the halt selects, and says nothing it could not read", async () => {
+  const { haltSelection, previewHalt } = await import("../dist/sessions/haltall.js");
+  const live = (backend, info) => ({ backend: { id: backend }, info });
+  const core = {
+    sessions: new Map([
+      ["a", live("claude", { title: "one · main", cwd: "/one", running: true, turnActive: true, turnStartedAt: 5 })],
+      ["sh", live("shell", { title: "one · shell", cwd: "/one", running: true })],
+    ]),
+    loadLive: (id) => (id === "d" ? { title: "two · main", cwd: "/two", launch: {} } : null),
+  };
+  assert.deepEqual(haltSelection(core, ["a", "d"]), { targets: ["a", "d"], shells: ["sh"] });
+  const reads = {
+    panes: async () => [{ paneId: "%1", sessionId: "a", panePid: 10 }, { paneId: "%2", sessionId: "d", panePid: 20 }],
+    procs: async () => [
+      { pid: 10, ppid: 2, command: "/usr/local/bin/claude" }, { pid: 11, ppid: 10, command: "node x" },
+      { pid: 12, ppid: 11, command: "node y" }, { pid: 30, ppid: 2, command: "stranger" },
+    ],
+    changed: async (cwd) => (cwd === "/one" ? 2 : undefined),
+  };
+  const got = await previewHalt(core, reads);
+  assert.deepEqual(got.sessions[0], { id: "a", title: "one · main", cwd: "/one", state: "working", since: 5, processes: 3, programs: ["node ×2"], uncommitted: 2 });
+  assert.deepEqual(got.sessions[1], { id: "d", title: "two · main", cwd: "/two", state: "detached" });
+  assert.deepEqual(got.shells, ["one · shell"]);
+  assert.equal(got.unread, undefined);
+  const blind = await previewHalt(core, { panes: async () => null, procs: async () => [], changed: () => new Promise(() => {}) });
+  assert.equal(blind.unread, true);
+  assert.deepEqual(blind.sessions, [{ id: "a", title: "one · main", cwd: "/one", state: "working", since: 5 }]);
+});

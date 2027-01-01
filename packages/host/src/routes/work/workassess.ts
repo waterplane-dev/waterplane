@@ -4,6 +4,7 @@
 import { findTarget } from "../../repos.js";
 import { statInTree } from "../../files.js";
 import { applyProposal, startAssessment } from "../../assess.js";
+import { ruleWidens } from "../../autopull.js";
 import type { Route, RouteSpec, RouteTable } from "../types.js";
 
 /**
@@ -58,11 +59,7 @@ const onAssessApply: RouteSpec<"assess.apply"> = {
   run: (a) => {
     const r = applyProposal(a.c.intents, a.c.assess, a.msg.runId, a.msg.choices ?? {});
     a.c.send(a.ws, { t: "toast", text: r.ok ? `applied · ${r.detail}` : `assess: ${r.detail}` });
-    // `filed` rides the receipt, and it is the only thing between a post this
-    // host REFUSED and a note the phone tombstones on the strength of `ok`. It
-    // is passed through exactly as the outcome gave it — absent stays absent,
-    // which is how an apply that could not say says so.
-    return { ok: r.ok, reason: r.reason, runId: a.msg.runId, filed: r.filed };
+    return { ok: r.ok, reason: r.reason, runId: a.msg.runId };
   },
 };
 
@@ -105,6 +102,7 @@ const onPullSave: Route<"pull.save"> = (a) => {
     // skipped, on the one verb that touches the disk.
     void a.c.containRepoDir(a.msg.repoDir).then(async (repoDir) => {
       if (!repoDir) { a.c.send(a.ws, { t: "toast", text: "that folder is outside the configured root" }); return; }
+      const had = a.c.autopull.config(repoDir);
       const saved = a.c.autopull.saveConfig(repoDir, a.msg.config);
       a.c.broadcast({ t: "pull.config", repoDir, config: saved });
       // A rule that just changed scope invalidates every session snapshot taken
@@ -120,8 +118,11 @@ const onPullSave: Route<"pull.save"> = (a) => {
       // failure this fixes; "nothing yet" is the other half of it, and a save
       // that says nothing at all is indistinguishable from a switch that does
       // nothing at all.
-      if (!saved.enabled) return;
-      const queued = await a.c.pullCatchUp(repoDir);
+      if (!ruleWidens(had, saved)) return;
+      // Only the apps switched on: only apps are looked for, never a file the older half of the rule once brought.
+      const appsOnly = !ruleWidens({ ...had, apps: true }, { ...saved, apps: true });
+      const queued = await a.c.pullCatchUp(repoDir, appsOnly);
+      if (appsOnly && !queued.length) return;
       a.c.send(a.ws, { t: "toast", text: queued.length === 1
         ? `fetching ${queued[0]?.name ?? ""} — it was already here`
         : queued.length

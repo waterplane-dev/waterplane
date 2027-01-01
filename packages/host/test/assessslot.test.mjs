@@ -17,7 +17,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyProposal, assessPrompt, buildAssessInput, startAssessment } from "../dist/assess.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AssessStore, applyProposal, assessPrompt, buildAssessInput, startAssessment } from "../dist/assess.js";
 import { splitIds } from "../dist/assess/hassapply.js";
 
 const CWD = "/repo/myapp";
@@ -68,7 +71,7 @@ function fakeIntents(rows, opts = {}) {
 
 /** A store holding one finished run over these rows. */
 function storeWith(runId, rows, proposal, scope = { kind: "slot", key: KEY }) {
-  const input = buildAssessInput(CWD, rows, [], AT - 60 * MIN, rows.map((r) => r.id), scope);
+  const input = buildAssessInput(CWD, rows, AT - 60 * MIN, rows.map((r) => r.id), scope);
   const run = { runId, repoDir: CWD, status: "done", input, proposal, scope };
   const applied = [];
   return {
@@ -118,6 +121,25 @@ test("a row posted since the phone looked never joins the run, and a shifted cut
   assert.equal(one.posted.length + ran.posted.length, 0);
 });
 
+test("a new check is accepted over one nobody decided; only a check that is still going refuses it", () => {
+  // The page of the items that start together asks before it replaces an undecided check (R-automation-081). Were the
+  // host to refuse then, that button would be a dead end: 19 items' check from 41 days ago stood in the way of every later one.
+  const root = mkdtempSync(join(tmpdir(), "assess-over-"));
+  try {
+    const store = new AssessStore(root, () => {});
+    store.set("old", { runId: "old", repoDir: CWD, status: "done", startedAt: AT - 41 * 24 * 60 * MIN, proposal: { ...empty, rows: [{ id: "x", verdict: "wanted", evidence: "" }] } });
+    const { ints, posted } = postsInto([timed("a", AT), timed("b", AT)]);
+    const r = startAssessment(ints, store, CWD, ["a", "b"], { kind: "slot", key: KEY });
+    assert.ok("runId" in r, JSON.stringify(r));
+    assert.deepEqual(posted[0].payload.ids, ["a", "b"]);
+    assert.equal(store.get("old").status, "done", "the old one is not applied and not thrown away");
+    // Once the new one is on file it is the repo's check: the old one stands in nobody's way.
+    store.set(r.runId, { runId: r.runId, repoDir: CWD, status: "running", startedAt: AT });
+    assert.equal(store.latestFor(CWD).runId, r.runId);
+    assert.match(startAssessment(ints, store, CWD, ["a", "b"], { kind: "slot", key: KEY }).error, /already running for this repo/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("a key that names no slot any more, or a slot of one, is refused in words with no run", () => {
   const posted = [];
   const mk = (rows) => { const i = fakeIntents(rows); i.post = (d) => { posted.push(d); return { ok: true, intent: d }; }; return i; };
@@ -132,12 +154,12 @@ test("a key that names no slot any more, or a slot of one, is refused in words w
 
 test("the slot prompt says when they fire and asks for order, splits and conflicts; a repo-wide one does not", () => {
   const rows = [timed("a", AT), timed("b", AT)];
-  const slot = assessPrompt(buildAssessInput(CWD, rows, [], AT, ["a", "b"], { kind: "slot", key: KEY }));
+  const slot = assessPrompt(buildAssessInput(CWD, rows, AT, ["a", "b"], { kind: "slot", key: KEY }));
   assert.match(slot, /SLOT CHECK: every open item above fires TOGETHER, at 2026-10-16 18:00 UTC/);
   assert.match(slot, /WITHIN this slot/);
   assert.match(slot, /"conflicts":\[\{"cid"/);
   assert.match(slot, /"splits":\[\{"sid"/);
-  const wide = assessPrompt(buildAssessInput(CWD, rows, [], AT));
+  const wide = assessPrompt(buildAssessInput(CWD, rows, AT));
   assert.doesNotMatch(wide, /SLOT CHECK|"conflicts"|"splits"/);
   assert.match(wide, /"new":\[.*\]\}$/m, "the repo-wide JSON shape still closes on the new line");
 });

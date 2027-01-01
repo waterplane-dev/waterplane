@@ -125,7 +125,7 @@ test("P1: App.tsx exports exactly App", () => {
 const ORDER = [
   "useConnection", "useAuthGate", "usePref", "usePref", "usePref", "useSessionVerbs", "useRoute",
   "useTermFeed", "useComposeDraft", "usePref", "usePref", "useSchedules", "usePullRecords",
-  "useActivityFiled", "useActivityConfirmedDone", "useGitRoute", "useBacklog", "useRepoColors", "useDateFmt",
+  "useGitRoute", "useBacklog", "useRepoColors", "useDateFmt",
   "useEffect:installSettingsSync[]", "useUsedOrderSnapshot", "useUsage", "useBilling", "useQueue", "useLaunch", "useSend",
   "useCompose", "useSessionChrome", "useTransportIndex", "useEffect:setDocTitle[focusRepo,repos]", "useViewport",
   "useEffect:setInterval[]", "useEffect:track[overlay]", "useEffect:on[]", "useEffect:refreshRepos[status]",
@@ -134,7 +134,7 @@ const ORDER = [
   "useEffect:noteSessionTabs[sessions,activeId,repos,backends]", "useEffect:idOfevery-render", "useAgentCountBridge",
   "useEffect:send[overlay,active,status]", "useEffect:setRepoNamer[]", "useEffect:viewerHandles[]",
   "useEffect:leaveTyped[sessions]", "useEffect:onShellOpenSession[]",
-  "useEffect:setShellWant[sessions,shellWant]", "useEffect:noteStuckSends[stuckSends]",
+  "useEffect:setShellWant[sessions,shellWant]", "useStore", "useStore", "useEffect:noteStuckSendsevery-render",
   "useEffect:setReloadGuard[]", "useEffect:bootFeatures[]",
 ];
 

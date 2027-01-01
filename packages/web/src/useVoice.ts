@@ -288,7 +288,7 @@ export interface VoiceBox {
   write: (next: string) => void;
   key?: () => string;
   /** This box is the same box after a remount or a reload (one per screen,
-   *  e.g. `"simple"`). Its recordings carry it, and words whose own mic has
+   *  e.g. `"podcast-note"`). Its recordings carry it, and words whose own mic has
    *  gone land here instead of being rescued (`adoptDictations`). Leave it off
    *  wherever which box is meant can change — a session, a chain turn. */
   home?: string;

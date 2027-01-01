@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_ARTIFACT_POLICY, artifactName, artifactPolicyText, cleanArtifactPolicy, familyKey,
-  foldDuplicates, hasVersionToken, inOutbox, pruneVictims,
+  foldDuplicates, hasVersionToken, inOutbox, pruneVictims, togetherKey,
 } from "../dist/artifacts.js";
 
 const when = new Date(2026, 8, 22, 10, 42);
@@ -101,6 +101,22 @@ test("a prune only ever touches older builds of what was just produced", () => {
   const victims = pruneVictims(files, [".claude/outbox/picture-app-debug-1.1.0+344.apk"], 3);
   assert.deepEqual(victims.map((v) => v.relPath), [".claude/outbox/picture-app-debug-1.1.0+341.apk"],
     "the newest three of THAT family survive; a sibling release, a screenshot and a report are not this run's business");
+});
+
+test("a -dirty build is the same artifact as a clean one; the word alone is not folded (R-storage-016)", () => {
+  assert.equal(familyKey("o/app-release-1.1.0+474-4a4bcb18-dirty.apk"), familyKey("o/app-release-1.1.0+468-be583099.apk"));
+  assert.notEqual(familyKey("o/dirty-words-1.0.apk"), familyKey("o/words-1.0.apk"));
+});
+
+test("together: one-off labels and variants are pruned as one app, per file type; other files never (R-storage-016)", () => {
+  const o = ".claude/outbox/";
+  const names = ["picture-app-release-1.1.0+475-23e33b90-dirty.apk", "picture-app-release-1.1.0+474-4a4bcb18.apk", "picture-app-debug-1.1.0+433.apk", "picture-app-1.1.0+332-tags.apk", "picture-app-320.apk",
+    "picture-app-symbols-1.1.0+464.zip", "picture-app-notes.apk", "picture-apple-1.0.apk", "other-app-1.0.apk", "similar-shots-456.png"];
+  const files = names.map((n, i) => ({ relPath: o + n, mtime: 1000 - i }));
+  const gone = pruneVictims(files, [o + names[0]], 2, [o + names[0]], togetherKey("picture-app")).map((v) => v.relPath.slice(o.length));
+  assert.deepEqual(gone, names.slice(2, 5));
+  assert.deepEqual(cleanArtifactPolicy({ keep: 2, together: true }), { collect: true, prune: true, keep: 2, together: true });
+  assert.equal("together" in cleanArtifactPolicy({ together: "yes" }), false, "only a plain true widens what is deleted");
 });
 
 test("a run's own output is never a victim of its own prune", () => {

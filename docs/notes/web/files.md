@@ -312,6 +312,10 @@ from a distance and call for opposite reactions.
 (`installIntroText` answers null) — a phone reading the app over the tunnel has no installer to
 offer, and a capability it cannot have is not worth a sentence.
 
+> **Replaced on 2026-12-28** by one list and one page per app:
+> [android-apps-architecture.md](../android-apps-architecture.md#0-the-screen-today-one-list-one-page-per-app-2026-12-28).
+> The paragraph below is kept for its reasoning; `appRows`, `appStateText` and the row toggle in Downloads are gone.
+
 **`AppsSheet.tsx` is the list, and it is its own screen.** The switch first shipped only on a
 downloaded row in Downloads, which is two failures at once. A setting reachable only from the
 transfer that happened to bring the file cannot be **surveyed** — the count was already on the

@@ -12,7 +12,7 @@ import type { SheetId } from "../../sdk";
 import {
   APK_0_1_8, apkNeedWords, apkOk, cmpVersion, shellApkUrl, shellApkWhere, shellApkWords, versionParts, type ApkOnPhone,
 } from "../../apkGate.ts";
-import { SHEET } from "../../sheetNames.ts";
+import { SHEET, TITLE } from "../../sheetNames.ts";
 import { plural } from "../../format.ts";
 
 /** Where a row's verb goes. Every door opens a screen; none changes anything. */
@@ -227,26 +227,26 @@ export const RELEASES: readonly Release[] = [
         },
       },
       {
-        id: "automation", icon: "automation", title: `${SHEET.automation}`,
-        line: "Clocks above, and a foot for what runs on its own without one.",
-        door: { kind: "sheet", id: "schedule" }, verb: `open ${SHEET.automation}`,
+        id: "automation", icon: "automation", title: TITLE.waiting,
+        line: "Everything that waits, runs or ran is one list, in six groups.",
+        door: { kind: "sheet", id: "waiting" }, verb: "open the backlog",
         state: (f) => {
           if (!f.clocks?.length) return null;
           const next = f.clocks.filter((c) => c.enabled && c.nextAt !== null).map((c) => c.nextAt!).sort((a, b) => a - b)[0];
-          return next === undefined ? { text: "nothing armed" } : { text: `next one fires in ${inShort(next - f.now)}` };
+          return next === undefined ? { text: "nothing starts by itself" } : { text: `next one starts in ${inShort(next - f.now)}` };
         },
       },
       {
-        id: "build-clock", icon: "buildclock", title: "Builds on a clock",
-        line: "“run on a clock” sits in a build entry's editor; the entry then shows its clock.",
-        door: { kind: "sheet", id: "schedule" }, verb: `open ${SHEET.automation}`,
+        id: "build-clock", icon: "buildclock", title: "Builds by themselves",
+        line: "“run at a set time” sits in a build entry's editor; the entry then shows its time.",
+        door: { kind: "sheet", id: "waiting" }, verb: "open the backlog",
         state: (f) => {
           if (!f.clocks?.length) return null;
           const ids = f.clocks.filter((c) => c.isBuild).map((c) => c.id);
           if (!ids.length) return { text: "none yet" };
           return {
-            text: `${plural(ids.length, "build")} on a clock`,
-            door: { kind: "automationCut", ids, label: "builds on a clock" },
+            text: `${plural(ids.length, "build")} at a set time`,
+            door: { kind: "automationCut", ids, label: "Builds at a set time" },
             verb: ids.length === 1 ? "see it" : `see those ${ids.length}`,
           };
         },

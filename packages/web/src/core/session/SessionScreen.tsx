@@ -19,12 +19,11 @@ import { useRef, type ReactNode } from "react";
 import { useWholeBars } from "./useWholeBars";
 import { useSideColumn } from "../layout/useSideColumn.ts";
 import { SideColGrip } from "../layout/SideColGrip.tsx";
-import type { BackendInfo, BacklogItem, Intent, RepoTarget, SessionInfo, UpdateInfo } from "@waterplane/shared";
+import type { BackendInfo, Intent, RepoTarget, SessionInfo, UpdateInfo } from "@waterplane/shared";
 import { repoShown } from "@waterplane/shared";
 import type { Overlay } from "../../routing";
 import { NetActivity } from "../../NetActivity";
 import type { Connection } from "../conn/useConnection";
-import type { TermFeed } from "../term/useTermFeed";
 import type { QueueApi } from "../queue/useQueue";
 import type { ComposeApi } from "../compose/useCompose";
 import type { SessionVerbs } from "../sessions/useSessionVerbs";
@@ -52,7 +51,7 @@ export interface SessionScreenProps {
   /** True while the screen is a session that has not been created yet. */
   pending: boolean;
   conn: TermAreaProps["conn"] & Pick<Connection, "liveSend" | "liveAsk" | "reconnectAsk" | "setReconnectAsk">;
-  term: TermAreaProps["term"] & Pick<TermFeed, "refreshTerminal">;
+  term: TermAreaProps["term"];
   q: TermAreaProps["q"] & QueueBarsProps["q"] & Pick<QueueApi, "outboxRef" | "holdWall" | "isPendingId" | "sendQueuedNow"
     | "editQueued" | "toggleHoldQueued" | "handToDesktop" | "removeQueued" | "uploads">;
   compose: ComposeApi;
@@ -67,7 +66,6 @@ export interface SessionScreenProps {
   /** What is in this repo's inbox/outbox, read while the reader is up (`useTransportIndex`, App's). */
   transportKnown: readonly string[] | undefined;
   /** The backlog as the launcher cuts it (hidden repos, focus) — the compose badge counts this repo's share. */
-  visibleBacklogItems: BacklogItem[];
   /** The intent store — the next-prompt strip asks which pinned row the budget holds. */
   intents: readonly Intent[];
   /** Star and close — the verbs the launcher takes as the same one prop. */
@@ -83,7 +81,7 @@ export interface SessionScreenProps {
 export function SessionScreen(p: SessionScreenProps): ReactNode {
   const {
     active, pending, conn, term, q, compose, launch, chrome, backends, sessions, update, readerShown, activeRepo,
-    transportKnown, visibleBacklogItems, repoForCwd, sessionRepoName, setActiveId, setOverlay, runToolbar,
+    transportKnown, repoForCwd, sessionRepoName, setActiveId, setOverlay, runToolbar,
   } = p;
   const { pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, closeSession } = p.verbs;
   const { status, liveSend, liveAsk, reconnectAsk, setReconnectAsk } = conn;
@@ -131,7 +129,7 @@ export function SessionScreen(p: SessionScreenProps): ReactNode {
         backends={backends} sessionCan={launch.sessionCan} sessionRepoName={sessionRepoName} repoForCwd={repoForCwd}
         setActiveId={setActiveId} setOverlay={setOverlay} removeQueued={removeQueued} closeSession={closeSession}
         chrome={chrome} hdrShown={isLaterId(active.id) ? [] : hdrSplit.shown} headerCmds={headerCmds} runHeaderCmd={compose.runHeaderCmd}
-        refreshTerminal={term.refreshTerminal} toolbar={toolbar} />
+        toolbar={toolbar} readerShown={readerShown} />
       <ReturnChip activeId={active.id} />
       <InsecureBanner httpsUrl={conn.info.httpsUrl} />
       <CertExpiryBanner tlsName={conn.info.tlsName} tlsNameUntil={conn.info.tlsNameUntil} />
@@ -149,7 +147,7 @@ export function SessionScreen(p: SessionScreenProps): ReactNode {
 
       <NextPromptStrip active={active} outbox={outbox} outboxRef={outboxRef} online={status === "open"} holdWall={holdWall}
         isPendingId={isPendingId} sendQueuedNow={sendQueuedNow} editQueued={editQueued} removeQueued={removeQueued} toggleHoldQueued={toggleHoldQueued} handToDesktop={handToDesktop}
-        liveSend={liveSend} setOverlay={setOverlay} intents={p.intents} />
+        liveSend={liveSend} intents={p.intents} />
 
       <QueueBars q={q} status={status} reconnectAsk={reconnectAsk} setReconnectAsk={setReconnectAsk}
           autoSend={autoSend} confirmQueue={confirmQueue} pullRecords={pullRecords} setOverlay={setOverlay}
@@ -158,7 +156,7 @@ export function SessionScreen(p: SessionScreenProps): ReactNode {
       <ComposeBar api={compose} active={active} sessions={sessions} outbox={outbox} online={status === "open"}
         repoForCwd={repoForCwd} uploads={{ uploading, parking, upProg, uploadPending, uploadRowLinger, cancelUploads }}
         activeRepoId={activeRepoId} pickImageFor={pickImageFor} pickFileFor={pickFileFor}
-        visibleBacklogItems={visibleBacklogItems} setOverlay={setOverlay} />
+        setOverlay={setOverlay} />
 
       {sideCol.shown && <SideColGrip width={sideCol.width} />}
       <NetActivity />

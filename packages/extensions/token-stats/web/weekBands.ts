@@ -11,6 +11,7 @@ import {
   type PtsRefusal, ptsRefusalText, SESSION_BUDGET_PCT_CAVEAT, type UsageInfo, usageChip, type WeekBucket, type WeekCut,
   undatedText, undatedWhy, windowStartHour,
 } from "@waterplane/shared";
+import { sessionsText } from "./hourSteps.ts";
 import { leadClause } from "./usageCut.ts";
 
 /**
@@ -99,9 +100,9 @@ export function legendEntries(ranked: readonly { repo: string; label: string }[]
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const hh = (t: number) => `${String(new Date(t).getHours()).padStart(2, "0")}:00`;
 
-/** `Tue 14:00–15:00` — the hour a bucket stands for, from its top. */
-export function hourWords(t: number): string {
-  return `${DAYS[new Date(t).getDay()]} ${hh(t)}–${hh(t + HOUR_MS)}`;
+/** `Tue 14:00–15:00` — the hour a column stands for, or the hours of a wider one (`end`). */
+export function hourWords(t: number, end: number = t + HOUR_MS): string {
+  return `${DAYS[new Date(t).getDay()]} ${hh(t)}–${hh(end)}`;
 }
 
 /**
@@ -109,14 +110,15 @@ export function hourWords(t: number): string {
  * `Tue 14:00–15:00 · $31 · tiptoi $20, garmin $9, 2 others · 7 sessions`. The total is never
  * printed without its split, so the repo clause is always there when the host sent one.
  */
-export function hourText(b: WeekBucket): string {
+export function hourText(b: WeekBucket & { end?: number; restMin?: number }): string {
   const repos = b.byRepo.filter((r) => r.cost?.total > 0).slice().sort((x, y) => y.cost.total - x.cost.total);
-  const named = repos.slice(0, 2).map((r) => `${r.label} ${fmtUsd(r.cost.total)}`);
+  // Two and "n others"; a single one left over is named, which is as short as counting it.
+  const named = repos.slice(0, repos.length === 3 ? 3 : 2).map((r) => `${r.label} ${fmtUsd(r.cost.total)}`);
   const rest = repos.length - named.length;
-  const split = named.length ? ` · ${named.join(", ")}${rest > 0 ? `, ${rest} ${rest === 1 ? "other" : "others"}` : ""}` : "";
+  const split = named.length ? ` · ${named.join(", ")}${rest > 0 ? `, ${rest} others` : ""}` : "";
   // The folded ones ran in this hour too: the column's count is every session, listed or not.
-  const n = b.convoIds.length + (b.restConvos > 0 ? b.restConvos : 0);
-  return `${hourWords(b.t)} · ${fmtUsd(b.usd)}${split} · ${n} ${n === 1 ? "session" : "sessions"}`;
+  const more = b.restConvos > 0 ? b.restConvos : 0;
+  return `${hourWords(b.t, b.end)} · ${fmtUsd(b.usd)}${split} · ${sessionsText({ ...b, restConvos: more, restMin: b.restMin ?? more })}`;
 }
 
 // ── the spans the two reads ask for ──────────────────────────────────────
@@ -191,7 +193,7 @@ export function foldStateText(
   if (res.state === "error") {
     if (/^404\b/.test(res.error ?? "")) {
       return what === "window"
-        ? "This desktop’s host predates the per-window repo split; tap All time for the all-time one."
+        ? "This desktop’s host predates the per-window repo split; pick All time for the all-time one."
         : "This desktop’s host predates the week view — it answers once the host is updated.";
     }
     return `The desktop could not fold ${what === "window" ? "this window’s" : "the week’s"} conversations${res.error ? ` (${res.error})` : ""}.`;

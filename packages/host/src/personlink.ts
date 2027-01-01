@@ -137,13 +137,3 @@ export function personOn(ws: WebSocket): AuthorRef | undefined {
   if (!l.proven) void fromPersonsDevice(l.facts, l.probes).then((yes) => { if (yes) { l.proven = true; ref.by = "person"; } }, () => {});
   return ref;
 }
-
-/** Is this socket the person's own device, now? Awaits the look `personOn` starts without waiting for; a yes is remembered like there. */
-export async function personProof(ws: WebSocket): Promise<boolean> {
-  const l = links.get(ws);
-  if (!l?.facts.device) return false;
-  if (l.proven) return true;
-  const yes = await fromPersonsDevice(l.facts, l.probes).catch(() => false);
-  if (yes) l.proven = true;
-  return yes;
-}

@@ -221,20 +221,7 @@ export type HostCoreMsg =
   //  `launchId` rather than replacing it: a parked create IS an intent now, and
   //  the two identifiers are the same string, so a client pinned to the old
   //  bundle keeps binding its queued prompts exactly as it did.
-  //  `filed` is `assess.apply`'s alone: the ids of the PAD NOTES whose backlog
-  //  row actually landed (`AssessNew.fromNote`). It exists because clearing a
-  //  note is the one pad delete this app makes on a REMOTE receipt rather than
-  //  on a durable local copy, so it is the one that can lose words: `intents.post`
-  //  can refuse a row (`PENDING_MAX`, an unrunnable draft) while the apply as a
-  //  whole still answers `ok`, and a phone that cleared every ticked offer on
-  //  that `ok` tombstoned notes with no row anywhere to show for them.
-  //
-  //  **ABSENT MEANS THIS HOST CANNOT TELL YOU, SO ASSUME NOTHING WAS FILED** —
-  //  an older daemon, or any op that is not an assess apply. An EMPTY ARRAY is
-  //  the opposite and much stronger claim: this host filed nothing. A client
-  //  clears exactly `ticked ∩ filed` and, with the field absent, clears nothing
-  //  and says the notes were left on the pad.
-  | { t: "op.ack"; ackId: string; ok: boolean; reason?: string; sessionId?: string; runId?: string; launchId?: string; intentId?: string; filed?: string[] }
+  | { t: "op.ack"; ackId: string; ok: boolean; reason?: string; sessionId?: string; runId?: string; launchId?: string; intentId?: string }
   /** Every launch this host is holding or has settled (newest first). Sent on
    *  request and broadcast on every transition, so a phone that was asleep
    *  while the gate opened still learns what happened. */

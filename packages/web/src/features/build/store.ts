@@ -88,6 +88,12 @@ export function useBuildNames(): (cwd: string, id: string) => string {
   return useCallback((cwd: string, id: string) => buildNameIn(lists, cwd, id), [lists]);
 }
 
+/** A repo's build buttons as last listed, subscribed; null: never listed on this phone. */
+export function useBuildLists(): (cwd: string) => readonly BuildConfig[] | null {
+  const { lists } = useStore(builds.cfgs);
+  return useCallback((cwd: string) => lists.get(cwd) ?? null, [lists]);
+}
+
 /** `buildBusyIn`, subscribed to the runs — the launcher's hammer spinner. */
 export function useBuildBusy(repo: Pick<RepoTarget, "worktreePath" | "buildRunning">): { name: string } | null {
   return buildBusyIn(useStore(builds.runs), repo);

@@ -167,7 +167,7 @@ export function lockRowNote(path: LockPath | null): string {
 }
 
 export const lockRowMore = (): string =>
-  `Only this phone. The desktop, its password and the paired-device tokens are untouched; queued sends and notifications keep working behind the lock. ${lockNouns().change} on the phone resets the lock — it says so, and this switch turns it back on.`;
+  `Only this phone. The desktop, its password and the paired-device tokens are untouched; sending and notifications keep working behind the lock. ${lockNouns().change} on the phone resets the lock — it says so, and this switch turns it back on.`;
 
 /**
  * Why the switch cannot be turned on, as a sentence, or null when it can. Only

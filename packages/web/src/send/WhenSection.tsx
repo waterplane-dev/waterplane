@@ -11,7 +11,7 @@ import { RuleEditor } from "./RuleEditor";
 
 export function WhenSection({ m }: { m: SendSheetModel }) {
   const {
-    retime, atMemo, rule, preview, chainRows, waitsForFiles, anchor, target, when, setWhen, open, setOpen, setAnchor, setAfter, leaveAt,
+    seed, retime, atMemo, rule, preview, chainRows, waitsForFiles, anchor, target, when, setWhen, open, setOpen, setAnchor, setAfter, leaveAt,
   } = m;
   return (
     <>
@@ -28,11 +28,13 @@ export function WhenSection({ m }: { m: SendSheetModel }) {
               pick an ANCHOR, a clock time or a usage reset. Splitting them
               onto two rows says that out loud rather than presenting four
               peers where two of them do not belong to the same question. */}
-          <RadioRows<"now" | "idle"> label="When to run it"
-            value={when.kind === "now" || when.kind === "idle" ? when.kind : null}
+          <RadioRows<"now" | "idle" | "held"> label="When to run it"
+            value={when.kind === "now" || when.kind === "idle" || when.kind === "held" ? when.kind : null}
             options={[
               { key: "now", label: retime ? RETIME_NOW_SEG : "now" },
               { key: "idle", label: "when it's free", title: "hold it until the target can take it — turn ended, no question open, no usage-limit block" },
+              // A new send has this as "Add to backlog"; only an item that already waits can be put on hold here.
+              ...(seed.edit && (seed.edit.kind === "item" || seed.when?.kind === "held") ? [{ key: "held" as const, label: whenWords({ kind: "held" }, null) }] : []),
             ]}
             onChange={(k) => leaveAt({ kind: k })} />
           {/* A re-time with no clock MOVES the rows: off the clock list, onto
@@ -81,7 +83,7 @@ export function WhenSection({ m }: { m: SendSheetModel }) {
                 {chainRows.map((c) => (
                   <button key={c.id} className={`row${when.id === c.id ? " sched-on" : ""}`}
                     onClick={() => setWhen({ ...when, id: c.id, title: intentTitle(c) })}>
-                    {/* Titled by `intentTitle`, which is the Activity sheet's
+                    {/* Titled by `intentTitle`, which is the Backlog's
                         own rule — so the row you pick here is the row you
                         recognise there, and the name snapshotted onto the
                         trigger is the name that screen will keep using. */}
@@ -130,20 +132,20 @@ export function WhenSection({ m }: { m: SendSheetModel }) {
                   the chip does was invisible to everyone who could tap it. */}
               <Hint>
                 {when.waitUntilFree
-                  ? "Still due at the time above — but held, once due, until this repo's own session is free and nothing else on the desktop is starting or running."
-                  : "Fires at the time above whatever else is running. Tick it to hold instead — the fix for a dozen repos anchored to the same reset all going off in one burst."}
+                  ? "Still due at the time above — but it waits, once due, until this repo's own session is free and nothing else on the desktop is starting or running."
+                  : "Starts at the time above whatever else is running. Tick it to wait instead — the fix for a dozen repos tied to the same reset all starting in one burst."}
               </Hint>
             </>
           )}
 
-          {when.kind === "at" && rule && anchor && <RuleEditor m={m} />}
+          {when.kind === "at" && rule && anchor && <RuleEditor m={{ ...m, named: seed.edit?.kind === "item" }} />}
         </div>
       )}
 
       {/* The fifth WHEN, which nobody chooses: a prompt naming an upload is
           held by the HOST until the bytes land (`launch.ts`), for hours, with
           this phone closed. Said here because it changes what "now" means. */}
-      {!retime && waitsForFiles > 0 && when.kind !== "at" && (
+      {!retime && waitsForFiles > 0 && when.kind !== "at" && when.kind !== "held" && (
         <Hint>
           <Files size={12} /> It names {waitsForFiles} file{waitsForFiles > 1 ? "s" : ""} in the inbox — the desktop holds the
           send until {waitsForFiles > 1 ? "they have" : "it has"} arrived, even with this app closed.

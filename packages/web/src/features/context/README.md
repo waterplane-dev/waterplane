@@ -1,7 +1,7 @@
 # context
 
-The context window as a SHAPE, for one session: the `context` sheet. `ContextSheet.tsx` (and
-`ContextGraph.tsx`/`contextPlot.ts`) is the screen itself and is unchanged — its rules (one y
+The context window as a SHAPE, for one session: the `context` sheet. `ContextSheet.tsx` is
+the screen; its charts are `SessionCharts.tsx`, which VS Code's session view draws too. Their rules (one y
 axis, a total never without its split, two doors on the cost panel with `/compact` leading) are in
 the `web-numbers` skill. This folder is WHICH session it is about and its two doors.
 

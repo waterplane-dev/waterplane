@@ -103,7 +103,7 @@ test("the note: starting while pending (or acked) with no run open; refused give
   const n = fireNote({ kind: "dropped", reason: "queue full" }, false);
   assert.match(n, /^The build was not sent — queue full/);
   assert.doesNotMatch(n, /\b(started|running|ran)\b/i);
-  assert.match(fireNote({ kind: "dropped" }, false), /not sent — its queue row is gone/);
+  assert.match(fireNote({ kind: "dropped" }, false), /not sent — it is no longer on this phone/);
 });
 test("the build sheet reads its fire's fate from the queue core, not a row-seen ref of its own", () => {
   const src = readFileSync(new URL("./BuildSheet.tsx", import.meta.url), "utf8");

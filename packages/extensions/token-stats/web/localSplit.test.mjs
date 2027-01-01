@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tokenTotal } from "@waterplane/shared";
-import { splitLocal, splitNoteText, allNoteText, subTotals, subCost, UNSPLIT } from "./localSplit.ts";
+import { splitLocal, splitNoteMore, splitNoteText, allNoteText, subTotals, subCost, UNSPLIT } from "./localSplit.ts";
 
 const T = (n, o = {}) => ({ input: n, output: n, cacheRead: n * 10, cacheWrite: n, cacheWrite1h: 0, turns: n, ...o });
 const C = (usd) => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: usd });
@@ -71,11 +71,12 @@ test("readings the store does not cross with the model are NAMED, not silently m
   assert.deepEqual(s.unsplit, [...UNSPLIT]);
   assert.equal(s.doc.hourOfDay, d.hourOfDay, "the clock face is passed through uncut");
   assert.equal(s.doc.subagents, d.subagents);
-  const note = splitNoteText(s, String, "Claude Code (local model)");
-  assert.match(note, /^1 of 2 models shown/);
+  assert.match(splitNoteText(s, String), /^1 of 2 models shown\. The other one is not Anthropic’s: \d+ tokens\.$/);
+  const note = splitNoteMore(s, "Claude Code (local model)").join(" ");
+  assert.match(note, /qwen3-coder/);
   assert.match(note, /on the Claude Code \(local model\) tab/);
   assert.match(note, /time-of-day clock/);
-  assert.match(splitNoteText(s, String, null), /no tab for them/);
+  assert.match(splitNoteMore(s, null).join(" "), /no tab for them/);
   assert.match(allNoteText(s, String), /^All 2 models shown, including one not Anthropic’s/);
 });
 

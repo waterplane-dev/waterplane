@@ -39,7 +39,7 @@ Where it already holds, as patterns to copy:
 
 | aid | when it changes | what it says | way back |
 |---|---|---|---|
-| header `?` (`HintToggle`, `HintLayer.tsx`) | first exit from explain mode | one-time ask: *keep it / remove it* | Settings › Writing & reading, toast names it |
+| start page `?` (`HintToggle`, `HintLayer.tsx`) | first exit from explain mode | one-time ask: *keep it / remove it* | Settings › Writing & reading, toast names it |
 | first-use hint card (`confirm: true` entries in `shared/hints.ts`, run by `web/hints.ts`) | after it explained once | card foot: *"Explained once. The next tap on this button just does it."* | long press; explain mode |
 | reader → terminal hold (`core/session/TermArea.tsx`, `SessionInfo.cliSetup`) | claude not signed in, CLI in its first-launch setup | toast from `cliSetupHold()`, then `cliSetupDone()` (`backendCaps.ts`, worded per backend) when it lets go | automatic: the first hook clears it |
 | first-run card (`features/onboard`) | first session; *not now* | *not now*'s `title` says "until the app reloads" | reload |
@@ -52,7 +52,7 @@ Where it already holds, as patterns to copy:
 - **`HintChip`**: a `?` for a TERM (a percentile, a rate). Text in the shared
   catalog (`shared/hints.ts`), checked by `packages/shared/test/hints.test.mjs`. No catalog entry = no chip.
 - **`Explain`**: a `?` for a sentence about THIS screen's state. Closed by default.
-- **Explain mode** (header `?`): the relearn route once everything was dismissed.
+- **Explain mode** (start page `?`, a session's ☰ › Help): the relearn route once everything was dismissed.
 - **A refusal is never a hint.** A verb that cannot run says why in text, always
   (`Unavailable.tsx`).
 - **The kit props carry these rules** (`kit/Button.tsx`, `Hint.tsx`): `variant="primary"` is the

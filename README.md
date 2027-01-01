@@ -12,9 +12,9 @@ workbench around it: diffs, commits, builds, screenshots, a queue, and what ever
 [How it compares](#how-it-compares) · [Security](SECURITY.md) · [Open source (MIT)](LICENSE) ·
 macOS, Linux, Windows via WSL2 · Android app or web app · iPhone app on its way to the App Store
 
-<a href="https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4"><img src="docs/media/first-look.gif" width="270" alt="A session starts from the phone; Claude Code on the desktop builds the app and screenshots it in the iOS simulator and the Android emulator; the two screenshots are combined, the clipped Android button circled and sent back; Claude fixes it, re-checks both, and the debug APK arrives as a download for the real phone"></a>
+<a href="https://waterplane-dev.github.io/media/first-look-32e6faf396.mp4"><img src="docs/media/first-look.gif" width="270" alt="A session starts from the phone; Claude Code on the desktop builds the app and screenshots it in the iOS simulator and the Android emulator; the two screenshots are combined, the clipped Android button circled and sent back; Claude fixes it, re-checks both, and the debug APK arrives as a download for the real phone"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/first-look-034ce11f4b.mp4), with pause and seek.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/first-look-32e6faf396.mp4), with pause and seek.*
 
 **Like the idea?** Do me a favour and
 [star waterplane on GitHub](https://github.com/waterplane-dev/waterplane). It helps other people
@@ -83,9 +83,9 @@ elsewhere: the Mac Studio builds and runs the simulators while the notebook only
 The window gets a sidebar of repos, the session in the middle and a panel beside it, and it is
 the same sessions, queue and costs, so what you left on the laptop is waiting on the phone.
 
-<a href="https://waterplane-dev.github.io/media/desktop-00189024b7.mp4"><img src="docs/media/desktop.gif" width="720" alt="The same app in a laptop's browser: repos in a sidebar, todo-garden's session started in the main pane, the prompt sent with Cmd+Return, Claude Code builds and checks the iOS simulator and the Android emulator, and the gallery opens as a panel beside the session with both screenshots"></a>
+<a href="https://waterplane-dev.github.io/media/desktop-74f50e2053.mp4"><img src="docs/media/desktop.gif" width="720" alt="The same app in a laptop's browser: repos in a sidebar, todo-garden's session started in the main pane, the prompt sent with Cmd+Return, Claude Code builds and checks the iOS simulator and the Android emulator, and the gallery opens as a panel beside the session with both screenshots"></a>
 
-*A short loop. [The whole film as a video](https://waterplane-dev.github.io/media/desktop-00189024b7.mp4).*
+*A short loop. [The whole film as a video](https://waterplane-dev.github.io/media/desktop-74f50e2053.mp4).*
 
 Desktops can also work for each other. Pair two of them and an agent on one can hand a job to the
 other (run the Windows build, the tests on the bigger machine): the branch travels through your
@@ -219,9 +219,9 @@ npm run build
 npm start
 ```
 
-<a href="https://waterplane-dev.github.io/media/setup-fd87f95c30.mp4"><img src="docs/media/setup.gif" width="270" alt="The desktop builds and starts the host; on the phone the app lists the repo, + now starts claude in it, and its trust question is answered with a tap"></a>
+<a href="https://waterplane-dev.github.io/media/setup-8e5b31018c.mp4"><img src="docs/media/setup.gif" width="270" alt="The desktop builds and starts the host; on the phone the app opens on its start page, Cockpit lists the repo, New session starts claude in it, and its trust question is answered with a tap"></a>
 
-*From `npm run build` on the desktop to claude running in your repo on the phone. [The whole setup as a video](https://waterplane-dev.github.io/media/setup-fd87f95c30.mp4), with pause and seek.*
+*From `npm run build` on the desktop to claude running in your repo on the phone. [The whole setup as a video](https://waterplane-dev.github.io/media/setup-8e5b31018c.mp4), with pause and seek.*
 
 `npm run doctor` (or `waterplane doctor`) is the first thing to re-run when something misbehaves:
 it names what is wrong and what to type. The host lists the git repos under `~/dev` (or
@@ -248,9 +248,9 @@ Got it running? A [star](https://github.com/waterplane-dev/waterplane) tells me 
 <!-- site:listen -->
 ### Have the answer read to you
 
-<a href="https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4"><img src="docs/media/read-aloud.gif" width="270" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></a>
+<a href="https://waterplane-dev.github.io/media/read-aloud-5ed35d295e.mp4"><img src="docs/media/read-aloud.gif" width="270" alt="A long answer is read out: the player says the main point in short, then the question Claude asks, and then a sentence as it is written"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-f28c340896.mp4), without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/read-aloud-sound-69364abce9.mp4).*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/read-aloud-5ed35d295e.mp4), without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/read-aloud-sound-69364abce9.mp4).*
 
 Tap the headphones on an answer and your desktop reads it to you. A long answer starts as a short
 spoken summary: the main point first, then the question Claude asks you, word for word. Or hear it as
@@ -270,9 +270,9 @@ can switch it off under Settings › Plugins.
 <!-- site:podcast -->
 ### A podcast about what your agents built
 
-<a href="https://waterplane-dev.github.io/media/podcast-22bd04bfb0.mp4"><img src="docs/media/podcast.gif" width="270" alt="An episode about what the agents built plays with its chapters below; a question is typed in the middle of it, and the two voices answer"></a>
+<a href="https://waterplane-dev.github.io/media/podcast-397870ff69.mp4"><img src="docs/media/podcast.gif" width="270" alt="An episode about what the agents built plays with its chapters below; a question is typed in the middle of it, and the two voices answer"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/podcast-22bd04bfb0.mp4), without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/podcast-sound-6a2e7a6379.mp4).*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/podcast-397870ff69.mp4), without sound, or [hear it, with sound](https://waterplane-dev.github.io/media/podcast-sound-6a2e7a6379.mp4).*
 
 When agents work on several projects at once, reading all of it is a job of its own. The podcast tells
 you what was built, why it was built that way and what was hard, in two voices, for somebody who has
@@ -290,9 +290,9 @@ aloud's, on your desktop. Experimental, English only, and off until you switch i
 <!-- site:outbox -->
 ### What Claude made, on your phone
 
-<a href="https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4"><img src="docs/media/gallery-and-files.png" width="270" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></a>
+<a href="https://waterplane-dev.github.io/media/gallery-and-files-6e397fb379.mp4"><img src="docs/media/gallery-and-files.png" width="270" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></a>
 
-*[The walkthrough as a video](https://waterplane-dev.github.io/media/gallery-and-files-a79ed45db1.mp4).*
+*[The walkthrough as a video](https://waterplane-dev.github.io/media/gallery-and-files-6e397fb379.mp4).*
 
 What Claude leaves in `.claude/outbox/` appears on the phone as a picture or a file, with a badge on
 the repo and a notification. Open it full size, draw a circle or a box on it, type what to change,
@@ -303,9 +303,9 @@ of text to point Claude at it.
 <!-- site:limit -->
 ### When the usage limit hits, it carries on
 
-<a href="https://waterplane-dev.github.io/media/limit-and-budget-6ae8cffb81.mp4"><img src="docs/media/limit-and-budget.gif" width="270" alt="Claude stops at the 5-hour usage wall; at the reset waterplane types continue and the turn finishes"></a>
+<a href="https://waterplane-dev.github.io/media/limit-and-budget-d64dca7fd1.mp4"><img src="docs/media/limit-and-budget.gif" width="270" alt="Claude stops at the 5-hour usage wall; at the reset waterplane types continue and the turn finishes"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/limit-and-budget-6ae8cffb81.mp4), with pause and seek.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/limit-and-budget-d64dca7fd1.mp4), with pause and seek.*
 
 When a session hits a Claude usage limit, the host notices, waits for the reset and continues it,
 reopening the conversation with `--continue` if the CLI exited. Bounded retries, and an off switch
@@ -317,22 +317,23 @@ your words kept and the reason said.
 <!-- site:queue -->
 ### Queue it now, or schedule it against the usage windows
 
-<a href="https://waterplane-dev.github.io/media/queue-and-schedule-7cfffafdf8.mp4"><img src="docs/media/queue-and-schedule.gif" width="270" alt="A prompt queued behind a running turn starts by itself when the turn ends; schedules wait for a time or for the weekly window"></a>
+<a href="https://waterplane-dev.github.io/media/queue-and-schedule-36682d47d0.mp4"><img src="docs/media/queue-and-schedule.gif" width="270" alt="The Backlog lists a repo's open work; a prompt waiting behind a running turn starts by itself and finishes; three more wait for a set time, two of them for the weekly reset"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/queue-and-schedule-7cfffafdf8.mp4), with pause and seek.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/queue-and-schedule-36682d47d0.mp4), with pause and seek.*
 
-A prompt sent while you are offline or while the session is busy waits in a queue and is typed in
-exactly once. Or post a prompt for later: at a time, when the session goes quiet, after another one
-finishes, or anchored to a usage-limit reset ("right after the weekly window comes back", "two hours
-before the reset, spend what is left"). The Backlog holds a repo's work that nobody has started.
+Everything that waits is on one screen, the **Backlog**: what did not run, what waits for your tap,
+what is running, what starts by itself, what repeats and what is finished. A prompt written while you
+are offline shows there as **not sent yet** and is typed in exactly once. A prompt can also wait for
+a busy session to be free, for a time, for another one to finish, or for a usage-limit reset ("right
+after the weekly window comes back", "two hours before the reset, spend what is left").
 <!-- /site:queue -->
 
 <!-- site:cost -->
 ### Know what it costs
 
-<a href="https://waterplane-dev.github.io/media/numbers-ff4a5d4593.mp4"><img src="docs/media/numbers.gif" width="270" alt="A week of heavy use priced at API list price, what drives the cost, and a ten-hour session whose subagents are most of its bill"></a>
+<a href="https://waterplane-dev.github.io/media/numbers-bdece6b965.mp4"><img src="docs/media/numbers.gif" width="270" alt="A week of heavy use priced at API list price, what drives the cost, and a ten-hour session whose subagents are most of its bill"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/numbers-ff4a5d4593.mp4), with pause and seek.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/numbers-bdece6b965.mp4), with pause and seek.*
 
 Every finished turn says what it cost: tokens in, out and cached, and dollars at list price, plus
 what the *next* turn will cost compared with a fresh session. The token ledger splits every total by
@@ -347,9 +348,9 @@ than a guess.
 <!-- site:health -->
 ### Repo health, so the vibe coding stays maintainable
 
-<a href="https://waterplane-dev.github.io/media/repo-health-94ccd3eb85.mp4"><img src="docs/media/repo-health.gif" width="270" alt="A repo vibe-coded for eight months scores 46 out of 100: one 8,397-line file caps the score, two severe warnings name it, and the trend slides from 100 in February"></a>
+<a href="https://waterplane-dev.github.io/media/repo-health-c95ac406a5.mp4"><img src="docs/media/repo-health.gif" width="270" alt="A repo vibe-coded for eight months scores 46 out of 100: one 8,397-line file caps the score, two severe warnings name it, and the trend slides from 100 in February"></a>
 
-*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/repo-health-94ccd3eb85.mp4), with pause and seek.*
+*A short loop. [The whole walkthrough as a video](https://waterplane-dev.github.io/media/repo-health-c95ac406a5.mp4), with pause and seek.*
 
 Vibe coding drifts into a mess quietly, and a steady number does not mean a healthy repo. Each repo
 gets one health score out of 100, measured against fixed good values: file length, files reworked
@@ -379,14 +380,14 @@ why it is shaped this way: [docs/notes/plugins.md](docs/notes/plugins.md).
 
 *Android app developers only (optional).*
 
-<a href="https://waterplane-dev.github.io/media/apk-install-e89cdc338c.mp4"><img src="docs/media/apk-install.png" width="490" alt="Your phone circles a spot on a screenshot of the app, Claude Code adds a logo there, the build runs, the notification on the phone with the app (a second one here, or the same one) says the update is ready to install, one tap on Install updates it, and it opens with the logo in the circled spot"></a>
+<a href="https://waterplane-dev.github.io/media/apk-install-e1823cb861.mp4"><img src="docs/media/apk-install.png" width="490" alt="Your phone circles a spot on a screenshot of the app, Claude Code adds a logo there, the build runs, the notification on the phone with the app (a second one here, or the same one) says the update is ready to install, one tap on Install updates it, and it opens with the logo in the circled spot"></a>
 
-*[The walkthrough as a video](https://waterplane-dev.github.io/media/apk-install-e89cdc338c.mp4).*
+*[The walkthrough as a video](https://waterplane-dev.github.io/media/apk-install-e1823cb861.mp4).*
 
 Save a build command per repo and run it from the phone without a Claude session, so it spends no
 tokens; it is the way out when you are rate limited and still need a build. Produced files are
-detected and downloadable. With the developer build of the Android app, a phone you opt in installs
-each new APK of your app by itself.
+detected and downloadable. With the developer build of the Android app, you install your app once from
+waterplane, and that phone then installs each new version by itself.
 <!-- /site:apk -->
 
 ### Everything else
@@ -425,7 +426,6 @@ Taps count from Home; a dash means no journey has measured it yet.
 | Answer a choice box | Home › **N questions** | Questions | 1 |
 | Answer a pasted list | the session ☰ menu › **Answer the list** | Answer the list | - |
 | Build an APK and install it | a repo row › **Build** | Build - repo | 1 |
-| Change the model | the session ☰ menu › **Switch model** | Switch model | - |
 | Change when conversations compact | the context screen › **auto-compact** | Auto-compact | - |
 | Check this repo's setup | a repo row's More › **Setup & health** | Setup & health › This repo | 2 |
 | Commit and push | a repo row › **Changes** | Changes - repo | 1 |
@@ -433,30 +433,26 @@ Taps count from Home; a dash means no journey has measured it yet.
 | Copy text off the screen | the session ☰ menu › **Select text** | Select text | - |
 | Download a file Claude left | Home ☰ menu › **Images & documents** | Images & documents | 2 |
 | Fan out one prompt to several repos | Home › **Fan out** | Fan out | 1 |
-| Find a feature by name | Settings search › **Waiting work** | Waiting work › Activity | 3 |
-| Keep a prompt that is not sent yet | Home ☰ menu › **Pad** | Pad | - |
 | Pin commands into the header | the session header › **Header commands** | Header commands | - |
 | Put text on the desktop clipboard | the session ☰ menu › **To desktop clipboard** | To desktop clipboard | - |
 | Read a file in the repo | a repo row's More › **Browse files** | Browse files - repo | 2 |
 | Reopen a closed session | Home ☰ menu › **Archive** | Archive | 2 |
-| Resend an earlier prompt | the session ☰ menu › **History** | History - session | - |
-| Run a prompt at a set time | Settings › **Waiting work**; or Settings search › **Waiting work** | Waiting work › Scheduled | 3 |
+| Run a prompt at a set time | Settings › **Backlog** | Backlog | 3 |
 | Run a slash command | the session ☰ menu › **Slash commands** | Slash commands | - |
 | See a usage-limit stop and when it resumes | Home › **N blocked** | Blocked | 1 |
 | See if the week runs out | the waiting screen › **Usage pace** | Usage pace | - |
-| See or change what is waiting | Home › **Waiting work**; or above the prompt bar › **Waiting work** | Waiting work › Activity | 1 |
+| See or change what is waiting | Home › **Backlog**; or above the prompt bar › **Backlog** | Backlog | 1 |
 | See what is left to do | a repo row's More › **What is left** | What is left - repo | 2 |
-| See what is left to start | Settings search › **Waiting work** | Waiting work › Backlog | 3 |
+| See what is left to start | Settings search › **Backlog** | Backlog | 3 |
 | See what the agent decided | Home ☰ menu › **Decision log** | Decision log - session | - |
 | See what the tokens cost | Settings search › **Token usage** | Token usage | 3 |
 | See what this device holds | Settings › **Storage** | Storage on this device | - |
 | See what was sent | Home ☰ menu › **Sent commands** | Sent commands - session | - |
 | See whether this repo and this desktop are set up well | Home ☰ menu › **Setup & health** | Setup & health › This repo | 2 |
 | Send one prompt to several repos | Home › **Fan out** | Fan out | - |
-| Set what downloads by itself | a repo row's More › **Downloads** | Downloads - repo | 2 |
+| Set what downloads by itself | a repo row's More › **What comes by itself** | What comes by itself | 2 |
 | Sign a shell in | the session ☰ menu › **Logins** | Logins | - |
 | Theme and notifications | Settings › **Notifications** | Notifications | 3 |
-| Write a prompt down before sending it | Home ☰ menu › **Pad** | Pad | 2 |
 <!-- where-find:end -->
 
 <!-- site:how-it-works -->

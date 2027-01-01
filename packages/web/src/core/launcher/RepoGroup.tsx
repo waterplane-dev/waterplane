@@ -4,14 +4,11 @@
  * collapsed — its live sessions, each followed by the agent worktrees it made.
  */
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, CalendarClock, Camera, Check, ChevronDown, ChevronRight, CircleAlert, CircleSlash, ClipboardCheck, CloudOff, Download, ExternalLink, EyeOff, FileDiff, Flag, FolderTree, GitBranch, Hammer, HeartPulse, Hourglass, Images, LifeBuoy, ListChecks, ListTodo, Loader, Minus, MoreHorizontal, Plus, SendHorizontal, SquareCheckBig, Star, Terminal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Check, ChevronDown, ChevronRight, CircleAlert, CircleSlash, ClipboardCheck, CloudOff, Download, ExternalLink, EyeOff, FileDiff, Flag, FolderTree, GitBranch, Hammer, HeartPulse, Images, LifeBuoy, ListChecks, ListTodo, Loader, Minus, MoreHorizontal, Plus, SendHorizontal, SquareCheckBig, Star, Terminal, X } from "lucide-react";
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
-import { branchLabel, horizonWords, isoWeekOf, isWorkspaceTarget, repoBranchLabel, rescuedChipText, withShownName } from "@waterplane/shared";
+import { branchLabel, isoWeekOf, isWorkspaceTarget, repoBranchLabel, rescuedChipText, withShownName } from "@waterplane/shared";
 import { repoAccentStyle } from "../../format";
-import { isBudgetHeld } from "../../sendIntent";
-import { intentRowKey } from "../../activityRows";
 import { queuedChipHeld } from "../../backlogFilter";
-import { repoClocksLabel } from "../../clockCuts";
 import { isNativeShell } from "../../hostUrl";
 import { RepoHealthMenuItem } from "../../RepoHealthRegion";
 import { OptInMenuItem } from "../../OptInRegion";
@@ -20,9 +17,8 @@ import { track } from "../../usage";
 import { prefRef } from "../prefs";
 import { openBuildFor, useBuildBusy } from "../../features/build";
 import { openPullRules } from "../../features/pull";
-import { openScheduleCut } from "../../features/schedule";
-import { openAssessFor, openBacklogCut, openBacklogFor } from "../../features/backlog";
-import { openActivity } from "../../features/activity";
+import { openAssessFor } from "../../features/backlog";
+import { openWaiting } from "../../waitingWork";
 import { openRepoHealth, openSetup } from "../../features/setup";
 import { openSetupCheck } from "../../features/setupCheck";
 import { openRepoSetup } from "../../features/repoSetup";
@@ -30,9 +26,11 @@ import { RepoTilesFrame } from "./RepoTilesFrame";
 import { healthChip } from "../../healthIndexWords";
 import { openBrowseFor, openGalleryFor, openOutboxFor, pickImageFor } from "../../features/images";
 import type { LauncherProps } from "./types";
+import { cockpitAt } from "./startView";
 import type { LauncherModel } from "./useLauncherModel";
-import { openingText, openingTitle, queuedChipCut, repoOnlyControls, setupMenuAim, setupMenuLabel, setupMenuTitle, setupTitle } from "./model";
+import { openingText, openingTitle, repoOnlyControls, setupMenuAim, setupMenuLabel, setupMenuTitle, setupTitle } from "./model";
 import { SessionRow } from "./SessionRow";
+import { openRescued } from "./RescuedMark";
 import { RepoShownAs } from "./RepoShownAs";
 import { RepoPin } from "./RepoPin";
 import { ExtBoundary } from "../ExtBoundary";
@@ -45,14 +43,14 @@ import { flaggedChipTitle } from "../sessions/followUpFacts";
 import { RowTitle, RowSub } from "../../kit/Row";
 import type { RepoActionItem } from "../featureRun";
 import { MenuGroup } from "./LauncherItems";
-import { capFirst, counted, gitParts, gitWords, newFilesWords, rescuedChipTitle, setupLine, WORK_EXT } from "./homeWords";
+import { capFirst, counted, gitParts, gitWords, newFilesWords, rescuedChipTitle, setupLine } from "./homeWords";
 
 const ICON = 16;
 
 export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   p: LauncherProps; m: LauncherModel; repoName: string; sessions: SessionInfo[];
 }) {
-  const { intents, openGitFor } = p;
+  const { openGitFor } = p;
   const { focusRepo, setOverlay } = p.route;
   const { toggleHideRepo, openingCwds } = p.view;
   const { openRepo, openShell, setBranchPick, refreshRepos } = p.launchCore;
@@ -61,7 +59,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   const { enterOldestPending, enterLater } = p.queue;
   const {
     primaryRepo, worktreesOf, attentionByRepo, statusFilter, textOn, collapsedRepos, toggleRepoCollapsed, openFocusWindow,
-    statusFilterActive, toggleStatusFilter, waitingRepliesByRepo, queuedByRepo, rescuedByRepo, intentById, clocksPerRepo, starredByRepo, flaggedByRepo,
+    statusFilterActive, toggleStatusFilter, waitingRepliesByRepo, openPerRepo, rescuedPerRepo, starredByRepo, flaggedByRepo,
     repoMenu, setRepoMenu, setCloseAllPick,
   } = m;
   const n = groupSessions.length;
@@ -78,10 +76,10 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   const orphans = wts.filter((t) => !t.ownerSessionId);
   const { readings: leftovers, recheck: recheckLeftovers } = useLeftovers(orphans.map((t) => t.id));
   const leftoverChanged = () => { refreshRepos(); recheckLeftovers(); };
-  // Extension lines for the ⋯, by group: Requirements is work; the rest
+  // Extension lines for the ⋯, by the group each names: Requirements and a repo's app are work; the rest
   // (Permission rules, Vault: this repo, …) are about how the repo is set up.
   const extActions = { work: [] as RepoActionItem[], setup: [] as RepoActionItem[] };
-  if (main && repoOnly && repoMenu === repoName) for (const a of repoActions(main)) (WORK_EXT.has(a.feature) ? extActions.work : extActions.setup).push(a);
+  if (main && repoOnly && repoMenu === repoName) for (const a of repoActions(main)) extActions[a.group].push(a);
   const extAct = (a: RepoActionItem) => (
     <ExtBoundary key={a.key} feature={a.feature} what={`its ${a.id} action`}>
       <button className="more-act" title={a.title} onClick={() => { track(`action:repo.ext.${a.id}`); setRepoMenu(null); a.run(); }}><a.icon size={ICON} />{capFirst(a.label)}</button>
@@ -100,7 +98,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   // open, and sixteen sessionless repos each opened onto a "no session" line is
   // the wall the slim row was made to avoid. So it starts folded and opening it
   // lasts this screen only — what it reveals is a pointer, not rows to keep.
-  const [idleOpen, setIdleOpen] = useState(false);
+  const [idleOpen, setIdleOpen] = useState(() => cockpitAt.repo === repoName);
   // A filter (chip or typed words) shows the rows it found, folded or not.
   const collapsed = idle ? !idleOpen : !statusFilter && !textOn && collapsedRepos.has(repoName);
   // A fold or unfold moves the list to this repo's header. Unfolding left the
@@ -117,6 +115,13 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const endRef = useRef<HTMLSpanElement | null>(null);
   const scrollOnFold = useRef(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // The menu unfolds BELOW the header: on a repo low on the screen that is under the edge, and the tap would look dead.
+  const openMenu = () => {
+    track("action:repo.more");
+    setRepoMenu((v) => (v === repoName ? null : repoName));
+    requestAnimationFrame(() => menuRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  };
   useLayoutEffect(() => {
     if (!scrollOnFold.current) return;
     scrollOnFold.current = false;
@@ -202,7 +207,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
       </div>
       <span className="repo-group-pin">
         <button className={`focus-btn${repoMenu === repoName ? " on" : ""}`} aria-label="More actions" aria-expanded={repoMenu === repoName}
-          title="more actions" onClick={() => { track("action:repo.more"); setRepoMenu((v) => (v === repoName ? null : repoName)); }}><MoreHorizontal size={17} /></button>
+          title="more actions" onClick={openMenu}><MoreHorizontal size={17} /></button>
         {n > 0 && (
           <button className="focus-btn danger" aria-label={`Close sessions in ${shown}`}
             title={`close sessions in ${shown} — review the ${n} here, cut by state, idle time, or what is still running underneath`}
@@ -374,108 +379,29 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             <CircleSlash size={11} />{att.exited} exited
           </button>
         )}
-        {(queuedByRepo.get(repoName)?.length ?? 0) > 0 && (() => {
-          // Waiting, not running: its own chip because "queued"
-          // and "working" are the two states people conflate, and
-          // the launcher showed only the second. Taps through to
-          // Activity, which is the one screen that follows a
-          // piece of work for its whole life.
-          //
-          // A COUNT ON A CONTROL IS A FILTER: it used to open the
-          // unfiltered list — two hundred rows, this repo's
-          // fifteen nowhere named, and the reader left to
-          // re-derive them. It opens on exactly the rows it
-          // counted, by the keys it counted them with, and the
-          // sheet says so and carries the way out.
-          const keys = queuedByRepo.get(repoName) ?? [];
-          const q = keys.length;
-          // How many of them the BUDGET is holding, said on the
-          // chip: a bare "4" beside a queue that cannot move read
-          // as four rows that had gone missing.
-          const keySet = new Set(keys);
-          // `isBudgetHeld` is the re-time sheet's test too, so
-          // this count and *let these N past the budget* agree.
-          const heldNow = Date.now();
-          const held = intents.filter((i) => keySet.has(intentRowKey(i.id)) && isBudgetHeld(i, heldNow, intentById)).length;
+        {(() => {
+          // The open work of this repo: the number its list shows. Work in a branch copy too: then the tap is these items.
+          const w = openPerRepo.get(repoName);
+          if (!w) return null;
           return (
             <button className="repo-group-stat queued"
-              title={`${q} command${q > 1 ? "s" : ""} waiting to run in ${shown} — on this device or held by the desktop${held ? `; ${held} held by the usage budget` : ""}. Tap to show only those.`}
-              onClick={() => {
-                // When every row counted is this repo's queued
-                // WORK in one checkout, the tap opens its backlog
-                // cut to exactly those — the list where they can
-                // be ticked, re-timed together or started past the
-                // budget. Activity only reads; it is the fallback
-                // for a count that holds phone-side sends too.
-                // `queuedChipCut` is the one test of "are these all the
-                // Backlog's rows" — a queued build or launch is counted
-                // here but is not on that list.
-                const cut = queuedChipCut(keys, intents);
-                if (cut.kind === "backlog") {
-                  track("action:repo.queued.backlog");
-                  openBacklogCut(cut.cwd, cut.ids, `the ${q} waiting in ${shown}`);
-                  return;
-                }
-                track("action:repo.queued.open");
-                openActivity({ keys, label: `the ${q} waiting in ${shown}` });
-              }}>
-              <Hourglass size={12} />{q} queued{queuedChipHeld(q, held)}
+              title={`${w.n} open in ${shown}${w.budget ? `, ${w.budget} of them waiting for the usage budget` : ""} — tap to see ${w.n === 1 ? "it" : "them"}`}
+              onClick={() => { track("action:repo.open"); openWaiting(w.cwd ? { repo: w.cwd } : { keys: w.keys, label: `${w.n} open in ${shown}` }); }}>
+              <ListTodo size={12} />{w.n} open{queuedChipHeld(w.n, w.budget)}
             </button>
           );
         })()}
-        {(rescuedByRepo.get(repoName)?.length ?? 0) > 0 && (() => {
+        {(rescuedPerRepo.get(repoName)?.length ?? 0) > 0 && (() => {
           // **Words the app rescued by itself and filed here** — red, because
-          // nothing will run them and somebody has to take care of each. A COUNT
-          // ON A CONTROL IS A FILTER: the tap carries the keys the number was
-          // made of (`rescuedKeysByRepo`), into the backlog cut when they are all
-          // its rows in one checkout (`queuedChipCut`, the one test of that), else
-          // Activity (a still-offline row is only a phone-side send). Sending or
+          // nothing will run them and somebody has to take care of each. The
+          // tap is a filter on the counted keys (`openRescued`); sending or
           // discarding a row takes it out of both the number and the cut.
-          const keys = rescuedByRepo.get(repoName) ?? [];
+          const keys = rescuedPerRepo.get(repoName) ?? [];
           const rn = keys.length;
           return (
             <button className="repo-group-stat bad rescued" title={rescuedChipTitle(rn, shown)}
-              onClick={() => {
-                const cut = queuedChipCut(keys, intents);
-                const label = `the ${rn} rescued in ${shown}`;
-                if (cut.kind === "backlog") {
-                  track("action:repo.rescued.backlog");
-                  openBacklogCut(cut.cwd, cut.ids, label);
-                  return;
-                }
-                track("action:repo.rescued.open");
-                openActivity({ keys, label });
-              }}>
+              onClick={() => openRescued(keys, shown)}>
               <LifeBuoy size={12} />{rescuedChipText(rn)}
-            </button>
-          );
-        })()}
-        {(clocksPerRepo.get(repoName)?.ids.length ?? 0) > 0 && (() => {
-          // **What fires on a clock in THIS repo.** Beside the
-          // waiting chip because they are the same question split
-          // by WHEN: that one is what is waiting for a turn, this
-          // one is what is waiting for an instant. The header's
-          // own schedules chip counts the whole desktop, so on a
-          // launcher listing fifteen repos it could not answer
-          // this without opening the sheet and reading the repo
-          // name off every card.
-          //
-          // A COUNT ON A CONTROL IS A FILTER: the tap carries the
-          // ids this number was made of into the sheet, which
-          // says so and carries the way out. Same pool, same
-          // predicate, same bucketing as the header chip
-          // (`clocksByRepo` groups that cut, never re-cuts it).
-          const rc = clocksPerRepo.get(repoName)!;
-          const n = rc.ids.length;
-          const words = horizonWords(rc.horizon);
-          return (
-            <button className="repo-group-stat"
-              title={`${n} thing${n > 1 ? "s" : ""} on a clock in ${shown}${words ? ` — ${words}` : ""}. Tap to show only those.`}
-              onClick={() => {
-                track("action:repo.clocks.open");
-                openScheduleCut(rc.ids, repoClocksLabel(shown, n), main?.worktreePath);
-              }}>
-              <CalendarClock size={12} />{n} scheduled
             </button>
           );
         })()}
@@ -516,9 +442,9 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
       {repoMenu === repoName && main && (
         // Grouped by task (whole-app journey spec D6, §1): Work, Files, Git, Set up,
         // then what is about the repo's place on Home. Each line says its screen's title.
-        <div className="row-more">
+        <div className="row-more" ref={menuRef}>
           <MenuGroup title="Work">
-            <button className="more-act" onClick={() => { track("action:repo.backlog"); setRepoMenu(null); openBacklogFor(main); }}><ListTodo size={ICON} />Backlog</button>
+            <button className="more-act" onClick={() => { track("action:repo.backlog"); setRepoMenu(null); openWaiting({ repo: main.worktreePath }); }}><ListTodo size={ICON} />Backlog</button>
             {repoOnly && <button className="more-act" onClick={() => { track("action:repo.assess"); setRepoMenu(null); openAssessFor(main); }}><ClipboardCheck size={ICON} />What is left</button>}
             {/* Work, not Git: a shell is a general tool in the repo's folder, not a git action. */}
             {canShell && <button className="more-act" title="a plain terminal on the desktop in this repo — no agent"
@@ -536,7 +462,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
             {/* What this repo fetches to the phone on its own — the rules are
                 PER REPO, so the repo row is where they belong. */}
             <button className="more-act" title="what this repo downloads to this device by itself"
-              onClick={() => { track("action:repo.pullrules"); setRepoMenu(null); openPullRules(main.worktreePath); }}><Download size={ICON} />Downloads</button>
+              onClick={() => { track("action:repo.pullrules"); setRepoMenu(null); openPullRules(main.worktreePath); }}><Download size={ICON} />What comes by itself</button>
           </MenuGroup>
           {repoOnly && <MenuGroup title="Git">
             <button className="more-act" onClick={() => { track("action:repo.git"); setRepoMenu(null); openGitFor(main.id); }}><FileDiff size={ICON} />Changes</button>
@@ -649,7 +575,7 @@ export function RepoGroup({ p, m, repoName, sessions: groupSessions }: {
   // under a shorter one. The block makes each header leave with its own rows.
   return (
     <div className="repo-group-block" style={repoAccentStyle(repoName)}>
-      <span ref={anchorRef} className="repo-group-anchor" aria-hidden />
+      <span ref={anchorRef} className="repo-group-anchor" data-group={repoName} aria-hidden />
       {groupHead}
       {idle && !collapsed && (
         <div className="repo-group-empty" style={repoAccentStyle(repoName)}>

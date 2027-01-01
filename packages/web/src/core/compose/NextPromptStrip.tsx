@@ -13,17 +13,18 @@
  * from `features/backlog` (`useBacklog`), the phone's half from the queue core.
  */
 import { describeRule, type ClientMessage, type Intent, type SessionInfo } from "@waterplane/shared";
-import { addPadNote, isEditableEntry, padNoteId, type OutboxEntry } from "../../outbox";
+import { isEditableEntry, type OutboxEntry } from "../../outbox";
 import { NextPrompt } from "./NextPrompt";
 import { nextPromptView, tieNote } from "./nextPromptState";
 import { entryProse } from "../../activityRows";
 import { ago, hhmm } from "../../format";
-import type { Overlay } from "../../routing";
 import { showToast } from "../../toast";
+import { core } from "../../sdk";
 import { track } from "../../usage";
 import { sessionBudgetChip } from "@waterplane/shared";
 import { openSessionBudget } from "../../sessionBudgetDoor";
-import { openBacklogIn, useBacklog } from "../../features/backlog";
+import { useBacklog } from "../../features/backlog";
+import { openBacklogIn, openWaiting } from "../../waitingWork";
 import { keepFocus } from "./ComposeBar";
 import { BL_OFFLINE } from "../../backlogFilter";
 import { isBudgetHeld, pastBudgetToast } from "../../sendIntent";
@@ -42,16 +43,18 @@ export interface NextPromptStripProps {
   toggleHoldQueued(ackId: string): void;
   handToDesktop(ackId: string): void;
   liveSend(frame: ClientMessage, done: string, blocked?: string): boolean;
-  setOverlay(o: Overlay): void;
   /** The intent store — what `isBudgetHeld` reads a pinned row's verdict off. */
   intents: readonly Intent[];
 }
 
 export function NextPromptStrip(p: NextPromptStripProps) {
-  const { active, outboxRef, isPendingId, sendQueuedNow, editQueued, toggleHoldQueued, handToDesktop, liveSend, setOverlay } = p;
+  const { active, outboxRef, isPendingId, sendQueuedNow, editQueued, toggleHoldQueued, handToDesktop, liveSend } = p;
   const { items: backlogItems, waiting: backlogWaiting, snapAt: backlogSnapAt } = useBacklog();
   const intentById = new Map(p.intents.map((i) => [i.id, i]));
   const now = Date.now();
+  /** Words on their way out of the line are kept as a held backlog row: nothing runs it. False = refused, and said. */
+  const keepInBacklog = (text: string): boolean =>
+    core().queue.queueBacklog({ text, repoDir: active.cwd, label: text.slice(0, 40), hold: true }) !== null;
   /** The FULL words of a row that can still be rewritten, or null. The strip's
    *  own `words` are clipped to one line, so the editor reads the source. A
    *  desktop row is only rewritable live (`backlog.update` is live-only) and
@@ -89,7 +92,7 @@ export function NextPromptStrip(p: NextPromptStripProps) {
           .filter((it) => it.targetSessionId === active.id && it.autoFire && it.status === "queued")
           .sort((a, b) => a.order - b.order)
           // The host's own reason, not a second reading of the ladder — the
-          // same `waiting` map the Backlog sheet draws under a row. Only
+          // same `waiting` map the Backlog draws under a row. Only
           // populated while online, which is exactly when it is a fact.
           .map((it) => ({
             id: it.id, words: it.text, why: backlogWaiting[it.id],
@@ -121,11 +124,10 @@ export function NextPromptStrip(p: NextPromptStripProps) {
         if (holder === "desktop" && !p.online) { showToast(BL_OFFLINE); return false; }
         // The row may have gone in while the editor was open. The edited words
         // are then the only copy of what the person meant, so they go to the
-        // pad and the toast SAYS so — never dropped, never typed somewhere else.
+        // backlog and the toast SAYS so — never dropped, never typed somewhere else.
         if (editableText(id, holder) == null) {
-          const why = addPadNote({ id: padNoteId(), text, ts: Date.now(), ...(active.cwd ? { cwd: active.cwd } : {}) });
-          if (why) { showToast(why); return false; }
-          showToast("it already went in — your edit is kept on the pad");
+          if (!keepInBacklog(text)) return false;
+          showToast("it already went in — your edit is kept in the backlog");
           return true;
         }
         if (holder === "phone") { if (!editQueued(id, text)) return false; showToast("edited"); return true; }
@@ -136,12 +138,11 @@ export function NextPromptStrip(p: NextPromptStripProps) {
         const text = editableText(id, holder);
         if (text == null) { showToast(holder === "desktop" && !p.online ? BL_OFFLINE : "it already went in"); return; }
         // The row is the last copy of words somebody typed, and this is one
-        // tap on a strip under a thumb — so the words go to the pad FIRST and
-        // the row only after; a full pad refuses the cancel and leaves the row.
-        const why = addPadNote({ id: padNoteId(), text, ts: Date.now(), ...(active.cwd ? { cwd: active.cwd } : {}) });
-        if (why) { showToast(why); return; }
-        if (holder === "phone") { if (p.removeQueued(id)) showToast("canceled — the words are kept on the pad"); return; }
-        liveSend({ t: "backlog.remove", id }, "canceled — the words are kept on the pad", BL_OFFLINE);
+        // tap on a strip under a thumb — so the words go to the backlog FIRST
+        // and the row only after; a refusal leaves the row.
+        if (!keepInBacklog(text)) return;
+        if (holder === "phone") { if (p.removeQueued(id)) showToast("canceled — the words are kept in the backlog"); return; }
+        liveSend({ t: "backlog.remove", id }, "canceled — the words are kept in the backlog", BL_OFFLINE);
       }}
       onPastBudget={(id) => {
         track("action:nextprompt.pastbudget");
@@ -163,8 +164,8 @@ export function NextPromptStrip(p: NextPromptStripProps) {
         }
         handToDesktop(ackId);
       }}
-      onOpenQueue={() => { track("overlay:queue"); setOverlay("queue"); }}
-      onOpenBacklog={() => { track("overlay:backlog"); openBacklogIn(active.cwd); }}
+      onOpenUnsent={() => openWaiting({ group: "unsent" })}
+      onOpenBacklog={() => openBacklogIn(active.cwd)}
       keepFocus={keepFocus}
     />
   );

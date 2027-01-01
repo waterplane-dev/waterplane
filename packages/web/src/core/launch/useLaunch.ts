@@ -8,8 +8,7 @@
  * start passes), the start sites themselves (`openRepo`/`openRepoWith`,
  * `openCwd`, `startSessionWithPrompt`, `runForkRequest`, `relaunch`), the
  * launcher's default launch opts and the capability readers built on
- * `backends`. The sheets that finish a deferred tap are `LaunchSheets.tsx`
- * and `ModelSheet.tsx`.
+ * `backends`. The sheets that finish a deferred tap are `LaunchSheets.tsx`.
  *
  * **The inner functions stay at TWO-space indent, as methods of this hook.**
  * `createOp.test.mjs` attributes every createOp call to the enclosing
@@ -135,8 +134,6 @@ export function useLaunch(deps: LaunchDeps) {
   const [launch, setLaunch] = useState<LaunchOpts>(loadLaunch);
   /** The worktree row whose branch picker is open (`branches`). */
   const [branchPick, setBranchPick] = useState<RepoTarget | null>(null);
-  /** The model sheet's typed id — kept across opens, as it always was. */
-  const [modelInput, setModelInput] = useState("");
   /** …read by `hostedGate`, which runs from a callback the launch-ask sheet
    *  holds across renders: the list can arrive on `hello` while that question
    *  is up, and a closure captured before it would read a hosted model as a
@@ -684,7 +681,7 @@ export function useLaunch(deps: LaunchDeps) {
    *  the send is accepted. Nothing is queued while the launch question is up,
    *  so a dismissal there has to hand them back (`askLaunchFirst`). A caller
    *  whose prompt is generated (the build sheet's *set up*) passes none. */
-  function startSessionWithPrompt(cwd: string, title: string, prompts: string[], sequential?: boolean, launchOverride?: LaunchOpts, resume?: boolean, onCancel?: () => void, budget?: SessionBudget, onCreated?: (createAck: string) => void) {
+  function startSessionWithPrompt(cwd: string, title: string, prompts: string[], sequential?: boolean, launchOverride?: LaunchOpts, resume?: boolean, onCancel?: () => void, budget?: SessionBudget, onCreated?: (createAck: string) => void, stay?: boolean) {
     // The prompt chain and its `needs` are rebuilt on the way back in rather
     // than carried through the sheet: they are cheap to derive and the strings
     // are still the caller's, where a half-built op parked in a state field
@@ -693,7 +690,7 @@ export function useLaunch(deps: LaunchDeps) {
     // (`null` is "asked, and none"); a launch that was never asked keeps it.
     // A workspace's folder asks its topic first, inside `askLaunchFirst`; a sweep never reaches here (`sweepRepos`).
     if (askLaunchFirst(title, { override: !!launchOverride, launch: launchOverride ?? launch, onCancel, budget, topicIn: { cwd, skip: !!resume } },
-      (l, b) => startSessionWithPrompt(cwd, title, prompts, sequential, l, resume, onCancel, answeredBudget(b, budget), onCreated))) return;
+      (l, b) => startSessionWithPrompt(cwd, title, prompts, sequential, l, resume, onCancel, answeredBudget(b, budget), onCreated, stay))) return;
     const opts = launchOverride ?? launch;
     track("action:session.newprompt");
     const { list, first, rest } = splitChain(prompts);
@@ -727,7 +724,7 @@ export function useLaunch(deps: LaunchDeps) {
         ...(resume ? { resume: true, resumeMode: "continue" as const } : {}),
       }),
       `create:${cwd}`, first ?? `open ${title}`,
-      { cwd, focus: true, frontOfLane: needs.length > 0, ackId: createAck, serial: sequential },
+      { cwd, focus: !stay, frontOfLane: needs.length > 0, ackId: createAck, serial: sequential },
     );
     // Everything after the first waits in the same lane for the session to
     // exist (see `queueSessionPrompt`), so a whole plan can be written on a
@@ -737,15 +734,14 @@ export function useLaunch(deps: LaunchDeps) {
     // The screen comes up now, online or off — the whole point of the pending
     // session. `focus` still fires on the ack, and `adoptPendingSession` is
     // what turns this screen into that one.
-    enterPending(createAck);
-    showToast(chainToast(offline, list.length, rest.length));
+    if (!stay) enterPending(createAck); // `stay` (`SendSeed.stay`): the caller keeps its own page up and says it there
+    if (!stay) showToast(chainToast(offline, list.length, rest.length));
   }
 
   const sheets: LaunchSheets = launchSheets({
-    backends, launch, root: deps.root, repos: deps.repos, active: deps.active,
+    backends, launch, root: deps.root, repos: deps.repos,
     launchAskFor, setLaunchAskFor, hostedAskFor, setHostedAskFor, branchPick, setBranchPick,
-    modelInput, setModelInput, setOverlay, submitInput: deps.queue.submitInput,
-    refreshRepos, openCwd, openMade, pickBackend, relaunch, sessionCan, sessionCant,
+    setOverlay, refreshRepos, openCwd, openMade, pickBackend,
     recheckBackends: () => { core().conn.send({ t: "backends.recheck" }); },
   });
 

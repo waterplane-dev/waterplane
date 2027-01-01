@@ -107,6 +107,11 @@ export const laneFor = (id: string, cwd: string) => (isPendingId(id) && cwd ? `c
 
 // ── Receipts and retries ──────────────────────────────────────────────────
 
+/** An attempt was made on this row, so the desktop may have had it: `queued` again only means no receipt came back.
+ *  Such a row is neither rewritten (`foldIntoCreate`) nor taken back (`startUndo.ts`). */
+export const mayHaveLeft = (e: Pick<OutboxEntry, "attempts" | "tries" | "firstTryAt" | "sentAt">): boolean =>
+  !!(e.attempts || e.tries || e.firstTryAt || e.sentAt);
+
 /**
  * How long this entry's receipt may take before we put it back in the queue.
  *
@@ -196,7 +201,7 @@ export function goneLanesOf(outbox: readonly OutboxEntry[], liveIds: ReadonlySet
 
 // ── How the bars word a row ───────────────────────────────────────────────
 
-/** Group label for the queue sheet: the live session, else the repo folder.
+/** Group label for the Backlog: the live session, else the repo folder.
  *  An op lane is not a session at all (`create:…` / `fanout` / `fu:…` /
  *  `build:…`), so it gets named after what it will DO. */
 export function laneLabelOf(e: OutboxEntry, sessions: readonly SessionInfo[]): string {
@@ -207,7 +212,7 @@ export function laneLabelOf(e: OutboxEntry, sessions: readonly SessionInfo[]): s
     // but it is not a fan-out, and a failed row labelled "Fan-out" over a
     // schedule's name is a row nobody can place. The lane is a queueing
     // decision; this is the sentence a person reads.
-    if (e.op?.t === "schedule.run") return "Scheduled run, by hand";
+    if (e.op?.t === "schedule.run") return "A repeating one, run by hand";
     if (e.sessionId === "fanout") return "Fan-out";
     if (e.sessionId.startsWith("fu:")) return "Fan-out follow-up";
     if (e.sessionId.startsWith("build:")) return `${dir || "repo"} · builds`;
@@ -344,6 +349,6 @@ export function claimWritten(
 /** Why a row may not be re-aimed while the background relay is involved, or null. */
 export function relayReaimRefusal(e: Pick<OutboxEntry, "relayedAt">, relayHeld: boolean): string | null {
   if (e.relayedAt != null) return "the background link already sent it — it can't be re-aimed";
-  if (relayHeld) return "taking the queue back from the background link — try again in a moment";
+  if (relayHeld) return "taking your messages back from the background link — try again in a moment";
   return null;
 }

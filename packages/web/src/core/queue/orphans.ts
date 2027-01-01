@@ -16,7 +16,7 @@
  */
 import type { OutboxEntry } from "../../outbox";
 
-export const ORPHAN_REASON = "the session it was queued for is gone";
+export const ORPHAN_REASON = "the session it was for is gone";
 
 const isCreate = (e: OutboxEntry): boolean => e.mode === "op" && e.op?.t === "session.create";
 

@@ -11,7 +11,7 @@
  */
 import { useSyncExternalStore } from "react";
 import {
-  installStatus, nativeInstall, nativeInstallSupported, onInstallAllowChange, openInstallSettings, readInstallAllow,
+  installSources, installStatus, nativeInstall, nativeInstallSupported, onInstallAllowChange, openInstallSettings, readInstallAllow,
   setCleanAfterInstall, writeInstallAllow,
 } from "../nativeInstall.ts";
 import { refreshInstallStatus, useInstallSources as coreInstallSources, useInstallStatus } from "../useInstallCaps.ts";
@@ -20,13 +20,17 @@ import { createStore } from "./store.ts";
 
 export type { InstallCaps, InstallSources };
 
-/** The installer, as five calls. Each throws in words where the phone cannot (`install`, `openSettings`,
+/** The installer, as seven calls. Each throws in words where the phone cannot (`install`, `openSettings`,
  *  `setCleanAfterInstall`); `status` never throws. */
 export const shellInstall = {
   /** Can this device install an APK at all? False in every browser. */
   supported: (): boolean => nativeInstallSupported(),
   /** What the phone allows right now, the list it holds, and the clean-up switch (`null` = a shell older than it). */
   status: (): Promise<{ caps: InstallCaps; allow: string[]; cleanup: boolean | null }> => installStatus(),
+  /** The packages allowed to install by themselves, outside React (`useInstallAllow` is the reactive reading). */
+  allowed: (): readonly string[] => readInstallAllow(),
+  /** Which of these packages are on this phone, and who installed them; null = the phone cannot say. Never throws. */
+  sources: (pkgs: readonly string[]): Promise<InstallSources | null> => installSources([...pkgs]),
   /** Install this finished download (a pull record's id) now; the answer arrives on the row. */
   install: (id: string): Promise<void> => nativeInstall(id),
   /** The Settings screen carrying "install unknown apps" — offered, never demanded. */

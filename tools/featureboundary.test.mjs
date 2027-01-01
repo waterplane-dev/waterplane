@@ -58,13 +58,13 @@ test("a core screen reaches a feature through its index, like App does", () => {
   ok("core/api.ts", "features/pull");
   // The allowance is for core/, not for anything named like it.
   no("coreish.ts", "features/pull", /only App.tsx and core\//);
-  no("Backlog.tsx", "features/pull", /only App.tsx and core\//);
+  no("BuildSheet.tsx", "features/pull", /only App.tsx and core\//);
 });
 
 test("outside features/, a feature is reached through its index only", () => {
   ok("App.tsx", "features/pull");
   no("App.tsx", "features/pull/store", /index/);
-  ok("Backlog.tsx", "format");
+  ok("BuildSheet.tsx", "format");
 });
 
 test("the rule reports through ESLint on the resolved path", () => {
@@ -96,7 +96,7 @@ test("only App, core/ and the registry import a feature", () => {
   ok("App.tsx", "features/build");
   ok("core/dispatch.ts", "features/registry");
   ok("features/registry.ts", "features/build");
-  no("Backlog.tsx", "features/build", /only App\.tsx and core\/ import a feature/);
+  no("BuildSheet.tsx", "features/build", /only App\.tsx and core\/ import a feature/);
   no("main.tsx", "features/pull", /only App\.tsx/);
   no("sdk/index.ts", "features/pull", /never imports a feature/);
 });

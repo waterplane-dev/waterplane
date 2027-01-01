@@ -12,7 +12,7 @@ import type { Connection } from "../conn/useConnection";
 import type { Launch } from "../launch/useLaunch";
 import type { TermFeed } from "../term/useTermFeed";
 import type { QueueApi } from "../queue/useQueue";
-import type { SendApi } from "../send/useSend";
+import type { StartDeps } from "../start/types";
 import type { SessionVerbs } from "../sessions/useSessionVerbs";
 
 export interface LauncherProps {
@@ -32,7 +32,7 @@ export interface LauncherProps {
   nowTick: number;
   /** The launch defaults (the no-approvals warning reads them). */
   launch: LaunchOpts;
-  conn: Pick<Connection, "status" | "connVisible" | "send" | "liveSend" | "info">;
+  conn: Pick<Connection, "status" | "connVisible" | "send" | "liveSend" | "liveSendAll" | "info">;
   route: {
     focusRepo: string | null;
     setFocusRepo: (name: string | null) => void;
@@ -55,8 +55,9 @@ export interface LauncherProps {
   };
   launchCore: Pick<Launch, "openRepo" | "openShell" | "openCwd" | "reopenCant" | "sessionCan" | "refreshRepos" | "setBranchPick">;
   term: Pick<TermFeed, "attach" | "openReader">;
-  queue: Pick<QueueApi, "enterOldestPending" | "enterLater">;
-  openSend: SendApi["openSend"];
+  queue: Pick<QueueApi, "enterOldestPending" | "enterLater"> & StartDeps["queue"];
+  /** What the start page's box sends through (`useSend`). */
+  sender: StartDeps["sender"];
   verbs: SessionVerbs;
   /** The git sheet on a repo (App holds which repo). */
   openGitFor: (repoId: string) => void;

@@ -1,13 +1,16 @@
 /** The Over time box and the clock face under it, hook-free: every value is a render value of TokenStatsBody. */
 import { type ComponentProps, type ReactNode } from "react";
-import { fmtCount, type TokenStatsDoc } from "@waterplane/shared";
-import { ScopeCard, ScopeTag } from "./TokenInsights.tsx";
+import { addLocalDays, fmtCount, fmtUsd, type TokenStatsDoc } from "@waterplane/shared";
+import { ScopeCard } from "./TokenInsights.tsx";
 import { PerRequestSection } from "./PerRequestSection.tsx";
-import { type DayPoint, HOUR_MS, modelBands, Button } from "@waterplane/kit";
+import { type DayPoint, HOUR_MS, modelBands, Button, ChartCard } from "@waterplane/kit";
 import { TREND_DAYS } from "./constants.ts";
-import { ClockChart, ModelLegend } from "./charts/Bars.tsx";
-import { AgentDayChart, DayChart } from "./charts/DayChart.tsx";
-import { MixChart } from "./charts/MixChart.tsx";
+import { ClockChart } from "./charts/Bars.tsx";
+import { DayChart } from "./charts/DayChart.tsx";
+import { AgentDayChart, agentSeries, MixChart, mixSeries } from "./charts/MixChart.tsx";
+import { RunningCard } from "./charts/RunningChart.tsx";
+import { busiestDayTitle, busiestHourTitle, launchesTitle, mostTitle, spanWords, sumOf, upWords, wholeDaysWords } from "./chartWords.ts";
+import { groupHours, hoursInside, hourStep, stepStart, stepWords } from "./hourSteps.ts";
 import { TableView } from "./TableView.tsx";
 
 /**
@@ -16,7 +19,7 @@ import { TableView } from "./TableView.tsx";
  * for the same reason as `TotalsCard`; `boxRef` is the body's one width probe and
  * goes onto the same element it always did.
  */
-export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = null, lead = null, reqSpan = null, undatedNote = null, rangeCaption, rangeWords, clock, hourNote, boxRef, width, running, dayView, setDayView, canModel, mixBy, setMixBy, dayArea, setDayShape, dayAreaOk, dailyFilled, daily, trend, mixFilled, mixRows, bands, days, agentDays, hourWords, hourRows, hourArea, setHourShape, hourlyFilled, hourly }: {
+export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = null, lead = null, reqSpan = null, undatedNote = null, span, hoursWhole, rangeCaption, rangeWords, clock, hourNote, boxRef, width, dayView, setDayView, canModel, mixBy, setMixBy, dayArea, setDayShape, dayAreaOk, dailyFilled, daily, trend, mixFilled, mixRows, launchRows, edges, bands, days, agentDays, young = false, hourWords, hourRows, hourArea, setHourShape, hourlyFilled, hourly }: {
   doc: TokenStatsDoc;
   money: boolean;
   table: boolean;
@@ -34,6 +37,10 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
   /** Under all time: the records with no date, in the hero's total and in no day (`allTimeUndatedText`).
    *  Said above every day chart and the table, so the running line ending short is never unexplained. */
   undatedNote?: string | null;
+  /** The instants the charts run over, and the last day a running week still has; null at all time. */
+  span: { from: number; to: number; lastDay: number } | null;
+  /** The hour record reaches the span's start, so a running total may be told to the hour. */
+  hoursWhole: boolean;
   rangeCaption: ReactNode;
   rangeWords: string;
   /** The clock face's slots and what span they cover (the span when the hour record reaches it). */
@@ -42,7 +49,6 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
   hourNote: string | null;
   boxRef: (el: HTMLDivElement | null) => void;
   width: number;
-  running: DayPoint[];
   dayView: "total" | "mix" | "share";
   setDayView: (v: "total" | "mix" | "share") => void;
   canModel: boolean;
@@ -56,9 +62,16 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
   trend: NonNullable<ComponentProps<typeof DayChart>["trend"]>;
   mixFilled: ComponentProps<typeof MixChart>["rows"] | null;
   mixRows: ComponentProps<typeof MixChart>["rows"];
+  /** The same days never cut to a window's hours: launches are kept by the day only. */
+  launchRows: ComponentProps<typeof MixChart>["rows"];
+  /** A limit window opens and closes inside a day: those two are `cut` to its hours, or `whole` where the hour record
+   *  does not reach it, and then every headline of days says so. Null: the span is made of whole days. */
+  edges: "cut" | "whole" | null;
   bands: ReturnType<typeof modelBands>;
   days: TokenStatsDoc["days"];
   agentDays: number;
+  /** The running week in its first two days (`youngWeek`): the day and clock charts fold away, with a sentence. */
+  young?: boolean;
   hourWords: string;
   hourRows: TokenStatsDoc["hours"];
   hourArea: boolean;
@@ -66,45 +79,32 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
   hourlyFilled: DayPoint[] | null;
   hourly: DayPoint[];
 }) {
-  return (
-    <>
-
-      {/* ── OVER TIME: one box, its calendar window in its own head ──── */}
-      <ScopeCard title="Over time" chips={chips} caption={rangeCaption}>
-        {/* The box's one width probe: an empty `ctx-box`, so it measures the same content width
-            every chart below draws into, whichever of them the span leaves on screen. */}
-        <div className="ctx-box" style={{ paddingTop: 0 }} ref={boxRef} />
-        {lead}
-        {undatedNote && <div className="empty ts-caveat">{undatedNote}</div>}
-        {!table ? <>
-        {!dayCharts && <div className="empty ts-caveat">A five-hour window is drawn by the hour only — a day chart of it would be one or two columns.</div>}
-        {dayCharts && <>
-        <div className="section section-head">
-          <span>Cumulative <ScopeTag>{rangeWords}</ScopeTag></span>
-        </div>
-        <div className="ctx-box">
-          {width > 0 && <DayChart pts={running} width={width} kind="area" money={money} />}
-        </div>
-
-        <div className="section section-head">
-          <span>Per day <ScopeTag>{rangeWords}</ScopeTag></span>
-          {/* Three questions of the same days. The chips sit ON the section
-              they scope, not in the filter row above, which scopes the
-              WINDOW — two different decisions must not share a control. */}
+  const domain = span ? { from: new Date(span.from).setHours(0, 0, 0, 0), to: span.lastDay } : null;
+  const sums = hoursWhole && hourly.length ? hourly : daily;
+  const by = canModel ? mixBy : "kind";
+  const parts = mixSeries(by, money, bands).map((k) => ({ name: k.name, v: mixRows.reduce((n, d) => n + (k.at?.(d) ?? 0), 0) }));
+  const agents = agentSeries(bands, launchRows);
+  const launches = agentDays > 0
+    ? launchRows.map((d) => ({ t: d.t, v: agents.series.reduce((n, k) => n + (k.at?.(d) ?? 0), 0) })) : [];
+  const unit = upWords(money);
+  // Across the whole axis, quiet hours too: that is what a column's place is cut from.
+  const firstHour = span && hoursWhole ? span.from : hourly[0]?.t ?? 0, lastHour = span && hoursWhole ? span.to : hourly[hourly.length - 1]?.t ?? 0;
+  const step = width > 0 ? hourStep((lastHour - firstHour) / HOUR_MS, width) : 1;
+  const stepped = groupHours(hourArea && hourlyFilled ? hourlyFilled : hourly, step);
+  const daysWords = (rows: readonly { t: number }[]) => wholeDaysWords(rows[0]?.t ?? 0, rows[rows.length - 1]?.t ?? 0);
+  const whole = edges === "whole", acrossDays = whole ? "Across: days, the first and last counted whole." : "Across: days.";
+  const when = whole ? daysWords(daily) : spanWords(rangeWords, sums[0]?.t ?? null);
+  const dayCard = (
+        <ChartCard title={dayView === "total" ? busiestDayTitle(daily, money) ?? "Nothing in this span" : mostTitle(parts, money) ?? "Nothing in this span"}
+          sub={`${acrossDays} Up: ${dayView === "share" ? `each day’s ${money ? "dollars" : "tokens"} as 100%, neither way is better` : unit}.`}>
+          {/* Three questions of the same days, then what a stack is split by, then the form. The
+              chips sit on the chart they change, never in the bar above, which scopes the WINDOW. A
+              choice that does not apply is absent, never dimmed. */}
           <span className="ts-seg-chips">
             {([["total", "total"], ["mix", "mix"], ["share", "share"]] as const).map(([id, label]) => (
               <Button key={id} className={dayView === id ? "active" : undefined}
                 onClick={() => setDayView(id)}>{label}</Button>
             ))}
-            {/* The FORM, separated from the question. The area chip is
-                absent, not dimmed, when the window is too wide to fill —
-                the rule `Unavailable.tsx` states, and the sentence under
-                the chart carries the reason. */}
-            {/* WHAT the stack is split by, beside the question it
-                belongs to and absent from the one it does not: in
-                `total` there is no stack. Absent, never dimmed, when
-                the corpus holds one model — a stack of one band is the
-                flat fill wearing a legend. */}
             {dayView !== "total" && canModel && <>
               <span className="ts-seg-sep" aria-hidden="true" />
               <Button className={mixBy === "kind" ? "active" : undefined}
@@ -124,120 +124,67 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
                 title="the same numbers as a filled band — readable at a width where a column is a hairline">area</Button>
             )}
           </span>
-        </div>
-        <div className="ctx-box">
           {width > 0 && (dayView === "total"
             ? <DayChart pts={dayArea && dailyFilled ? dailyFilled : daily} width={width}
-                kind={dayArea ? "area" : "columns"} money={money} trend={trend}
+                kind={dayArea ? "area" : "columns"} money={money} trend={trend} domain={domain}
                 label={money ? "spend per day" : "tokens per day"}
                 maxColW={narrow ? 30 : undefined} />
             : <MixChart rows={dayArea && mixFilled ? mixFilled : mixRows} width={width}
                 normalize={dayView === "share"} shape={dayArea ? "area" : "bars"}
-                by={canModel ? mixBy : "kind"} bands={bands}
+                by={by} money={money} bands={bands} domain={domain}
                 maxColW={narrow ? 30 : undefined} />)}
-        </div>
-        {/* Three things stay on the page. One is a LEGEND for a mark on
-            the chart; the other two explain something that is NOT there
-            — a mean that is absent and a form chip that is not offered —
-            which is the `Unavailable.tsx` rule and never folds. The
-            reading guides under them are method. */}
-        {dayView === "total" && (trend.length > 0
-          ? <div className="empty ts-caveat">Dashed line: {TREND_DAYS}-day mean over calendar days.</div>
-          : <div className="empty ts-caveat">There is not yet {TREND_DAYS} days of record in this window, so the {TREND_DAYS}-day mean is absent rather than approximated.</div>)}
+        {/* An absence is said, never folded: a mean that is not drawn, a form that is not offered. */}
+        {dayView === "total" && trend.length < 2 && (
+          <div className="empty ts-caveat">No {TREND_DAYS}-day mean yet: {trend.length ? "it has one point so far, and a line needs two." : `the record in this span is shorter than ${TREND_DAYS} days.`}</div>)}
         {!dayArea && !dayAreaOk && (
           <div className="empty ts-caveat">
-            This window is too wide to fill in its quiet days one by one, so it is drawn as
-            columns only — an area over an unfilled series slopes smoothly across a fortnight
-            off, as if the work had merely tapered.
+            Columns only: over a span this long, an area would slope across the days off.
           </div>
         )}
         <details className="hint-more ctx-method">
           <summary>how to read this chart</summary>
           <p>
           {dayView === "total" ? <>
-            The <b>{TREND_DAYS}-day mean</b> is over calendar days — a quiet day
-            counts as a zero, which is what makes two stretches comparable across a holiday. It
-            starts {TREND_DAYS} days into the record, because a partial window divided by a full
-            one draws a ramp that is an artefact of the left edge and not a trend.
-          </> : dayView === "share" ? (mixBy === "model" && canModel ? <>
-            Every column rescaled to 100%: this says which MODEL carried the work, not how much
-            of it there was. It is the one chart a migration is visible in — moving from one
-            model to another is a band crossing over, and in a total it is nothing at all. Read
-            it beside the <b>cost</b> chips: the same crossing is worth 2.5× per token between
-            opus and sonnet, and 5× against haiku.
+            The dashed line is the <b>mean of {TREND_DAYS} calendar days</b>, quiet days counted as zero. It starts {TREND_DAYS} days
+            into the record, because a shorter one would rise only because it was still filling.
+          </> : dayView === "share" ? (by === "model" ? <>
+            Every column is stretched to 100%, so this shows which model carried the work and not how much there was. A move
+            from one model to another is one band crossing the other.
           </> : <>
-            Every column rescaled to 100%: this says what the MIX was, not how much. It is the
-            one reading that can move while the total does not — cache writes climbing from 3% to
-            12% is a week the session shape changed, and in the <b>cost</b> view that is the
-            biggest lever there is (3% of the tokens, 38% of the money).
-          </>) : (mixBy === "model" && canModel ? <>
-            The same columns as <b>total</b>, split by the model that ran. At this scale one
-            model is usually most of every column, which is the honest shape — switch to
-            <b> share</b> to read the proportions, and nothing here is floor-inflated to make a
-            band visible.
-          </> : <>
-            The same columns as <b>total</b>, split by kind. At this scale the three small kinds
-            are slivers, which is the honest shape of a 96/3/0.2 split rather than a fault in the
-            chart — switch to <b>share</b> to read the proportions, and nothing here is
-            floor-inflated to make a band visible.
-          </>)}
-          {" "}
-          {dayArea ? (dayView === "share" ? <>
-            Drawn as <b>stacked areas</b>. A day with nothing in it has no mix to rescale, so it
-            is <b>cut out of the band</b> rather than filled — the holes are days off, and the
-            proportions either side of one are not joined across it.
-          </> : <>
-            Drawn as an <b>area</b>, over the days filled in: the scan reads every conversation
-            log on this desktop, so a day missing from the record is a day with no turns in it —
-            a measured zero, which the band sits on. That is what makes the shape safe to read
-            as a slope rather than as a line between two marks.
-          </>) : null}
+            Every column is stretched to 100%, so this shows what the day was made of and not how much there was. More
+            cache writes than usual means conversations were rebuilt more often, and that costs far more than its share of
+            the tokens says.
+          </>) : <>
+            The same columns as <b>total</b>, in parts. A small part is drawn as small as it is; <b>share</b> shows the
+            proportions.
+          </>}
+          {dayArea ? (dayView === "share"
+            ? <> A day with nothing in it has no mix, so the bands stop there and are not joined across it.</>
+            : <> Days without work are drawn at zero: every log on this desktop was read, so nothing in it means nothing ran.</>) : null}
           </p>
         </details>
-
-        {/* ── what one request costs ──────────────────────────────────── */}
-        {days.length > 0 && width > 0 && <>
-          <div className="section section-head" data-ev="requests">
-            <span>Cost per request <ScopeTag>{rangeWords}</ScopeTag></span>
-          </div>
-          <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0]?.day ?? ""} to={reqSpan?.to ?? days[days.length - 1]?.day ?? ""} compare={!!reqSpan} width={width} table={false} />
-        </>}
-
-        {/* ── how often the work fans out ─────────────────────────────── */}
-        {agentDays > 0 && <>
-          <div className="section section-head">
-            <span>Subagents started <ScopeTag>{rangeWords}</ScopeTag></span>
-          </div>
-          <div className="ctx-box">
-            {width > 0 && (
-              <AgentDayChart rows={dayArea && mixFilled ? mixFilled : mixRows} width={width}
-                bands={bands}
-                maxColW={narrow ? 30 : undefined} />
-            )}
-          </div>
-          <ModelLegend bands={bands} />
-          <div className="empty ts-caveat">
-            {fmtCount(doc.subagentLogs)} subagent transcripts on disk; this counts those
-            started in the window.
-          </div>
+        </ChartCard>
+  );
+  const fanCard = agentDays > 0 && (
+        <ChartCard title={launchesTitle(launches, edges && launchRows.length > 1 ? daysWords(launchRows) : null)} sub="Across: days. Up: subagents started, by model, neither way is better.">
+          {width > 0 && <AgentDayChart rows={launchRows} width={width} bands={bands} domain={domain} maxColW={narrow ? 30 : undefined} />}
+          {agents.others.length > 1 && (
+            <details className="hint-more ctx-method">
+              <summary>the {agents.others.length} others</summary>
+              <p>{agents.others.map((o) => `${o.name} ${o.v.toLocaleString("en-US")}`).join(" · ")}</p>
+            </details>
+          )}
           <details className="hint-more ctx-method">
             <summary>how these are counted</summary>
             <p>
-              A count of <b>launches</b>, not of tokens — the spend is already in every chart
-              above, and it cannot answer this one: a day that ran one agent for an hour and a
-              day that ran twenty for three minutes each carry the same subagent total and were
-              nothing alike. A log is dated by its <b>earliest</b> record and attributed to the
-              model that ran in it, so a long agent is one bar on the day it began rather than
-              smeared across the days it worked.
+              Starts, not tokens: their spend is already in every chart above. A subagent counts on the day it began, under
+              the model it ran on. {fmtCount(doc.subagentLogs)} of their transcripts are on this desktop.
             </p>
           </details>
-        </>}
-
-        </>}
-
-        {/* ── intraday ────────────────────────────────────────────────── */}
-        <div className="section section-head">
-          <span>Per hour <ScopeTag>{hourWords}</ScopeTag></span>
+        </ChartCard>
+  );
+  const hourCard = (
+        <ChartCard title={busiestHourTitle(stepped, money, Date.now(), step) ?? "No hours in this span"} sub={hourRows.length > 0 ? `Across: hours, ${hourWords}.${step > 1 ? ` ${stepWords(step, hourArea ? "point" : "column")}` : ""} Up: ${unit}.` : undefined}>
           {hourRows.length > 1 && (
             <span className="ts-seg-chips">
               <Button className={!hourArea ? "active" : undefined}
@@ -248,28 +195,20 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
               )}
             </span>
           )}
-        </div>
-        {hourRows.length > 1 ? <>
-          <div className="ctx-box">
-            {width > 0 && <DayChart pts={hourArea && hourlyFilled ? hourlyFilled : hourly} width={width}
+        {hourRows.length > 0 ? <>
+            {width > 0 && <DayChart pts={stepped} width={width}
               kind={hourArea ? "area" : "columns"} money={money}
-              label={money ? "spend per hour" : "tokens per hour"}
-              stepMs={HOUR_MS} maxColW={10} />}
-          </div>
+              label={`${money ? "spend" : "tokens"} per ${step > 1 ? `${step} hours` : "hour"}`}
+              more={(k) => hoursInside(stepped.find((q) => q.day === k)?.hours ?? [], step, money ? fmtUsd : fmtCount)}
+              stepMs={step * HOUR_MS} maxColW={10}
+              domain={span && hoursWhole ? { from: stepStart(span.from, step), to: stepStart(Math.max(span.from, Math.floor(span.to / HOUR_MS) * HOUR_MS), step) } : null} />}
           {/* A fact about what is NOT on the chart: how far back the hours reach. */}
           {hourNote && <div className="empty ts-caveat">{hourNote}</div>}
           <details className="hint-more ctx-method">
             <summary>how the hours are bucketed</summary>
             <p>
-              {hourArea
-                ? <>Every hour in the window, in this desktop’s local time — the same buckets the
-                  days are a fold of, so the two can never disagree. An hour with no turn in it is
-                  drawn as the zero it was, so a night off is a floor under the band rather than a
-                  line joined across it.</>
-                : <>One column per hour that had a turn in it, in this desktop’s local time — the
-                  same buckets the days are a fold of, so the two can never disagree. The empty
-                  hours between the columns are axis, which is what the <b>area</b> form has to
-                  fill in before it may join anything.</>}
+              In this desktop’s own time, one {hourArea ? "point" : "column"} {step > 1 ? `for ${step} hours, the narrowest step a finger can pick over this span` : "an hour"}. The days are made of the same hours, so the two always agree.
+              {step > 1 && busiestHourTitle(hourly, money) ? ` ${busiestHourTitle(hourly, money)}.` : ""}
             </p>
           </details>
         </> : (
@@ -279,31 +218,61 @@ export function OverTimeCard({ doc, money, table, dayCharts, narrow, chips = nul
               : hourNote ?? `Nothing in ${rangeWords} at hourly resolution.`}
           </div>
         )}
+        </ChartCard>
+  );
+  const clockCard = width > 0 && <ClockChart slots={clock.slots} width={width} money={money} tag={clock.tag} note={clock.note} />;
+  return (
+    <>
+
+      {/* ── OVER TIME: one box, its calendar window in its own head ──── */}
+      <ScopeCard title="Over time" chips={chips} caption={rangeCaption}>
+        {/* The box's one width probe: an empty line, so it measures the same content width
+            every chart below draws into, whichever of them the span leaves on screen. */}
+        <div className="ts-probe" ref={boxRef} />
+        {lead}
+        {undatedNote && <div className="empty ts-caveat">{undatedNote}</div>}
+        {!table ? <>
+        {!dayCharts && <div className="empty ts-caveat">A five-hour window is drawn by the hour only — a day chart of it would be one or two columns.</div>}
+        {dayCharts && <>
+        {sumOf(sums) > 0 && (
+          <RunningCard key={`${span?.from ?? 0}`} pts={sums} hours={sums === hourly} money={money} when={when} own={whole || !!undatedNote}
+            across={whole ? "days, the first and last counted whole" : rangeWords}
+            from={(whole ? domain?.from : span?.from) ?? sums[0]?.t ?? 0} to={(whole && domain ? addLocalDays(domain.to, 1) : span?.to) ?? Date.now()} />
+        )}
+
+        {!young && dayCard}
+
+        {/* ── what one request costs ──────────────────────────────────── */}
+        {days.length > 0 && width > 0 && (
+          <div data-ev="requests">
+            <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0]?.day ?? ""} to={reqSpan?.to ?? days[days.length - 1]?.day ?? ""} compare={!!reqSpan} table={false} />
+          </div>
+        )}
+
+        {/* ── how often the work fans out ─────────────────────────────── */}
+        {!young && fanCard}
+        </>}
+
+        {/* ── intraday ────────────────────────────────────────────────── */}
+        {hourCard}
+
+        {young && <>
+          <div className="empty ts-caveat">This week is under two days old, so its charts by day and by clock time would draw the same few columns again. They open below, and stand here by themselves from the third day.</div>
+          <details className="hint-more ts-fold ts-fold-charts">
+            <summary>the charts by day and by clock time</summary>
+            {dayCard}
+            {fanCard}
+            {clockCard}
+          </details>
+        </>}
 
         </> : <>
           <TableView doc={doc} days={days} part="days" />
-          {days.length > 0 && <>
-            <div className="section section-head">
-              <span>Cost per request <ScopeTag>{rangeWords}</ScopeTag></span>
-            </div>
-            <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0]?.day ?? ""} to={reqSpan?.to ?? days[days.length - 1]?.day ?? ""} compare={!!reqSpan} width={width} table />
-          </>}
+          {days.length > 0 && (
+            <PerRequestSection doc={doc} from={reqSpan?.from ?? days[0]?.day ?? ""} to={reqSpan?.to ?? days[days.length - 1]?.day ?? ""} compare={!!reqSpan} table />
+          )}
         </>}
-        <div className="section section-head">
-          <span>Time of day <ScopeTag>{clock.tag}</ScopeTag></span>
-        </div>
-        {clock.note && <div className="empty ts-caveat">{clock.note}</div>}
-        <div className="ctx-box">
-          {width > 0 && <ClockChart slots={clock.slots} width={width} money={money} />}
-        </div>
-        <details className="hint-more ctx-method">
-          <summary>how to read the clock</summary>
-          <p>
-            Every hour in the span folded onto one clock face, so this is a position rather than a
-            date — hour 23 sits beside hour 0 of the next day in the chart above, and beside hour
-            22 here. The empty slots are drawn: an hour nobody has ever worked is a reading.
-          </p>
-        </details>
+        {!(young && !table) && clockCard}
       </ScopeCard>
 
     </>

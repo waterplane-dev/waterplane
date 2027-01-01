@@ -100,6 +100,21 @@ export interface EpisodeHead {
   readonly ms: number | null;
   /** Bytes on the desktop's disk. */
   readonly bytes: number;
+  /** Told from one conversation, from a place in the reader on (`fromHere`): no episode about what happened since the last one. */
+  readonly here?: true;
+}
+/** One answer of a conversation, and what was asked for it. */
+export interface HereTurn { readonly at: number; readonly ask: string; readonly answer: string }
+/** The words a person wants to hear as a podcast, as their reader has them. */
+export interface FromHere {
+  /** The project's id, for "go deeper"; null = this phone does not list it. */
+  readonly repoId: string | null;
+  readonly project: string;
+  readonly conversation: { readonly id: string; readonly title: string; readonly dir: string | null } | null;
+  /** True: exactly these passages. False: from the first one's beginning to the end of the conversation. */
+  readonly picked: boolean;
+  /** Oldest first. */
+  readonly turns: readonly HereTurn[];
 }
 export interface Episode extends EpisodeHead {
   readonly list: readonly Chapter[];
@@ -169,6 +184,8 @@ export interface PodcastMethods {
   projects: { args: { span: SpanId }; result: { from: number; to: number; projects: readonly ProjectWork[] } };
   /** A tap, paid: write and speak an episode. Answers at once; progress is the `status` push. Refused while one runs, or when nothing happened. */
   make: { args: { choices: Choices }; result: Status };
+  /** A tap, paid: a short episode about these words, by the writer and with the voices of the last choices. Answers at once, like `make`. */
+  fromHere: { args: { from: FromHere }; result: Status };
   /** A tap: stop the running job. Before the words are written nothing is left of it; after that they stay, with the sound there is. */
   cancel: { args: Record<string, never>; result: Status };
   /** Read-only. */

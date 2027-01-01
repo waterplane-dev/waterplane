@@ -10,6 +10,7 @@
  * `App` returns early per overlay.
  */
 import { useCallback, useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { useDialogStep } from "./backStep";
 import { Button } from "./kit/Button";
 
@@ -20,8 +21,13 @@ interface Ask {
   okLabel: string;
   /** A line under the field — what happens to what is typed. */
   note?: string;
+  alt?: AskAlt;
   resolve: (text: string | null) => void;
 }
+
+/** A second answer that needs no typing ("write one for me"): its tap closes the ask as a dismissal
+ *  (`null`) and runs this, so a caller that offers none is unchanged. */
+export interface AskAlt { label: string; icon: LucideIcon; run(): void }
 
 let pending: Ask | null = null;
 const listeners = new Set<(a: Ask | null) => void>();
@@ -29,12 +35,12 @@ function emit(): void { for (const fn of listeners) fn(pending); }
 
 /** Ask for one line. Resolves the trimmed text, or `null` when dismissed or
  *  left empty. A second ask answers the first `null` rather than stacking. */
-export function askText(opts: { title: string; initial?: string; placeholder?: string; okLabel?: string; note?: string }): Promise<string | null> {
+export function askText(opts: { title: string; initial?: string; placeholder?: string; okLabel?: string; note?: string; alt?: AskAlt }): Promise<string | null> {
   pending?.resolve(null);
   return new Promise((resolve) => {
     pending = {
       title: opts.title, initial: opts.initial ?? "", placeholder: opts.placeholder ?? "",
-      okLabel: opts.okLabel ?? "Save", note: opts.note, resolve,
+      okLabel: opts.okLabel ?? "Save", note: opts.note, alt: opts.alt, resolve,
     };
     emit();
   });
@@ -78,6 +84,7 @@ export function AskTextHost() {
           : ask.note && <div className="ask-text-note">{ask.note}</div>}
         <div className="bl-modal-actions">
           <button type="submit" className="send">{ask.okLabel}</button>
+          {ask.alt && <Button type="button" onClick={() => { const { alt } = ask; answer(null); alt?.run(); }}><ask.alt.icon size={16} /> {ask.alt.label}</Button>}
           <Button type="button" onClick={() => answer(null)}>Cancel</Button>
         </div>
       </form>

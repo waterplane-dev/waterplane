@@ -38,7 +38,7 @@ const input = (over = {}) => ({
   ...over,
 });
 
-test("the first attempt is a prompt probe, whatever the wall says", () => {
+test("with no known reset the first attempt is a prompt probe", () => {
   // An upgraded plan serves immediately, and a banner in the scrollback of a
   // session that has sat idle for hours may describe a wall that is already
   // over. Both answer in one cheap attempt.
@@ -65,9 +65,21 @@ test("a reset somebody DATED is landed on exactly — weekly included", () => {
   assert.equal(nextLimitAttempt(input({ attempts: 1, resetAt: NOW - HOUR })).why, "backoff");
 });
 
-test("…but a reset days away is still checked in on, so an early lift is noticed", () => {
-  // Waiting ONLY for the instant means an upgraded plan, or a reset parsed a
-  // day late, is never discovered — the session sits shut through a wall that
+test("a DATED reset is never tried before it, however far away (R-sessions-078)", () => {
+  // The owner's wall: dated 18:00, hit at 08:07, asked at 08:12, 08:22, 08:52 and 10:52.
+  for (const wait of [HOUR, 10 * HOUR, 5 * DAY]) {
+    for (const attempts of [0, 1, 2, 5, 20]) {
+      assert.deepEqual(nextLimitAttempt(input({ attempts, known: "dated", resetAt: NOW + wait })),
+        { kind: "at", at: NOW + wait + 2 * MIN, why: "reset" });
+    }
+  }
+  // Tried at the reset and still blocked: nobody knows any more, so the ladder.
+  assert.equal(nextLimitAttempt(input({ attempts: 1, known: "dated", resetAt: NOW - HOUR })).why, "backoff");
+});
+
+test("…but a reset of UNKNOWN origin, days away, is still checked in on", () => {
+  // Waiting ONLY for the instant means a reset parsed a day late (an old notice
+  // in the scrollback) is never discovered — the session sits shut through a wall that
   // is already down. So the ladder keeps running underneath it, and the answer
   // is whichever comes first.
   const far = input({ attempts: 5, resetAt: NOW + 5 * DAY });

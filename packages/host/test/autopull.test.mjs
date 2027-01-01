@@ -10,7 +10,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { catchUpCandidates, familyKey } from "../dist/autopull.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AutoPullManager, catchUpCandidates, cleanConfig, familyKey, matches, ruleOn, ruleScope, ruleWidens } from "../dist/autopull.js";
 
 const out = (name) => familyKey(`.claude/outbox/${name}`);
 const same = (a, b, why) => assert.equal(out(a), out(b), why);
@@ -83,4 +86,57 @@ test("the catch-up is bounded by age and by count", () => {
   const many = [f("a.apk", 5), f("b.apk", 4), f("c.apk", 3), f("d.apk", 2), f("e.apk", 1)];
   assert.deepEqual(catchUpCandidates(many, now).map((p) => p.name), ["e.apk", "d.apk", "c.apk"],
     "newest first, three at most");
+});
+
+const APPS = cleanConfig({ apps: true, match: ["*.pdf"], maxBytes: 10, builds: false, supersede: false });
+
+test("the apps' switch takes every APK past the file rule, and nothing else (R-apk-035)", () => {
+  const f = (name, size = 99) => ({ name, relPath: `.claude/outbox/${name}`, size });
+  assert.equal(APPS.enabled, false);
+  assert.equal(ruleOn(APPS), true);
+  assert.equal(matches(APPS, f("a-release-1.2.APK")), true, "no pattern, no size cap");
+  assert.equal(matches(APPS, f("a.pdf", 5)), false, "files stay off");
+  assert.equal(matches(cleanConfig({ enabled: true, match: ["*.pdf"] }), f("a.apk")), false, "without it an APK is a file like any other");
+  assert.equal(cleanConfig({ apps: "yes" }).apps, false, "only a real true switches it on");
+  assert.equal(cleanConfig({}).apps, false, "and it is always answered: its presence tells a phone this desktop knows it");
+});
+
+test("apps alone look only where builds are collected, whatever scope the file rule has (R-apk-035)", () => {
+  assert.equal(ruleScope({ ...APPS, scope: "repo" }), "outbox");
+  assert.equal(ruleScope({ ...APPS, scope: "repo", enabled: true }), "repo");
+});
+
+test("a build's APK is queued by the apps' switch with builds off, newest only (R-apk-035)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pullapps-"));
+  const m = new AutoPullManager(dir);
+  m.saveConfig(dir, APPS);
+  const repo = { repoId: "r", repoDir: dir, repoName: "r" };
+  const c = (name, mtime) => ({ name, relPath: `.claude/outbox/${name}`, size: 50, mtime });
+  assert.equal(m.consider(repo, [c("a-debug-1a2b3c4d.apk", 1), c("notes.zip", 1)], "build").length, 1);
+  const [next] = m.consider(repo, [c("a-debug-9f8e7d6c.apk", 2)], "build");
+  assert.equal(next.supersedes.length, 1, "the older build goes, though the file rule keeps every version");
+  assert.deepEqual(m.list().map((i) => i.name), ["a-debug-9f8e7d6c.apk"]);
+});
+
+test("a save from a page that does not know the apps' switch leaves it as it is (R-apk-035)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "autopull-"));
+  const m = new AutoPullManager(mkdtempSync(join(tmpdir(), "autopull-state-")));
+  m.saveConfig(dir, cleanConfig({ enabled: true, match: ["*.pdf"], apps: true }));
+  const { apps: _apps, ...older } = m.config(dir);
+  assert.equal(m.saveConfig(dir, { ...older, match: ["*.pdf", "*.md"] }).apps, true, "absent says nothing");
+  assert.equal(m.saveConfig(dir, { ...older, apps: false }).apps, false, "said, it is off");
+});
+
+test("only a rule that lets more through looks at what already lies there: a switch turned off brings nothing back", () => {
+  const cfg = (over) => cleanConfig({ enabled: false, scope: "outbox", match: [], maxBytes: 0, builds: false, apps: false, ...over });
+  assert.equal(ruleWidens(cfg({}), cfg({ apps: true })), true);
+  assert.equal(ruleWidens(cfg({ enabled: true, apps: true }), cfg({ enabled: true })), false, "an app switched off, the files still on");
+  assert.equal(ruleWidens(cfg({ enabled: true }), cfg({ enabled: true })), false, "the same rule saved again");
+  assert.equal(ruleWidens(cfg({}), cfg({ enabled: true })), true);
+  assert.equal(ruleWidens(cfg({ enabled: true }), cfg({ enabled: true, match: ["*.md"] })), false, "no pattern was every file, so one pattern is less");
+  assert.equal(ruleWidens(cfg({ enabled: true }), cfg({ match: ["*.md"] })), false, "off lets nothing through");
+  const two = cfg({ enabled: true, match: ["*.apk", "*.pdf"], maxBytes: 50 });
+  assert.equal(ruleWidens(two, cfg({ enabled: true, match: ["*.apk"], maxBytes: 20 })), false, "a pattern taken out and a lower limit");
+  assert.equal(ruleWidens(two, cfg({ enabled: true, match: ["*.apk", "*.pdf"], maxBytes: 0 })), true, "no limit any more");
+  assert.equal(ruleWidens(two, cfg({ enabled: true, match: [], maxBytes: 50 })), true, "no pattern is every file");
 });

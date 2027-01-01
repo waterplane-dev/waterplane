@@ -56,7 +56,7 @@ export const manifest: FeatureManifest = {
   ],
   // The list line is never null and never disabled: a menu tap only opens the sheet, which says what is missing. It writes no files.
   repoActions: [
-    { id: "list", icon: ListChecks, label: (r) => menuLabel(r), run: (r) => openRequirements(r, requestedCut(r)) },
-    { id: "decisions", icon: Scale, label: (r) => decisionsLabel(r), run: (r) => openDecisions(r) },
+    { id: "list", group: "work", icon: ListChecks, label: (r) => menuLabel(r), run: (r) => openRequirements(r, requestedCut(r)) },
+    { id: "decisions", group: "work", icon: Scale, label: (r) => decisionsLabel(r), run: (r) => openDecisions(r) },
   ],
 };

@@ -228,6 +228,18 @@ CLAUDE.md keeps the rule under Heuristics; this is the argument, with both false
   already asked — does the log OWE a turn (a prompt typed ≥30 s ago, into THIS conversation, i.e.
   after any `/clear`)? — and records nothing when it does not (`record.ts`'s `logFallbackOutcome`,
   `packages/host/test/loghealth.test.mjs`).
+  A fifth time by **`hook.pipe`** (2026-12-28, 2.1.358: 4 of the last 20): on the first prompt into
+  a session re-attached after a restart, the prompt hook landed 1.0 to 4.2 s after the prompt, and
+  the delivery filed the fallback after its 0.7 s press-and-look. Each miss was followed by the same
+  session's `good`. Late is not missing: `noteHookFallback` now waits `HEALTH_SPAWN_GRACE_MS` for the
+  owed hook and files only a pipe that stayed silent (`packages/host/test/hookfallback.test.mjs`).
+  **`deliver.submit` again** (2026-12-31, 2.1.358: 4 of the last 20, all `ok`), and this time the
+  fallback was TRUE: the prompts ran, and their proof went to another session. Two conversations were
+  each open in two live sessions. A hook payload names only the conversation, so `routeHook` gave
+  every hook of both to the older session: the newer one was never `hooked`, and the older one was
+  told of turns it did not run. The hook command now also sends its pane's `WATERPLANE_SESSION_ID`
+  (`HOOK_PANE_HEADER`), which outranks the payload. A session launched before that still has only
+  its conversation id (`packages/host/test/claudehooks.test.mjs`).
 - Limit recovery is verified on idle: only banner text at/after the last `continue` echo counts, and
   **a block clears only after an attempt or a TURN STARTING** (`turnStartedAt`) — never on the banner
   merely scrolling out of the scan window, and never on "real user input": an Esc, an arrow or a

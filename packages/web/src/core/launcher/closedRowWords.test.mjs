@@ -28,7 +28,7 @@ test("kind wording", () => {
   const w = (kind) => closedKindWord(row({ kind }));
   assert.equal(w("hand"), "by hand");
   assert.equal(w("backlog"), "backlog");
-  assert.equal(w("schedule"), "scheduled");
+  assert.equal(w("schedule"), "started by itself");
   assert.equal(w("agent"), "agent");
   assert.equal(w("fanout"), "fan-out");
   assert.equal(w("resurrect"), "reopened after limit");

@@ -65,7 +65,7 @@ export interface Player {
   pick(mode: ReadMode): void;
   toggle(): void;
   back(): void;
-  tell(e: Extract<PlayerEvent, { t: "pause" | "next" | "jump" | "mic" | "link" | "voice" | "close" }>): void;
+  tell(e: Extract<PlayerEvent, { t: "play" | "pause" | "next" | "jump" | "mic" | "link" | "voice" | "close" }>): void;
   speedChanged(): void;
   /** Another writer was chosen, here or on another phone. */
   writerChanged(): void;

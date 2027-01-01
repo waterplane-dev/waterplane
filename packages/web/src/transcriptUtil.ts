@@ -1,4 +1,4 @@
-import type { TranscriptBlock, TranscriptTurn } from "@waterplane/shared";
+import { clockText, type TranscriptBlock, type TranscriptTurn } from "@waterplane/shared";
 import { LS, lsGet, lsSet, trSeenKey } from "./storage";
 
 /**
@@ -9,7 +9,7 @@ import { LS, lsGet, lsSet, trSeenKey } from "./storage";
  */
 
 export const clock = (ts?: number): string =>
-  ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  ts ? clockText(ts) : "";
 
 /** "New since you left" watermark — per session, per device (see TranscriptView). */
 /** Re-exported from the key registry, which owns the prefix so a boot-time

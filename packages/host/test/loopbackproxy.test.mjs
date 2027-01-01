@@ -31,15 +31,16 @@ after(() => {
 });
 
 async function server() {
-  const got = [];
+  const got = [], panes = [];
   const s = createServer((req, res) => {
+    panes.push(req.headers["x-host-session"]);
     let body = "";
     req.setEncoding("utf8").on("data", (d) => { body += d; }).on("end", () => { got.push({ url: req.url, body }); res.end("{}"); });
   });
   s.on("connect", (req, socket) => { got.push({ url: `CONNECT ${req.url}`, body: "" }); socket.end("HTTP/1.1 502 no\r\n\r\n"); });
   await new Promise((r) => s.listen(0, "127.0.0.1", r));
   servers.push(s);
-  return { got, port: s.address().port, url: `http://127.0.0.1:${s.address().port}` };
+  return { got, panes, port: s.address().port, url: `http://127.0.0.1:${s.address().port}` };
 }
 
 /** A sink, a proxy, and the environment that names the proxy in every way there is. */
@@ -84,6 +85,16 @@ test("a hook posts the prompt to the host, never to the proxy", async () => {
     await sh(command.replace(" --noproxy '*'", ""), env, PAYLOAD);
     assert.deepEqual(proxy.got.splice(0).map((g) => g.body), [PAYLOAD]);
   }
+});
+
+test("a hook names the pane it came from, and sends no header when the pane has no id", async () => {
+  const { sink, env } = await proxied();
+  const { hooks } = JSON.parse(hookSettingsArg(sink.port));
+  const command = hooks.UserPromptSubmit[0].hooks[0].command;
+  await sh(command, { ...env, WATERPLANE_SESSION_ID: "0772445c" }, PAYLOAD);
+  await sh(command, { ...env, WATERPLANE_SESSION_ID: "" }, PAYLOAD);
+  assert.deepEqual(sink.panes.splice(-2), ["0772445c", undefined]);
+  assert.equal(sink.got.splice(-2).every((g) => g.body === PAYLOAD), true);
 });
 
 test("a shell session's link goes to the host, never to the proxy", async () => {

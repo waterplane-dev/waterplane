@@ -12,6 +12,65 @@ Reasoning for the process: [refactoring.md](refactoring.md).
 Line numbers below are from the inventory of 2026-11-01 and rot after the first commit: every package
 re-derives them with `grep -n`.
 
+## 0. The screen today: one list, one page per app (2026-12-28)
+
+Sections 1 and later are the plan this extension was cut out of core with; the screen they name (cards
+with three steps, `appReady`/`appSteps`/`appRows`/`AppsHistory`) is gone. What replaced it, and why:
+
+**Measured on the owner's own desktop** (20 apps, 53 repos, his install log): 16 of 19 cards said "not by
+itself yet" while 10 of those apps had installed fine the last time; the list was 12 phone screens long; one
+question ("does it update itself?") had three switches, on the phone, the repo and the app; a repo with two
+apps had one card. The old screen explained a chain. The person wants the app.
+
+**The model** (`appList.ts`, pure). One row per PACKAGE, from the desktop's facts, this phone's downloads,
+the install log and what the shell says is installed. A row is in one state:
+
+| state | group | what it needs |
+|---|---|---|
+| `failed` | Needs you | the last attempt here failed: one sentence, *Try again* where that can help |
+| `update` | Needs you | a newer build, and nothing will install it: *Update* |
+| `coming` | Coming by itself | a newer build that is on its way |
+| `ok` | Up to date | nothing: one line with the version |
+| `unsure` | Installed, maybe not the newest | installed, and no record here of which build |
+| `new` / `none` | Not on this phone | *Install* / *Build* |
+
+- **Nothing is warned about in advance.** Only something that failed, or a phone-wide stop (`phoneStop`: no
+  install access, downloads switched off) says so, and it names one fix.
+- **Unknown is its own group, never "needs you".** The shell in use before `sources` carried `version`/`code`
+  cannot say what is installed, and a phone's id changes with a reinstall, so its older log lines are another
+  device's. An app like that stands under *Installed, maybe not the newest* until its next install from here.
+- **A build is "coming" only for as long as something can still bring it**: a download that is moving, or one
+  that finished less than `START_MS` ago. The phone starts an install at once or not at all.
+
+Every sentence is in `appWords.ts` (pure), so the list, the page, a build's line and Downloads never word one
+state two ways.
+
+**One switch** (`appSwitch.ts`). *Updates by itself* writes the phone's allow list and the repo's `apps` rule
+together. Switched on, a build that already waits goes on at once. **Installing is the yes**: an app installed
+from here that no phone in the log ever had is switched on (`firstInstall.ts`); the ones that were here before
+are asked about once, in one card, and an answer is never asked for again.
+
+**What follows a tap** (`appFlow.ts` decides, `appRun.ts` does). An update is fetch, then install; a build is
+build, fetch, and then install only where the switch is on. It runs from `boot`, so the person can leave. Trap,
+found by `journey-apps-build`: starting a download calls the module's own watcher at once, so a step that has not
+yet taken itself off the list starts itself again until the stack runs out. A build leaves the list BEFORE its
+fetch, and `drive()` is one look at a time.
+
+- **Everything tapped for ends in a sentence**, found missing by a first-time walkthrough: an installer that says
+  nothing for a minute, a download that was removed, a build the desktop refused or no longer knows (asked for again
+  on every reconnect, given up a minute later). A late answer takes the sentence back. A refused build leaves no row in the send queue:
+  it held no words, and the page has the button.
+- **A download that moves nothing says so** (`attempts`, or 20 s without a byte) and can be stopped, also between two tries.
+- **Nothing is installed that nobody can name.** The phone says "done" first and whose file it is in a second message, so
+  every step waits for that one, a tap's too: a file never named ends in a sentence, and another app's file is never put
+  on by this one's tap (`whoseFile`). A test must send the two apart, or it cannot see the gap.
+- `appRun.test.mjs` runs all of this for real, timers and stores included, against a stand-in SDK.
+
+**Doors.** The menu line (its number is the *Needs you* group, and the tap opens those), a finished build
+(`RunLine`, drawn in the Build sheet), the top of Downloads (`DownloadsLine`), a repo. A repo with one app opens
+that app's page; Back from a page lands on the list (`armStep`, not a hook: the Build sheet opens over it). A build opened over a page
+can open an app again, so the page underneath is kept with its own step (`keepPlace`, the sheet's `keep`).
+
 ## 1. Why, and the scope
 
 Not every user builds Android apps; today every phone's launcher draws "android apps", the Downloads

@@ -39,14 +39,7 @@ const cached = src("sdk/cached.ts");
 // read App PLUS that folder, so each property is found wherever it lives now —
 // and the negative checks see a copy left behind in either.
 const schedHome = `${app}\n${dirSrc("features/schedule")}`;
-const sched = has("ScheduleSheet.tsx") ? src("ScheduleSheet.tsx") : src("features/schedule/ScheduleSheet.tsx");
 const local = src("localState.ts");
-// The schedule sheet's two list invariants moved into `clockCuts.ts` when
-// Schedules became a directory of clocks: the sheet renders the cut, the cut
-// decides it. Read both, and assert each property against the file that now
-// owns it — a check that kept grepping the sheet would go green the moment a
-// property moved, which is the opposite of what this script is for.
-const cuts = src("clockCuts.ts");
 const storage = ["storage.ts", "storage/keysPrefs.ts", "storage/keysWork.ts", "storage/keysView.ts"].map(src).join("\n");
 
 // ── The keys exist, and only in the registry ────────────────────────
@@ -89,9 +82,7 @@ check(/stamps\.set\(repoDir, at\)/.test(cached)
   && (/listAt=\{cfgs\.at\.get\(dir\) \?\? 0\}/.test(buildView)
     || (/const listAt = cfgs\.at\.get\(dir\) \?\? 0;/.test(buildView) && /listAt=\{listAt\}/.test(buildView))),
   "the build sheet is told when its list was last confirmed");
-check(/listAt=\{schedulesAt\}/.test(schedHome), "the schedule sheet is told when its list was last confirmed");
 check(/listAt/.test(build) && /ago\(listAt\)/.test(build), "the build sheet renders that age");
-check(/ago\(listAt\)/.test(sched), "the schedule sheet renders that age");
 
 // ── Two different nothings ──────────────────────────────────────────
 // "The host says this repo has none" and "this device has never seen this
@@ -100,45 +91,6 @@ check(/ago\(listAt\)/.test(sched), "the schedule sheet renders that age");
 // screen you reach for when the tunnel is down.
 check(/builds\.length === 0 && \(online \?/.test(build),
   "the build sheet's empty state branches on whether the host actually said so");
-// `standingTotal`, not the card list: once one-offs live in their repos'
-// backlogs, "this device has seen nothing" has to count the clocks too, or a
-// device holding a cached clock and no card claims to have no copy of a list it
-// is at that moment displaying.
-check(/standingTotal === 0 && !online/.test(sched) && /standingTotal === 0 && online/.test(sched),
-  "the schedule sheet's empty state does the same");
-
-// ── Arming one offline is visible ───────────────────────────────────
-// `schedule.save` was always a durable op, so writing one offline worked — into
-// a list that showed nothing, at the exact moment you had just scheduled
-// something. The queued saves are rows.
-check(/pendingSchedules/.test(schedHome) && /e\.mode === "op" && e\.op\?\.t === "schedule\.save"/.test(schedHome),
-  "the schedule list reads the un-acked `schedule.save` ops straight out of the send queue");
-check(/pending=\{pendingSchedules\}/.test(schedHome), "…and hands them to the sheet");
-check(/\[\.\.\.pendingCards\.map\(\(p\) => p\.entry\), \.\.\.\(o\.entries \?\? \[\]\)\.filter\(\(e\) => !queued\.has\(e\.id\)\)\]/.test(cuts),
-  "a queued save upserts on its id rather than sitting beside the row it edits");
-// Running / disarming / deleting a row the host does not have yet are all
-// meaningless: the first would spawn sessions off a schedule nobody stored, the
-// last would leave the save in the queue to re-create it.
-// Stated against the REASON rather than a `disabled` attribute: a blocked verb
-// is not rendered as a control at all any more (`Unavailable.tsx` — a greyed
-// button on a phone has no hover to reveal its `title`, so it is a sentence
-// instead). The invariant is unchanged: queued ⇒ run/toggle/delete each carry a
-// reason, so each is withheld, and `edit` is the only one left.
-// Each reason is a ladder now — `sendFailed` (the send gave up, so the desktop
-// never got it at all) is answered before the still-in-flight `queued` — so the
-// check is "this verb's reason consults `queued`", not "its first branch is it".
-check(/run: [\s\S]{0,400}?queued \?/.test(sched)
-  && /toggle: [\s\S]{0,400}?queued \?/.test(sched)
-  && /remove: [\s\S]{0,400}?queued \?/.test(sched),
-  "a queued row gives a reason for run, toggle and delete");
-check(/\{why\.run \? null : \(/.test(sched)
-  && /\{why\.toggle \? null : \(/.test(sched)
-  && /\{why\.remove \? null : \(/.test(sched)
-  && /data-hint="schedule\.edit"/.test(sched),
-  "a queued row offers only `edit` — the one action an upsert makes safe");
-check(/<Unavailable cants=/.test(sched),
-  "…and the withheld ones are stated as a sentence, never as a dimmed button");
-
 // ── The cache stays bounded, and never caches a transient ───────────
 check(/BUILD_SNAP_REPOS/.test(local), "the per-repo build cache is capped");
 check(/running: _running/.test(local),

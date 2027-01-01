@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const { apkInstallCheck, apkRepoFacts, looksLikeApkBuild, readGradle } = await import("../dist/apkcheck.js");
+const { apkInstallCheck, apkRepoFacts, looksLikeApkBuild, readGradle, uncomment } = await import("../dist/apkcheck.js");
 
 const repo = (gradle, apks = []) => {
   const d = mkdtempSync(join(tmpdir(), "apkcheck-"));
@@ -38,8 +38,7 @@ test("an APK in the outbox and a recent target: pass, naming the package and the
     assert.equal(c.id, "apk-install");
     assert.equal(c.status, "pass");
     assert.match(c.detail, /^de\.hoh\.tiptoi: 1 APK in the outbox/);
-    assert.match(c.detail, /FIRST install must come from waterplane/);
-    assert.match(c.detail, /the app's own card shows the rest/);
+    assert.match(c.detail, /install it from waterplane once \(Android asks\); from then on it updates by itself/);
     assert.match(c.detail, /debug key/);
   } finally { rmSync(d, { recursive: true }); }
 });
@@ -75,7 +74,7 @@ test("facts: the repo half as data — package, key, outbox, builds, the auto-do
     assert.equal(f.apks, 1);
     assert.equal(f.newestApk.rel, ".claude/outbox/tiptoi-debug-1.apk");
     assert.deepEqual(f.builds.map((b) => b.apk), [true, false]);
-    assert.deepEqual(f.autoPull, { enabled: true, builds: true, maxBytes: PULL.maxBytes, newestMatches: true });
+    assert.deepEqual(f.autoPull, { enabled: true, builds: true, maxBytes: PULL.maxBytes, apps: false, newestMatches: true });
   } finally { rmSync(d, { recursive: true }); }
 });
 
@@ -110,4 +109,38 @@ test("facts: a package-less module beside a named one is dropped; suffixes becom
     assert.equal(fs.length, 1);
     assert.deepEqual(fs[0].variants, ["de.hoh.tiptoi.dev"]);
   } finally { rmSync(d, { recursive: true }); }
+});
+
+test("facts: flavors that name their own package are apps of their own, a commented line is not (R-apk-036)", async () => {
+  const d = repo(`plugins { id("com.android.application") }
+android { defaultConfig { targetSdk = 35 }
+  productFlavors {
+    // applicationId = "dev.old"
+    create("lab") { applicationId = "dev.parkbeep.lab" }
+    create("driver") { applicationId = "dev.parkbeep" } } }`, ["parkbeep-lab-release-aaaaaaa1.apk", "parkbeep-lab-release-aaaaaaa2.apk", "parkbeep-driver-release-aaaaaaa2.apk"]);
+  try {
+    const fs = await apkRepoFacts({ id: "r", repoName: "x", worktreePath: d }, [{ id: "a", name: "APK", cmd: "x", params: [{ id: "p", kind: "text" }] }], PULL, anyMatch);
+    assert.deepEqual(fs.map((f) => f.pkg), ["dev.parkbeep.lab", "dev.parkbeep"]);
+    assert.deepEqual(fs[0].newestApks.map((a) => /lab|driver/.exec(a.rel)[0]).sort(), ["driver", "lab"], "the newest of each artifact, once");
+    assert.equal(fs[0].builds[0].asks, true);
+  } finally { rmSync(d, { recursive: true }); }
+});
+
+test("an app or a suffix somebody commented out is neither; a // inside a string is no comment (R-apk-036)", () => {
+  const g = readGradle(`/* applicationId "dev.old" */
+    defaultConfig { applicationId "dev.app" } // applicationId "dev.after"
+    maven { url "https://x.dev/repo" } ; debug { applicationIdSuffix ".debug" }
+    // staging { applicationIdSuffix ".staging" }
+    /* beta { applicationIdSuffix ".beta" }
+    */`);
+  assert.deepEqual(g.pkgs, ["dev.app"]);
+  assert.deepEqual(g.suffixes, [".debug"]);
+  assert.equal(uncomment(`a "\\"//" // b`).trimEnd(), `a "\\"//"`, "an escaped quote does not end the string");
+  assert.equal(uncomment(`"""x // y""" /* z`).trimEnd(), `"""x // y"""`);
+});
+
+test("a gradle file of 200 KB of one repeated character is read in no time", () => {
+  const t = Date.now();
+  for (const c of [" ", "\n", "/", "\"", "'", "/*", "applicationIdSuffix "]) readGradle("applicationId" + c.repeat(200_000) + "x");
+  assert.ok(Date.now() - t < 1000, `${Date.now() - t} ms`);
 });

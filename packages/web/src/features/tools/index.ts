@@ -16,6 +16,7 @@ import { archiveOpen } from "../../archiveOpen";
 
 /** The doors the home menu uses — the same ones the strips fire by event. */
 export { openLocalRt, openNetHealth } from "./actions";
+export { AGENTS_SUB, agentsTitle, diskText } from "./deskHistoryLogic";
 
 export const manifest: FeatureManifest = {
   id: "tools",

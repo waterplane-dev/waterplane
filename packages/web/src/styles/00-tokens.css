@@ -46,6 +46,7 @@
   --raise: #1b2129;
   --well: #0b0d10;
   --line: #232a32;
+  --row-edge: #434f5d;       /* where one session ends and the next begins, in a list of them: `--line` is barely a shade off `--panel` */
 
   /* The terminal, and the reconstructed scrollback that stands in for it.
      Its own token because it must equal the xterm palette's `background`
@@ -203,13 +204,14 @@
      drawn in CSS and one drawn in SVG cannot drift, and neither can a theme.
 
      Validated as a SET, never picked by eye — `theme.test.mjs` re-runs it:
-     all four ≥3:1 against the surface a chart sits on (`--bg`, since `.sheet`
+     all five ≥3:1 against the surface a chart sits on (`--bg`, since `.sheet`
      is `--bg`), worst all-pairs CIEDE2000 ≥15 to normal vision and ≥5 under
      simulated protan/deutan/tritan. */
   --chart-1: #3987e5;
   --chart-2: #d95926;
   --chart-3: #199e70;
   --chart-4: #c98500;
+  --chart-5: #c19ff4;
   /* The context graph's three. The series is slot 1 — two chart families in one
      app wearing two different "this is the data" colours is one too many — and
      a compaction is slot 4. Only the usage wall is its own colour, because it
@@ -283,6 +285,7 @@
   --raise: #e6eaf1;
   --well: #f5f7fb;
   --line: #d4dae4;
+  --row-edge: #a3afc0;
 
   --term-bg: #fcfcfd;
   --pipe-bg: #eaf1fd;
@@ -376,6 +379,7 @@
   --chart-2: #9c351c;
   --chart-3: #238b72;
   --chart-4: #a8830c;
+  --chart-5: #9655f6;
   --ctx-limit: #972024;
 
   /* The same hues, darkened until the WORST of them clears 4.5:1 against both

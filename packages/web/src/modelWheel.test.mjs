@@ -5,7 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_SPOKES, nodeAt, nodeXY, planPick, pricedId, spokeLabel, switchCostText, wheelCandidates, wheelLanded, wheelNow, wheelSpokes, wheelTop } from "./modelWheel.ts";
+import { chartLabel, MAX_SPOKES, nodeAt, nodeXY, planPick, pricedId, spokeLabel, switchCostText, wheelCandidates, wheelLanded, wheelNow, wheelSpokes, wheelTop } from "./modelWheel.ts";
 
 const G = { spokes: 8, rings: 5, rIn: 40, rOut: 112 };
 
@@ -42,6 +42,11 @@ test("spoke label names the 1M window in words", () => {
   assert.equal(spokeLabel("haiku"), "haiku");
   assert.equal(spokeLabel("claude-opus-5-5"), "opus-5-5");
   assert.equal(spokeLabel("claude-opus-5-5[1m]"), "opus-5-5 1M");
+});
+
+test("chart label: a long typed id is cut in the middle, a short one is whole", () => {
+  assert.equal(chartLabel("claude-opus-5-5[1m]"), "opus-5-5 1M");
+  assert.equal(chartLabel("us.anthropic.claude-opus-4-1-20250805-v1:0"), "us.ant…-v1:0");
 });
 
 test("hit test: every drawn node maps back to itself", () => {

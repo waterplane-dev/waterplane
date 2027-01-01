@@ -37,7 +37,7 @@ export function setupSteps(i: SetupInputs): SetupStep[] | null {
   const steps: SetupStep[] = [
     {
       id: "link", label: "background link", done: i.link.enabled,
-      why: "keeps the connection with the app closed: queued sends go out, downloads start, alerts arrive",
+      why: "keeps the connection with the app closed: messages not sent yet go out, downloads start, alerts arrive",
     },
     {
       id: "notifications", label: "notifications", done: i.link.notifications,

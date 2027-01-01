@@ -1,17 +1,9 @@
 /**
- * Pins for splitting the activity sheet (docs/notes/activity-architecture.md).
- *
- * `activityRows.ts` (1950 lines of pure row logic) and `ActivitySheet.tsx`
- * (927) are cut into `activity/`. Two things must not change in a move:
- *
- *  1. The EXPORT SURFACE, read off the type checker (values and types alike —
- *     half of it is types, which no runtime import sees).
- *  2. The BEHAVIOUR of the row builders: a deterministic matrix of queue
- *     entries, intents, pulls and filters is run through every exported pure
- *     function and compared (as per-observation digests) with `activitypins.golden.json`. The golden was
- *     recorded BEFORE the move. Regenerate with
- *     `WATERPLANE_REGOLDEN=1 node --test tools/activitypins.test.mjs` only for a
- *     deliberate behaviour change, named as such in its commit.
+ * Pins for the row builders of waiting work (`activityRows.ts` over `activity/`, docs/notes/activity-architecture.md):
+ *  1. the export surface, read off the type checker, types included;
+ *  2. what they build: a matrix of queue entries and intents, kept as one digest per observation in
+ *     `activitypins.golden.json`. `WATERPLANE_REGOLDEN=1 node --test tools/activitypins.test.mjs` records it again:
+ *     only for a deliberate change, named in its commit.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -31,15 +23,8 @@ const BARREL = here("../packages/web/src/activityRows.ts");
 const GOLDEN = here("./activitypins.golden.json");
 
 const SURFACE = [
-  "ACTIVITY_FILTERS:value", "ActivityAction:type", "ActivityActionId:type", "ActivityBucket:type",
-  "ActivityDeps:type", "ActivityFilter:type", "ActivityGroup:type", "ActivityInput:type",
-  "ActivityKind:type", "ActivityRow:type", "ActivitySort:type", "ActivitySource:type",
-  "ActivitySubject:type", "ActivityTarget:type", "DeliveryTruth:type",
-  "activityCounts:value", "activityHeadlineCut:value", "activityRows:value", "activityTextKey:value",
-  "bulkLines:value", "compareActivity:value", "dismissBlocker:value", "entryProse:value",
-  "groupActivity:value", "intentRowKey:value", "intentTitle:value", "isActivityDebris:value",
-  "matchesFilter:value", "onlyUploadsFailed:value", "partitionBulk:value", "queueRowKey:value",
-  "refireBlocker:value", "restorableFailed:value", "sortActivity:value",
+  "activityRows:value", "entryProse:value", "intentTitle:value", "onlyUploadsFailed:value", "queueRowKey:value",
+  "restorableFailed:value", "runLane:value",
 ];
 
 function surface(file) {
@@ -60,20 +45,11 @@ test("activityRows.ts exports exactly its pinned surface, values and types alike
   assert.deepEqual(surface(BARREL), [...SURFACE].sort());
 });
 
-// The sheet facade's surface: the props type and `ReviewMarks` are re-exported
-// from `activity/activitySheetTypes.ts`, the component is declared in place.
-test("ActivitySheet.tsx exports exactly its pinned surface", () => {
-  assert.deepEqual(surface(here("../packages/web/src/ActivitySheet.tsx")), [
-    "ActivitySheet:value", "ActivitySheetProps:type", "ReviewMarks:type",
-  ]);
-});
-
 // ── the golden ──────────────────────────────────────────────────────────────
 const NOW = 1_700_000_000_000;
 const deps = {
   isEditableEntry: (e) => e.status === "queued" && e.mode !== "upload" && !e.answer,
   isCreateOp: (e) => e.mode === "op" && e.op?.t === "session.create",
-  laneLabel: (e) => e.sessionId,
   repoName: (cwd) => cwd.split("/").pop(),
 };
 
@@ -136,14 +112,10 @@ function matrix() {
     ...(state === "failed" ? { result: { at: NOW, ok: false, detail: "boom" }, settledAt: NOW } : {}),
     ...(state === "done" ? { settledAt: NOW, sessionId: "s9" } : {}),
   }));
-  const pulls = ["queued", "downloading", "paused", "done", "failed"].map((state, i) => ({
-    item: { id: `p${i}`, repoId: "r", repoDir: "/dev/r1", repoName: "r1", name: `app${i}.apk`, relPath: `out/app${i}.apk`, size: 1000 * (i + 1), mtime: NOW, ts: NOW - i * 1000, source: i % 2 ? "build" : "outbox" },
-    state, received: i * 100, attempts: i, ...(state === "failed" ? { error: "net down" } : {}),
-  }));
   const sessions = [{ id: "s1", cwd: "/dev/r1", title: "one" }, { id: "s9", cwd: "/dev/c0", title: "nine" }];
   const dismissed = new Map([["intent:i3", NOW - 100], ["queue:a2", NOW - 200], ["intent:i10", NOW - 300]]);
   const confirmedDone = new Map([["intent:i20", NOW - 100], ["queue:a5", NOW - 100]]);
-  return { outbox, queueBlocked, intents, pulls, sessions, dismissed, confirmedDone, goneLanes: new Set(["s1"]) };
+  return { outbox, queueBlocked, intents, sessions, dismissed, confirmedDone, goneLanes: new Set(["s1"]) };
 }
 
 function observe() {
@@ -151,37 +123,16 @@ function observe() {
   const out = {};
   for (const online of [true, false]) for (const withExtras of [true, false]) {
     const input = {
-      now: NOW, online, hostSeenAt: online ? NOW - 1000 : null, deps,
-      outbox: m.outbox, queueBlocked: m.queueBlocked, intents: m.intents, pulls: m.pulls, sessions: m.sessions,
+      now: NOW, online, deps,
+      outbox: m.outbox, queueBlocked: m.queueBlocked, intents: m.intents, sessions: m.sessions,
       ...(withExtras ? { dismissed: m.dismissed, confirmedDone: m.confirmedDone, goneLanes: m.goneLanes } : {}),
     };
     const rows = R.activityRows(input);
     const tag = `${online ? "on" : "off"}${withExtras ? "+x" : ""}`;
     out[`rows:${tag}`] = rows;
-    out[`counts:${tag}`] = R.activityCounts(rows);
-    out[`headline:${tag}`] = R.activityHeadlineCut(rows, online)?.text ?? null;
-    out[`headline-empty:${tag}`] = R.activityHeadlineCut([], online)?.text ?? null;
-    out[`debris:${tag}`] = rows.map((r) => R.isActivityDebris(r));
-    out[`textkey:${tag}`] = rows.map((r) => R.activityTextKey(r));
-    out[`refire:${tag}`] = rows.map((r) => R.refireBlocker(r));
-    out[`dismiss:${tag}`] = rows.map((r) => R.dismissBlocker(r));
-    out[`cmp:${tag}`] = [...rows].reverse().sort(R.compareActivity).map((r) => r.key);
-    for (const f of R.ACTIVITY_FILTERS) {
-      const shown = rows.filter((r) => R.matchesFilter(r, f.id));
-      out[`filter:${tag}:${f.id}`] = shown.map((r) => r.key);
-      for (const sort of ["ranked", "oldest"]) for (const group of [true, false]) {
-        out[`group:${tag}:${f.id}:${sort}:${group}`] = R.groupActivity(R.sortActivity(shown, sort), rows, { group });
-      }
-    }
-    const failed = rows.filter((r) => r.bucket === "failed");
-    for (const verb of ["dismiss", "refire", "restore"]) {
-      out[`bulk:${tag}:${verb}`] = R.bulkLines(failed, { verb, repoName: deps.repoName, skipped: verb === "refire" ? 2 : 0 });
-      out[`bulk1:${tag}:${verb}`] = R.bulkLines(failed.slice(0, 1), { verb, repoName: deps.repoName });
-    }
-    out[`partition:${tag}`] = R.partitionBulk(rows, R.refireBlocker);
   }
   out.titles = m.intents.map((i) => R.intentTitle(i));
-  out.keys = [R.queueRowKey("x"), R.intentRowKey("y"), R.ACTIVITY_FILTERS];
+  out.keys = [R.queueRowKey("x")];
   out.restorable = [
     R.restorableFailed([{ status: "failed", mode: "upload" }, { status: "failed" }]),
     R.onlyUploadsFailed([{ status: "failed", mode: "upload" }]), R.onlyUploadsFailed([{ status: "failed" }]),
@@ -215,7 +166,7 @@ function withRecordedLocale(fn) {
 
 test("the row builders still produce the recorded golden over the matrix", () => {
   const got = withRecordedLocale(observe);
-  assert.ok(Object.keys(got).length > 80, "the matrix shrank");
+  assert.ok(Object.keys(got).length >= 7, "the matrix shrank");
   assert.ok(got["rows:on+x"].length > 150, "too few rows to mean anything");
   const digests = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, digest(v)]));
   if (process.env.WATERPLANE_REGOLDEN === "1") {

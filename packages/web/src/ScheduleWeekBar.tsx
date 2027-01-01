@@ -1,5 +1,5 @@
 /**
- * The schedule sheet's week bar: the next seven days, the two usage windows on
+ * The Backlog's week bar: the next seven days, the two usage windows on
  * them, and a numbered pin wherever a rule fires next. Geometry and every edge
  * are `scheduleWeekPlot.ts`'s (which reads the host's `nextAt` and the one usage
  * reading — no second copy of a reset); this file paints them.
@@ -91,8 +91,8 @@ export function ScheduleWeekBar({ entries, usage, title, now = Date.now() }: {
       {/* What the bar does not draw, said rather than left blank. */}
       {!read && (
         <div className="swb-note">
-          The desktop has not read your usage windows yet, so only clock rules are drawn. A rule anchored to a window
-          arms the first time it does.
+          The desktop has not read your usage windows yet, so only rules with a set time are drawn. A rule tied to a window
+          gets its time once it has.
         </div>
       )}
       {bar.unread.length > 0 && read && (
@@ -103,8 +103,8 @@ export function ScheduleWeekBar({ entries, usage, title, now = Date.now() }: {
       )}
       {bar.sessionless.length > 0 && (
         <div className="swb-note">
-          {bar.sessionless.length === 1 ? "One rule is" : `${bar.sessionless.length} rules are`} anchored to the session
-          window, which this plan does not have, so {bar.sessionless.length === 1 ? "it never arms" : "they never arm"}.
+          {bar.sessionless.length === 1 ? "One rule is" : `${bar.sessionless.length} rules are`} tied to the session
+          window, which this plan does not have, so {bar.sessionless.length === 1 ? "it never starts" : "they never start"}.
           Open {bar.sessionless.length === 1 ? "it" : "each"} and pick weekly window.
         </div>
       )}

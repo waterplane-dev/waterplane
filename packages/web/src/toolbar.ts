@@ -14,19 +14,19 @@
  * reason in reverse — a stale pin from an older build must not render an empty
  * slot in the header.
  */
-import { AtSign, BookKey, Bookmark, Brain, Camera, CircleDollarSign, ClipboardPaste, Copy, Cpu, FileDiff, Flag, FolderTree, GalleryVerticalEnd, Gauge, GitBranch, GitFork, Hammer, History, Hourglass, Images, List, ListChecks, ListTodo, MessageSquare, MessageSquareReply, Paperclip, PanelRight, Puzzle, Radio, RotateCw, ScrollText, Search, Slash, SquareTerminal, Star, Waypoints, type LucideIcon } from "lucide-react";
+import { AtSign, BookKey, Bookmark, ClipboardPaste, Copy, Flag, FolderTree, GalleryVerticalEnd, GitBranch, Hammer, Hourglass, Images, List, ListTodo, MessageSquare, MessageSquareReply, PanelRight, Puzzle, RotateCw, ScrollText, Search, Slash, SquareTerminal, Star, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { usageCount } from "./usage";
 import { LS, lsGet, lsSetJson } from "./storage";
 import { TITLE } from "./sheetNames";
 
 /** Customizable terminal-toolbar actions (order = display order). */
-// Leading dynamic chips (new-outbox/untracked counts, the installed plugins'
+// Leading dynamic chips (new-outbox count, the installed plugins'
 // session controls). They render conditionally and carry their own onClick, but
 // participate in the same reorder/hide config as the rest — default to the TOP.
 // `oracle` and `propose` were the in-core oracle's; a device's saved order
 // may still hold them, which is harmless: only catalogued ids are ever drawn.
-export const DYNAMIC_TOOLBAR_IDS = ["inbox", "untracked", "plugins"];
+export const DYNAMIC_TOOLBAR_IDS = ["inbox", "plugins"];
 /**
  * The three the READER used to draw itself, in a slot of its own inside the
  * session header (`.hdr-read`). They were a bar this config had no say over:
@@ -79,19 +79,12 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
   // id stays "inbox" — it is persisted in every device's toolbar order/hidden
   // config; only what it counts (the outbox) and how it reads changed.
   { id: "inbox", name: "New files", Icon: Images },
-  // id stays "untracked" — persisted in every device's toolbar order/hidden
-  // config; only what it counts (every uncommitted change, not just the new
-  // files) and how it reads changed.
-  { id: "untracked", name: "Changed files", Icon: FileDiff },
   // Every active plugin's per-session switches and actions (features/plugins).
   { id: "plugins", name: "Plugins", Icon: Puzzle },
   { id: "limit", name: "Auto-continue", Icon: Hourglass },
-  { id: "model", name: "Switch model", Icon: Brain },
   // Shell sessions only (ToolbarMenu draws it for nothing else): the logins cheat sheet.
   { id: "logins", name: "Logins", Icon: BookKey },
   { id: "cmd", name: "Slash commands", Icon: Slash },
-  { id: "image", name: "Take photo", Icon: Camera },
-  { id: "file", name: "Attach file", Icon: Paperclip },
   // "files" opens the artifact GALLERY and "browse" the repo TREE — two
   // different sheets, and while both wore `Images` the only thing telling them
   // apart in a row of icons was their position. The id stays "files" (it is
@@ -99,11 +92,11 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
   // the icon move.
   { id: "files", name: "Images & documents", Icon: GalleryVerticalEnd },
   { id: "browse", name: "Browse files", Icon: FolderTree },
+  // One line for the changes: it carries the counts itself (`ToolbarMenu`). The
+  // separate `untracked` count line opened the same screen; its pin moves here
+  // (`loadToolbarCfg`).
   { id: "diff", name: "Changes", Icon: GitBranch },
   { id: "build", name: "Build", Icon: Hammer },
-  { id: "ctx", name: "Context window & cost", Icon: Gauge },
-  { id: "usage", name: "Run /usage", Icon: CircleDollarSign },
-  { id: "cpu", name: "Computer load", Icon: Cpu },
   { id: "clip", name: "To desktop clipboard", Icon: ClipboardPaste },
   { id: "select", name: "Select text", Icon: Copy },
   // This session's reference (peer name, folder, conversation id) to the
@@ -111,20 +104,15 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
   // goes with it from the pick bar and the text sheet (features/clipboard).
   { id: "copyref", name: "Copy reference", Icon: AtSign },
   { id: "decide", name: "Answer the list", Icon: MessageSquareReply },
-  { id: "teleport", name: "Teleport", Icon: Waypoints },
-  { id: "remote", name: "Remote control", Icon: Radio },
-  { id: "tasks", name: "Tasks", Icon: ListChecks },
   { id: "backlog", name: TITLE.waiting, Icon: ListTodo },
-  { id: "history", name: "History", Icon: History },
   { id: "outline", name: "Outline", Icon: List },
   { id: "sent", name: "Sent commands", Icon: MessageSquare },
   { id: "find", name: "Search", Icon: Search },
-  { id: "refresh", name: "Refresh reader", Icon: RotateCw },
+  { id: "refresh", name: "Refresh", Icon: RotateCw },
   // Wide layout only (ToolbarMenu draws it for nothing else): header and compose
   // box beside the terminal, flipped for this device (`core/layout/sideColumn.ts`).
   { id: "sidecol", name: "Header beside terminal", Icon: PanelRight },
   { id: "scrollback", name: "Scrollback", Icon: ScrollText },
-  { id: "fork", name: "Fork", Icon: GitFork },
   // A temporary shell in this session's folder, closed WITH the session (host
   // `companionOf`). Not drawn on a shell session, nor where the host has no shell.
   { id: "companion", name: "Companion shell", Icon: SquareTerminal },
@@ -141,9 +129,9 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
 export const TOOLBAR_GROUPS = ["Read", "Send", "Files", "Session"] as const;
 export type ToolbarGroup = (typeof TOOLBAR_GROUPS)[number];
 const GROUP_OF: Record<string, ToolbarGroup> = {
-  outline: "Read", sidecol: "Read", history: "Read", scrollback: "Read", find: "Read", refresh: "Read",
-  cmd: "Send", model: "Send", decide: "Send", image: "Send", file: "Send",
-  files: "Files", browse: "Files", diff: "Files", untracked: "Files", inbox: "Files", build: "Files", clip: "Files", select: "Files", copyref: "Files",
+  outline: "Read", sidecol: "Read", scrollback: "Read", find: "Read", refresh: "Read",
+  cmd: "Send", decide: "Send",
+  files: "Files", browse: "Files", diff: "Files", inbox: "Files", build: "Files", clip: "Files", select: "Files", copyref: "Files",
 };
 export const toolbarGroup = (id: string): ToolbarGroup => GROUP_OF[id] ?? "Session";
 
@@ -162,6 +150,18 @@ export const toolbarItems = (): ToolbarItem[] => [...TOOLBAR_ITEMS, ...contribut
  *  config store loads at import), and simply drawn as nothing if that extension is gone. */
 const isContributedId = (id: string) => id.includes(":");
 
+/**
+ * Lines that stay in the menu while pinned: their pin is only a door to what the
+ * menu line holds (the plugins' switches, the bookmark's note).
+ */
+const MENU_ALWAYS: ReadonlySet<string> = new Set(["plugins", "bookmark"]);
+/**
+ * Is this line drawn in the ☰ menu (R-toolbar-015)? Not when the person hid it, and
+ * not while it is a header button already: unpinning brings the line back.
+ */
+export const inMenu = (cfg: Pick<ToolbarCfg, "hidden" | "pinned">, id: string): boolean =>
+  !cfg.hidden.includes(id) && (MENU_ALWAYS.has(id) || !(cfg.pinned ?? []).includes(id));
+
 export interface ToolbarCfg {
   /**
    * @deprecated Dead since the toolbar became the burger's vertical MENU: a
@@ -177,9 +177,8 @@ export interface ToolbarCfg {
    * The header is the only bar that survives reader view (and, once,
    * the header collapse), so a collapsed session used to lose every action — `files` above all, which
    * is how you get at what the agent just produced. A pin is independent of
-   * `hidden`: pinning an action to the header is a fine reason to drop it from
-   * the terminal toolbar, so a pinned item renders in the header even when it
-   * is hidden below.
+   * `hidden`: a pinned item renders in the header even when it is hidden below,
+   * and a pinned line leaves the menu by itself (`inMenu`).
    */
   pinned?: string[];
   /**
@@ -238,7 +237,8 @@ export function loadToolbarCfg(): ToolbarCfg {
     // Drop ids from an older build that no longer exist, so a stale pin can't
     // render an empty slot in the header.
     const known = new Set(TOOLBAR_ITEMS.map((t) => t.id));
-    cfg.pinned = (Array.isArray(cfg.pinned) ? cfg.pinned : []).filter((id) => known.has(id) || isContributedId(id));
+    // `untracked` was folded into `diff`: a pin on it keeps its place.
+    cfg.pinned = [...new Set((Array.isArray(cfg.pinned) ? cfg.pinned : []).map((id) => (id === "untracked" ? "diff" : id)))].filter((id) => known.has(id) || isContributedId(id));
     // Migrate older saved orders: the dynamic chips used to be pinned right.
     // Prepend any that aren't in the saved order so they default to the LEFT.
     if (cfg.order.length) {

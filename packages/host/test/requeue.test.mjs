@@ -51,6 +51,7 @@ import { join } from "node:path";
 const { IntentManager } = await import("../dist/intents/manager.js");
 const { intentToBacklogItem } = await import("../dist/intents/adapters.js");
 const { workRoutes } = await import("../dist/routes/work.js");
+const { SETTLED_KEEP } = await import("../dist/intents/contract.js");
 const { REQUEUE_KEEP } = await import("@waterplane/shared");
 
 const REPO = "/tmp/waterplane-requeue-repo";
@@ -295,7 +296,7 @@ test("only a failed row passes, and every other state is refused in its own word
   store.post(workRow("d1"));
   store.markDone("d1");
   assert.deepEqual(store.requeueFailed("d1", { kind: "hand" }),
-    { ok: false, reason: "it already ran — a done item is re-fired, not put back in the queue" });
+    { ok: false, reason: "it already ran — a done item is run again, not put back in line" });
 
   store.post(workRow("c1"));
   store.cancel("c1");
@@ -809,6 +810,40 @@ test("a re-queue that names no failure is applied on the state alone, as every o
   rmSync(root, { recursive: true, force: true });
 });
 
+/** The same for *run it now*: `settledAt` is what the tapper saw of its end, null for "not finished". */
+test("a run-now tapped before the item finished is refused in words, and nothing runs", async () => {
+  const { store, state, root } = makeStore();
+  await store.reconcile();
+  const runRoute = workRoutes["intent.run"];
+  const ctx = (msg, sent) => ({ ...routeCtx(store, {}, sent), msg: { t: "intent.run", ...msg } });
+  const row = await postAndFail(store, state, workRow("rn1"), "the first failure");
+  const ended = row.settledAt, sent = [];
+  const seen = await postAndFail(store, state, workRow("rn2"), "x");
+  await postAndFail(store, state, workRow("rn3"), "x");
+  state.slots = 0;
+
+  // Tapped while it still waited; it has run and ended since.
+  const late = await runRoute.run(ctx({ id: "rn1", settledAt: null }, sent));
+  assert.equal(late.ok, false);
+  assert.match(late.reason, /finished since you tapped/);
+  assert.deepEqual([sent.length, sent[0].t], [1, "toast"]);
+  // …or it was run again, and ended again.
+  assert.equal((await runRoute.run(ctx({ id: "rn1", settledAt: ended - 5000 }, sent))).ok, false);
+  assert.deepEqual([store.get("rn1").state, store.get("rn1").requeues], ["failed", undefined], "nothing was written");
+
+  // The end it saw, and no word at all (an older client), run as before.
+  for (const msg of [{ id: "rn2", settledAt: seen.settledAt }, { id: "rn3" }]) {
+    const ok = await runRoute.run(ctx(msg, sent));
+    assert.doesNotMatch(ok.reason ?? "", /finished since/);
+    assert.equal(store.get(msg.id).requeues?.length, 1, `${msg.id} was put back and run`);
+  }
+  // Not finished: whatever the tap saw, it runs.
+  store.get("rn1").state = "queued";
+  assert.doesNotMatch((await runRoute.run(ctx({ id: "rn1", settledAt: null }, sent))).reason ?? "", /finished since/);
+  store.stop();
+  rmSync(root, { recursive: true, force: true });
+});
+
 // Not a re-queue, but the same seam: what the phone is handed for a row that
 // ended without running. Every cancelled row is `calledOff` (status stays
 // `failed` for older phones): `"agent"` only for the posting agent's own
@@ -826,4 +861,44 @@ test("intentToBacklogItem: a call-off is calledOff, and only the agent's own rea
   assert.equal(intentToBacklogItem(row({ result: { at: 2, ok: false, detail: "called off from the phone" } })).calledOff, "other");
   assert.equal(intentToBacklogItem(row({ origin: undefined })).calledOff, "other");
   assert.equal(intentToBacklogItem(row({ state: "failed" })).calledOff, undefined);
+});
+
+// The start page's Undo stands on this (R-tabs-024): it calls a row off instead of removing it, and gives the words back
+// only when the row says "canceled" with no start on it. An older phone's remove still deletes a row in any state.
+test("a call-off takes a waiting row before it starts and is refused once it has, and the row says which", () => {
+  const { root, store, state } = makeStore();
+  state.slots = 0; // held: nothing starts by itself
+  store.post(workRow("w1"));
+  assert.equal(store.cancel("w1"), true);
+  assert.deepEqual([store.get("w1").state, store.get("w1").startedAt], ["canceled", undefined]);
+  store.post(workRow("w2"));
+  for (const now of ["starting", "running"]) {
+    store.get("w2").state = now;
+    assert.equal(store.cancel("w2"), false);
+    assert.equal(store.get("w2").state, now, "it goes on, and the phone reads that");
+  }
+  store.stop();
+  rmSync(root, { recursive: true, force: true });
+});
+
+/**
+ * A failed row stays in the live file until a person put it away. The phone's *put away* is `backlog.archive`, which
+ * sets `archived`; an older phone sent `intent.dismiss` beside it. If only the second counted, a store would keep
+ * every failure the one list ever put away, for ever.
+ */
+test("a failed row leaves the live file once it was put away, and never before", () => {
+  const { store, root } = makeStore();
+  try {
+    const old = Date.now() - 400 * HOUR;
+    const settled = (id, over = {}) => ({ ...workRow(id), createdAt: old, settledAt: old, state: "failed", ...over });
+    const filler = Array.from({ length: SETTLED_KEEP }, (_, n) => settled(`done-${n}`, { state: "done", settledAt: old + HOUR + n }));
+    store.core.setRows([settled("put-away", { archived: true }), settled("unseen"), ...filler]);
+    store.core.persist();
+    assert.equal(store.get("put-away"), undefined, "put away and past the cap: it moved to the archive");
+    assert.ok(store.get("unseen"), "nobody put this one away, so it stays however old it is");
+    assert.match(readFileSync(store.disk.archivePath, "utf8"), /"put-away"/, "its words are kept");
+  } finally {
+    store.stop?.();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

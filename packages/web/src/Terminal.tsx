@@ -7,6 +7,7 @@ import { termTheme } from "./termTheme";
 import { copyText } from "./api";
 import { showToast } from "./toast";
 import { onUiScale, termPx } from "./uiScale";
+import { drawable, onAndroid } from "./core/term/glyphs";
 import { cappedCols, drawableViewport } from "@waterplane/shared";
 
 interface Props {
@@ -324,8 +325,8 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     const term = termRef.current;
     if (!term) return;
     if (writtenRef.current >= pending.length) return;
-    const stick = atBottom();
-    for (const chunk of pending.slice(writtenRef.current)) term.write(chunk);
+    const stick = atBottom(), android = onAndroid();
+    for (const chunk of pending.slice(writtenRef.current)) term.write(drawable(chunk, android));
     writtenRef.current = pending.length;
     if (stick) term.scrollToBottom();
     // Read the grid once the repaint settles. The alt screen only: a normal

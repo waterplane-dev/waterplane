@@ -321,9 +321,15 @@ function webStamp(): { version?: string; sha?: string; dirty?: true; at: number 
  * PACKAGED.
  */
 // Every name vendorChunk returns, highest claim first (see `codeSplitting` below).
-const CHUNK_ORDER = ["react", "xterm", "icons", "noble", "vendor", "shared", "demo", "ext-vault", "ext-token-stats", "ext", "features", "sheets"];
+const CHUNK_ORDER = ["react", "xterm", "icons", "noble", "vendor", "shared", "boot", "demo", "ext-vault", "ext-token-stats", "ext", "features", "sheets"];
 
 function vendorChunk(id: string): string | undefined {
+  // `hostBoot.ts` moves the storage keys of a desktop switch (and swaps in the demo's own storage) BEFORE any store
+  // reads one. It is main.tsx's first import, but chunks run in the order they need each other: packaged with
+  // `features` it ran after `ext-vault` had read ~40 keys, among them typed words and settings of the desktop
+  // switched away from. The group takes `storage.ts` along, so whatever reads a key has to load this file first.
+  // Pinned by the journey `start-page` (a reload keeps the words).
+  if (/[\\/]src[\\/]hostBoot\.ts$/.test(id)) return "boot";
   // The demo (demo-mode-plan.md §4): the fake desktop, its transport and the
   // scenarios. Its own chunk, statically imported like everything else — it
   // changes apart from the app and must never be lazy, because the demo has to

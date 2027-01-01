@@ -16,7 +16,7 @@ export const FROM_APP_FOLDER = (dir: string): string => `From another app on thi
 export const OTHER_DESKTOP = (name: string): string => `That prompt is for ${name}. Switch to that desktop, then tap again in the other app.`;
 export const NOT_IN_LIST = "That repo is not on this desktop. Pick where the text goes.";
 export const KEEP_ASK = { title: "Put your unsent words aside?", confirmLabel: "Put them aside", cancelLabel: "Keep them", tone: "info" as const,
-  lines: ["Another app hands over a prompt, and the send sheet still holds words. They are kept as a held item in the backlog, or on the pad."] };
+  lines: ["Another app hands over a prompt, and the send sheet still holds words. They are kept as a held item in the backlog."] };
 export const KEPT = "Your words stay in the send sheet. To take the prompt, tap again in the other app.";
 
 /** For a first list after a cold start, and for a second reading of one that is there. */

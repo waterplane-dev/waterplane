@@ -1,17 +1,21 @@
 /**
- * Doors of Waiting work (whole-app journey spec D4, §8: owned by P7). One screen, tabs Activity,
- * Queued, Backlog, Scheduled; the old ids `activity`, `queue`, `backlog`, `schedule` are aliases that
- * open it on their tab (`routing.ts` `OVERLAY_ALIAS`, `waitingWork.ts`). The Home chip and the ☰ line
- * are Home's doors (`home.ts`); the toolbar's are the session's.
+ * Doors of the Backlog: one list, and a page each for what is not sent yet, one group and one item
+ * (`features/waiting`, `waitingWork.ts`). The old ids `activity`, `queue`, `backlog`, `schedule` land on it
+ * (`routing.ts` `waitingAlias`). The Home chips and the ☰ line are Home's doors (`home.ts`); the toolbar's are
+ * the session's.
  */
 import { TITLE } from "../sheetNames.ts";
 import type { DoorArea } from "./types.ts";
 
+const OLD = "an older name of the Backlog; a link or an extension that still says it lands there";
+
 export const area: DoorArea = {
   doors: [
-    // The queue strip above the prompt bar: each state's button opens the screen cut to exactly the
-    // rows the strip counted ("n of N" with Show all), on the Activity tab where that cut lives.
-    { label: "Waiting work", from: "composer", to: "activity", title: TITLE.waiting, tab: "Activity",
-      task: "See or change what is waiting", taps: 1 },
+    // The send strip above the prompt bar: each state's button opens exactly the messages the strip counted.
+    { label: "Backlog", from: "composer", to: "waiting", title: TITLE.waiting, task: "See or change what is waiting", taps: 1 },
   ],
+  noDoor: {
+    activity: OLD, queue: OLD, backlog: OLD, schedule: OLD,
+    together: "opened by a question about one group (the card after a timed send, the backlog's check these N), whose words are the group's own",
+  },
 };

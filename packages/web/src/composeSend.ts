@@ -21,13 +21,6 @@
  *    and the prompt still goes in. The cost is a tick's latency on a session
  *    that was already idle; that was weighed and accepted, because the phone
  *    holding it meant a locked screen never delivered anything.
- *  - **`keep it on the pad`** — the answer that is NOT a send. The words go to
- *    the prompt pad and NOTHING runs them: no trigger, no target, nothing
- *    `auto` can reach. This exists because the other two answers
- *    and the sheet all end in something that fires itself eventually — a
- *    backlog row is work somebody has decided to do, and an idea to reconsider
- *    or a bug to check once more by hand is not that yet. Filing it onto a
- *    backlog later is one tap in `PadSheet` (*file it*), made by a person.
  *  - **`elsewhere or later…`** — one errand, opening the one send surface with
  *    *To* and *When* pre-filled to what the button would have done. `at a
  *    time…` and `somewhere else…` were two doors into the same sheet differing
@@ -111,31 +104,17 @@ export function sendModeToast(
     // that does not exist yet. There is no session id for a pinned item to name
     // until the create is acked, so the create's own lane is the queue.
     return o.online
-      ? "queued — it runs in this session when it opens"
-      : "queued — the session opens and runs this when the link is back";
+      ? "kept — it runs in this session when it opens"
+      : "not sent yet — the session opens and runs this when the link is back";
   }
   return o.online
-    ? "Queued. Runs when this session is free."
-    : "Queued. It reaches the desktop when the link is back, then runs when this session is free.";
+    ? "It starts by itself when this session is free."
+    : "Not sent yet. It reaches the desktop when the link is back, then starts when this session is free.";
 }
-
-/**
- * What to say when words go to the pad instead of anywhere that runs them.
- *
- * It has to name the two facts a person cannot see from the composer emptying:
- * that nothing will fire it, and where it went — the pad has no strip on this
- * screen, so a note that lands silently is a note nobody finds again.
- */
-export const PAD_KEPT_TOAST =
-  "kept on the pad — nothing runs it; open the pad to send it or file it onto a backlog";
-
-/** Tapped with an empty box. A sentence, not a dimmed row (`Unavailable.tsx`):
- *  the pad keeps words and there are none. */
-export const PAD_EMPTY_TOAST = "nothing in the box to keep — the pad holds words, and there are none yet";
 
 /** Which lucide icon a menu row draws. A key, not a component: this file is
  *  pure and node-tested, and importing React into it would end that. */
-export type ComposeMenuIcon = "send" | "hourglass" | "clock" | "backlog" | "newsession" | "pad";
+export type ComposeMenuIcon = "send" | "hourglass" | "clock" | "backlog" | "newsession";
 
 /**
  * One row of Send's menu (glossary row 9). Every row acts on THIS prompt once:
@@ -143,7 +122,7 @@ export type ComposeMenuIcon = "send" | "hourglass" | "clock" | "backlog" | "news
  * next prompt (J-61, journey spec T9).
  */
 export interface ComposeMenuEntry {
-  key: "now" | "idle" | "at" | "backlog" | "newIdle" | "pad";
+  key: "now" | "idle" | "at" | "backlog" | "newIdle";
   label: string;
   title: string;
   icon: ComposeMenuIcon;
@@ -156,8 +135,7 @@ export interface ComposeMenuEntry {
 export const MORE_WAYS_LABEL = "More ways to send";
 
 /**
- * Send's menu: the glossary's five ways to deliver one prompt, then the one
- * row that delivers nothing (the pad).
+ * Send's menu: the glossary's five ways to deliver one prompt.
  *
  * A function returning a fresh array rather than a constant — the component
  * maps it to JSX on every render and a frozen module-level array shared across
@@ -184,10 +162,6 @@ export function composeMenu(): ComposeMenuEntry[] {
     {
       key: "newIdle", label: "Start a new session when free", icon: "newsession", mode: null,
       title: "a fresh session in this repo, opened by the desktop when the repo and the usage window are free; an empty session on screen is closed",
-    },
-    {
-      key: "pad", label: "Keep on the pad", icon: "pad", mode: null,
-      title: "park the words on the pad: nothing runs them, no backlog, no trigger; you decide later whether they go anywhere",
     },
   ];
 }
@@ -223,7 +197,7 @@ export function backlogAddReceipt(o: { repo: string; offline: boolean }): string
 }
 
 /** The receipt's way on after either: the one screen that lists both. */
-export const OPEN_WAITING_LABEL = "Open Waiting work";
+export const OPEN_WAITING_LABEL = "Open the backlog";
 
 // ── WHERE the next message runs ──────────────────────────────────────
 
@@ -436,8 +410,8 @@ export function busySendAsk(budgetNote: string | null): {
 /** The receipt for the third answer — what it lifted and what it did not. */
 export function busyPastBudgetToast(online: boolean): string {
   return online
-    ? "queued past the budget — the desktop sends it once this turn ends"
-    : "queued past the budget — it reaches the desktop when the link is back, then goes in once this session is free";
+    ? "let past the budget — the desktop sends it once this turn ends"
+    : "not sent yet — it reaches the desktop when the link is back, then goes in past the budget once this session is free";
 }
 
 /** Said once, when "don't ask again" was ticked — names the way back. */

@@ -51,7 +51,7 @@ function Fallback({ err }: { err: unknown }) {
         <button onClick={() => location.reload()}>Reload</button>
         <button onClick={() => { void hardReset(); }}>Reset caches &amp; reload</button>
       </div>
-      <p>Queued text and prompt-pad drafts are kept by the reset.</p>
+      <p>Messages not sent yet and drafts are kept by the reset.</p>
     </div>
   );
 }

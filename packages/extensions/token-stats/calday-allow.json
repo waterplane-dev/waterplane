@@ -1,5 +1,5 @@
 {
-  "packages/extensions/token-stats/web/usageCut.ts": [
+  "packages/extensions/token-stats/web/usageCut.ts": [["cut.openedAt < 48 * HOUR_MS", "how old a running limit week is, in elapsed time"], 
     [
       "7 * DAY_MS",
       "the weekly rate-limit window's length in elapsed ms"

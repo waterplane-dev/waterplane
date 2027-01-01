@@ -11,15 +11,11 @@ import { TAB, TITLE } from "../sheetNames.ts";
 import type { Overlay } from "../routing.ts";
 import type { Door, DoorArea } from "./types.ts";
 
-const W = TAB.waiting;
 const C = TAB.connection;
 
 /** The screens Settings' search box offers, in the order the results list them. */
 export const SEARCH_DOORS: readonly Door[] = [
-  { label: "Waiting work", from: "search", to: "activity", title: TITLE.waiting, tab: W.activity, task: "Find a feature by name", taps: 3 },
-  { label: "Waiting work", from: "search", to: "queue", title: TITLE.waiting, tab: W.queued },
-  { label: "Waiting work", from: "search", to: "backlog", title: TITLE.waiting, tab: W.backlog, task: "See what is left to start", taps: 3 },
-  { label: "Waiting work", from: "search", to: "schedule", title: TITLE.waiting, tab: W.scheduled, task: "Run a prompt at a set time", taps: 3 },
+  { label: "Backlog", from: "search", to: "waiting", title: TITLE.waiting, task: "See what is left to start", taps: 3 },
   { label: "Usage pace", from: "search", to: "weekburn", title: TITLE.weekburn },
   { label: "Token usage", from: "search", to: "tokens", title: TITLE.tokens, task: "See what the tokens cost", taps: 3 },
   { label: "Images & documents", from: "search", to: "gallery", title: TITLE.gallery },
@@ -36,10 +32,7 @@ export const SEARCH_DOORS: readonly Door[] = [
 
 /** The words a screen is found by that its title and tab do not carry. Keyed by the door's `to`. */
 export const SCREEN_WORDS: Partial<Record<NonNullable<Overlay>, string>> = {
-  activity: "running now activity open sessions",
-  queue: "queued queue messages offline outbox send later", // glossary-ignore: an old name a person may still type
-  backlog: "backlog todo to do later ideas items list", // glossary-ignore: an old name a person may still type
-  schedule: "scheduled schedule automation clock cron timer every week usage window", // glossary-ignore: an old name a person may still type
+  waiting: "backlog todo to do later ideas items list waiting work running now activity open queued queue messages offline outbox send later not sent yet scheduled schedule automation clock cron timer every week usage window repeats", // glossary-ignore: old names a person may still type
   weekburn: "week-end burn pace weekly window run out spare leftover", // glossary-ignore: an old name a person may still type
   tokens: "tokens token statistics cost spend money dollars usage", // glossary-ignore: an old name a person may still type
   gallery: "images photos pictures documents files screenshots outbox inbox downloads gallery", // glossary-ignore: an old name a person may still type
@@ -58,8 +51,7 @@ export const area: DoorArea = {
   doors: [
     // Rows on the Settings screen that open another screen.
     { label: "Plugins", from: "settings", to: "pluginManager", title: TITLE.pluginManager },
-    { label: "Waiting work", from: "settings", to: "schedule", title: TITLE.waiting, tab: W.scheduled, task: "Run a prompt at a set time", taps: 3 },
-    { label: "Waiting work", from: "settings", to: "queue", title: TITLE.waiting, tab: W.queued },
+    { label: "Backlog", from: "settings", to: "waiting", title: TITLE.waiting, task: "Run a prompt at a set time", taps: 3 },
     { label: "Usage pace", from: "settings", to: "weekburn", title: TITLE.weekburn },
     { label: "Setup & health", from: "settings", to: "setup", title: TITLE.health },
     { label: "Storage", from: "settings", to: "storage", title: TITLE.storage },

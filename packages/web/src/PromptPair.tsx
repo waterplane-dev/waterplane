@@ -1,10 +1,10 @@
-import { CornerDownRight, Flag, Pin } from "lucide-react";
+import { CornerDownRight, Flag } from "lucide-react";
 import { promptPairParts } from "./promptPairParts";
 
 /** First prompt and latest prompt, verbatim, as two stacked parts. The one
  *  place a session row's hint text is drawn (live rows, search/close sheets,
  *  recently closed). Renders nothing when neither prompt is known. */
-export function PromptPair(o: { firstPrompt?: string; lastPrompt?: string; pinnedPrompt?: string; className?: string }) {
+export function PromptPair(o: { firstPrompt?: string; lastPrompt?: string; className?: string }) {
   const p = promptPairParts(o);
   if (!p.first && !p.now) return null;
   return (
@@ -18,7 +18,7 @@ export function PromptPair(o: { firstPrompt?: string; lastPrompt?: string; pinne
       {p.now && (
         <span className="pp-part pp-now">
           <span className="pp-label">
-            {p.nowKind === "pinned" ? <Pin size={11} /> : <CornerDownRight size={11} />} {p.nowKind === "pinned" ? "Pinned" : "Latest"}
+            <CornerDownRight size={11} /> Latest
           </span>
           <span className="pp-text">{p.now}</span>
         </span>

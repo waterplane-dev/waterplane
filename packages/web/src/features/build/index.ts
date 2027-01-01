@@ -7,9 +7,9 @@ import type { FeatureManifest } from "../../sdk";
 import { b64ToStr } from "../../format";
 import { BuildButtonsSheet } from "./BuildButtonsSheet";
 import { buildRepo, builds } from "./store";
-import { onArtifactsConfig, onBuildLocalIds, onBuildVersions, onBuildCandidates, onBuildOptions, onBuildRun, openBuildFor, resyncBuild } from "./actions";
+import { onArtifactsConfig, onBuildLocalIds, onBuildVersions, onBuildCandidates, onBuildOptions, onBuildRun, bootBuild, openBuildFor, resyncBuild } from "./actions";
 
-export { buildNameOf, useBuildBusy, useBuildNames } from "./store";
+export { buildNameOf, useBuildBusy, useBuildLists, useBuildNames } from "./store";
 // `op.ack` is core's one frame (useHostFrames.ts); a fire's receipt names the run it started.
 export { openBuildFor } from "./actions";
 export { buildLane, buildQueueTitle, buildQueuedToast } from "./logic";
@@ -27,6 +27,8 @@ export const manifest: FeatureManifest = {
   commands: [
     { id: "build", run: (c) => { const r = c.world.activeRepo; if (r) openBuildFor(r); else c.say.toast("not a known repo"); } },
   ],
+  // An extension's screen runs a repo's buttons and follows the run through `sdk/builds.ts`.
+  boot: () => bootBuild(),
   messages: {
     // A reconnect: re-ask the open sheet's list, so the host replays each run's
     // retained tail (`full: true`) and the chunks sent into the gap are not lost.

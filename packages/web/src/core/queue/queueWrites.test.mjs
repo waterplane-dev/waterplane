@@ -180,8 +180,8 @@ test("settleDelivery: every other verdict restates the row, marks it hostSettled
 });
 
 test("landedToast: 40 characters and an ellipsis only when cut", () => {
-  assert.equal(landedToast("short"), "“short” did run after all — cleared from the queue");
+  assert.equal(landedToast("short"), "“short” did run after all — taken out of Not sent yet");
   const long = "x".repeat(41);
-  assert.equal(landedToast(long), `“${"x".repeat(40)}…” did run after all — cleared from the queue`);
-  assert.equal(landedToast("y".repeat(40)), `“${"y".repeat(40)}” did run after all — cleared from the queue`);
+  assert.equal(landedToast(long), `“${"x".repeat(40)}…” did run after all — taken out of Not sent yet`);
+  assert.equal(landedToast("y".repeat(40)), `“${"y".repeat(40)}” did run after all — taken out of Not sent yet`);
 });

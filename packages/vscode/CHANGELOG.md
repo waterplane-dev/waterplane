@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.20 - 2027-01-01
+
+### New
+
+- **Your local models over time**, on All sessions › Local runner while the waterplane desktop is read: when each was loaded, tokens a second, working time, memory held, and each graphics card. The numbers come from the desktop's own record on this machine.
+- **A session's charts show dollars over time,** what they went to, and what each subagent used.
+- **Token usage shows what waterplane's own AI features cost,** feature by feature.
+- **Every chart over time works the same way.** You can zoom, pick a moment, and let it go again with a second click or Escape.
+
+### Fixed
+
+- **A very large health record can be read** instead of failing to open.
+- **A cached or missing reading can be asked for again,** and says while it is being read.
+
 ## 0.9.19 - 2026-12-28
 
 ### New

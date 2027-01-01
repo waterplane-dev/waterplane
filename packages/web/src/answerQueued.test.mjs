@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { queuedAnswerNote } from "./answerQueued.ts";
 
 test("link down: promises the send for when the link is back", () => {
-  assert.equal(queuedAnswerNote([{ label: "Yes" }], false), "You chose: “Yes” — queued — sent, in order, as soon as the link is back");
-  assert.match(queuedAnswerNote([{ label: "a" }, { label: "b" }], false), /^You chose: a, b \(2 answers queued\) — .*link is back$/);
+  assert.equal(queuedAnswerNote([{ label: "Yes" }], false), "You chose: “Yes” — not sent yet — sent, in order, as soon as the link is back");
+  assert.match(queuedAnswerNote([{ label: "a" }, { label: "b" }], false), /^You chose: a, b \(2 answers not sent yet\) — .*link is back$/);
 });
 
 test("link up: never says the link is back, says it waits for the desktop", () => {

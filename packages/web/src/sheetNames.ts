@@ -1,6 +1,6 @@
 /**
  * What the sheets are called, as drawn on their own heads. A sentence that
- * names one ("the prompts stay in Activity") reads it from here, so a rename is
+ * names one ("the prompts stay in the Backlog") reads it from here, so a rename is
  * this file plus the UI snapshots — never a sweep for the old word through every
  * toast and title (Schedules → Automation touched fifteen files).
  *
@@ -13,22 +13,23 @@
  */
 export const TITLE = {
   // the three merged screens (D4, D7)
-  waiting: "Waiting work",
+  waiting: "Backlog",
   health: "Setup & health",
   connection: "Connection",
+  halt: "Halt all AI",
   // files, git, downloads (P5)
   gallery: "Images & documents",
   browse: "Browse files - repo",
   assess: "What is left - repo",
+  together: "Start together",
   git: "Changes - repo",
   gitBranch: "Changes - branch",
   commits: "Commits - branch",
   pull: "Downloads - repo",
+  pullRules: "What comes by itself",
   build: "Build - repo",
   // session sheets (P11)
-  history: "History - session",
   slash: "Slash commands",
-  model: "Switch model",
   text: "Select text",
   clip: "To desktop clipboard",
   sentlog: "Sent commands - session",
@@ -36,8 +37,7 @@ export const TITLE = {
   answers: "Answer the list",
   hdrcmd: "Header commands",
   logins: "Logins",
-  pad: "Pad",
-  padNote: "Pad - note",
+  pad: "Notes that could not be moved",
   fanout: "Fan out",
   weekburn: "Usage pace",
   storage: "Storage on this device",
@@ -69,9 +69,8 @@ export const TITLE = {
 export type TitleKey = keyof typeof TITLE;
 
 /** The tab and section words of the merged screens, keyed by the code ids in `routing.ts`
- *  (`WaitingTab`, `HealthTab`, `HealthSection`, `ConnectionTab`). */
+ *  (`HealthTab`, `HealthSection`, `ConnectionTab`). */
 export const TAB = {
-  waiting: { activity: "Activity", queued: "Queued", backlog: "Backlog", scheduled: "Scheduled" },
   health: { repo: "This repo", desktop: "This desktop" },
   connection: { health: "Health", speed: "Speed test" },
   gallery: { fromClaude: "From Claude", fromPhone: "From my phone" },
@@ -80,15 +79,8 @@ export const HEALTH_SECTION = {
   checks: "Checks", score: "Health score", watch: "Watch", optins: "Opt-ins", skills: "Skills", sessions: "Sessions",
 } as const;
 
-/**
- * The words sentences read today. `automation` and `activity` are screens the
- * Waiting work frame (P7) absorbs: they keep today's words until that package
- * moves their callers onto `TITLE`/`TAB` (and their snapshots with them), so a
- * half-built tree never names a screen that is not there yet.
- */
+/** Words for what a sentence names and no title table entry says. */
 export const SHEET = {
-  activity: "Activity",
-  automation: "Scheduled",
   weekburn: TITLE.weekburn,
   whatsnew: "What's new",
 } as const;

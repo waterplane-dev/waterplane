@@ -20,104 +20,11 @@ const lines = (text) => text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 /** A split file is held to the same cap as a feature file (webshape.test.mjs). */
 const MAX_FEATURE_FILE_LINES = 900;
 
-// ── The backlog sheet's split (docs/notes/backlog-architecture.md) ───────────
-//
-// `Backlog.tsx` and `backlogFilter.ts` are flat modules (the backlog FEATURE
-// wraps them), so they are not under the feature caps above. Each is cut into
-// a folder of its own beside it; the facade keeps its path, so no importer
-// changes. The facades are RATCHETS (lower the number in the commit that moves
-// code out), and every file in the two folders is LISTED here exactly once with
-// its own cap — a new file is a line in this table, not a file nobody counts.
-
-/** The most lines each facade may have. Lower it when you move code out. */
-const BACKLOG_FACADES = {
-  "Backlog.tsx": 72,
-  "backlogFilter.ts": 60, // +proposals.ts (2026-11-10: the launcher's proposals strip, a subject of its own)
-};
-
-/** Every file in the split folders, by path under `packages/web/src`, and its
- *  cap. None may exceed 900 (`MAX_FEATURE_FILE_LINES`); aim ≤ 500. */
-const BACKLOG_SPLIT_FILES = {
-  "backlog/BacklogBody.tsx": 60,
-  "backlog/BacklogSortBar.tsx": 45, // newest first / run order / most value / cheapest (`rowSort.ts`)
-  "backlog/BacklogFilterBar.tsx": 160, // +one kit FilterChip row per axis, and the archived chip
-  "backlog/BacklogList.tsx": 75,
-  "backlog/BacklogRow.tsx": 205,
-  "backlog/BulkBars.tsx": 230, // +the Bar helper (note, then one link on the chips' edge)
-  "backlog/PickBars.tsx": 150, // the re-time/name row, above the list in both orders, + one pick per clock, + the slot check
-  "backlog/Notices.tsx": 115, // +the auto-off sentence behind its Explain
-  "backlog/RepoBar.tsx": 120,
-  "backlog/RowActions.tsx": 185,
-  "backlog/RowChips.tsx": 300, // +a set cap is a tap to edit (R-automation-044)
-  "backlog/RowEditor.tsx": 115, // +when & where: the row's Send sheet from the edit form, or the save-first sentence
-  "backlog/WeekBurnLink.tsx": 45, // the week-end burn from the repo bar: its sentence, its rows as a cut, its sheet
-  "backlog/WorthChips.tsx": 50, // the value and cost filter chips
-  "backlog/RowBudgetEdit.tsx": 40,
-  "backlog/RowFlagChoice.tsx": 25,
-  "backlog/RowNotes.tsx": 310, // +the flag-when-done tick under the close choice, +the budget… chip and its editor
-  "backlog/backlogLabels.ts": 125,
-  "backlog/backlogTypes.ts": 435,
-  "backlog/useBacklogCuts.ts": 470,
-  "backlog/useBacklogDraft.ts": 30,
-  "backlog/useBacklogDrag.ts": 68,
-  "backlog/useBacklogEdit.ts": 90,
-  "backlog/scopedRepo.ts": 25, // which repo the sheet shows; the items-derived pick is pinned into the cut
-  "backlog/useBacklogFilters.ts": 125,
-  "backlog/useBacklogSort.ts": 25,
-  "backlog/useBacklogUi.ts": 70,
-  "backlog/useClearOnNewRow.ts": 40,
-  "backlogFilter/rowBuckets.ts": 100,
-  "backlogFilter/calledOff.ts": 50,
-  "backlogFilter/clockGroups.ts": 200,
-  "backlogFilter/cutCounts.ts": 330, // +drawnChips (a chip that cuts nothing is not drawn) and the pools it reads
-  "backlogFilter/dropClock.ts": 150,
-  "backlogFilter/proposals.ts": 60, // the launcher's proposals strip: one cut for its number and doors
-  "backlogFilter/nextFire.ts": 70, // the one `▶ next` predicate, shared with the Automation foot
-  "backlogFilter/rowFilter.ts": 130,
-  "backlogFilter/rowSort.ts": 60,
-  "backlogFilter/rowSearch.ts": 20,
-  "backlogFilter/sortDefault.ts": 15,
-  "backlogFilter/titleWords.ts": 175,
-  "backlogFilter/worthBuckets.ts": 45, // value + cost buckets
-  "backlogFilter/retimeMany.ts": 140, // +clockPicks: one clock's movable rows as one tap; +editFormDirty and the edit form's when words
-  "backlogFilter/rowWords.ts": 120, // +holderOffer (the serial row's way to the session it waits behind)
-  "backlogFilter/runAgain.ts": 355,
-  "backlogFilter/scheduleWords.ts": 60,
-  "backlogFilter/badgeCut.ts": 45,
-  "backlogFilter/queuedOps.ts": 25,
-};
-const BACKLOG_SPLIT_DIRS = ["backlog", "backlogFilter"];
-
-test("the backlog facades do not grow", () => {
-  const over = [];
-  for (const [rel, max] of Object.entries(BACKLOG_FACADES)) {
-    const n = lines(readFileSync(join(SRC, rel), "utf8"));
-    if (n > max) over.push(`${rel} is ${n} lines, over its ${max} ratchet by ${n - max}`);
-    else if (n < max - 50) console.log(`# ${rel} is ${n} lines — lower BACKLOG_FACADES["${rel}"] in tools/webshapesplits.test.mjs to lock that in`);
-  }
-  assert.deepEqual(over, [], `New backlog code belongs in backlog/ or backlogFilter/ — docs/notes/backlog-architecture.md.`);
-});
-
-test("every file in backlog/ and backlogFilter/ is listed once, under its cap", () => {
-  const onDisk = BACKLOG_SPLIT_DIRS.flatMap((d) => (existsSync(join(SRC, d))
-    ? readdirSync(join(SRC, d), { recursive: true }).filter((f) => /\.(ts|tsx)$/.test(f)).map((f) => `${d}/${f.split("\\").join("/")}`)
-    : [])).sort();
-  const listed = Object.keys(BACKLOG_SPLIT_FILES).sort();
-  assert.deepEqual(onDisk, listed, `List each new file in BACKLOG_SPLIT_FILES (and drop a deleted one).`);
-  const bad = [];
-  for (const [rel, max] of Object.entries(BACKLOG_SPLIT_FILES)) {
-    const n = lines(readFileSync(join(SRC, rel), "utf8"));
-    if (max > MAX_FEATURE_FILE_LINES) bad.push(`${rel}: cap ${max} is over ${MAX_FEATURE_FILE_LINES}`);
-    if (n > max) bad.push(`${rel}: ${n} lines, over its ${max} cap`);
-  }
-  assert.deepEqual(bad, []);
-});
-
 // ── The send sheet's split (docs/notes/send-architecture.md) ─────────────────
 //
 // `SendSheet.tsx` and `sendIntent.ts` are flat modules; each keeps its path as
 // the facade and is cut into a folder beside it (`send/`, `sendIntent/`).
-// Same two tables as the backlog's: the facades are RATCHETS (lower the number
+// Two tables each: the facades are RATCHETS (lower the number
 // in the commit that moves code out); every file in the folders is LISTED once
 // with its own cap, none over 500.
 const SEND_FACADES = {
@@ -126,32 +33,40 @@ const SEND_FACADES = {
 };
 const SEND_SPLIT_FILES = {
   "send/ComposeSection.tsx": 80,
+  "send/DetailsSection.tsx": 55, // an edited item's name, kind, estimate and value
   "send/FlagWhenDoneRow.tsx": 30,
+  "send/HeadActions.tsx": 26, // the two keys in the sheet's head: discard what was changed, delete
+  "send/ItemVerbs.tsx": 23, // the footer of an item nobody changed yet
   "send/LaunchRow.tsx": 60,
-  "send/LeadPick.tsx": 60,
-  "send/MoreRule.tsx": 110,
+  "send/LeadPick.tsx": 54,
+  "send/MoreRule.tsx": 106,
+  "send/MoreSection.tsx": 25, // the fold a feature fills (`itemSlot.ts`)
   "send/RetimeHint.tsx": 40,
-  "send/RuleEditor.tsx": 140,
-  "send/SendActions.tsx": 35,
-  "send/ToSection.tsx": 247, // +the flag-when-done row (FlagWhenDoneRow) in the repo and sweep arms; +the cap a backend change clears and its sentence (budgetAcrossBackend, C2-2), props one per line; +where a send really starts (sendBackend, review r3-1); +the model row's functional update and the effect that says the clear (review r3-1); +the When/defaults move re-checking the cap by the same rule (withStartAndCap, design round 4); +a cap a start cannot carry is KEPT aside and restored on the way back, with the note-and-apply effect that lands it (capOnStart, review r4-2 M1)
-  "send/WhenSection.tsx": 180,
+  "send/RuleEditor.tsx": 134,
+  "send/SendActions.tsx": 38, // +3: the verbs of an unchanged item stand where cancel and Save do
+  "send/ToSection.tsx": 249, // +2: no sweep for an edited item, and its closed session said; +the flag-when-done row (FlagWhenDoneRow) in the repo and sweep arms; +the cap a backend change clears and its sentence (budgetAcrossBackend, C2-2), props one per line; +where a send really starts (sendBackend, review r3-1); +the model row's functional update and the effect that says the clear (review r3-1); +the When/defaults move re-checking the cap by the same rule (withStartAndCap, design round 4); +a cap a start cannot carry is KEPT aside and restored on the way back, with the note-and-apply effect that lands it (capOnStart, review r4-2 M1)
+  "send/WhenSection.tsx": 161,
   "send/WindowRule.tsx": 150,
   "send/sendSheetTypes.ts": 79,
-  "send/defaultRepoDir.ts": 20,
-  "send/sendTargets.ts": 90,
-  "send/useRuleFields.ts": 120, // the at-rule's fields, shared with BuildScheduleForm
-  "send/useSendSheet.ts": 300, // was 350: the at-rule fields moved to useRuleFields.ts
-  "sendIntent/sendChain.ts": 175,
+  "send/defaultRepoDir.ts": 12,
+  "send/sendTargets.ts": 86,
+  "send/useEdit.ts": 37, // what the sheet was opened ON decides: changed or not, why not, the button, the way out
+  "send/useLeaveEdit.ts": 35, // leaving an item's edit unsaved: asked first, and the draft goes
+  "send/useRuleFields.ts": 118, // the at-rule's fields, shared with BuildScheduleForm
+  "send/useSendSheet.ts": 307, // was 350: the at-rule fields moved to useRuleFields.ts; +3: editing an item (its Details, its button, leaving it); +4: its unsaved changes kept on disk
+  "sendIntent/sendChain.ts": 172,
   "sendIntent/sendDurable.ts": 65,
   "sendIntent/sendClock.ts": 150,
-  "sendIntent/sendFlag.ts": 30,
-  "sendIntent/sendLabels.ts": 308, // +the flag-when-done clause on the To row; +3 `// closed:` notes (local/total-wire-words)
-  "sendIntent/sendLaunch.ts": 50,
+  "sendIntent/sendFlag.ts": 29,
+  "sendIntent/editOpened.ts": 86, // the sheet opened ON an item, a rule or an unsent message: what it was
+  "sendIntent/sendEdit.ts": 164, // what an edit changed, and every sentence about it
+  "sendIntent/sendLabels.ts": 309, // +the flag-when-done clause on the To row; +3 `// closed:` notes (local/total-wire-words)
+  "sendIntent/sendLaunch.ts": 43,
   "sendIntent/sendSeedMode.ts": 30,
-  "sendIntent/sendLead.ts": 80,
-  "sendIntent/sendRetime.ts": 170,
+  "sendIntent/sendLead.ts": 77,
+  "sendIntent/sendRetime.ts": 140,
   "sendIntent/sendRule.ts": 115,
-  "sendIntent/sendTypes.ts": 282, // +2: SendSeed.askKey (2026-11-22)
+  "sendIntent/sendTypes.ts": 296, // +10: the seed of an edited item, `held`, its details; +2: SendSeed.askKey (2026-11-22), +4: SendSeed.stay (2026-12-28)
 };
 const SEND_SPLIT_DIRS = ["send", "sendIntent"];
 
@@ -195,6 +110,7 @@ const TV_SPLIT_FILES = {
   "transcript/TvXMsg.tsx": 60,
   "transcript/crossMsg.ts": 60,
   "transcript/tvLive.ts": 90,
+  "transcript/shellsLine.ts": 30,
   "transcript/tvParts.tsx": 85,
   "transcript/readThrough.ts": 30,
   "transcript/spentVerb.ts": 30,
@@ -227,41 +143,22 @@ test("every file in transcript/ is listed once, under its cap", () => {
   assert.deepEqual(bad, []);
 });
 
-// ── The activity sheet's split (docs/notes/activity-architecture.md) ─────────
+// ── The rows of waiting work (docs/notes/activity-architecture.md) ───────────
 //
-// `activityRows.ts` and `ActivitySheet.tsx` keep their paths as the facades and
-// are cut into `activity/`. Same two tables as the backlog's: the facades are
-// RATCHETS (lower the number in the commit that moves code out); every file in
-// the folder is LISTED once with its own cap, none over 500.
+// `activityRows.ts` is the facade over `activity/`: what an entry of the send queue and an intent of the desktop say
+// and allow. A ratchet for the facade; every file in the folder is LISTED once with its own cap, none over 500.
 const ACTIVITY_FACADES = {
-  "activityRows.ts": 160,
-  "ActivitySheet.tsx": 110,
+  "activityRows.ts": 20,
 };
 const ACTIVITY_SPLIT_FILES = {
-  "activity/ActivityBulkBar.tsx": 55,
-  "activity/ActivityGroupCard.tsx": 96, // +6: the two counts are taps (a count is a filter) and say where the copies sit
-  "activity/ActivityHead.tsx": 65,
-  "activity/ActivityList.tsx": 35,
-  "activity/ActivityNotices.tsx": 51, // +5: "back to the earlier list" under a shortlist opened from a shortlist
   // 330 → 334 (2026-10-29, R-connection-024 stalled rows): the `NetStalled` import, its one
   // element and its comment line; the note, retry now and the switch live in `NetStalled.tsx`.
-  "activity/ActivityRowCard.tsx": 335, // +1: the date import (dateFmt.ts), the two stamps now follow the person's format
-  "activity/activityBucket.ts": 35,
-  "activity/activityGroupWords.ts": 35,
-  "activity/activityBulk.ts": 125,
-  "activity/activityChips.ts": 60,
-  "activity/activityFilters.ts": 85,
-  "activity/activityIntentRow.ts": 295,
-  "activity/activityIntentWords.ts": 230,
-  "activity/activityLabels.ts": 95,
-  "activity/activityPieces.ts": 145,
-  "activity/activityPullRow.ts": 90,
-  "activity/activityQueueRow.ts": 328, // +2: a relayed row says why it cannot be rewritten or discarded (`isRelayedLive`); +5: a stuck one is offered "remove from the list" and never told to rewrite (`isRelayedStuck`)
-  "activity/activitySelect.ts": 150,
-  "activity/activitySheetTypes.ts": 140,
-  "activity/activityTriage.ts": 210,
-  "activity/activityTypes.ts": 360,
-  "activity/useActivityModel.ts": 150, // +5: `focusOn` and the `ActivityFocus` it stacks
+  "activity/activityIntentRow.ts": 25,
+  "activity/activityIntentWords.ts": 36,
+  "activity/activityPieces.ts": 68,
+  "activity/activityQueueRow.ts": 140,
+  "activity/activitySelect.ts": 38,
+  "activity/activityTypes.ts": 103,
 };
 const ACTIVITY_SPLIT_DIRS = ["activity"];
 
@@ -286,6 +183,47 @@ test("every file in activity/ is listed once, under its cap", () => {
     const n = lines(readFileSync(join(SRC, rel), "utf8"));
     if (max > 500) bad.push(`${rel}: cap ${max} is over 500`);
     if (n > max) bad.push(`${rel}: ${n} lines, over its ${max} cap`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+// `waiting/` is the pure core of the one list of waiting work: group, line, verbs, counts.
+// Screens import `waiting/index.ts` and nothing deeper, so a second count has nowhere to start. `times.ts` (and `cadence.ts`, its words for a rule) is the one leaf
+// open to all: words for an instant, and the Send sheet would otherwise import the list that imports it.
+const WAITING_FILES = {
+  // What a person filed away or vouched for on this phone; one store each, kept as the old Activity screen kept them.
+  "waiting/activityDismiss.ts": 35,
+  "waiting/activityDone.ts": 69,
+  "waiting/marks.ts": 21,
+  "waiting/cadence.ts": 25, // how often a rule repeats: the list's line and the Send sheet's When
+  "waiting/counts.ts": 40,
+  "waiting/group.ts": 152,
+  "waiting/hold.ts": 23,
+  "waiting/index.ts": 19,
+  "waiting/items.ts": 278,
+  "waiting/line.ts": 270,
+  "waiting/pace.ts": 33,
+  "waiting/peer.ts": 38,
+  "waiting/sweep.ts": 45,
+  "waiting/times.ts": 45,
+  "waiting/types.ts": 157,
+  "waiting/verbKit.ts": 36,
+  "waiting/verbs.ts": 331,
+  "waiting/whyNot.ts": 60,
+  "waiting/wordsVerbs.ts": 56,
+};
+
+test("every file in waiting/ is listed once, under its cap, and has one door", () => {
+  const src = readdirSync(SRC, { recursive: true }).map((f) => f.split("\\").join("/")).filter((f) => /\.(ts|tsx)$/.test(f));
+  assert.deepEqual(src.filter((f) => f.startsWith("waiting/")).sort(), Object.keys(WAITING_FILES).sort(), `List each new file in WAITING_FILES (and drop a deleted one).`);
+  const bad = [];
+  for (const [rel, max] of Object.entries(WAITING_FILES)) {
+    const n = lines(readFileSync(join(SRC, rel), "utf8"));
+    if (n > max) bad.push(`${rel}: ${n} lines, over its ${max} cap`);
+  }
+  for (const rel of src.filter((f) => !f.startsWith("waiting/"))) {
+    const deep = /from "(?:\.{1,2}\/)+waiting\/(?!index|times|cadence)[^"]+"/.exec(readFileSync(join(SRC, rel), "utf8"));
+    if (deep) bad.push(`${rel}: ${deep[0]} goes past waiting/index.ts`);
   }
   assert.deepEqual(bad, []);
 });
@@ -317,7 +255,7 @@ const ASSESS_SPLIT_FILES = {
   "assess/AsxTail.tsx": 50,
   "assess/AsxTop.tsx": 120,
   "assess/assessPicks.ts": 120,
-  "assess/asxConst.ts": 55,
+  "assess/asxConst.ts": 58,
   "assess/asxTypes.ts": 130,
   "assess/useAssessSheet.ts": 400, // + the slot check's splits (ticks, confirm) and conflict/split cards
 };
@@ -392,6 +330,7 @@ const PULLLINK_SPLIT_FILES = {
   "link/linkMeters.ts": 175,
   "link/linkOps.ts": 85,
   "link/linkPulse.ts": 165,
+  "link/linkRetry.ts": 20, // a refresh tapped while the link is down dials at once
   "link/linkSeries.ts": 270, // the minute rows: binning, drops, route moves (pure)
   "link/linkSeriesStore.ts": 110, // the same rows on disk
   "link/linkStalls.ts": 180, // the stall record: context, fetch/XHR register, the socket sender
@@ -448,12 +387,16 @@ test("every file in pull/ and link/ is listed once, under its cap", () => {
 const CHART_FACADES = { "contextPlot.ts": 62, "kit/chart/statsPlot.ts": 46 };
 const CHART_SPLIT_FILES = {
   "contextPlot/cplotAgentTop.ts": 70,
-  "contextPlot/cplotAgents.ts": 180,
+  "contextPlot/cplotAgents.ts": 182,
   "contextPlot/cplotCompactSet.ts": 45,
   "contextPlot/cplotHold.ts": 60,
   "contextPlot/cplotAxis.ts": 275,
   "contextPlot/cplotModels.ts": 130,
   "contextPlot/cplotPaths.ts": 195,
+  "contextPlot/cplotSession.ts": 265,
+  "contextPlot/cplotSessionAgents.ts": 90,
+  "contextPlot/cplotSessionSpend.ts": 175,
+  "contextPlot/cplotSessionWords.ts": 215,
   "contextPlot/cplotSkills.ts": 135,
   "contextPlot/cplotSpark.ts": 185,
   "contextPlot/cplotSpend.ts": 305,
@@ -464,6 +407,7 @@ const CHART_SPLIT_FILES = {
   "kit/chart/chartWords.ts": 15,
   "kit/chart/stats/splotBars.ts": 150,
   "kit/chart/stats/splotDay.ts": 180,
+  "kit/chart/stats/splotFrame.ts": 55,
   "kit/chart/stats/splotTicks.ts": 35,
   "kit/chart/stats/splotMix.ts": 375,
   "kit/chart/stats/splotUsage.ts": 305,
@@ -503,7 +447,7 @@ const ANNOTATOR_SPLIT_FILES = {
   "annotator/AnnConfig.tsx": 75,
   "annotator/AnnHeadKeys.tsx": 45,
   "annotator/AnnPrompt.tsx": 40,
-  "annotator/AnnSendBar.tsx": 56,
+  "annotator/AnnSendBar.tsx": 58, // +the start page's box: one verb, "Add"
   "annotator/AnnStage.tsx": 48,
   "annotator/AnnTextOnly.tsx": 45,
   "annotator/AnnToolbar.tsx": 105,
@@ -576,12 +520,14 @@ const WEBCLIENT_SPLIT_FILES = {
   "webapi/webapiGit.ts": 94, // +pull, +log/show/fetch, +blob progress, +explain, +the PR card (lease, merge, auto-merge, close, log), +the explain job's state, +check, +push up to
   "webapi/webapiHost.ts": 200, // +screenshot into the desktop clipboard, +dictate setup start/state (local whisper on a tap), +the dictation model list and choice (R-voice-015), +on-device whole-picture OCR, +plugin README (About fold), +handleAt (done on another desktop's alerts)
   "webapi/webapiNet.ts": 157, // +the iOS shell's APNs token (register, unsubscribe)
+  "webapi/webapiPad.ts": 16, // the pad's notes to the backlogs
   "webapi/webapiPlugins.ts": 62, // the plugin README, asset, tile and per-repo tile switch routes (moved out of webapiHost.ts); +the tile's choose (2.14); +the tile's history list and one past picture (2.18, R-plugins-068)
+  "webapi/webapiRouteWords.ts": 30, // words for the start page's list: one POST that never throws
   "webapi/webapiRepoOps.ts": 151, // +the set-up page's seen mark; earlier: +the Setup check (read, all repos, waive) and the efficiency-rules write (plan P1); earlier: // +skills switch (read, write, recommend); +opt-ins (read, choice, and the row cleaner); +compliance accept (exposure watch); +exposure re-run; +repo-health re-cut; +agent readings; +agent points and markers; +own readings read back (R-metrics-065); +setup block to the outbox (R-metrics-073); +lookup probe view, results, start (R-metrics-074)
   "webapi/webapiRepos.ts": 94, // +plainFolders/initPlainFolder, rescan names a folder with no git; +setRepoDisplayName, the name a repo is shown under
   "webapi/webapiRoot.ts": 20,
   "webapi/webapiSessions.ts": 119, // +screenTail, the offline terminal of a session this phone never attached
-  "webapi/webapiStats.ts": 95, // +the auto-compact settings read and write
+  "webapi/webapiStats.ts": 97, // +the desktop's record of itself
   "webapi/webapiTree.ts": 116, // +bookmark set/remove and the archived reader's two reads; +another backend's conversations list/delete
   "webapi/webapiTypes.ts": 145,
   "webapi/webapiWorkspace.ts": 30, // add a workspace, its topics, make a topic a repo

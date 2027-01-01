@@ -34,7 +34,14 @@ Then each plot is split by subject; the original path is a facade of `export *`:
 | `cplotAgents.ts` | subagent swim lanes and lines, their sentences |
 | `cplotSpark.ts` | the two row miniatures |
 | `cplotWords.ts` | event labels, the axis note, the series summary |
+| `cplotSession.ts` | the session view: one zoomable axis, the window's runs and drops, label placement |
+| `cplotSessionSpend.ts` | the session view's running total: the dollar line per model, how far it can be off, when half was spent |
+| `cplotSessionWords.ts` | the session view's headlines and folded method |
+| `cplotSessionAgents.ts` | which subagents get a named row, which share one, and their words |
 | `cplotCompactSet.ts` | the auto-compact SETTING line's label and caption |
+
+The session view's four slices are imported directly, not through the facade: its export surface is pinned. The cards that
+paint them are `packages/web/src/SessionCharts.tsx` and `sessionCharts/`, one set for the phone's context sheet and VS Code's session view.
 
 | `kit/chart/stats/` | holds |
 | --- | --- |
@@ -85,3 +92,22 @@ compaction's own instant to its measured `postTok` (a compaction with no size wa
 reading), and carries the last reading to the last agent write. The held points feed the paths
 only. The scrub, the legends and every total keep the real readings. The row sparks still join
 their readings straight.
+
+## `kit/chart/time/`: the one piece every chart over time is drawn with
+
+Built 2026-12-31 from the owner's approved pictures: a headline computed from the data, one line saying what is across
+and what is up and which way is better, a thin bright line over a fading fill, few hairlines, labels on the grid lines,
+a legend that carries the values. The session view, This desktop, the local models, the running total and limit curves
+of token stats, and the VS Code panel all draw with it, so a fix lands everywhere at once. No chart library.
+
+- **Pure and node-tested**: `timeGeom.ts` (paths, ticks, axis tops, what a pick and Escape mean), `steps.ts` (the
+  desktop's steps as points, their mean and highest), `timeWords.ts`.
+- **A gap stays a gap.** A `null` ends the run; nothing is drawn across time nobody measured.
+- **Each line is read at its own time**, never at the first line's index: a shorter list would show another day's value.
+- **A pick can be let go** (a second tap, Escape); only then do the legend's resting values come back. Escape leaves the
+  zoom next, and after that the key is Back's.
+- **Several charts, one stretch**: the zoom is the caller's (`useTimeView`), so charts under one `SpanBar` zoom together.
+- **What an average hides is said by its own field**: the desktop's record sends the highest memory and the minutes at
+  the CPU's limit per step (`usedMax`, `cpuFullMs`), because counting steps made seven days look calmer than one.
+- **Where the desktop's record is drawn**: `DeskHistory.tsx` with its sentences in `deskHistoryLogic.ts`, and `LocalModelsCharts.tsx` with
+  `localModelsLogic.ts` (`features/tools/`), the second also in the VS Code panel.

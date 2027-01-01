@@ -1,7 +1,7 @@
 /** A slice of assess.ts — moved whole from assess.ts, see docs/notes/assess-architecture.md (host). */
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
-import type { AssessNote, AssessPayload, Intent, IntentDraft, ItemName, SlotRow } from "@waterplane/shared";
+import type { AssessPayload, Intent, IntentDraft, ItemName, SlotRow } from "@waterplane/shared";
 import { ASSESS_PLAN_FILE, cleanAssessScope, findSlot, slotRowOfIntent } from "@waterplane/shared";
 import type { ExecutorResult } from "../intents/manager.js";
 import { AssessStore } from "./hassstore.js";
@@ -23,8 +23,6 @@ export interface AssessDeps {
   store: AssessStore;
   /** Every intent the host holds (the builder filters by `cwd`). */
   intents(): readonly Intent[];
-  /** The pad notes carrying this `cwd` — the other store "everything left" means. */
-  notes(cwd: string): readonly AssessNote[];
   /**
    * Told ONCE when a run reaches its final state (done or failed — never a canceled one), with a
    * tap target: the assessment sheet of that repo. Absent in a test that watches nothing.
@@ -81,7 +79,7 @@ export function makeAssessExecutor(deps: AssessDeps): (i: Intent) => Promise<Exe
       // (`setLive`), and the last reading is persisted below with the settled
       // run. Nothing on it is read by anything that decides.
       const res = await runAssessment(
-        i.cwd, deps.intents(), deps.notes(i.cwd), startedAt, scopedIds,
+        i.cwd, deps.intents(), startedAt, scopedIds,
         (p) => deps.store.setLive(i.id, { progress: p }),
         scope,
       );

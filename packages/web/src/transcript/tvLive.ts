@@ -1,4 +1,5 @@
-import { runningWords, scrollPanelOpen, shellWords, shellsChipText, shellsSummary, workingLine } from "@waterplane/shared";
+import { runningWords, scrollPanelOpen, shellWords, shellsSummary, workingLine } from "@waterplane/shared";
+import { shellsLine } from "./shellsLine";
 import type { TranscriptStatus } from "./tvTypes";
 import { since } from "./tvRows";
 
@@ -33,9 +34,8 @@ export function liveReading(status: TranscriptStatus | undefined, busy: boolean)
   const agentCount = agents.length;
   const agentAge = agentCount ? since(Math.min(...agents.map((a) => a.startedAt)), now) : "";
   // The richer shell reading, when this host has it — `shellList` over the
-  // bare `shells` boolean. `shellsChipText` never counts `unknown` as
-  // `quiet`, and `shellWords` on the first row is what the reader has room to
-  // show — the sheet behind "see shells" carries every one of them.
+  // bare `shells` boolean. One short line (`shellsLine`) that opens the sheet
+  // carrying every one of them.
   const shellList = status?.shellList;
   const shellSum = shellList ? shellsSummary(shellList, now) : null;
   const anyShells = !!shellSum?.total || !!status?.shells;
@@ -65,7 +65,7 @@ export function liveReading(status: TranscriptStatus | undefined, busy: boolean)
     // with two background agents in flight is not idle, and saying so was this
     // strip's longest-standing lie.
     : agentCount ? { kind: "agents", text: `${runningWords(agents)} running${agentAge ? ` · ${agentAge}` : ""}${anyShells ? " · shells too" : ""}` }
-    : shellSum?.total ? { kind: "shells", text: shellsChipText(shellSum) }
+    : shellSum?.total ? { kind: "shells", text: shellsLine(shellList!, now) }
     : status.shells ? { kind: "shells", text: "background shells running" }
     // Idle repeats the header's "done · 18m ago", and it stays anyway: this
     // strip sits ABOVE the reader's scroll body, so dropping it when a turn
@@ -73,8 +73,7 @@ export function liveReading(status: TranscriptStatus | undefined, busy: boolean)
     // change nobody caused, mid-glance (ux §5). One fact said twice is the
     // smaller cost. Link down, it is also the "last known" marker.
     : { kind: "idle", text: "idle — nothing running" };
-  const shellFirst = shellList?.[0];
-  const shellFirstWords = shellFirst ? shellWords(shellFirst, now) : null;
+  const shellsTitle = shellList?.filter((sh) => !sh.foreground).map((sh) => shellWords(sh, now)).join("\n") || null;
   const stale = !!status?.linkDown && live?.kind !== "dead";
   const liveTitle = stale
     ? "the connection is down — this is the session's state as of the last update that reached this device, not now"
@@ -83,6 +82,6 @@ export function liveReading(status: TranscriptStatus | undefined, busy: boolean)
     : "turn state guessed from output silence — no hook pipe on this session, so a long quiet tool run can read as idle";
   return {
     now, today, work, panelOpen, elapsed, agents, agentCount, agentAge, shellList, shellSum, anyShells,
-    stillGoing, live, shellFirstWords, stale, liveTitle,
+    stillGoing, live, shellsTitle, stale, liveTitle,
   };
 }

@@ -134,11 +134,13 @@ export function splitLocal(doc: TokenStatsDoc): LocalSplit | { refused: string }
   };
 }
 
-/** The sentence under the switch, for the cut view. `tab` is the label of the
- *  tab the local models are on, when this host has one. */
-export function splitNoteText(s: LocalSplit, fmt: (n: number) => string, tab: string | null): string {
-  const where = tab ? `they are on the ${tab} tab` : "this host has no tab for them, so show all to include them";
-  return `${s.shown} of ${s.all} models shown — ${s.local.length === 1 ? "one model is" : `${s.local.length} models are`} not Anthropic’s (${s.local.join(", ")}, ${fmt(s.localTok)} tokens); ${where}. Not split by model, so still counting them: ${s.unsplit.join(", ")}.`;
+/** What the cut leaves out, in one line; which models and what still counts them are its fold. */
+export function splitNoteText(s: LocalSplit, fmt: (n: number) => string): string {
+  return `${s.shown} of ${s.all} models shown. The other ${s.local.length === 1 ? "one is" : `${s.local.length} are`} not Anthropic’s: ${fmt(s.localTok)} tokens.`;
+}
+export function splitNoteMore(s: LocalSplit, tab: string | null): string[] {
+  const where = tab ? `They are on the ${tab} tab` : "This host has no tab for them, so show all to include them";
+  return [`${where}: ${s.local.join(", ")}.`, `Not split by model, so still counting them: ${s.unsplit.join(", ")}.`];
 }
 
 /** The sentence for the uncut view, so "all" is never mistaken for "Anthropic's". */

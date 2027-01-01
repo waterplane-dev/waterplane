@@ -167,7 +167,7 @@ export function settled(o: Outcome, fate: { kind: string; reason?: string } | nu
   if (fate.kind === "acked") return { s: "done", text: o.rule ? "weekly schedule saved" : "in the backlog", after: o.after };
   if (fate.kind === "refused") return { s: "failed", text: fate.reason ? `The desktop said: ${fate.reason}` : "the desktop refused it", retry: true, ackId: o.ackId };
   // Nobody recorded whether it arrived: running it again from here could post it twice.
-  return { s: "failed", text: `${fate.reason ? `not confirmed: ${fate.reason}` : "taken out of the send queue"}. Activity has the rest.`, retry: false };
+  return { s: "failed", text: `${fate.reason ? `not confirmed: ${fate.reason}` : "taken out before it was sent"}. The Backlog has the rest.`, retry: false };
 }
 
 /** The ticks once Go has taken these rows: nothing paid stays ticked, so a paid row whose outcome is reset
@@ -199,13 +199,13 @@ export function sentLine(sent: OptInSent): string {
 }
 
 /** A row whose words wait in this phone's queue, with no outcome of its own. */
-export const IN_QUEUE_WORDS = "already in the send queue; Activity has it";
+export const IN_QUEUE_WORDS = "not sent yet; it is in the Backlog";
 
 export function outcomeWords(o: Outcome): string {
   switch (o.s) {
     case "waiting": return "waiting its turn";
     case "running": return "working…";
-    case "queued": return "queued, the desktop has not confirmed it yet";
+    case "queued": return "sent, the desktop has not confirmed it yet";
     default: return o.text;
   }
 }
@@ -269,7 +269,7 @@ export function resultWords(outcomes: Outcomes): string {
   const n = (s: Outcome["s"]) => Object.values(outcomes).filter((o) => o.s === s).length;
   return [
     n("done") ? `${n("done")} done` : "",
-    n("queued") ? `${n("queued")} queued` : "",
+    n("queued") ? `${n("queued")} not confirmed yet` : "",
     n("failed") ? `${n("failed")} did not work` : "",
   ].filter(Boolean).join(", ") + ".";
 }

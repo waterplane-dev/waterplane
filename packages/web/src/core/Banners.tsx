@@ -8,7 +8,7 @@
  * every sheet, and a dismissal that came back on the next Back would be a
  * banner that cannot be dismissed.
  */
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { Download, KeyRound, Loader, OctagonX, RefreshCcw, ShieldAlert, Smartphone, X } from "lucide-react";
 import type { ClientMessage, LaunchOpts, SessionInfo, UpdateInfo } from "@waterplane/shared";
 import { cliRestartDue, cliRestartView } from "@waterplane/shared";
@@ -59,12 +59,24 @@ const insecureSnooze = createStore<number>(typeof window === "undefined" ? 0 : l
  * per overlay, and a latch that stops everything must not hide behind a sheet.
  * Draws nothing while off. Never dismissable — the only way it goes is the
  * lift, because "why is nothing starting?" with no banner is what it is for.
+ * It takes real room instead of lying over a header: its height, with the gap
+ * above and below, is `--ui-halt-h` while it is up.
  */
 export function HaltBanner(): ReactNode {
   const h = useHalt();
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!bar) return;
+    const root = document.documentElement.style;
+    const say = () => root.setProperty("--ui-halt-h", `${bar.offsetHeight + 8}px`);
+    const resized = new ResizeObserver(say);
+    resized.observe(bar);
+    say();
+    return () => { resized.disconnect(); root.removeProperty("--ui-halt-h"); };
+  }, [bar]);
   if (!h.on) return null;
   return (
-    <div className="staged-bar halt-bar" role="alert">
+    <div ref={setBar} className="staged-bar halt-bar" role="alert">
       <OctagonX size={16} />
       <span className="staged-bar-text">{haltBannerWords(h)}</span>
       <Button className="staged-bar-go" type="button" onClick={liftHalt}>Lift halt</Button>

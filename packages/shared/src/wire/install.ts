@@ -1,6 +1,6 @@
 /**
  * **The desktop's half of "will the next build of this app install itself"**,
- * one per Android app module across every repo — core's `api.repoApps()`
+ * one per Android app (a module that builds two packages is two) across every repo — core's `api.repoApps()`
  * (`host/appready.ts`), which the android-apps extension's `readiness` answers from.
  *
  * The install log's own DTOs live in that extension (`packages/extensions/android-apps/shared/wire.mts`);
@@ -39,13 +39,21 @@ export interface AppRepoFacts {
   /** APKs in the repo's outbox dirs. */
   apks: number;
   newestApk?: { rel: string; mtime: number; size: number };
+  /** The newest APK of EACH artifact in the outbox (`familyKey`), newest first: a repo that builds
+   *  two apps has two. Absent on a host from before it. */
+  newestApks?: { rel: string; mtime: number; size: number }[];
   /** The repo's configured build commands; `apk` where the command reads like
    *  one that makes an APK (gradle `assemble…`, `flutter build apk`, a name
    *  saying APK). A heuristic label, never a filter. */
-  builds: { id: string; name: string; apk: boolean }[];
+  builds: {
+    id: string; name: string; apk: boolean;
+    /** It asks for something before it runs, so a tap opens its form (absent = no, or an older host). */
+    asks?: true;
+  }[];
   /** The repo's auto-download rule. `newestMatches`: would the rule queue the
-   *  newest outbox APK (pattern and size cap) — absent with no APK. */
-  autoPull: { enabled: boolean; builds: boolean; maxBytes: number; newestMatches?: boolean };
+   *  newest outbox APK (pattern and size cap) — absent with no APK. `apps`: the rule's own
+   *  "fetch the apps" switch; absent = a host that does not know it. */
+  autoPull: { enabled: boolean; builds: boolean; maxBytes: number; newestMatches?: boolean; apps?: boolean };
 }
 
 export interface AppReadinessReport {

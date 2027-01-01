@@ -26,7 +26,7 @@ export function heldLaunchIds(launches: readonly LaunchIntent[], incoming: reado
 }
 
 /** The reason a row pushed past `OUTBOX_CAP` carries. */
-export const QUEUE_FULL_REASON = "queue full — older messages were pushed out";
+export const QUEUE_FULL_REASON = "too many not sent yet — older messages were pushed out";
 
 /**
  * `addOutbox`'s bound, applied to the list with the new row already in it.
@@ -139,5 +139,5 @@ export function settleDelivery(list: readonly OutboxEntry[], q: OpenDelivery): S
 
 /** The toast a `landed` settle says: the row's first 40 characters, and that it is cleared. */
 export function landedToast(text: string): string {
-  return `“${text.slice(0, 40)}${text.length > 40 ? "…" : ""}” did run after all — cleared from the queue`;
+  return `“${text.slice(0, 40)}${text.length > 40 ? "…" : ""}” did run after all — taken out of Not sent yet`;
 }

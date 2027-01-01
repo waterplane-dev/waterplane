@@ -210,6 +210,8 @@ export interface RepoActionItem {
   icon: ComponentType<{ size?: number | string }>;
   label: string;
   title?: string;
+  /** The menu part it stands in (`RepoActionDef.group`). */
+  group: "work" | "setup";
   run(): void;
 }
 
@@ -235,7 +237,7 @@ export function createRepoActionTable(features: readonly FeatureManifest[], getC
           if (label == null) continue;
           const title = d.title?.(repo);
           out.push({
-            key: `${feature}:${d.id}`, feature, id: d.id, icon: d.icon, label, ...(title ? { title } : {}),
+            key: `${feature}:${d.id}`, feature, id: d.id, icon: d.icon, label, group: d.group ?? "setup", ...(title ? { title } : {}),
             run: () => { const cc = getCore(); try { d.run(repo, cc); } catch (e) { fail(feature, `repo action ${d.id}`, e, cc); } },
           });
         } catch (e) { fail(feature, `repo action ${d.id}`, e, c); }

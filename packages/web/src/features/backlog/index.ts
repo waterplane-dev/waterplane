@@ -1,41 +1,43 @@
 /**
- * The backlog — a repo's waiting work — and its grooming, the assessment. One
- * feature because each opens the other: the backlog opens *what is left*, and
- * an applied assessment cuts the backlog. README.md says what this owns.
+ * The desktop's backlog as it last said it, and its grooming: the assessment and the check of items that start
+ * together. The list itself is `features/waiting`. README.md says what this owns.
  */
 import { createElement } from "react";
 import { keepStores, type FeatureManifest } from "../../sdk";
-import { BacklogSheet } from "./BacklogSheet";
 import { AssessmentSheet } from "./AssessmentSheet";
-import { assessRepo, backlogCut } from "./store";
-import { registerWaitingBody } from "../../waitingWork";
-import { waitingSheet } from "../../WaitingFrame";
+import { TogetherSheet } from "./TogetherSheet";
+import { assessRepo, togetherAim } from "./store";
 import { setSlotCheckOpener } from "../../slotAskStore";
-import { askAssessStates, clearBacklogFocus, onAssessState, onBacklogList, openSlotCheck } from "./actions";
+import { bootGoThrough } from "./goThroughActions";
+import { askAssessStates, onAssessState, onBacklogList, openSlotCheck } from "./actions";
 
 export { useBacklog } from "./store";
 export { ProposalsStrip } from "./ProposalsStrip";
 export {
-  onAssessAck, openAssessFor, openAssessResult, openBacklogCut, openBacklogFor, openBacklogIn, openSlotCheck,
+  onAssessAck, openAssessFor, openAssessResult, openSlotCheck,
 } from "./actions";
-
-// The Backlog tab of Waiting work (journey spec D4). The cut is the tap, not a setting: leaving the
-// screen (or the tab) drops it, and Back puts back the one store it lives in.
-registerWaitingBody("backlog", { render: () => createElement(BacklogSheet), leave: clearBacklogFocus, keep: keepStores(backlogCut) });
 
 export const manifest: FeatureManifest = {
   id: "backlog",
   // The ask after a timed send (`SlotAskLayer`, beside the toast) cannot import
   // a feature, so its *check* is this feature's door, registered here.
-  boot: () => { setSlotCheckOpener(openSlotCheck); return () => setSlotCheckOpener(null); },
+  boot: () => {
+    setSlotCheckOpener(openSlotCheck);
+    const stop = bootGoThrough();
+    return () => { stop(); setSlotCheckOpener(null); };
+  },
   sheets: [
-    // An alias id: Waiting work on its Backlog tab.
-    { id: "backlog", persisted: true, ...waitingSheet("backlog") },
     // Repo-scoped: with no repo in memory this returns null and falls through
     // to the screen underneath, rather than painting an empty sheet.
     { id: "assess", persisted: false, render: () => {
       const repo = assessRepo.get();
       return repo ? createElement(AssessmentSheet, { repo }) : null;
+    } },
+    // The items that start together: null with nothing in memory, like `assess`. A door over it (Send, the
+    // assessment) comes back to the same group.
+    { id: "together", persisted: false, keep: keepStores(togetherAim), render: () => {
+      const aim = togetherAim.get();
+      return aim ? createElement(TogetherSheet, { key: `${aim.check.scope.key}:${aim.added ?? ""}`, aim }) : null;
     } },
   ],
   messages: {

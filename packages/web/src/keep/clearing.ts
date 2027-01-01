@@ -18,19 +18,19 @@ const of = <C extends Cleared, K extends string>(c: C, keys: K): Record<Split<K>
 type Split<S extends string> = S extends `${infer A} ${infer B}` ? A | Split<B> : S;
 
 export const CLEARED = {
-  ...of("desktop", "snippets headerCmds fanoutPresets toolbar launch launchAsk sideColumn sideColWidth spendWarn newStripHide pad hiddenRepos pinnedRepos enterSends dictateTerms"),
+  ...of("desktop", "snippets headerCmds fanoutPresets toolbar launch launchAsk sideColumn sideColWidth spendWarn newStripHide pad hiddenRepos pinnedRepos enterSends startRoute routeWords dictateTerms"),
   ...of("desktop", "autoSend updatesAutoCheck serialSessions confirmQueue confirmClose readerTools annKnobs annTools hints repoColors dateFormat installAllow closeWhenDone closeFinished"),
   ...of("desktop", "localSessions agentWarn diskMarkGb agentWindowWarn starAsked tabOrderShared tabOpensShared phoneKept"),
   ...of("kept", "healthAxis pluginTileAuto pluginTileFolded annPrompt newStripSessOff weekAllDesktops deviceName dataSaver bgFresh uploadScale netPulse netPulseWhen localRtBar unfoldToEnd repoSort"),
-  ...of("kept", "sessionTabs sessionTabsPhone logoCount buttonCounts sessionTabsCount sessionTabsOrder sessionTabsLimit tabRowFacts homeRowFacts sessionTabsSync tabsSaverAsked favFiles"),
-  ...of("kept", "dictateLang dictateLangs snippetRecent fanoutModel backlogRepo backlogShowArchived backlogSortRun pullAuto pullBrowserAsk pullAutoSave cmdHistory fileRemarks"),
+  ...of("kept", "sessionTabs sessionTabsPhone logoCount startView buttonCounts sessionTabsCount sessionTabsOrder sessionTabsLimit tabRowFacts homeRowFacts tabRowShow homeRowShow agentRowShow tabTiles agentTiles sessionTabsSync tabsSaverAsked favFiles"),
+  ...of("kept", "dictateLang dictateLangs snippetRecent fanoutModel pullAuto pullBrowserAsk pullAutoSave cmdHistory fileRemarks"),
   ...of("kept", "sessionOrder collapsedRepos sendMemory slotAskOff launchLast newProjectPicks wheelHidden toolbarOpen readMode cliMode termCostOpen typingRoom hintChip termCornerPos"),
   ...of("kept", "wideSideW wideBesideW widePanelW sessChromeH agentListH outlineH launcherChromeH repoTilesH closeKbOnSend shortcutCard busySend btwToCli theme textScale iconScale termZoom"),
   ...of("kept", "readerZoom scrollZoom gitZoom gitExplainFoci gitExplainNote gitExplainLast textDumpWrap readerTableWrap closeCustomH schedPctLeft schedLeadMin closeBy closeKeepStar collageGap collageLabels"),
   ...of("kept", "hostedAck notifInfoNote whatsNewSeen dismissInsecure dismissPhoneSetup codeFolderLater annHintHidden stowed stowExplained toldNoticed headerViews setupShareName setupShareImports"),
-  ...of("words", "outbox compose composeDrafts composeOutbox composeSheets backlogDraft fanoutText dictations"), // glossary-ignore: names of keys, no words of a screen
-  ...of("again", "syncTs passive pluginList upKbps netlog netTraffic netSync localRt reachNoted tabOpens tabFiles pendingAdopted lastAsks deadUploads pendingStars pendingFollowUps fanoutSel"),
-  ...of("again", "giveups giveupsMigrated padRescue padRescueMigrated activityDismissed activityConfirmedDone snapSessions snapRepos snapReposAt snapRecent snapClosed snapBacklog snapHistory snapBuilds"),
+  ...of("words", "outbox compose composeDrafts composeOutbox composeSheets startBox startStash backlogDraft fanoutText dictations padAsk padUnread"), // glossary-ignore: names of keys, no words of a screen
+  ...of("again", "syncTs passive pluginList upKbps netlog netTraffic netSync localRt reachNoted tabOpens tabFiles pendingAdopted lastAsks deadUploads sheetCopies sendEdits startChoices pendingStars pendingFollowUps fanoutSel"),
+  ...of("again", "giveups giveupsMigrated padRescue padRescueMigrated padRaw padMoved padStuck activityDismissed activityConfirmedDone snapSessions snapRepos snapReposAt snapRecent snapClosed snapBacklog snapHistory snapBuilds"),
   ...of("again", "snapSchedules snapCliHealth snapAt themeOverlay themeOverlayCss slashCache fileMtimes artMarks filesDir newImages usage notifSeen costNoticed agentNoticed spendNoticed starUse"),
   ...of("again", "dismissedUpdate dismissedSelfUpdate updatesReceiptSeen hostBoots lastForcedReload webUpdateRecoverySeen webUpdateStaged webUpdateAuto webUpdateApply webUpdateApplyTries webUpdateSnooze"),
   ...of("again", "routeLast routeResume brandMigrated brandStores demo demoReturn demoTour phoneSince phoneTaken"),

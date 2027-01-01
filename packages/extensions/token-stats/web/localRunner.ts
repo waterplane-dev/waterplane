@@ -119,7 +119,7 @@ export function runnerModelView(m: LocalModelDay): RunnerModelView {
   }
   return {
     key: m.model ?? "\u0000unidentified",
-    title: m.model ?? "model not identified",
+    title: m.model?.replace(/:latest$/, "") ?? "model not identified",
     unidentified: m.model === null,
     busy, requests, answer, untimed, loads, tokens, rates, memory, machine, absent,
   };

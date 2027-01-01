@@ -1,26 +1,25 @@
 import { watchdog } from "./lib-watchdog.mjs";
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
-import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { bootWait, waitForHost } from "./lib-e2e.mjs";
+import { argvStub, flagOf } from "./lib-argvstub.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 const PORT = 8813;
+const SERVER = `${SLUG}-restore-${process.pid}`;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-r-`));
-// Stub `claude` that prints its args then blocks. Asserts that SEVERAL
+// Stub `claude` that records its args then blocks. Asserts that SEVERAL
 // conversations in the SAME repo survive a host restart individually: each
 // fresh session gets its own minted claude session id (--session-id), the
 // recent list keeps one entry per conversation (not per cwd), and after a
 // restart each entry resumes exactly its own conversation (--resume <id>).
-const STUB = join(ROOT, "echoargs.sh");
-writeFileSync(STUB, "#!/bin/bash\necho \"ARGS:$@\"\nread x\n");
-chmodSync(STUB, 0o755);
-const env = { ...process.env, [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: STUB, [E.PREFLIGHT]: "0" };
+const stub = argvStub(ROOT);
+const env = { ...process.env, [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: stub.bin, [E.PREFLIGHT]: "0", [E.TMUX_SERVER]: SERVER };
 const base = `http://127.0.0.1:${PORT}`;
 let failed = false; const check = (c, l) => { console.log(`${c ? "PASS" : "FAIL"}: ${l}`); if (!c) failed = true; };
-const b64 = (s) => Buffer.from(s, "base64").toString("utf8");
 const startHost = () => {
   const h = spawn("node", ["packages/host/dist/main.js"], { env, stdio: ["ignore", "pipe", "pipe"] });
   h.stderr.on("data", (d) => process.stderr.write("[host] " + d));
@@ -54,6 +53,9 @@ bootWait(PORT, 900, async () => {
   });
   host.kill();
   await new Promise((r) => host.once("exit", r));
+  // The panes end too, as they do when the machine restarts. Left alive, the new host would attach
+  // them again and a resume would be answered with the open session (R-sessions-079, `e2e-reopenopen.mjs`).
+  spawnSync("tmux", ["-L", SERVER, "kill-server"], { stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 800)); // let the port free
 
   // ── Phase 2: fresh host, resume EACH conversation from the recent list ──
@@ -61,23 +63,24 @@ bootWait(PORT, 900, async () => {
   await waitForHost(PORT);
   await new Promise((resolve) => {
     const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
-    let target = null, rid = null, cap = "";
+    let target = null;
+    const before = stub.starts().length; // the two of phase 1
     ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: 1 })));
-    ws.on("message", (raw) => { const m = JSON.parse(raw.toString());
+    ws.on("message", async (raw) => { const m = JSON.parse(raw.toString());
       if (m.t === "recent.list" && !target) {
         const mine = m.recent.filter((r) => r.cwd === repo.path);
         check(mine.length === 2, `recent list survives restart with both conversations (got ${mine.length})`);
         target = mine.find((r) => r.title === "one"); // the OLDER one — --continue could never reach it
         check(!!target?.claudeSessionId, "restart-surviving entry still has its claudeSessionId");
         ws.send(JSON.stringify({ t: "session.create", cwd: target.cwd, title: target.title, resume: true, resumeSessionId: target.claudeSessionId, cols: 80, rows: 24, launch: target.launch })); }
-      else if (m.t === "session.created" && target) { rid = m.session.id;
+      else if (m.t === "session.created" && target) {
         check(m.session.claudeSessionId === target.claudeSessionId, "restored session adopts the requested conversation id");
-        check(m.session.model === "opus", "restored session keeps its remembered launch flags"); }
-      else if (m.t === "pty" && m.id === rid) { cap += b64(m.dataB64);
-        if (cap.includes("ARGS:")) { const line = cap.split("\n").find((l) => l.includes("ARGS:"));
-          check(new RegExp(`--resume ${target.claudeSessionId}`).test(line), "restore launches --resume <exact id>: " + line.trim());
-          check(!/--continue/.test(line), "restore does NOT fall back to per-directory --continue");
-          ws.close(); resolve(); } }
+        check(m.session.model === "opus", "restored session keeps its remembered launch flags");
+        await stub.started("--resume");
+        const line = stub.starts().slice(before).join(" ");
+        check(line.includes(`--resume ${target.claudeSessionId}`), `restore launches --resume <exact id>: ${flagOf(line, "--resume")}`);
+        check(!/--continue/.test(line), "restore does NOT fall back to per-directory --continue");
+        ws.close(); resolve(); }
     });
   });
   finish();

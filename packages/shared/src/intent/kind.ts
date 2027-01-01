@@ -116,7 +116,7 @@ export function proposerName(raw: unknown): string | null {
   while (b > 0 && edge(name[b - 1])) b--;
   return name.slice(0, b) || null;
 }
-/** The row mark of a proposal — the backlog row and the Activity row say it alike. */
+/** The row mark of a proposal — every screen says it alike. */
 export const proposedWords = (origin: string | undefined): string =>
   `proposed by ${proposerOf(origin) ?? "a script"} — fire, schedule or delete it`;
 /**
@@ -140,7 +140,7 @@ export function isPendingProposal(r: {
 export function pendingProposals<T extends Parameters<typeof isPendingProposal>[0]>(rows: readonly T[]): T[] {
   return rows.filter(isPendingProposal);
 }
-/** The one wording of that mark, for the backlog row and the Activity row. */
+/** The one wording of that mark, for every screen. */
 export const AGENT_POSTED_WORDS = "posted by an agent — edit or delete it like any other";
 /** What a `manual` row says it is waiting for — rung 1's detail, and the
  *  backlog row's note (`Intent.manual`). */
@@ -199,7 +199,7 @@ export const isFanoutRow = (i: Intent): boolean =>
  *
  * It is `after`'s argument one trigger over (see `isBacklogRow`): such a row is
  * spent by its one run, so there is no recurrence, no clock to ARM again,
- * nothing for the schedule sheet to pause or skip. Filing it under Schedules
+ * nothing for the Backlog to pause or skip. Filing it under Schedules
  * put it on the one screen whose verbs it cannot use and took it off the list
  * of the repo's waiting work — which is what it is. Measured, on this desktop:
  * 9 live `at` rows, every one of them one-off, zero recurring; seven of them
@@ -309,7 +309,7 @@ export const isBacklogRow = (i: Intent): boolean =>
   // `after` belongs in this list and not in `isScheduleRow`'s: a chained item
   // is a work item whose WHEN happens to be an event rather than "as soon as
   // the target is free". It is not a standing rule — there is no recurrence,
-  // no clock to arm, nothing for the schedule sheet to pause — and filing it
+  // no clock to arm, nothing for the Backlog to pause — and filing it
   // there would put it on the one screen that cannot say anything true about
   // it, while taking it off the list of the repo's waiting work, which is
   // exactly what it is.

@@ -1,5 +1,5 @@
 /**
- * The schedule sheet's WEEK BAR, as geometry — pure, so `node --test` runs it.
+ * The Backlog's WEEK BAR, as geometry — pure, so `node --test` runs it.
  *
  * "Schedule against your weekly window" is a claim nobody can check from a list
  * of rules: "3h before the weekly window resets" is a sentence about an instant
@@ -121,7 +121,7 @@ export function weekBar(entries: readonly ScheduleEntry[], usage: WindowResets |
 
 /** How a fire relates to its anchor, in words — e.g. "3h before the weekly reset". */
 export function anchorWords(f: BarFire, bar: WeekBar): string {
-  if (!f.anchor) return "on the clock";
+  if (!f.anchor) return "at its time";
   const w = f.anchor === "weekly" ? bar.weekly : bar.session;
   const name = f.anchor === "weekly" ? "the weekly reset" : "the session reset";
   if (!w) return `anchored to ${name}`;

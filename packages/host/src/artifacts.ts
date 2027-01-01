@@ -28,7 +28,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import {
-  DEFAULT_ARTIFACT_POLICY, artifactName, cleanArtifactPolicy, familyKey, foldDuplicates, inOutbox, pruneVictims,
+  DEFAULT_ARTIFACT_POLICY, artifactName, cleanArtifactPolicy, familyKey, foldDuplicates, inOutbox, pruneVictims, togetherKey,
   type ArtifactPolicy, type BuildArtifact,
   logTag,
 } from "@waterplane/shared";
@@ -280,7 +280,7 @@ export function collectArtifacts(
 
   // ── 3. older builds of exactly what was just produced ───────────────────
   if (policy.prune && produced.length) {
-    const victims = pruneVictims(outboxFiles(repoDir), produced, policy.keep);
+    const victims = pruneVictims(outboxFiles(repoDir), produced, policy.keep, produced, policy.together ? togetherKey(repoName) : familyKey);
     for (const v of victims) {
       if (deleteArtifact(root, v.relPath)) say(`${logTag} removed older build: ${v.relPath} (keeping the newest ${policy.keep})\r\n`);
     }

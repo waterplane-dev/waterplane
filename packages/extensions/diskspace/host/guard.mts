@@ -4,7 +4,7 @@
  */
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { BUILD_NAMES, WIN_CACHES, cachesFor, relMatches, winHomeOf, type Candidate, type Roots } from "./candidates.mjs";
+import { BUILD_NAMES, UDID_RE, WIN_CACHES, cachesFor, relMatches, winHomeOf, type Candidate, type Roots } from "./candidates.mjs";
 
 // ── the containment check every delete passes, at scan time and again at delete time ──
 
@@ -18,6 +18,8 @@ function anchorOf(c: Candidate, r: Roots, path: string): { base: string; shapeOk
     // Anchored at the Windows home like wcache, so a link at AppData, Local or Temp refuses too.
     case "wtemp": return win ? { base: win, shapeOk: (rel) => rel.length === 4 && rel.slice(0, 3).join("/") === "AppData/Local/Temp", fileOk: true } : null;
     case "hf": return { base: r.home, shapeOk: (rel) => rel.length === 4 && rel.slice(0, 3).join("/") === ".cache/huggingface/hub" && rel[3]!.startsWith("models--") };
+    // Emptied by `simctl erase`, not by path; checked all the same, so a simulator folder that is a link is never offered.
+    case "sim": return { base: r.home, shapeOk: (rel) => rel.length === 5 && rel.slice(0, 4).join("/") === "Library/Developer/CoreSimulator/Devices" && UDID_RE.test(rel[4]!) };
     case "build": return { base: r.root, shapeOk: (rel) => rel.length >= 2 && BUILD_NAMES.has(rel.at(-1)!) };
     // Anchored at the folder holding tmpRoot, so tmpRoot itself must be a real folder (in a shared /tmp another user can plant a link there).
     case "tmp": return { base: dirname(r.tmpRoot), shapeOk: (rel) => rel.length === 3 && rel[0] === basename(r.tmpRoot) };

@@ -44,6 +44,14 @@ test("a window rule with no reading yet is not armed, and is not refused", () =>
   assert.match(sendLabel(intent(when), names, preview), /^Save for /);
 });
 
+test("a rule that repeats says how often beside its next time; a single date does not", () => {
+  const next = NOW + 50 * 3600e3;
+  assert.match(whenWords(at({ kind: "weekly", days: [1], time: "09:00" }), next), /, every week · in 2d/);
+  assert.match(whenWords(at(WEEKLY), next), /, before every weekly reset · in 2d/);
+  assert.doesNotMatch(whenWords(at({ kind: "once", at: next }), next), /every/);
+  assert.doesNotMatch(whenWords(at({ ...WEEKLY, oneShot: true }), next), /every/);
+});
+
 test("a window rule resolves to a real instant once the reset is known", () => {
   const weeklyResetAt = NOW + 20 * 3600e3;
   const preview = previewOf(at(WEEKLY), { weeklyResetAt, weeklyPct: 40 });
@@ -272,12 +280,12 @@ test("a chain into several repos is refused in words while the composer is still
  * repo is free`: one decision announced twice, on the one control a person
  * reads before committing.
  */
-test("the offline prefix is not added to a label that already says Queue", () => {
-  assert.equal(offlineLabel("Start a new session in app when free"),
-    "Start a new session in app when free");
-  assert.equal(offlineLabel("Start in app"), "Queue · Start in app");
-  assert.equal(offlineLabel("Fan out to 2 repos"), "Queue · Fan out to 2 repos");
-  assert.equal(offlineLabel("Send to a session"), "Queue · Send to a session");
+test("offline every button says it goes when the link is back", () => {
+  assert.equal(offlineLabel("When online · Start a new session in app when free"),
+    "When online · When online · Start a new session in app when free");
+  assert.equal(offlineLabel("Start in app"), "When online · Start in app");
+  assert.equal(offlineLabel("Fan out to 2 repos"), "When online · Fan out to 2 repos");
+  assert.equal(offlineLabel("Send to a session"), "When online · Send to a session");
 });
 
 /**
@@ -325,7 +333,7 @@ test("the chip says what it does BOTH ways, and the off state carries the case f
   assert.match(chainOkWords(undefined), /runs either way/);
   assert.match(chainOkWords(undefined), /tell me what happened/, "the sentence names the case it is the default for");
   assert.match(CHAIN_NOTE, /no deadline/, "a chain waits through a shut desktop — that is the whole default");
-  assert.match(CHAIN_NOTE, /not a schedule/, "it lands in Activity as work, and the reader is told where to look");
+  assert.match(CHAIN_NOTE, /has no set time/, "what starts it is the other one being done");
   assert.match(CHAIN_EMPTY, /Nothing to wait for/, "an empty picker is a sentence, never a dimmed control");
 });
 
@@ -602,27 +610,33 @@ test("the receipt says the row is the SAME row — the one fact a second copy wo
 });
 
 // ── A refused rescue keeps the words and drops the SOURCE ────────────
-// `seedSheetDraft` may refuse (the pad is full), and then it writes nothing:
-// the slot still holds the OLD draft and `SendSheet` opens on that. The seed's
-// `padId`/`ackId`, left on, make the next Send post the stale draft and then
-// retire a pad note and a queue row whose words never went anywhere.
+// `seedSheetDraft` may refuse, and then it writes nothing: the slot still holds
+// the OLD draft and `SendSheet` opens on that. The seed's `ackId`, left on, makes
+// the next Send post the stale draft and then drop a queue row whose words never
+// went anywhere.
 
 test("a refused rescue drops the seed's source, and keeps everything else", () => {
-  const seed = { prompts: ["new words"], padId: "note-1", ackId: "ack-1", cwdHint: "/r", origin: "From the pad" };
+  const seed = { prompts: ["new words"], ackId: "ack-1", cwdHint: "/r", origin: "not delivered" };
   const out = seedAfterRescue(seed, "refused");
-  assert.equal(out.padId, undefined, "the sheet is composing the RESCUED draft, not this note");
-  assert.equal(out.ackId, undefined, "and not this queue row either");
+  assert.equal(out.ackId, undefined, "the sheet is composing the RESCUED draft, not this queue row");
   assert.equal(out.cwdHint, "/r", "where the words came from is still true");
-  assert.equal(out.origin, "From the pad");
+  assert.equal(out.origin, "not delivered");
   assert.deepEqual(out.prompts, ["new words"]);
-  // The caller's object is not mutated — `openSend` holds the seed it was
-  // handed and a sheet may be re-seeded from it.
-  assert.equal(seed.padId, "note-1");
+  // The caller's object is not mutated — a sheet may be re-seeded from it.
+  assert.equal(seed.ackId, "ack-1");
+});
+
+test("a refused rescue leaves the box alone that the seed came from: its words were not sent", () => {
+  let emptied = false;
+  const out = seedAfterRescue({ prompts: ["from the box"], onPosted: () => { emptied = true; } }, "refused");
+  out.onPosted?.();
+  assert.equal(emptied, false);
+  assert.deepEqual(out.prompts, ["from the box"]);
 });
 
 test("a rescue that WORKED leaves the seed exactly as it is", () => {
-  const seed = { prompts: ["x"], padId: "note-1", ackId: "ack-1" };
-  // `seeded` (nothing was in the slot) and `kept` (it became a pad note) both
+  const seed = { prompts: ["x"], ackId: "ack-1" };
+  // `seeded` (nothing was in the slot) and `kept` (the old draft was filed) both
   // mean the sheet opens on THIS seed's words, so the source is still this
   // seed's to retire.
   assert.equal(seedAfterRescue(seed, "seeded"), seed);
@@ -724,7 +738,7 @@ test("re-time says what holds it, and names the way past it for what it is", asy
   assert.equal(retimeHeldWords(null, 5, 3), null, "nothing holding ⇒ no sentence");
   assert.equal(retimeHeldWords("paused — over the budget", null, 0), null, "the budget holds none of THESE ⇒ no sentence");
   assert.match(retimeHeldWords("paused — 96% of the weekly window used, over the 75% budget", null, 2),
-    /^Held: paused — 96%.*wait for the budget like the rest of the queue\.$/);
+    /^Waiting: paused — 96%.*wait for the budget like everything that starts by itself\.$/);
   // The bulk release lifts the BUDGET and nothing else — it used to be
   // "run all 4 now, past the budget", which sent `intent.run` per row and put
   // four agents in one checkout at the same second.
@@ -736,8 +750,8 @@ test("re-time says what holds it, and names the way past it for what it is", asy
   assert.doesNotMatch(pastBudgetNote(1, 1), /smart pick/, "the smart pick is gone (2026-10-16), and so is its clause");
   assert.doesNotMatch(pastBudgetNote(4, 4), /at once|this second/, "a waiver never promises now");
   assert.doesNotMatch(pastBudgetNote(1, 1), /one at a time/, "one row has no one-at-a-time to speak of");
-  assert.ok(pastBudgetNote(2, 4).startsWith("2 of the 4 you ticked"), "the count is the held ones, and it says what it left out");
-  assert.doesNotMatch(pastBudgetNote(3, 3), /you ticked/);
+  assert.ok(pastBudgetNote(2, 4).startsWith("2 of these 4 are held"), "the count is the held ones, and it says what it left out");
+  assert.doesNotMatch(pastBudgetNote(3, 3), /of these/);
   assert.equal(pastBudgetConfirm(3), "let 3 past the budget?");
   assert.equal(pastBudgetToast(3), "let 3 past the budget — they run in turn");
   assert.equal(pastBudgetToast(1), "let it past the budget — it runs in turn");
@@ -774,36 +788,12 @@ test("budgetHeldIds is the one cut behind the count and the waiver", async () =>
   assert.deepEqual(intents.filter((i) => isBudgetHeld(i, NOW, byId)).map((i) => i.id), ["a", "f", "h", "j", "k"]);
 });
 
-test("every single-row skip-the-queue verb makes one promise", async () => {
-  const { skipQueueNote, busyInCheckout, SKIP_QUEUE_BUSY_NOTE, QUEUES_ITEM_RUN_NOTE } = await import("./sendIntent.ts");
+test("run it now says what it skips", async () => {
+  const { skipQueueNote } = await import("./sendIntent.ts");
   assert.equal(skipQueueNote(true),
-    "starts it this second in a session of its own — skips the queue: the budget, one at a time and wait until free");
-  assert.match(skipQueueNote(false), /this second — skips the queue/);
+    "starts it this second in a session of its own — skips every wait: the budget, one at a time and wait until free");
+  assert.match(skipQueueNote(false), /this second — skips every wait/);
   assert.doesNotMatch(skipQueueNote(false), /of its own/, "a row aimed at a session opens nothing");
-  // Said, never asked: a fire is the manual override and takes ONE tap.
-  assert.equal(SKIP_QUEUE_BUSY_NOTE, "another agent is working in this checkout — this starts a second one beside it");
-  assert.doesNotMatch(SKIP_QUEUE_BUSY_NOTE, /\?$/, "a note, not a question a confirm would ask");
-  assert.equal(QUEUES_ITEM_RUN_NOTE, "queues an item in its backlog — it runs in turn");
-  const rows = [
-    { id: "x", cwd: "/r", state: "running" },
-    { id: "y", cwd: "/r", state: "queued" },
-    { id: "z", cwd: "/r-wt", state: "starting" },
-  ];
-  assert.equal(busyInCheckout("/r", rows, "y"), true);
-  assert.equal(busyInCheckout("/r", rows, "x"), false, "a row is not busy against itself");
-  assert.equal(busyInCheckout("/r-wt", rows, "q"), true);
-  assert.equal(busyInCheckout("/other", rows), false, "another worktree is another checkout");
-  assert.equal(busyInCheckout(undefined, rows), false);
-  // A live session mid-turn in that checkout is an agent at work too; an idle
-  // or closed one is not.
-  const sess = [
-    { cwd: "/s", running: true, turnActive: true },
-    { cwd: "/idle", running: true, turnActive: false },
-    { cwd: "/gone", running: false, turnActive: true },
-  ];
-  assert.equal(busyInCheckout("/s", [], undefined, sess), true);
-  assert.equal(busyInCheckout("/idle", [], undefined, sess), false);
-  assert.equal(busyInCheckout("/gone", [], undefined, sess), false);
 });
 
 // ── a budget on the session(s) a send opens ──────────────────────────────

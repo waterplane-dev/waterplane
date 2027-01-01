@@ -87,6 +87,11 @@ describe now.
 **Two-tap actions** (2.15, R-plugins-055): a manifest action with `confirm` is drawn as `SetAction confirm=…`, the
 settings row's `ConfirmButton` (first tap arms it red with the sentence, second runs it, it disarms by itself) in
 Settings and beside the enlarged picture, where the armed sentence also says "In use by <names>." (`actionConfirmWords`).
+**On the start page itself** (R-tabs-032, `ViewTiles` in `PluginTiles.tsx`): a person puts any tile on Sessions or on
+Agents, whatever repo it is on for (prefs `tabTiles`, `agentTiles`; the rows are `core/settings/RowShowRows.tsx`). The
+same `TileCard`, with a fold of its own (`view:<name>`); a picture annotated from there is aimed at the first repo the
+tile is on for, else the first repo, and the Send sheet changes it.
+
 **In a session's header** (R-plugins-063, `SessionTileTabs.tsx`): a tile on for the session's repo (its clone's main
 worktree, `tileRepoPath`) and not folded on this phone is a tab in `core/session/SessionHeader.tsx`'s `PairTabsSeg`,
 beside the session's own tab and the ☰-opened views; the tap is `openTile`, the same sheet as the picture on Home. Past

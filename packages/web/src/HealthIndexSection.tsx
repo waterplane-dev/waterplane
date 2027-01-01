@@ -46,7 +46,8 @@ export function HealthIndexSection({ repoId, onAsk, onAskTrend, onQualityRun, ax
   useEffect(() => { onCommits?.(avail); }, [avail, onCommits]);
   return (
     <HealthIndexChart view={view} onAsk={onAsk} onAskTrend={onAskTrend} onQualityRun={onQualityRun} axis={axis} empty={
-      <Empty res={res} empty={!view?.series} thing="the health index" noun="index">
+      // With the link down the series' own line, right above, says the same and has the refresh: one button for both.
+      <Empty res={res.gap === "link" ? { ...res, reload: undefined } : res} empty={!view?.series} thing="the health index" noun="index">
         {view?.reason ?? "No health index yet: it starts at the first week its first five readings (file length, re-touches, escape hatches, CLAUDE.md + skills, untested modules) all exist."}
       </Empty>
     } />

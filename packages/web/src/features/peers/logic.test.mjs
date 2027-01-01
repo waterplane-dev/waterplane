@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   hostForPeerBase, hostPeerAddr, mintPeerToken, noHostText, pairBodies, pairCandidates, pairRefusal, pairedNote, pairedRows,
-  pairedTitle, peerJobRowFacts, peerNameFor, peerReplyWhy, peerSignInNote, peerTagFacts, selfAddrs, sidesText,
+  pairedTitle, peerJobRowFacts, peerNameFor, peerReplyWhy, peerSignInNote, peerTagFacts, peerWaitSign, selfAddrs, sidesText, waitingJobOf,
 } from "./logic.ts";
 
 const H = (id, name, base, lan) => ({ id, name, base, ...(lan ? { lan: { base: lan, ssids: [], auto: false } } : {}) });
@@ -180,4 +180,25 @@ test("a peer that said it is not signed in gets the sign-in sentence; yes and no
   assert.match(peerSignInNote(p, false), /claude is not signed in on Work PC: a job sent there stops at its sign-in screen\. Switch to Work PC/);
   assert.equal(peerSignInNote(p, true), "");
   assert.equal(peerSignInNote(p, undefined), "");
+});
+
+test("a ledger row becomes a plain job: what was measured in words, what was not stays absent", () => {
+  const now = 2_000_000;
+  const j = waitingJobOf({
+    peer: "pc", jobId: "j1", state: "done", label: "run e2e", since: 1_000_000, endedAt: 1_500_000, cwd: "/r", sessionId: "s1", askerLabel: "fix tests",
+    closed: true, reported: true, peerSessionId: "p1", peerBase: "http://pc:8770", cost: { usd: 0.84 },
+  }, now);
+  assert.deepEqual(j, {
+    peer: "pc", jobId: "j1", state: "done", label: "run e2e", since: 1_000_000, endedAt: 1_500_000, cwd: "/r", sessionId: "s1", asker: "fix tests",
+    closed: true, peerSessionId: "p1", peerBase: "http://pc:8770", cost: "$0.84", tokens: null, costNote: "list price on pc, subagents included",
+  });
+  const bare = waitingJobOf({ peer: "pc", jobId: "j2", state: "refused", since: 1, cwd: "/r", detail: "no clone of x" }, now);
+  assert.deepEqual(Object.keys(bare).filter((k) => bare[k] !== null).sort(), ["cwd", "detail", "jobId", "peer", "since", "state"]);
+});
+
+test("a fresh look at the ledger is asked for when a session starts, changes or stops waiting for a job", () => {
+  const w = (jobId, state) => ({ peerWait: { peer: "pc", jobId, state, since: 1 } });
+  assert.equal(peerWaitSign([{}, {}]), "");
+  assert.equal(peerWaitSign([w("b", "sent"), {}, w("a", "running")]), peerWaitSign([w("a", "running"), w("b", "sent")]));
+  assert.notEqual(peerWaitSign([w("a", "running")]), peerWaitSign([w("a", "done")]));
 });

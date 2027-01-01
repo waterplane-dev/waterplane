@@ -18,6 +18,7 @@ import { autoContinue, parkAtWall } from "./usagewall.ts";
 import { base64, mint, utf8 } from "./model.ts";
 import type { DemoModel, DemoScreen, DemoStep, DemoTimedStep, Desk } from "./model.ts";
 import { CLAUDE_BANNER } from "./banner.ts";
+import { intentsFrame, sayBacklog } from "./twins.ts";
 import { eraseFooter, footer, join, render } from "./cli.ts";
 
 /** How much PTY text a session keeps for replay. The snapshot lives in
@@ -310,7 +311,7 @@ export const nextDue = (m: DemoModel): number | null =>
 export function runStep(d: Desk, step: DemoStep, fallbackId?: string, rest: DemoTimedStep[] = []): void {
   if (step.kind === "frame") {
     if (step.keep) keepFrame(d.m, step.msg);
-    d.broadcast(step.msg);
+    d.broadcast(step.msg.t === "intent.list" ? intentsFrame(d.m, d.now(), step.msg.intents) : step.msg);
     return;
   }
   if (step.kind === "clock") {
@@ -418,11 +419,7 @@ function endTurn(d: Desk, id: string): void {
   for (const it of items) {
     if (it.status === "running" && it.sessionId === id) { it.status = "done"; it.finishedAt = now; changed = true; }
   }
-  if (changed) d.broadcast(backlogFrame(d.m));
-}
-
-export function backlogFrame(m: DemoModel): Extract<HostMessage, { t: "backlog.list" }> {
-  return { t: "backlog.list", items: m.backlog?.items ?? [], auto: m.backlog?.auto ?? false, idleMs: m.backlog?.idleMs ?? 60_000 };
+  if (changed) sayBacklog(d);
 }
 
 /** Answer the open box with `key` ("1", "submit", "esc", …). */

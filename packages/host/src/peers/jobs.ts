@@ -96,7 +96,7 @@ export interface PeerJobsDeps {
 }
 
 export const UNREACHABLE_CEILING_MS = 60_000;
-/** Newest jobs one session lists; older ones stay in the ledger and the Activity sheet. */
+/** Newest jobs one session lists; older ones stay in the ledger and the Backlog. */
 export const SESSION_JOBS_MAX = 12;
 const LIMIT_POLL_MS = 30_000;
 const ART_TRIES_MAX = 5;

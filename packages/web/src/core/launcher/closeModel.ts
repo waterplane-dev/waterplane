@@ -2,7 +2,7 @@
  * `CloseSheet.tsx`'s pure half: which sessions a bulk close is looking at, and
  * every number its facet chips and its foot say.
  *
- * Same shape as `Backlog.tsx`'s age/status cross-count and `RepoGroup`'s
+ * Same shape as `RepoGroup`'s
  * roll-up chips (CLAUDE.md: a count on a control is a filter): FACETS are
  * ANDed together (state AND idle-for AND underneath AND …), the OPTIONS
  * within one facet are ORed (tick "working" and "waiting for your answer" and
@@ -90,7 +90,7 @@ export type StakesFacet = "draft" | "queued" | "none";
 export const STAKES_OPTIONS: readonly StakesFacet[] = ["draft", "queued", "none"];
 // closed: an in-memory filter pick from this build's option list
 export const STAKES_LABEL: Record<StakesFacet, string> = {
-  draft: "unsent draft on this device", queued: "prompts queued for it", none: "nothing waiting",
+  draft: "unsent draft on this device", queued: "prompts waiting for it", none: "nothing waiting",
 };
 
 /**
@@ -102,7 +102,7 @@ export const STAKES_LABEL: Record<StakesFacet, string> = {
 export function stakesOf(s: SessionInfo, draftIds: ReadonlySet<string>, outbox: readonly OutboxEntry[]): StakesFacet {
   if (draftIds.has(s.id)) return "draft";
   // A failed send is not "queued" — `queuedKeysByRepo` excludes it for the
-  // same reason (Activity is where a failure is triaged, not this sheet).
+  // same reason (the Backlog is where a failure is triaged, not this sheet).
   if (outbox.some((e) => e.sessionId === s.id && e.status !== "failed")) return "queued";
   return "none";
 }
@@ -223,7 +223,7 @@ export function idleUnknownNote(n: number): string {
 }
 
 /** The filter bar's own sentence: what is in the cut, against the scope, and
- *  the facets in words — `Backlog.tsx`'s "n of N" plus a clear. */
+ *  the facets in words — "n of N" plus a clear. */
 export function closeFacetWords(f: CloseFacets): string {
   const parts: string[] = [];
   if (f.state.size) parts.push([...f.state].map((o) => CLOSE_STATE_LABEL[o]).join(" or "));

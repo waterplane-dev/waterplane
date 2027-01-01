@@ -19,6 +19,11 @@
  * the list it opens: exactly the sessions `autoSlotSessions` returns.
  */
 import { autoSlotsBusy, type AutoSlotFacts, type SessionInfo } from "@waterplane/shared";
+import { createStore } from "./sdk/store.ts";
+
+/** The desktop's last word on its automatic sessions (`backlog.list`); null: not said on this connection's list. Written
+ *  by `features/backlog`, read by the Backlog screen, which may not import that feature. */
+export const autoPlaces = createStore<AutoSlotFacts | null>(null);
 
 /** The three answers a row can carry. `inherit` is the absent field. */
 export type CloseChoice = "inherit" | "keep" | "close";
@@ -28,11 +33,6 @@ export const CLOSE_CHOICES: readonly CloseChoice[] = ["inherit", "keep", "close"
 /** The row's stored value as a choice — `undefined` is `inherit`, never `keep`. */
 export function closeChoiceOf(v: boolean | undefined | null): CloseChoice {
   return v === true ? "close" : v === false ? "keep" : "inherit";
-}
-
-/** The choice as `backlog.update` carries it: `null` CLEARS back to inherit. */
-export function closeChoicePatch(c: CloseChoice): boolean | null {
-  return c === "close" ? true : c === "keep" ? false : null;
 }
 
 /** The choice as `backlog.add`/a schedule action carries it: inherit sends NOTHING. */
@@ -65,50 +65,6 @@ export function closeEffectWords(v: boolean | undefined | null, global: boolean)
   return `${what} — ${c === "inherit" ? "as set globally" : "this item's own choice"}.`;
 }
 
-/** The receipt for a tap on a chip. */
-export function closeChoiceToast(c: CloseChoice, global: boolean): string {
-  if (c === "inherit") return `follows the global setting — ${global ? "closes when done" : "like any other session"}`;
-  return c === "close" ? "its session will close when done" : "its session will stay open";
-}
-
-/**
- * The short chip on a CLOSED row — only for an item's own answer. A row that
- * inherits says nothing on the closed line: fifty copies of the global
- * setting is not information, and the open row says it in full.
- */
-export function closeChipWords(v: boolean | undefined | null): string | null {
-  const c = closeChoiceOf(v);
-  return c === "close" ? "closes when done" : c === "keep" ? "stays open" : null;
-}
-
-/**
- * Does this row open a session of its own, so the question means anything? A
- * row aimed at a session that already existed opened nothing — read off
- * `targetSessionId`, the field the group heads read.
- */
-export const opensOwnSession = (it: { targetSessionId?: string }): boolean => !it.targetSessionId;
-
-/**
- * **May this row's session budget still be set from the row?** Only while the
- * session it will open does not exist yet: it opens its own (`opensOwnSession`)
- * and has not started (`queued` — a clocked row waiting on its instant is
- * `queued` too). A row aimed at a live session shows nothing: that session's
- * budget is set on the session.
- */
-export const budgetEditable = (it: { targetSessionId?: string; status: string }): boolean =>
-  opensOwnSession(it) && it.status === "queued";
-
-/**
- * **Is this row held because every automatic slot is taken?** The host's own
- * facts (`autoSlots` full) AND the row's own wait sentence naming a slot — the
- * sentence is what says THIS row is the one held on it, the facts say a slot
- * is what would free it.
- */
-export function slotHeld(wait: string | undefined | null, slots: AutoSlotFacts | null | undefined): boolean {
-  if (!wait || !slots) return false;
-  return autoSlotsBusy(slots).length >= slots.max && /free slot/i.test(wait);
-}
-
 export interface AutoSlotSession {
   s: SessionInfo;
   /** Whether this one will close itself once it has lingered. */
@@ -131,11 +87,6 @@ export function autoSlotSessions(slots: AutoSlotFacts | null | undefined, sessio
     if (s && s.running) out.push({ s, closeWhenDone: o.closeWhenDone });
   }
   return out;
-}
-
-/** The control's label — its count IS the list it opens. */
-export function closeOneLabel(n: number): string {
-  return `close one to make room — ${n} working`;
 }
 
 /** What a slot session is doing, in words: the row's second line. */

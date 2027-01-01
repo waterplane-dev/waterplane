@@ -68,6 +68,7 @@ const MESSAGES_SURFACE = [
   "HostMessage:type",
   "IntentDraft:type",
   "IntentPatch:type",
+  "ItemDetailsPatch:type",
   "PROTOCOL_VERSION:value",
   "PeerKind:type",
   // `POST /api/relay` DTOs (bg-link-send WP1) — HTTP, not members of either union.
@@ -129,6 +130,7 @@ const CLIENT_T = [
   "fanout.run",
   "hello",
   "host.halt",
+  "host.haltPreview",
   "input.settle",
   "intent.cancel",
   "intent.dismiss",
@@ -205,7 +207,6 @@ const CLIENT_T = [
   "session.netRetryCancel",
   "session.netRetryNow",
   "signin.continue",
-  "session.pin",
   "session.record",
   "session.remoteControl",
   "session.remove",
@@ -250,6 +251,7 @@ const HOST_T = [
   "error",
   "fanout.list",
   "fanout.run",
+  "halt.preview",
   "halt.state",
   "host.restarting",
   "input.ack",
@@ -343,11 +345,11 @@ test("wire/messages.ts exports exactly its pinned surface, values and types alik
 test("ClientMessage carries exactly the pinned message types", () => {
   const { tags: got, members } = tags("ClientMessage");
   assert.deepEqual(got, [...CLIENT_T].sort());
-  assert.equal(members, 147, "a member was added or merged"); // 146 → 147: updates.wait (R-updates-020); 145 → 146: session.stop (opencode 2.x); // 147 → 148: signin.continue (blocked sessions D1a); 148 → 149: session.netRetryNow (Retry now, R-connection-024); 149 → 147: install.get/report (android-apps P5); 148 → 149: link.log (the background link's own log)
+  assert.equal(members, 147, "a member was added or merged"); // 146 → 147: host.haltPreview; 147 → 146: session.pin went with the History sheet (R-toolbar-016); 146 → 147: updates.wait (R-updates-020); 145 → 146: session.stop (opencode 2.x); // 147 → 148: signin.continue (blocked sessions D1a); 148 → 149: session.netRetryNow (Retry now, R-connection-024); 149 → 147: install.get/report (android-apps P5); 148 → 149: link.log (the background link's own log)
 });
 
 test("HostMessage carries exactly the pinned message types", () => {
   const { tags: got, members } = tags("HostMessage");
   assert.deepEqual(got, [...HOST_T].sort());
-  assert.equal(members, 80, "a member was added or merged"); // 83 → 82: install.log (android-apps P5); 82 → 83: slowjob.state (slow jobs, host package 3a)
+  assert.equal(members, 81, "a member was added or merged"); // 80 → 81: halt.preview; 83 → 82: install.log (android-apps P5); 82 → 83: slowjob.state (slow jobs, host package 3a)
 });

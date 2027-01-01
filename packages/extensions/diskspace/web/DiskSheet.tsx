@@ -16,7 +16,7 @@ import { useEffect } from "react";
 import { useConnStatus, useStore } from "@waterplane/sdk";
 import { StaleHead, ago, useNow, Button, Explain } from "@waterplane/kit";
 import { LARGE_LIMIT_S, type DiskEntry, type DiskScan, type DiskState, type DiskVolume } from "../shared/wire.mts";
-import { barTotals, byWeight, codeButton, codeLine, codeParts, cutDisk, cutLine, diskName, entrySize, largeLine, onDisk, resultLine, scanLine, sideLine, sizeText, splitLabel, total, totalText, volumeBar, wslVolumeLine, type VolumeBar } from "./logic.ts";
+import { barTotals, byWeight, codeButton, codeLine, codeParts, cutDisk, cutLine, diskName, entrySize, largeLine, onDisk, resultLine, scanLine, sideLine, sizeText, splitLabel, sweepable, total, totalText, volumeBar, wslVolumeLine, type VolumeBar } from "./logic.ts";
 import { cleanAll, closeDisk, disk, diskPick, pickDisk, removeEntry, rescan, scanCode, scanLarge, scanOnOpen } from "./state.ts";
 import "./diskspace.css";
 
@@ -62,7 +62,7 @@ function EntryRow({ e, s, max, deletable, group, howShown, onAll, cutOn }: { e: 
       </div>
       {deletable && (busy
         ? <span className="dk-busy">deleting…</span>
-        : <Button className="dk-del" aria-label={`delete ${e.label}`} onClick={() => void removeEntry(e, s.scan?.at ?? null)}>
+        : <Button className="dk-del" aria-label={`${e.id.startsWith("sim:") ? "erase" : "delete"} ${e.label}`} onClick={() => void removeEntry(e, s.scan?.at ?? null)}>
             <Trash2 size={16} />
           </Button>)}
     </li>
@@ -186,7 +186,8 @@ export function DiskSheet() {
   const cut = cutDisk(scan, pick);
   const onAll = !cut && (scan?.volumes?.length ?? 0) > 1;
   const temp = onDisk(scan?.temp ?? [], cut), models = onDisk(scan?.models ?? [], cut), show = onDisk(scan?.show ?? [], cut);
-  const tempIdle = temp.filter((e) => !s.deleting.some((d) => d.id === e.id));
+  const sweep = sweepable(temp);
+  const tempIdle = sweep.filter((e) => !s.deleting.some((d) => d.id === e.id));
   const large = s.large;
   const largeItems = onDisk(large?.items ?? [], cut);
   const largeMax = Math.max(0, ...largeItems.map((f) => f.sizeKb));
@@ -218,10 +219,10 @@ export function DiskSheet() {
         {scan && (
           <>
             <SectionHead title="Temporary" size={totalText(total(temp))}
-              explain="Caches and build output: each rebuilds itself when it is needed again — a slower next build or download. Each delete says what puts it back before it runs.">
+              explain="Caches and build output: each rebuilds itself when it is needed again — a slower next build or download. Each delete says what puts it back before it runs. Simulators are erased one at a time, never by clean all: data in their apps does not come back.">
               {tempIdle.length > 0 && (
                 <Button onClick={() => void cleanAll(tempIdle, cut?.key ?? null)}>
-                  <Trash2 size={14} /> {tempIdle.length === temp.length ? "clean all" : `clean the other ${tempIdle.length}`}
+                  <Trash2 size={14} /> {tempIdle.length === sweep.length ? "clean all" : `clean the other ${tempIdle.length}`}
                 </Button>
               )}
             </SectionHead>

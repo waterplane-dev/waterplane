@@ -16,7 +16,8 @@
  *    with the writer (App.tsx), this file only owns the store.
  *  - `uploads` (v3) — keyed by an outbox ackId instead: the image bytes of a
  *    queued inbox upload, i.e. the one thing in this DB that cannot be re-read
- *    from the host if it is dropped.
+ *    from the host if it is dropped. Two more kinds share the store, told apart
+ *    by their key: `keep:` (`attachments.ts`) and `start:` (`START_HELD` below).
  *  - `pulls` (v4) — keyed by a pull id: the (possibly partial) bytes of an
  *    auto-downloaded artifact, plus how many of them are there. The resume
  *    offset lives WITH the bytes so the two can never disagree.
@@ -322,6 +323,10 @@ export async function idbUpdate<T>(
     return null;
   }
 }
+
+/** Files picked in the start page's box before a repo is known (`core/start/heldFiles.ts`): in use, never an orphan. */
+export const START_HELD = "start:";
+export const isStartHeld = (key: string): boolean => key.startsWith(START_HELD);
 
 export const idbGet = <T,>(store: string, key: string): Promise<T | null> =>
   run<T>(store, "readonly", (s) => s.get(key));

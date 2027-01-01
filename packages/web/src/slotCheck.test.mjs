@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { applyAssessment, slotMates, slotRowOfItem } from "@waterplane/shared";
 import {
   SLOT_ASK_WAIT_MS, assessChoicesOf, assessConflictCards, assessSlotIntro, assessSplitCards, clockStamp,
-  resolveSlotAsk, slotAskFor, slotAskOffToast, slotAskText, slotCheckLabel, slotCheckStart, slotChecks, SLOT_ASK_ON_LABEL,
+  resolveSlotAsk, slotAskFor, slotAskOffToast, slotAskText, slotCheckStart, slotChecks, SLOT_ASK_ON_LABEL,
 } from "./slotCheck.ts";
 
 const MIN = 60_000;
@@ -34,16 +34,13 @@ const once = (id, at, extra = {}) => ({
   at: { rule: { kind: "once", at }, graceMin: 60, nextAt: at }, ...extra,
 });
 
-test("the backlog's check these N: N is exactly the ids the run is sent with", () => {
+test("the items that start together: exactly the ids a check of them is sent with", () => {
   const items = [win("a", -60), win("b", -30), win("c", 0), once("lone", RESET + 600 * MIN), { id: "untimed", text: "x", status: "queued", repoDir: REPO, createdAt: 0 },
     win("other-repo", -30, { repoDir: "/r/else" })];
   const checks = slotChecks(items, REPO);
   assert.equal(checks.length, 1, "a slot of one is not offered");
   const c = checks[0];
   assert.deepEqual(c.ids, ["a", "b", "c"]);
-  assert.match(slotCheckLabel(c, NOW), /^check these 3 · in 5h$/);
-  // The number on the button is the length of what is sent — nothing else.
-  assert.equal(Number(/check these (\d+)/.exec(slotCheckLabel(c, NOW))[1]), c.ids.length);
   assert.deepEqual(c.scope, { kind: "slot", key: `reset:session:${RESET}` });
   // And it is the shared bucketing function's cut, not a second walk.
   const rows = items.filter((it) => it.repoDir === REPO).map(slotRowOfItem).filter(Boolean);
@@ -104,6 +101,9 @@ test("check never replaces an undecided proposal nor runs beside a running one",
   assert.equal(slotCheckStart({ status: "done" }, c), "waiting");
   assert.equal(slotCheckStart({ status: "done", scope: c.scope, scopedIds: ["b", "a"] }, c), "same");
   assert.equal(slotCheckStart({ status: "done", scope: c.scope, scopedIds: ["a"] }, c), "waiting", "the slot grew: a different question");
+  // All of them moved to another time together: the check was about these items, not about their clock.
+  assert.equal(slotCheckStart({ status: "done", scope: { kind: "slot", key: "at:5" }, scopedIds: ["a", "b"] }, c), "same");
+  assert.equal(slotCheckStart({ status: "done", scopedIds: ["a", "b"] }, c), "waiting", "a cut of the backlog is not a slot check");
 });
 
 test("choices carry split ids; a conflict produces no choice", () => {
@@ -138,6 +138,6 @@ test("choices carry split ids; a conflict produces no choice", () => {
 
 test("a slot run says it is one, and when it fires", () => {
   const s = assessSlotIntro({ kind: "slot", key: `reset:session:${RESET}` }, 3, NOW);
-  assert.match(s, /^A slot check: these 3 run together at the session reset, .* \(in 5h\)\./);
+  assert.match(s, /^These 3 items start together at the session reset, .* \(in 5h\)\./);
   assert.equal(assessSlotIntro(undefined, 3, NOW), null);
 });

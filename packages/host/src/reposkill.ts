@@ -33,7 +33,7 @@ const DESCRIPTION =
   "and the gallery), files the phone sent (the inbox), builds the phone runs and the downloads they leave, " +
   "screenshots, posting a prompt for later (timed, chained or a new session), and the frame you work in — a " +
   "person reading on a phone, often away. Load BEFORE producing anything a person should look at or download, " +
-  "adding or changing a build, scheduling work the person asked for later, or asking the person something.";
+  "adding or changing a build, starting a server or anything that keeps running, scheduling work the person asked for later, or asking the person something.";
 
 /**
  * One plugin's files: `plugin.json` and the one skill, under `BRAND.skillName`. The repo and the workspace

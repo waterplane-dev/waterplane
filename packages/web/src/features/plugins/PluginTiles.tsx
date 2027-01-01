@@ -43,9 +43,18 @@ export function RepoTiles({ worktreePath }: { worktreePath: string }) {
   return <div className="repo-tiles">{list.map((p) => <TileCard key={p.manifest.id} p={p} at={worktreePath} />)}</div>;
 }
 
-function TileCard({ p, at }: { p: PluginView; at: string }) {
+/** The tiles a person put on the start page's Sessions or Agents view (`tabTiles`, `agentTiles`): the same tile, for no
+ *  repo in particular, so also one that is on for none. `view` keeps its fold apart from the repo cards'. */
+export function ViewTiles({ ids, view }: { ids: readonly string[]; view: "sessions" | "agents" }) {
+  const list = tilePlugins(useStore(allPlugins)).filter((p) => ids.includes(p.manifest.id));
+  if (list.length === 0) return null;
+  return <div className={`repo-tiles view-tiles in-${view}`}>{list.map((p) => <TileCard key={p.manifest.id} p={p} at={null} fold={`view:${view}`} />)}</div>;
+}
+
+/** `at`: the repo card's main worktree path, null on a view of the start page. */
+function TileCard({ p, at, fold = at ?? "" }: { p: PluginView; at: string | null; fold?: string }) {
   const id = p.manifest.id;
-  const open = !useStore(folded)[tileFoldKey(id, at)];
+  const open = !useStore(folded)[tileFoldKey(id, fold)];
   const title = p.tile?.title ?? p.manifest.name;
   return (
     <div className={`tile-card in-repo${open ? "" : " folded"}`} data-tile={id}>
@@ -53,7 +62,7 @@ function TileCard({ p, at }: { p: PluginView; at: string }) {
         {/* The switch IS the head (as a settings row's `.set-sw`): off folds the tile to this line and fetches nothing. */}
         <button className={`set-sw tile-toggle${open ? " on" : ""}`} aria-pressed={open}
           title={open ? `fold ${title} to one line on this phone (no pictures fetched)` : `show ${title}'s picture here`}
-          onClick={() => setTileFolded(id, at, open)}>
+          onClick={() => setTileFolded(id, fold, open)}>
           <MonitorSmartphone size={14} className="set-ico" />
           <span className="tile-title">{title}</span>
           <span className="set-state">{open ? "on" : "off"}</span>
@@ -71,7 +80,7 @@ function TileCard({ p, at }: { p: PluginView; at: string }) {
  * The open key is there with or without a picture: a tile with none (nothing running) still has its buttons
  * (close, hold) in the enlarged view, and this is the one way to them.
  */
-function OpenHead({ p, at }: { p: PluginView; at: string }) {
+function OpenHead({ p, at }: { p: PluginView; at: string | null }) {
   const id = p.manifest.id;
   const s = useStore(tiles)[id] ?? EMPTY_TILE;
   return (
@@ -90,7 +99,7 @@ function idleTail(s: TileState, now: number): string[] {
   return errorWords(s, now, ago) ? dim : [...dim, ageWords(s, now, ago)];
 }
 
-function TileOpen({ p, at }: { p: PluginView; at: string }) {
+function TileOpen({ p, at }: { p: PluginView; at: string | null }) {
   const id = p.manifest.id;
   const s = useStore(tiles)[id] ?? EMPTY_TILE;
   const auto = !!useStore(autoOn)[id];

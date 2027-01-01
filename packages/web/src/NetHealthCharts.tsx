@@ -346,7 +346,7 @@ export function SendsHistory({ h }: { h: LinkHistory }) {
       <Tiles tiles={[
         ["confirmed", `${s.sent}`],
         ["gave up", `${s.fail}`],
-        ["longest wait", s.wait ? fmtMs(s.wait) : "—", "queued to confirmed"],
+        ["longest wait", s.wait ? fmtMs(s.wait) : "—", "sent to confirmed"],
       ]} />
     </>
   );

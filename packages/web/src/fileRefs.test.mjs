@@ -158,3 +158,15 @@ test("a known name is cut out of a line only as a whole word (R-automation-080)"
   assert.equal(splitNames("a trading b", ["trading"]).map((p) => p.text).join(""), "a trading b", "no letter is lost");
   assert.deepEqual(splitNames("plain", []), [{ text: "plain" }]);
 });
+
+test("a file name with a blank to fill in is a pattern, not a file that is missing", () => {
+  const names = (s) => refsIn(s).map((r) => r.relPath);
+  for (const s of [
+    "Write the findings to `.claude/outbox/security-review-<YYYY-MM-DD>.md`: each finding",
+    "Open the newest `.claude/outbox/security-review-*.md`, if there is one",
+    "as .claude/outbox/shot-{n}.png", "as .claude/outbox/log-$DAY.txt", "as .claude/outbox/runs/<name>.md", "/Users/me/repo/.claude/outbox/v1.2-<date>.md",
+  ]) assert.deepEqual(names(s), [], s);
+  assert.deepEqual(names("**.claude/outbox/a.png** and .claude/outbox/b.md<br>"), [".claude/outbox/a.png", ".claude/outbox/b.md"], "a name that was over stays a file");
+  assert.deepEqual(names(".claude/outbox/day-<n>.md, like .claude/outbox/day-1.md"), [".claude/outbox/day-1.md"]);
+  assert.equal(dropFileRef("see .claude/outbox/day-<n>.md", ".claude/outbox/day-"), "see .claude/outbox/day-<n>.md", "nothing to take out");
+});

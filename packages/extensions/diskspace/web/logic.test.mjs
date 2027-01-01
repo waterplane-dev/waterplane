@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barTotals, byWeight, cleanAllAsk, codeButton, codeLine, codeParts, deleteAsk, entrySize, grouped, splitLabel, volumeBar, largeLine, resultLine, scanLine, sideLine, sizeText, total, totalText, volumeLine, wslVolumeLine } from "./logic.ts";
+import { barTotals, byWeight, cleanAllAsk, codeButton, codeLine, codeParts, deleteAsk, entrySize, grouped, splitLabel, sweepable, volumeBar, largeLine, resultLine, scanLine, sideLine, sizeText, total, totalText, volumeLine, wslVolumeLine } from "./logic.ts";
 
 const ago = (ts) => `@${ts}`;
 const e = (o = {}) => ({ id: "cache:0123456789abcdef", kind: "temp", group: "Gradle", label: "~/.gradle/caches", sizeKb: 4_100_000, regen: "Gradle downloads again.", ...o });
@@ -45,6 +45,13 @@ test("the delete question names the size, when it was measured and what puts it 
   assert.match(o.lines.at(-1), /ollama rm/);
   const d = deleteAsk(e({ id: "docker:0123456789abcdef", group: "Docker", label: "unused images and build cache" }), 5, ago);
   assert.match(d.lines.at(-1), /docker image prune -a.*docker builder prune -a/);
+  const sim = e({ id: "sim:0123456789abcdef", group: "simulators", label: "media-46", alone: true });
+  const sq = deleteAsk(sim, 5, ago);
+  assert.equal(sq.title, "Erase simulator media-46?");
+  assert.match(sq.lines.at(-1), /simctl erase/);
+  assert.equal(sq.confirmLabel, "Erase 4.2 GB");
+  assert.match(resultLine({ id: sim.id, label: sim.label, at: 1, ok: true, sizeKb: 1e6, freeDeltaKb: 9e5 }), /^Erased simulator media-46/);
+  assert.deepEqual(sweepable([e(), sim]).map((r) => r.id), [e().id], "clean all leaves a simulator out (R-storage-015)");
 });
 
 test("clean all lists the total and the rows", () => {

@@ -1,6 +1,5 @@
 import { useEffect, type MutableRefObject } from "react";
 import { PROTOCOL_VERSION, installPriceList } from "@waterplane/shared";
-import { removePadNotes } from "../../outbox";
 import { saveSessionsSnap, saveSnap } from "../../localState";
 import { noteSynced } from "../../link";
 import { fmtSecs, noteHostRestarting, noteHostWelcome, restartView } from "../../link/hostRestart";
@@ -10,13 +9,13 @@ import { updates } from "../../webUpdate";
 import { showToast } from "../../toast";
 import { LS } from "../../storage";
 import { onAssessAck } from "../../features/backlog";
-import { noteHistory } from "../../features/history";
 import { noteModed } from "../session/modeSwitch";
 import { dispatchFeatureMessage } from "../dispatch";
 import { streamRouter } from "../streamRouter";
 import { useLatest } from "../../sdk/hooks";
 import type { Connection } from "./useConnection";
 import type { TermFeed } from "../term/useTermFeed";
+import { itemEdits } from "../send/editReceipt";
 import type { SessionVerbs } from "../sessions/useSessionVerbs";
 import type { QueueApi } from "../queue/useQueue";
 import type { useHostState } from "../sessions/useHostState";
@@ -124,8 +123,8 @@ export function useHostFrames(latest: HostFrameLatest, sinks: HostFrameSinks) {
           break;
         case "backlog.ack": q.onBacklogAck(msg); break;
         // An assess op is sent LIVE, not queued, so it has no outbox row: its
-        // receipt and the pad notes it owes are the backlog feature's.
-        case "op.ack": onAssessAck(msg.ackId, msg.ok, msg.filed, removePadNotes); q.onOpAck(msg); break;
+        // receipt is the backlog feature's.
+        case "op.ack": onAssessAck(msg.ackId); q.onOpAck(msg); break;
         case "session.list": setSessions(msg.sessions); verbs.settleStars(msg.sessions, true); saveSessionsSnap(msg.sessions); noteSynced("sessions"); break;
         case "recent.list": setRecent(msg.recent); saveSnap(LS.snapRecent, msg.recent); break;
         case "closed.list": setClosed(msg.closed); saveSnap(LS.snapClosed, msg.closed); break;
@@ -179,8 +178,6 @@ export function useHostFrames(latest: HostFrameLatest, sinks: HostFrameSinks) {
           // suppressed (restoreRef still held the id). This is the second, always
           // present proof that the host answered for this session.
           term.hostAnsweredFor(msg.id);
-          // Kept and cached, output stripped (features/history).
-          noteHistory(msg.id, msg.entries);
           break;
         case "session.named":
           // Two cheap calls deep on the desktop, so this lands seconds after
@@ -223,7 +220,7 @@ export function useHostFrames(latest: HostFrameLatest, sinks: HostFrameSinks) {
         // `intent.list` is the full set (sent on hello and on every change);
         // `intent.changed` is one row, pushed the moment it moves. Both have
         // been on the wire since `intents/` landed and neither was read.
-        case "intent.list": setIntents(msg.intents); break;
+        case "intent.list": setIntents(msg.intents); itemEdits.set(!!msg.edits); break;
         case "intent.changed": setIntents((prev) => {
           const at = prev.findIndex((i) => i.id === msg.intent.id);
           if (at < 0) return [msg.intent, ...prev];

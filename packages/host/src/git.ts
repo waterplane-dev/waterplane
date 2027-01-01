@@ -41,6 +41,20 @@ async function git(wt: string, args: string[]): Promise<{ stdout: string; stderr
 }
 
 /**
+ * The same count for a reader that must answer now and must not guess: absent
+ * when git fails or takes longer than `ms`, never 0. Takes no index lock.
+ */
+export async function changedFilesWithin(wt: string, ms: number): Promise<number | undefined> {
+  try {
+    const { stdout } = await pexec("git", ["status", "--porcelain=v1", "--untracked-files=all"],
+      { cwd: wt, maxBuffer: 16 * 1024 * 1024, timeout: ms, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+    return stdout.split("\n").filter((l) => l.trim()).length;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Count the files with uncommitted changes in a worktree — staged, unstaged and
  * untracked alike, one line per path, respecting .gitignore. 0 on any error.
  *

@@ -6,7 +6,7 @@
  * original names; the wording below is moved verbatim.
  */
 
-import { datePattern, dayText } from "@waterplane/shared";
+import { datePattern, chartDayText } from "@waterplane/shared";
 /** `1.2M` / `184k` / `912`. Axis ticks and labels alike, so a value read off
  *  the axis and the same value in a tooltip can never be worded differently. */
 export function fmtTokens(n: number): string {
@@ -47,4 +47,4 @@ export function fmtAxisTime(t: number, spanMs: number): string {
 }
 
 /** A calendar day's axis label ("2 Oct") — what a DAY bucket is named by, never a clock. */
-export const fmtAxisDay = (t: number): string => dayText(t, datePattern());
+export const fmtAxisDay = (t: number): string => chartDayText(t, datePattern());

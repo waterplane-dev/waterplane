@@ -16,6 +16,7 @@ import { localCallersDoc } from "../localcallers.js";
 import { cleanModel, readCompactSettings, writeCompactSettings } from "../compactsettings.js";
 import { invalidateSetupCheck } from "../setupcheck/store.js";
 import { localSliceLedger, modelOwner, readUserPrices, rememberCatalogues } from "../localledger.js";
+import { ownSpendField } from "../ownspend.js";
 import { json, readJson } from "./apiio.js";
 import { route, type ApiEntry } from "./apitable.js";
 
@@ -39,7 +40,8 @@ export const STATS_ROUTES: readonly ApiEntry[] = [
     // `fresh=1` is the sheet's re-read button: skip the "scanned recently
     // enough" shortcut and actually walk the directories again.
     const maxAge = url.searchParams.get("fresh") === "1" ? 0 : undefined;
-    json(res, await ctx.tokenStats.read(maxAge));
+    // `own` is attached here only: the features' own calls stand beside the ledger, never in its sums.
+    json(res, { ...await ctx.tokenStats.read(maxAge), ...ownSpendField() });
     return true;
   }),
 

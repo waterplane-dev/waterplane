@@ -34,7 +34,7 @@ import { hostStateDir } from "../branddirs.js";
 import { askModelFor, modelInfo, sessionModelInfo } from "./pluginask.js";
 import { makePluginRoute, pluginRouteProblem } from "./pluginroutes.js";
 import { screenOf } from "./plugintoolkit/screen.js";
-import { lastPromptFacts, pinnedPromptFact, liveSessionOfProbes, matchSessionOf } from "./plugintoolkit/sessionof.js";
+import { lastPromptFacts, liveSessionOfProbes, matchSessionOf } from "./plugintoolkit/sessionof.js";
 import { sessionFilesDir } from "./plugintoolkit/sessionfiles.js";
 import { tailJsonl } from "./plugintoolkit/tail.js";
 import { workApi } from "./pluginwork.js";
@@ -369,7 +369,7 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
       const m: PluginSessionMatch = { ...base, how: hit.how };
       if (s.tabTitle) m.tabTitle = s.tabTitle;
       const history = sessions.getHistory(hit.id);
-      Object.assign(m, lastPromptFacts(s.lastPrompt, history), pinnedPromptFact(s.pinnedPrompt, s.pinnedEntryId, history, sessions.pinnedByPerson(hit.id)));
+      Object.assign(m, lastPromptFacts(s.lastPrompt, history));
       if (s.claudeSessionId) m.claudeSessionId = s.claudeSessionId;
       return m;
     },
@@ -448,7 +448,7 @@ export function makeApi(reg: PluginRegistry, e: PluginEntry, gen: number): HostP
     modelInfo: (sid) => (sid === undefined ? modelInfo() : sessionModelInfo(sessions.get(sid) ?? null)),
     notify: (n) => {
       if (!live()) return;
-      reg.deps.notify(n.urgent ? "approval" : "plugin", { plugin: id, title: String(n.title).slice(0, 200), body: String(n.body).slice(0, 1000), ...(n.sessionId ? { sessionId: n.sessionId } : {}), tag: `plugin-${id}-${typeof n.tag === "string" && n.tag ? n.tag.slice(0, 120) : (n.sessionId ?? "all")}` });
+      reg.deps.notify(n.urgent ? "approval" : "plugin", { plugin: id, title: String(n.title).slice(0, 200), body: String(n.body).slice(0, 1000), ...(n.sessionId ? { sessionId: n.sessionId } : {}), ...(n.attention === true && !n.urgent ? { level: "attention" as const } : {}), tag: `plugin-${id}-${typeof n.tag === "string" && n.tag ? n.tag.slice(0, 120) : (n.sessionId ?? "all")}` });
     },
     // The SAME namespacing `notify` gives a tag, so a plugin can only ever name its own (and the
     // deps check `plugin` too: `plugin-a-b-x` is both a's `b-x` and a-b's `x`).

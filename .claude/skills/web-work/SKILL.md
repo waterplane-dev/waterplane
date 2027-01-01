@@ -1,6 +1,6 @@
 ---
 name: web-work
-description: "waterplane phone client — a repo's waiting work and the sheets acting on it (packages/web/src): Backlog.tsx + backlogFilter.ts (code in backlog/), BuildSheet.tsx + buildPrompt.ts, ScheduleSheet.tsx + clockDirectory.tsx, ActivitySheet.tsx, SetupSheet.tsx + RepoHealthRegion.tsx (Repo readings: four regions), AssessSheet.tsx + assessRows.ts, FanoutSheet.tsx, GitView.tsx. Load BEFORE touching a backlog row or its filters, a schedule or its clock, a build form, the repo-readings sheet, an assessment a person approves, a fan-out, or the commit screen — and before putting a count on any control here: a count is a filter and nothing applies itself."
+description: "waterplane phone client — a repo's waiting work and the sheets acting on it (packages/web/src): the Backlog screen (features/waiting/, waiting/, backlogFilter.ts), BuildSheet.tsx + buildPrompt.ts, SetupSheet.tsx + RepoHealthRegion.tsx (Repo readings: four regions), AssessSheet.tsx + assessRows.ts, FanoutSheet.tsx, GitView.tsx. Load BEFORE touching an item of the Backlog, what starts by itself, a build form, the repo-readings sheet, an assessment a person approves, a fan-out, or the commit screen — and before putting a count on any control here: a count is a filter and nothing applies itself."
 ---
 
 # web — a repo's waiting work
@@ -24,104 +24,39 @@ The sheets a person grooms, fires and reviews a repo's work from: the backlog an
   name, remove older, keep N, per repo, ON BY DEFAULT; **`undefined` draws NO row**; both prompts
   carry `ARTIFACT_RULES`. `BuildScopeChoice.tsx` + `buildScope.ts` pick where an entry LIVES (the
   committed file or this desktop's own; drawn only for a host that sent `localIds`).
-- `Backlog.tsx` + `backlogFilter.ts` — **a repo's waiting work: the LIST, never a place words are
-  "sent to".** Code: `backlog/` (`useBacklogCuts.ts` computes `nextFireIds` by `nextFireIdsOf`, predicate in `backlogFilter/nextFire.ts`) +
-  `backlogFilter/`. Every item opens its own session when it fires — the shared `backlog · <repo>`
-  conversation is retired — so group heads read *Each in a new session* / *In <session title>* /
-  *Aimed at a session that closed*. **That third group is not a queue**: a `{kind:"session"}` row
-  whose session went is held on `sessionGone` for ever, nothing re-aims it, so it is out of
-  `nextFireIds` and its chip reads *target closed — held*. **One WHEN, one name**: the row verb is
-  `when <session> is free` / `waits for <session>` with the composer's `Hourglass`; the reason the
-  verb is ABSENT stays. **It writes no prompts**: `send…` opens `SendSheet` (seeded to this repo,
-  WHEN = *when it's free*); a leftover `waterplane.backlogDraft` is RESCUED and said, never dropped.
-  **No phone-side batch runner**: the intent store serializes per repo on the HOST. **`fire` is never
-  gated on a session existing** — firing opens one; only the link refuses, in words. A row shows its
-  own TEXT (three lines), never `label` (`add()` fills it with `text.slice(0, 40)`; `realLabel` tells
-  typed from truncated). Status + age chips are a FILTER, cross-counted (`backlogCounts`); the age
-  windows NEST (one `ageBucket`/`withinAge`). Drag works in any cut: `onReorder` sends the rows ON
-  SCREEN and the host trades their OWN slots (`reorder`), so a hidden row keeps its seat — never
-  renumber a subset 0..n. The filter is the tap, not a setting. Ages tick (`useNow.ts`, shared with
-  `ActivitySheet`).
-  **Schedules and this list are TWO sheets with the seam drawn in both directions** — a rule is a
-  clock listing every repo, an item is words waiting in ONE. A row a rule wrote wears `from the
-  schedule “x”`; a schedule card's `backlog · 1 item` opens that row. The link is
-  `lastResult.childId`, the LAST item per rule only — never matched on the label, which a child
-  inherits. The three sentences are `backlogFilter.ts`'s (`fromScheduleWords` / `scheduleRuleLabel` /
-  `scheduleItemsLabel`); `focusIds` is how any cut opens this sheet from outside.
-  **A `running` row is never hidden by the archived cut** (`hiddenByArchive`, one predicate for the
-  base, the repo counts and the composer's badge). The sheet DRAWS newest first by default
-  (`rowSort.ts`, remembered): a view, never a move — the number stays the RUN seat, drag and the
-  move arrows exist only in run order, the clock cut is always run order. A row a drag (or
-  a pinned assessment rank) placed is marked `handOrdered` and says so. `auto off` carries a sentence
-  (it pauses every deferred send in the app) and check/validate verdicts wear `CHECK_ICON`.
-  **A row's TITLE and KIND are shared `naming.ts`'s, and `label` (the person's) is never replaced by
-  `headline` (the machine's)** — `itemHeadline` is the ONE display rule on both ends; a derived title
-  wears `Sparkles` and, expanded, says whose it is (`HEADLINE_BY_WORDS`, TEXT never a `title`).
-  **Absent category = NOBODY SAID**: no chip, no default bucket; `categoryBucket` (`none` its own
-  chip) is cross-counted with status and age. **No colour per kind** (`CATEGORY_ICON` is the
-  difference). `name these N` (`backlog.name`, DURABLE; `nameableInCut`/`nameNote`/`NAME_COST_NOTE`)
-  is the one bulk verb here that is not a `ConfirmButton`; while `naming` holds a row the button is
-  ABSENT with `NAME_RUNNING_NOTE`. Editing a suggestion SAVES IT AS YOURS (`hand`, never overwritten
-  again); clearing it puts the row back in reach of a pass; the edit form's hints are
-  `headlineEditHint`'s, pinned.
-- `ScheduleSheet.tsx` — the schedules sheet.
-  Also `ScheduleWeekBar.tsx` + `scheduleWeekPlot.ts` (the week bar) and `RetimeBar.tsx`. **The chip's count** (shared `schedule/`: `schedhorizon.ts` `horizonBucket`/
-  `horizonLead`/`HORIZON_LABEL`; `ScheduleSheet`'s `focus`) follows CLAUDE.md's count-is-a-filter
-  rule; the filtered view is `.filter-bar`. **Empty states stay keyed on the unfiltered count.**
-  **The filter is the tap, not a setting** — cleared when the overlay closes. **The pool is two kinds
-  and the chip's sentence says which** (`N rules · N on a clock in a backlog`), one `horizonBucket`
-  over both. **A spent one-off is not a schedule** (`isStandingSchedule`, `schedfire.ts` — same
-  function for the chip and the list): it is Activity's row, the sheet's foot says how many and opens
-  exactly those; its one sentence is `SPENT_ONCE_TEXT`, and *run it now* still WORKS on it (the host
-  revives and fires it). `RetimeBar.tsx` re-times the TICKED rows with one new instant, one receipt,
-  one component for the backlog and the directory; with nothing ticked it is a sentence, never a
-  dimmed button; ticks survive a cancel (the re-time mode's *let past the budget* verb is `web-send`'s). `ScheduleWeekBar.tsx` is READ-ONLY and `scheduleWeekPlot.ts` computes no
-  edge of its own (the host's `nextAt`, the one usage reading; an unread window is absent).
-- `clockDirectory.tsx` + `clockCuts.ts` — **recurrence decides the list.** A one-off aimed at ONE
-  place (`isTimedWorkRow`, shared `intent/kind.ts`) is a BACKLOG row wearing a clock, never a
-  Schedules card (it is spent by its one run; filing it under Schedules took it off the backlog).
-  A recurring rule and a one-off SWEEP stay cards. Schedules keeps a read-only DIRECTORY, `On a clock
-  · N`, with **exactly ONE affordance** per line — open it where it lives. **`clockCuts()` is ONE
-  call producing every list and every number on this subject**, and the launcher chip makes the SAME
-  call as the sheet it opens, so `horizon.total` IS the sheet's `standingTotal`. `isStandingClock` is
-  the one predicate: a clock, not archived, **not settled**, not spent read **WITH `lastOccurrence`**.
-  `horizonBucket` is the only home of the hour/day/week edges. **No cards but clocks ⇒ the directory
-  IS the body**, headed *Nothing repeats*; the `Empty` stays keyed on both together.
-- **`drop the clock`** (`backlogFilter.ts`: `clockWords`/`dropClockNote`/`dropClocksLabel`/
-  `dropClocksToast`/`holdChipWords`) — answers "run the ones that were skipped": `intent.update`
-  carrying a `trigger` of `idle`, a plain `liveSend`, taking the instant off and leaving the words. A
-  one-off cannot be re-armed, and `re-fire` beside it runs it THIS SECOND in a session of its own
-  (`runNow` skips the ladder). Two states, two offers, never one sentence; the receipt names the
-  CLOCK, never a state. **`holdForHost` survives it**; that and *auto takes it from there* are **TEXT
-  on the row, never a `title`**; `dropClockNote` is drawn under the chips AND is the button's title,
-  one string. `when` is the Send sheet, never an inline field. On the `failed` cut the bar grows
-  `drop the clocks on these N` (`ConfirmButton`): **the count is the cut on screen**, the note says
-  what it left alone, and **one tap is ONE receipt** — the wire has no batch `intent.update`, so
-  `liveSendAll` sends N frames and `dropClocksToast(n)` is said once. `▶ next` skips a row whose
-  instant is still ahead. **Its sibling for the row with NO clock is `run it again`** (the
-  `runAgain*` family in `backlogFilter/runAgain.ts`, plus `requeuedWords`): a `failed` row is
-  terminal, so `intent.requeue` puts it back with its words, place and failure, and it is **the one
-  backlog mutation that is DURABLE** (`queueOp` on an `intent:<id>` lane). **`failed` is a STATE** — and a CALL-OFF is not one: `BacklogItem.calledOff` counts and cuts with `done` and gets no run-again, drop-the-clock, re-time, assess or naming verb; `isFailedRow`/`refireOffered` (`backlogFilter/calledOff.ts`) are the one edge (re-fire stays for a person's or an assessment's call-off). A **net-stalled** row (the host's retry ran out) stays `running`, DERIVED by `netStalledOf`, never failed: `NetStalled.tsx` on backlog and Activity rows offers *retry now* plus the one `NetRetrySwitch`, never run-again or re-fire. Because `failed` is a state,
-  the tap carries the row's `finishedAt` as `failedAt` and the host refuses a row that settled
-  AGAIN — and **that refusal is TOASTED** (`op.ack`'s `ok:false`). **ONE eligibility edge**
-  (`runAgainState` → `offered`/`held-closed`/`none`): failed, not called off, no clock, not archived, and **not aimed
-  at a session that CLOSED** — then the verb is ABSENT and `runAgainClosedNote()` says why in TEXT.
-  **The promise is worded OFF THE ROW** (`targetSessionId`, never the optional `fresh`): *a new
-  session of its own* only for a fresh row; the bulk note takes `aimed` so a mixed cut is two
-  clauses, and only an all-fresh cut may say *one at a time in this repo*. The row's TEXT and the
-  button's title are ONE string; the bulk `run these N again` counts the cut on screen with one
-  receipt; `requeuedWords`: **`by:"run"` reads *started again***, `(2nd time)` **only when the host
-  sent a count** (absent ⇒ NO ordinal), the old failure quoted only where the entry carried one.
-- `ActivitySheet.tsx` + `activityRows.ts` — **every posted piece of work, one row for its whole
-  life** (code: `activity/`). **A row never vanishes on a state change; it changes verdict.** **It
-  reads `Intent` DIRECTLY and infers no lifecycle** — don't add a sixth builder, add the row to
-  `intentKind`. `disabledReason` rather than a boolean. A row is titled by its own kind's rule:
-  **prose** for work/launch/sweep, **name** for a schedule/build/assess, a machine's `headline` IN
-  FRONT of the prose. **`intentTitle` is deliberately NOT `itemHeadline`**: `Intent.label` still has
-  three MACHINE writers, so label-first titled rows `file · <name>`. Consequence: a label typed in
-  the Backlog form names the row on the Backlog, while Activity, the chain picker and `clockDirectory`
-  show the headline (the picker SNAPSHOTS it into `after.title`). One exception, pinned by name; also
-  stated in `web-send`.
+- **The Backlog: everything that waits, runs or ran, one list in six groups** (screen `waiting`; code `features/waiting/`,
+  **read its README first**; the pure core is `waiting/`, imported only from its index). One door: `openWaiting` in
+  `waitingWork.ts`; the old ids `activity`, `queue`, `backlog`, `schedule` are aliases of it (`routing.ts`
+  `OVERLAY_ALIAS`), because toolbars, addresses and notifications keep them. **Every number of waiting work, on any
+  screen, is a call on `waitingNow()`'s list** (`groupOf`, `openOf`, `cutOf`), never a second count: a count is a filter,
+  and its tap opens exactly those items.
+  - **It writes no prompts.** *New* and *edit* are the Send sheet (an item is edited in the sheet opened ON it,
+    ⇒ `web-send` `sendIntent/sendEdit.ts`). Words of the old add field (`LS.backlogDraft`) are offered as *Kept from before*.
+  - **No phone-side batch runner**: the intent store serializes per repo on the HOST. **Start is never gated on a session
+    existing**, it opens one; only the link refuses, in words. Start is ONE tap, never a confirm.
+  - A row never vanishes on a state change: it changes group. What is refused is said by that item.
+  - An item aimed at a session that CLOSED is held for ever and nothing re-aims it: a person does.
+- `activityRows.ts` (code: `activity/`) — what an entry of the send queue and an `Intent` say and allow; `waiting/items.ts`
+  builds on it. **It reads `Intent` DIRECTLY and infers no lifecycle** (add to `intentKind`, no second builder);
+  `disabledReason`, not a boolean. Titles: **prose** for work/launch/sweep, **name** for a schedule/build/assess, a
+  machine's `headline` IN FRONT of the prose. **`intentTitle` is deliberately NOT `itemHeadline`**: `Intent.label` has
+  three MACHINE writers, so label-first titled rows `file · <name>`. The chain picker SNAPSHOTS it into `after.title`.
+- `backlogFilter.ts` — the rules the phone shares with the host's verdicts. **Run it again** (`runAgainState`): a `failed`
+  item is terminal, so `intent.requeue` puts it back with its words, place and failure: the one DURABLE mutation here
+  (`queueOp` on an `intent:<id>` lane), **at most once**: the tap carries the item's `finishedAt` as `failedAt`, and the host
+  refuses an item that settled AGAIN, in a toast. Only for failed, not called off, no time, not put away, **not aimed at a
+  session that closed**. A CALL-OFF is no failure (`isFailedRow`/`refireOffered` are the one edge). A **net-stalled** item stays
+  `running` (`netStalledOf`), offered *retry now* and `NetRetrySwitch`, never run-again.
+  **Taking the time off** (`dropTime`) is `intent.update` to `idle`: the words stay, and it runs in turn, not this second.
+  `label` (the person's) is never replaced by `headline` (the machine's): `itemHeadline`, both ends. **Absent category =
+  NOBODY SAID**: no chip. **No colour per kind** (`CATEGORY_ICON`).
+- **What starts by itself.** `features/schedule` only keeps the desktop's rules. **Recurrence decides**: a one-off aimed at ONE
+  place (`isTimedWorkRow`, shared `intent/kind.ts`) is an item with a time, never a rule; a spent one-off is no schedule
+  (`isStandingSchedule`). `horizonBucket` is the only home of the hour/day/week edges. `ScheduleWeekBar.tsx` +
+  `scheduleWeekPlot.ts` (the week picture, also in the Send sheet) are READ-ONLY and compute no edge of their own (the host's
+  `nextAt`, the one usage reading; an unread window is absent). `RetimeBar.tsx` is the layer that gives TICKED items one new
+  time, one receipt; ticks survive a cancel (its *let past the budget* verb is `web-send`'s). Every time of an item is printed
+  by `waiting/times.ts` (`when`, and `whenAt` where the clock must stay): 24 h, one form on every screen.
 - `SetupSheet.tsx` (+ `AlwaysOnRows.tsx`, the always-on list: repo rows, this desktop's rows, unsized rows say so, doors to sessions that carried them — drawn in the agents region's `now` view under the headline; the `context-weight` row keeps its threshold, twin and a door there) + `setupRemedy.ts` — **`Repo readings`: ONE sheet, FIVE regions** (`ReadingsRegion`
   = `setup` · `series` · `optins` · `watch` — the exposure watch and Scorecard checks — · `agents`), **and the seam is the COMPARATOR, never time.** Against the
   conventions (`ComplianceCheck`) = a fact against a line somebody chose: stripe, pass/warn/fail,
@@ -171,19 +106,12 @@ The sheets a person grooms, fires and reviews a repo's work from: the backlog an
 - `AssessSheet.tsx` + `assessRows.ts` + `assessPicks.ts` — the assessment as a diff a person approves
   (code: `assess/arows*.ts`, `assess/`). Words IN FULL, **never clipped**; a merge is ONE decision
   about all N; confirms on the BULK buttons. **A RUNNING run says what it is doing** (`assessWatch`;
-  quiet is an AGE, never “stuck”). **`accept` names its EFFECT** (`assessAcceptWords`, per verdict AND
-  store), TEXT never a title. **A verb that does nothing is not drawn** — `unclear`, pad notes and
+  quiet is an AGE, never “stuck”). **`accept` names its EFFECT** (`assessAcceptWords`, per
+  verdict), TEXT never a title. **A verb that does nothing is not drawn** — `unclear` and
   merge members get a `CantInline` sentence, never a greyed accept; ticks read FUTURE tense: only
   Apply acts.
-  **A `wanted` PAD NOTE is OFFERED, not just judged**: `cleanAssessment` copies the note's text into
-  `proposal.news` with `AssessNew.fromNote` (verbatim by CONSTRUCTION), APPENDED after every
-  CLI-written item so `choices.news` indices keep their meaning. It must not look like a new item
-  (`NotebookPen` + *from your pad*, `NOTE_ITEM_WORDS`, `.asr-offer`). **The note comes off the pad on
-  the RECEIPT, never the tap**, and only on PROOF: `assessBusy` is a **ref-authoritative**
-  `Map<ackId, noteIds>`, `!ok` moves nothing, `ok` clears exactly `ticked ∩ msg.filed`
-  (`assessFiledSplit`/`assessFiledWords`). `ok` is NOT proof a row posted — `[]` is *nothing landed*,
-  and `filed` ABSENT clears NOTHING and says the notes were left on the pad. A socket dying in the
-  gap leaves the row AND the note (two visible copies); never a loss, never a silent one.
+  `assessBusy` is only the sent, not yet acked ops. A run from a build that had the prompt pad is
+  shown without its notes (`withoutPadNotes`, R-queue-032).
   **A `still wanted` verdict on a FAILED row PUTS IT BACK IN THE QUEUE** (`AssessDisplayRow.failed`
   off `AssessItem.state`): `assessRowPosition` replaces the inline *position N* literal; the verb is
   `put it back`; `assessApplySummary.requeue` is a fourth count DISJOINT from `keep`; `AssessApplySummary.name` counts EXISTING rows only, never gated by the naming switch or the ticks;
@@ -226,8 +154,9 @@ The sheets a person grooms, fires and reviews a repo's work from: the backlog an
   together, checked together ([web.md](../../../docs/notes/web.md)). Every count is `@waterplane/shared`'s
   slot functions and **N is exactly the ids sent** (`slotChecks`, `slotAskFor` = `slotMates`). The ask
   after a timed send waits for the list to hold the row ON THE NEW CLOCK, is a card beside the toast
-  (never a modal, never a toast), and *don't ask in this repo* names its way back. *check* never runs
-  over a running or undecided proposal (`slotCheckStart`). A conflict is words: its verbs are the
+  (never a modal, never a toast), and *don't ask in this repo* names its way back. *check* opens
+  `features/backlog/TogetherSheet.tsx` and runs nothing: the live group in START order, and the check's one
+  state in words (`togetherLogic.ts` `checkView`; `slotCheckStart` never replaces an undecided one unasked). A conflict is words: its verbs are the
   rows' own and it has NO choice; a split is approved behind a confirm into `AssessChoices.splits`.
 - `GitView.tsx` — review, stage, commit, push. **PR mode**: `PrCard.tsx` above history, push reads *Push & open PR*, and Merge is never greyed — the host's `blockedBy` sentence shows on tap; a running pull/push hides the stored failure. **`message` asks the DESKTOP for a draft** (host
   `commitmsg.ts`): an EMPTY box takes it, a box with words gets it offered ABOVE with *Use this one* /

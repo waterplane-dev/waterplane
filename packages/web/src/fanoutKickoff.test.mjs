@@ -15,7 +15,7 @@ test("kickoff counts what the host wrote and leaves zero buckets unsaid", () => 
 
 test("before the run exists the strip says sent or queued", () => {
   assert.equal(kickoffSent(false, 19), "Sent — waiting for the desktop to start 19 sessions");
-  assert.equal(kickoffSent(true, 1), "Queued — the sweep starts 1 session when the link is back");
+  assert.equal(kickoffSent(true, 1), "Not sent yet — the sweep starts 1 session when the link is back");
 });
 
 test("a target's second line follows its status, not only its session id", () => {
@@ -40,7 +40,7 @@ test("a fan-out whose queue row failed or was dismissed stops spinning and says 
   assert.equal(failed.line, "The sweep was not sent — queue full. Run it again when you want it.");
   const gone = fanoutFireLine({ kind: "dropped" }, false, 3);
   assert.equal(gone.spin, false);
-  assert.match(gone.line, /not sent — its queue row is gone/);
+  assert.match(gone.line, /not sent — it is no longer on this phone/);
   const refused = fanoutFireLine({ kind: "refused", reason: "no known repos selected" }, false, 3);
   assert.equal(refused.spin, false);
   assert.match(refused.line, /refused the sweep — no known repos selected/);

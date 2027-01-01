@@ -5,8 +5,8 @@
  *
  *   node tools/webmove.mjs <dest> <module…> [--dry]
  *
- * `<dest>` is a path under `packages/web/src` (`packages/web/src/features/history`,
- * `packages/web/src/core/queue`); a module is a flat file name (`HistorySheet.tsx`).
+ * `<dest>` is a path under `packages/web/src` (`packages/web/src/features/search`,
+ * `packages/web/src/core/queue`); a module is a flat file name (`SearchSheet.tsx`).
  * Spec and reasons: docs/analysis/web-flat-modules-plan.md, "The codemod".
  *
  *  1. Refuses first, touching nothing: a file it would touch that is modified, staged or

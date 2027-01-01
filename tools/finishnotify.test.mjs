@@ -30,7 +30,7 @@ const SITES = [
   ["assessment", "assess/hassexec.ts", /Assessment of/],
   ["build", "server/scan.ts", /Build “/],
   ["pre-push check / push / pull", "gitnotify.ts", /Checks (passed|failed)|git-/],
-  ["backlog item", "server/intentEvents.ts", /Backlog item (done|not delivered)/],
+  ["backlog item", "server/intentEvents.ts", /Backlog item (done|did not run)/],
   ["peer job report", "peers/jobs.ts", /Report from/],
 ];
 

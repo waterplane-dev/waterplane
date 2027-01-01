@@ -38,7 +38,7 @@ export const RETIME_NOW_SEG = "next in line";
 export function retimeHeldWords(budgetNote: string | null | undefined, resumeAt: number | null | undefined, held: number): string | null {
   if (!budgetNote || held <= 0) return null;
   const until = resumeAt ? ` — resumes ${fmtWhen(resumeAt)}` : "";
-  return `Held: ${budgetNote}${until}. These are queued work, so whatever when you pick, they wait for the budget like the rest of the queue.`;
+  return `Waiting: ${budgetNote}${until}. Whatever time you pick, they wait for the budget like everything that starts by itself.`;
 }
 
 /**
@@ -100,7 +100,7 @@ export function pastBudgetLabel(k: number): string {
 /** What the tap does and — the half that matters — what it leaves alone.
  *  `k` is the held rows, `n` the ticked ones; the prefix says the difference. */
 export function pastBudgetNote(k: number, n: number): string {
-  const rest = k < n ? `${k} of the ${n} you ticked are held by the budget; the rest wait on something else. ` : "";
+  const rest = k < n ? `${k} of these ${n} are held by the budget; the rest wait on something else. ` : "";
   const who = k === 1 ? "this row" : `these ${k}`;
   const serial = k > 1 ? "rows in the same repo still run one at a time, " : "";
   return `${rest}Lifts the budget for ${who} and nothing else — ${serial}wait until free, the session cap and each row's own when all still apply. It lasts until the row starts, or until this budget window resets.`;
@@ -125,41 +125,11 @@ export function pastBudgetToast(k: number): string {
  */
 export function skipQueueNote(own: boolean): string {
   return own
-    ? "starts it this second in a session of its own — skips the queue: the budget, one at a time and wait until free"
-    : "goes into its session this second — skips the queue: the budget and waiting for that session to be free";
+    ? "starts it this second in a session of its own — skips every wait: the budget, one at a time and wait until free"
+    : "goes into its session this second — skips every wait: the budget and waiting for that session to be free";
 }
-/** What the tap DOES when another row is already starting or running in the
- *  same checkout — the case where skipping *one at a time* means two agents
- *  editing one worktree. Said, never asked: a fire is the manual override and
- *  takes one tap (it was a two-tap confirm that disarmed on a timer, so a
- *  person's tap on a held row only ever armed it). */
-export const SKIP_QUEUE_BUSY_NOTE = "another agent is working in this checkout — this starts a second one beside it";
-/**
- * Is another agent working in this checkout? `cwd` is the worktree
- * (`serialGroup`'s key), so two worktrees of one repo never count each other.
- * Ask it only for a row that opens a session of its own — typing into a
- * session starts no second agent.
- *
- * Two readings, both off the WHOLE picture: any intent starting or running
- * there — the whole store, never one sheet's slice (the Backlog once asked
- * over its own items only, so a build or a launch in the same checkout went
- * unseen there while Activity saw it) — and any live session there whose turn
- * is active (a person driving that checkout by hand is an agent too). One
- * function, so Backlog and Activity cannot answer it two ways.
- */
-export function busyInCheckout(
-  cwd: string | undefined,
-  intents: readonly Pick<Intent, "id" | "cwd" | "state">[],
-  selfId?: string,
-  sessions?: readonly { cwd: string; running: boolean; turnActive?: boolean }[],
-): boolean {
-  if (!cwd) return false;
-  if (intents.some((r) => r.id !== selfId && r.cwd === cwd && (r.state === "starting" || r.state === "running"))) return true;
-  return (sessions ?? []).some((s) => s.running && s.turnActive === true && s.cwd === cwd);
+/** Said before the tap: a new time lets a held item go. Null when none is held. */
+export function retimeReleases(held: number, total: number): string | null {
+  const who = total === 1 ? "It waits" : held === total ? "They wait" : `${held} of these wait${held === 1 ? "s" : ""}`;
+  return held ? `${who} for your tap now. With a new time ${held === 1 ? "it starts by itself" : "they start by themselves"}.` : null;
 }
-/**
- * What *run it now* says on a standing rule whose action QUEUES a backlog item
- * (`queuesBacklogItem`): its run adds a row that waits its turn, so it skips
- * nothing and starts no second agent — `skipQueueNote` would promise both.
- */
-export const QUEUES_ITEM_RUN_NOTE = "queues an item in its backlog — it runs in turn";

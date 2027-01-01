@@ -137,7 +137,15 @@ export function workFill(now: number, p: FillPaths): Partial<DemoModel> {
     id, cwd, payload: { kind: "prompt", steps: [text] }, target: { kind: "repo", fresh: true }, trigger: { kind: "now" },
     state: "done", createdAt: ago(1 * DAY), ...over,
   });
+  const missedAt = ago(2 * HOUR + 10 * MIN);
   const intents: Intent[] = [
+    prompt("i-old", NOTES, "Check that every note still opens on an old phone", {
+      label: "Old phones", createdAt: ago(9 * HOUR), trigger: { kind: "at", rule: { kind: "once", at: ago(3 * HOUR) }, graceMin: 50 }, nextAt: null,
+      state: "failed", settledAt: missedAt, result: { at: missedAt, ok: false, detail: "missed: the desktop was busy until its time had passed" },
+    }),
+    // A build, since it runs without a session: the demo's list of sessions stays true.
+    { id: "i-build", cwd: TRAIL, payload: { kind: "build", buildId: "web", cmd: "npm run build" }, target: { kind: "shell" }, trigger: { kind: "now" },
+      title: "Web page of the hikes", state: "running", createdAt: ago(3 * MIN), startedAt: ago(3 * MIN) },
     prompt("b4", GARDEN, "Rename 'Tasks' to 'Beds' in the settings screen", {
       label: "Rename in settings", createdAt: ago(2 * DAY), startedAt: ago(2 * DAY - HOUR), settledAt: ago(2 * DAY - 90 * MIN),
       result: { at: ago(2 * DAY - 90 * MIN), ok: true, detail: "ran in a new todo-garden session" },
@@ -165,7 +173,7 @@ export function workFill(now: number, p: FillPaths): Partial<DemoModel> {
       { id: "n1", ts: ago(18 * MIN), kind: "image", title: "New screenshot in todo-garden", body: "todo-garden-sorted.png", sessionId: "demo-g1",
         image: { repoId: "r1", relPath: p.sorted } },
       { id: "n2", ts: ago(5 * HOUR), kind: "artifact", title: "todo-garden-before.png is ready", body: "A file landed in the outbox of todo-garden.",
-        file: { repoId: "r1", relPath: p.before, name: "todo-garden-before.png", size: 31174, mtime: ago(5 * HOUR) } },
+        file: { repoId: "r1", relPath: p.before, name: "todo-garden-before.png", size: 105063, mtime: ago(5 * HOUR) } },
       { id: "n3", ts: ago(20 * HOUR), kind: "backlog", title: "Backlog groomed", body: "3 items in todo-garden were ordered and given names.",
         backlog: { cwd: GARDEN, ids: ["b1", "b2", "b3"] } },
       { id: "n4", ts: ago(3 * DAY + 2 * HOUR - 6 * MIN), kind: "autofire", title: "Dependency check ran in todo-garden",

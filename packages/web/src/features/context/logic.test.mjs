@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { compactOverdue, compactOverdueWords, compactToast, contextFallbackToast, contextSubject, REPLAN_NOTE, replanBlockedToast, replanDoneToast } from "./logic.ts";
+import { compactOverdue, compactOverdueWords, compactToast, contextFallbackToast, contextSubject, openLine, REPLAN_NOTE, replanBlockedToast, replanDoneToast } from "./logic.ts";
 
 const a = { id: "a" }, b = { id: "b" };
 
@@ -19,14 +19,22 @@ test("nothing to show is null, so the sheet falls through", () => {
   assert.equal(contextSubject(null, [], null), null);
 });
 
+test("R-toolbar-017: the sheet says how long the session is open and its share of the week; what nobody measured is left out", () => {
+  const s = { createdAt: Date.now() - 13 * 3_600_000, running: true, contextSpark: { costUsd: 5 } };
+  assert.equal(openLine(s, 50), "open 13h · its cost is ≈0.1% of week");
+  assert.equal(openLine(s, null), "open 13h");
+  assert.equal(openLine({ ...s, running: false }, 50), "its cost is ≈0.1% of week");
+  assert.equal(openLine({}, 50), null);
+});
+
 test("the compact receipt says whether it went or waits", () => {
   assert.equal(compactToast(true, "myapp · fix"), "sent /compact to myapp · fix");
-  assert.equal(compactToast(false, "x"), "queued /compact — sends when the link is back");
+  assert.equal(compactToast(false, "x"), "/compact is not sent yet — it goes when the link is back");
 });
 
 test("re-plan: the offline sentence says neither the Esc nor the prompt went; the note says what is lost", () => {
-  assert.match(replanBlockedToast("api"), /Esc did not reach api, and the re-plan prompt was not queued/);
-  assert.match(replanDoneToast("api"), /Esc to api and queued the re-plan prompt/);
+  assert.match(replanBlockedToast("api"), /Esc did not reach api, and the re-plan prompt was not sent/);
+  assert.match(replanDoneToast("api"), /Esc to api and the re-plan prompt goes next/);
   assert.match(REPLAN_NOTE, /not reported back is lost/);
   assert.match(REPLAN_NOTE, /background keeps going/);
 });

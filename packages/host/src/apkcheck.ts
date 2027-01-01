@@ -5,8 +5,8 @@
  *
  * Quiet installs have two halves. The PHONE half (install access, the app's
  * auto-install switch, and waterplane having done the app's FIRST install — update
- * ownership is granted then and only then) is read on the phone, on the Apps
- * screen (each app's card, `web/appSteps.ts`). This is the half the
+ * ownership is granted then and only then) is read on the phone, on the app's own
+ * page (the android-apps extension's `web/appList.ts`). This is the half the
  * desktop can read off the repo: is there a build in the outbox for the phone
  * to download at all, which key signs it, and does it target a recent enough
  * Android. It learned its shape from a real case: an app first installed from
@@ -19,7 +19,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { readdir as readdirAsync, readFile as readFileAsync, stat as statAsync } from "node:fs/promises";
 import { join, relative } from "node:path";
-import type { AppRepoFacts, AutoPullConfig, BuildConfig, ComplianceCheck } from "@waterplane/shared";
+import { familyKey, type AppRepoFacts, type AutoPullConfig, type BuildConfig, type ComplianceCheck } from "@waterplane/shared";
 import { OUTBOX_SUBDIRS } from "./files.js";
 import { BRAND } from "@waterplane/shared";
 import { findKey, readLink } from "./signkey.js";
@@ -98,15 +98,41 @@ function readOrEmpty(p: string): string {
   try { return readFileSync(p, "utf8"); } catch { return ""; }
 }
 
+/** A gradle file without its comments, strings left whole ("https://…" is no comment). One pass, never backtracking:
+ *  the file is a repo's own. An app somebody commented out is not an app. */
+export function uncomment(text: string): string {
+  const out: string[] = [];
+  let from = 0, i = 0;
+  const skipTo = (end: number) => { out.push(text.slice(from, i), " "); i = from = end; };
+  while (i < text.length) {
+    const c = text[i], two = text.slice(i, i + 2);
+    if (two === "//") { const e = text.indexOf("\n", i); skipTo(e < 0 ? text.length : e); }
+    else if (two === "/*") { const e = text.indexOf("*/", i + 2); skipTo(e < 0 ? text.length : e + 2); }
+    else if (c === "\"" || c === "'") {
+      const long = text.slice(i, i + 3) === c.repeat(3);
+      if (long) { const e = text.indexOf(c.repeat(3), i + 3); i = e < 0 ? text.length : e + 3; continue; }
+      for (i++; i < text.length && text[i] !== c && text[i] !== "\n"; i++) if (text[i] === "\\") i++;
+      i++;
+    } else i++;
+  }
+  out.push(text.slice(from));
+  return out.join("");
+}
+
 /** What one app module's gradle file says, each field absent where it is not
  *  a literal. */
-export function readGradle(text: string): { pkg?: string; targetSdk?: number; repoKey: boolean } {
-  const pkg = /applicationId\s*=?\s*["']([\w.]+)["']/.exec(text)?.[1];
-  const sdk = /targetSdk(?:Version)?\s*=?\s*(\d+)\b/.exec(text)?.[1];
+export function readGradle(text: string): { pkg?: string; pkgs: string[]; suffixes: string[]; targetSdk?: number; repoKey: boolean } {
+  // Every literal `applicationId`: a flavor that names its own is an app of its own.
+  const code = uncomment(text);
+  const pkgs = [...new Set([...code.matchAll(/applicationId(?:\s*=)?\s*["']([\w.]+)["']/g)].map((x) => x[1] ?? ""))];
+  const pkg = pkgs[0];
+  const sdk = /targetSdk(?:Version)?(?:\s*=)?\s*(\d+)\b/.exec(code)?.[1];
   return {
     pkg,
+    pkgs,
+    suffixes: [...new Set([...code.matchAll(/applicationIdSuffix(?:\s*=)?\s*["']([\w.]+)["']/g)].map((x) => x[1] ?? ""))],
     targetSdk: sdk ? Number(sdk) : undefined,
-    repoKey: /signingConfig\s*=?\s*signingConfigs/.test(text),
+    repoKey: /signingConfig(?:\s*=)?\s*signingConfigs/.test(code),
   };
 }
 
@@ -129,6 +155,12 @@ function outboxApks(root: string): { rel: string; mtime: number; size: number }[
     if (existsSync(d)) scan(d, 0);
   }
   return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+/** The newest of each artifact, newest first (`apks` comes sorted that way). */
+function newestOfEach<T extends { rel: string }>(apks: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return apks.filter((a) => { const k = familyKey(a.rel); return seen.has(k) ? false : (seen.add(k), true); });
 }
 
 /** The row, or null for a repo that builds no Android app. */
@@ -178,9 +210,9 @@ export function apkInstallCheck(worktree: string, modules?: string[]): Complianc
     : "Signed with this desktop's debug key (~/.android/debug.keystore) — a build from another machine cannot " +
       "update the app the phone has.");
 
-  const phone = `On the phone, the app's own card shows the rest — download and install — and fixes it: ` +
-    `the FIRST install must come from ${BRAND.name} (one dialog), and its "install by itself" on. An app first installed ` +
-    `from a file manager, a browser or Android Studio asks on every update until it is uninstalled once and installed from ${BRAND.name}.`;
+  const phone = `On the phone, install it from ${BRAND.name} once (Android asks); from then on it updates by ` +
+    `itself. An app first installed from a file manager, a browser or Android Studio asks on every update ` +
+    `until it is uninstalled once and installed from ${BRAND.name}.`;
 
   return {
     id: "apk-install",
@@ -204,7 +236,7 @@ export function looksLikeApkBuild(b: Pick<BuildConfig, "name" | "cmd">): boolean
 }
 
 /**
- * The structured half of `apkInstallCheck`, one per app module, for the phone's Apps screen
+ * The structured half of `apkInstallCheck`, one per app (a module whose flavors name two packages is two), for the phone's Android apps screen
  * (`api.repoApps()`, via `appready.ts`). Facts only — the phone words them beside its own half. The
  * build list and the auto-download rule are passed in: they belong to their managers.
  */
@@ -219,31 +251,34 @@ export async function apkRepoFacts(
   if (!mods.length) return [];
   const apks = outboxApks(root);
   const newest = apks[0];
-  const buildRows = builds.map((b) => ({ id: b.id, name: b.name, apk: looksLikeApkBuild(b) }));
+  const newestApks = newestOfEach(apks).slice(0, 20);
+  const buildRows = builds.map((b) => ({ id: b.id, name: b.name, apk: looksLikeApkBuild(b), ...(b.params?.length ? { asks: true as const } : {}) }));
   const read = mods.map((m) => ({ m, text: readOrEmpty(m) })).map((r) => ({ ...r, g: readGradle(r.text) }));
   // A module with no package BESIDE one with a package is the root build file's
   // `apply false` plugin line or a template, not a second app: dropped. Alone it stays —
   // a package behind a variable is still an app, just one the phone cannot join.
   const named = read.filter((r) => r.g.pkg);
-  return (named.length ? named : read).map(({ m, text, g }) => {
-    const gpkg = g.pkg;
-    const suffixes = [...text.matchAll(/applicationIdSuffix\s*=?\s*["']([\w.]+)["']/g)].map((x) => x[1] ?? "");
+  const rows = (named.length ? named : read).flatMap((r) => r.g.pkgs.length ? r.g.pkgs.map((pkg) => ({ ...r, gpkg: pkg as string | undefined })) : [{ ...r, gpkg: undefined }]);
+  return rows.map(({ m, text, g, gpkg }) => {
+    const { suffixes } = g;
     return {
       repoId: repo.id,
       repoName: repo.repoName,
       repoDir: root,
-      pkg: g.pkg,
-      ...(gpkg && suffixes.length ? { variants: [...new Set(suffixes.map((x) => gpkg + (x.startsWith(".") ? x : "." + x)))] } : {}),
+      pkg: gpkg,
+      ...(gpkg && suffixes.length ? { variants: suffixes.map((x) => gpkg + (x.startsWith(".") ? x : "." + x)) } : {}),
       module: relative(root, m),
       targetSdk: g.targetSdk,
       key: keyKind(root, text),
       apks: apks.length,
       newestApk: newest,
+      newestApks,
       builds: buildRows,
       autoPull: {
         enabled: pull.enabled,
         builds: pull.builds,
         maxBytes: pull.maxBytes,
+        apps: !!pull.apps,
         newestMatches: newest
           ? matches(pull, { name: newest.rel.split("/").pop() ?? newest.rel, relPath: newest.rel, size: newest.size })
           : undefined,

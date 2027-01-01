@@ -16,6 +16,8 @@ export function readChoices(v: unknown): Choices | null {
   return { span: c.span!, repos, aspects, minutes: c.minutes!, voices: c.voices === "one" ? "one" : "two", writer: c.writer === "cheaper" ? "cheaper" : "best", note: c.note };
 }
 
+/** Is there an episode the next one can begin after? One from a single session is none. */
+export const hasWhole = (s: Pick<Status, "episodes">): boolean => s.episodes.some((e) => !e.here);
 /** "Since the last episode" says nothing while there is none: the desktop then takes yesterday, and so does the lit chip. */
 export const spansFor = (hasEpisode: boolean): readonly SpanId[] => (hasEpisode ? SPANS : SPANS.filter((s) => s !== "last"));
 export const spanOf = (c: Choices, hasEpisode: boolean): SpanId => (c.span === "last" && !hasEpisode ? "yesterday" : c.span);

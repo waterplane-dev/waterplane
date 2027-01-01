@@ -32,17 +32,18 @@
  *     failure the run saw, and a row that has settled again since is skipped —
  *     uncounted, and not a failure of the apply.
  *
- * …and the sections below them, added as the apply grew: the naming pass, the
- * pad notes it can file, and — section 9 — the RECEIPT saying which of those
- * rows really landed. That last one is the only delete in this app taken on a
- * REMOTE answer rather than on a durable local copy, so it is the only one that
- * can lose words, and `ok` was never enough to carry it.
+ * …and the sections below them, added as the apply grew: the naming pass, a
+ * refused post, and a run stored by a build that still had the prompt pad.
  *
  *     node --test packages/host/test/assessapply.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyProposal, buildAssessInput } from "../dist/assess.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { applyProposal, buildAssessInput, AssessStore } from "../dist/assess.js";
+import { hostStateDir } from "../dist/branddirs.js";
 
 const CWD = "/repo/myapp";
 const NOW = 1_700_000_000_000;
@@ -73,8 +74,7 @@ function fakeIntents(rows, opts = {}) {
      * `opts.refusePost` is the store saying NO, which it really does — the
      * manager refuses past `PENDING_MAX` and refuses a draft that could never
      * run. A fake that always said yes made the apply's `if (!r.ok) continue`
-     * unreachable, which is the line that tombstoned pad notes for rows that
-     * were never written.
+     * unreachable, which is the line that counted rows that were never written.
      */
     post: (draft) => {
       if (opts.refusePost?.(draft)) {
@@ -96,7 +96,7 @@ function fakeIntents(rows, opts = {}) {
       if (!row) return { ok: false, reason: "that intent is gone" };
       if (row.state !== "failed") {
         calls.push(`requeue-refused:${id}`);
-        return { ok: false, reason: "it already ran — a done item is re-fired, not put back in the queue" };
+        return { ok: false, reason: "it already ran — a done item is run again, not put back in line" };
       }
       calls.push(`requeue:${id}:${by2.kind}:${by2.runId}`);
       row.state = "queued";
@@ -291,7 +291,7 @@ test("the run STAMPS which failure it read, and only on the rows that had one", 
     { id: "q1", cwd: CWD, state: "queued", createdAt: 2, payload: { kind: "prompt", steps: ["do it"] } },
     { id: "d1", cwd: CWD, state: "done", settledAt: 900, createdAt: 3, payload: { kind: "prompt", steps: ["did it"] } },
   ];
-  const input = buildAssessInput(CWD, rows, [], NOW);
+  const input = buildAssessInput(CWD, rows, NOW);
   const at = (id) => input.items.find((i) => i.id === id);
   assert.equal(at("f1").failedAt, 1000);
   assert.equal(at("q1").failedAt, undefined, "a row that has not settled has no failure to name");
@@ -404,218 +404,47 @@ test("a posted merge carries its own title as `assess` — and no `merge of` lab
   assert.ok(!/merge of/.test(post.label), "the ids are on the run's proposal, not in the field that means 'what a person called this'");
 });
 
-// ── 8. A pad note the run said was still worth doing ────────────────────────
-//
-// The verdict that used to do nothing. A retiring verdict on a note is still
-// informational — the pad is a synced document this host does not own — but
-// *still worth doing* is now an OFFER, and applying it posts an ordinary
-// backlog row carrying the note's own words (`AssessNew.fromNote`, synthesised
-// by `cleanAssessment` from the item's own text).
-//
-// Three things about the apply, and the first is the one that is invisible in
-// review:
-//
-//  • the posted row wears NO `label`. `from an assessment` is true of a merge
-//    and of a genuinely new item; over a sentence a person typed it is a lie,
-//    and `itemHeadline` lets a non-derived label beat the headline, so it would
-//    sit above their own words as a title claiming a machine wrote them;
-//  • nothing on the pad is touched — no `dismiss` ever names a note, and this
-//    side never reads or writes `myapp.pad`. The note's clearing is the phone's,
-//    on the receipt for the post;
-//  • the detail says `N filed from the pad`, beside the existing count of the
-//    notes that were judged and left on it.
+// ── 8. A refused post is not counted ────────────────────────────────────────
 
-const NOTE_WORDS = "a thought written on a train, in the person's own words";
-
-/** A run whose proposal offers one pad note, the way `cleanAssessment` builds
- *  it: the words are the item's, copied. */
-const runOffering = (over = {}) => ({
-  runId: "run_7", repoDir: CWD, status: "done",
-  input: { items: [{ id: "n1", source: "note", text: NOTE_WORDS }] },
-  proposal: {
-    rows: [{ id: "n1", verdict: "wanted", evidence: "", rank: 1, headline: "the train thought", category: "feature" }],
-    merges: [],
-    news: [{
-      prompt: NOTE_WORDS, rank: 1, fromNote: "n1",
-      headline: "the train thought", category: "feature",
-    }],
-    notes: [],
-  },
-  ...over,
-});
-
-test("a ticked offer posts the note's words, with no `label` over them", () => {
-  const intents = fakeIntents([]);
-  const out = applyProposal(intents, fakeStore(runOffering()), "run_7", { news: [0] }, NOW);
-
+test("a post the store refuses is not counted, and does not fail the apply", () => {
+  const run = {
+    runId: "run_7", repoDir: CWD, status: "done", input: { items: [] },
+    proposal: { rows: [], merges: [], news: [{ prompt: "first", rank: 1 }, { prompt: "second", rank: 2 }], notes: [] },
+  };
+  const intents = fakeIntents([], { refusePost: (d) => d.payload.steps[0] === "second" });
+  const out = applyProposal(intents, fakeStore(run), "run_7", { news: [0, 1] }, NOW);
   assert.equal(out.ok, true);
   assert.equal(out.counts.posted, 1);
-  const post = [...intents.rows.values()].find((r) => r.origin === "assess:run_7");
-  assert.ok(post, "the offer posted a row");
-  assert.deepEqual(post.payload.steps, [NOTE_WORDS],
-    "the row runs the note's own sentence, byte for byte — nothing restated it");
-  assert.equal(post.label, undefined,
-    "no `from an assessment` over words a person typed: `itemHeadline` would show it as their title");
-  assert.equal(post.headline, "the train thought");
-  assert.equal(post.headlineBy, "assess", "the machine's half is still stamped as the machine's");
-  assert.equal(post.category, "feature");
-  assert.equal(post.categoryBy, "assess");
-  assert.equal(post.order, 1, "…at the place the assessment gave it");
+  assert.equal(out.detail, "0 retired · 0 ranked · 1 posted");
 });
 
-test("nothing on the pad is touched: no dismiss ever names a note", () => {
-  const intents = fakeIntents([]);
-  applyProposal(intents, fakeStore(runOffering()), "run_7", { news: [0], rows: ["n1"] }, NOW);
-  assert.ok(!intents.calls.some((c) => c.startsWith("dismiss:") || c.startsWith("cancel:")),
-    `the note is read and judged, never edited: ${JSON.stringify(intents.calls)}`);
-});
+// ── 9. A run stored by a build that still had the prompt pad (R-queue-032) ──
 
-test("the detail says what was filed from the pad, and only when something was", () => {
-  const intents = fakeIntents([]);
-  const out = applyProposal(intents, fakeStore(runOffering()), "run_7", { news: [0] }, NOW);
-  assert.equal(out.detail, "0 retired · 0 ranked · 1 posted · 1 filed from the pad");
-
-  // …and an offer nobody ticked says nothing at all about the pad. Nothing
-  // applies itself, so an untouched sheet is an apply that did nothing.
-  const quiet = fakeIntents([]);
-  const none = applyProposal(quiet, fakeStore(runOffering()), "run_7", {}, NOW);
-  assert.equal(none.detail, "0 retired · 0 ranked · 0 posted");
-});
-
-test("a retiring verdict on a note is still counted and left on the pad", () => {
-  // The other half of the same fact, and the one that was already true: the
-  // sheet shows the verdict, the count says how many were judged and left, and
-  // the host edits nothing.
-  const run = {
-    runId: "run_7", repoDir: CWD, status: "done",
-    input: { items: [{ id: "n1", source: "note", text: NOTE_WORDS }, { id: "n2", source: "note", text: "another" }] },
-    proposal: {
-      rows: [
-        { id: "n1", verdict: "done", evidence: "src/train.ts:12 — it is there" },
-        { id: "n2", verdict: "obsolete", evidence: "that screen is gone" },
-      ],
-      merges: [], news: [], notes: [],
-    },
-  };
-  const intents = fakeIntents([]);
-  const out = applyProposal(intents, fakeStore(run), "run_7", { rows: ["n1", "n2"] }, NOW);
-  assert.equal(out.counts.dismissed, 0, "a note is not a row this host can retire");
-  assert.equal(out.detail, "0 retired · 0 ranked · 0 posted · 2 pad notes judged and left on the pad");
-});
-
-test("both pad clauses can be true of one apply, and the filing is said first", () => {
-  const run = runOffering({
-    input: {
-      items: [
-        { id: "n1", source: "note", text: NOTE_WORDS },
-        { id: "n2", source: "note", text: "a thought that is already done" },
-      ],
-    },
-  });
-  run.proposal.rows.push({ id: "n2", verdict: "done", evidence: "src/x.ts:1 — shipped" });
-  const intents = fakeIntents([]);
-  const out = applyProposal(intents, fakeStore(run), "run_7", { news: [0], rows: ["n2"] }, NOW);
-  assert.equal(out.detail,
-    "0 retired · 0 ranked · 1 posted · 1 filed from the pad · 1 pad note judged and left on the pad");
-});
-
-// ── 9. …and the RECEIPT for those posts, which is where words were lost ──────
-//
-// The phone owns the pad; the host owns the backlog. So clearing a filed note
-// is the one pad delete in this app that happens on a REMOTE receipt rather
-// than on a durable local copy — and therefore the one that can lose words.
-//
-// `intents.post` refuses on its own (`PENDING_MAX`, a draft that could never
-// run) and this loop does `if (!r.ok) continue`, so an apply where NOT ONE row
-// landed still answers `{ok: true}`. The `op.ack` carried counts and no ids, so
-// a phone clearing every ticked offer on that `ok` tombstoned three notes with
-// no row anywhere to show for them.
-//
-// `AssessApplyOutcome.filed` is the fix: the `fromNote` ids that ACTUALLY
-// posted, collected past the refusal check, out on `op.ack` as `filed?:
-// string[]`. The phone clears `ticked ∩ filed`. **Absent means this host cannot
-// tell you, so assume nothing was filed**; `[]` is the opposite claim.
-
-/** A run offering TWO pad notes, so a PARTIAL refusal is visible at all. */
-const runOfferingTwo = () => ({
-  runId: "run_7", repoDir: CWD, status: "done",
-  input: {
-    items: [
-      { id: "n1", source: "note", text: NOTE_WORDS },
-      { id: "n2", source: "note", text: "a second thought, also the person's" },
-    ],
-  },
-  proposal: {
-    rows: [
-      { id: "n1", verdict: "wanted", evidence: "", rank: 1 },
-      { id: "n2", verdict: "wanted", evidence: "", rank: 2 },
-    ],
-    merges: [],
-    news: [
-      { prompt: NOTE_WORDS, rank: 1, fromNote: "n1" },
-      { prompt: "a second thought, also the person's", rank: 2, fromNote: "n2" },
-    ],
-    notes: [],
-  },
-});
-
-test("a host that refuses every post files NOTHING, and says so in the ids", () => {
-  // The severe case, exactly as reported: three offers ticked at a host sitting
-  // on its pending cap. `ok` is still true — the apply did everything it was
-  // asked and the retirements happened — so `ok` cannot be what a delete rests
-  // on.
-  const intents = fakeIntents([], { refusePost: () => true });
-  const out = applyProposal(intents, fakeStore(runOfferingTwo()), "run_7", { news: [0, 1] }, NOW);
-
-  assert.equal(out.ok, true, "an apply whose posts were refused is not a failed apply");
-  assert.equal(out.counts.posted, 0);
-  assert.deepEqual(out.filed, [],
-    "…and the receipt SAYS nothing landed, which is what stops two notes being cleared");
-  assert.ok(!out.detail.includes("filed from the pad"),
-    `nothing was filed, so the sentence claims nothing: ${out.detail}`);
-});
-
-test("a PARTIALLY refused apply names only the notes whose row landed", () => {
-  const intents = fakeIntents([], { refusePost: (d) => d.payload.steps[0].startsWith("a second") });
-  const out = applyProposal(intents, fakeStore(runOfferingTwo()), "run_7", { news: [0, 1] }, NOW);
-
-  assert.equal(out.counts.posted, 1);
-  assert.deepEqual(out.filed, ["n1"],
-    "the id of the row that exists, and only that one — `n2`'s words are still the last copy");
-  assert.equal(out.detail, "0 retired · 0 ranked · 1 posted · 1 filed from the pad");
-});
-
-test("`filed` is PRESENT and empty whenever the posts ran — absent is a different claim", () => {
-  // Present-and-empty says "this host can tell you, and nothing was filed".
-  // Absent says "this host cannot tell you" — an older daemon, or a guard that
-  // refused before the posts. The phone reads them differently, so an apply
-  // that got as far as the loop must never answer absent.
-  const quiet = applyProposal(fakeIntents([]), fakeStore(runOffering()), "run_7", {}, NOW);
-  assert.deepEqual(quiet.filed, [], "nobody ticked the offer, but the posts still ran");
-
-  const ordinary = applyProposal(fakeIntents([]), fakeStore(runOffering()), "run_7", { news: [0] }, NOW);
-  assert.deepEqual(ordinary.filed, ["n1"]);
-
-  // The guards, which answer before anything is posted: they cannot say.
-  const gone = applyProposal(fakeIntents([]), { get: () => undefined, recordApplied() {} }, "run_7", {}, NOW);
-  assert.equal(gone.ok, false);
-  assert.equal(gone.filed, undefined, "a run that is gone filed nothing and claims nothing");
-
-  const twice = applyProposal(fakeIntents([]), fakeStore({ ...runOffering(), status: "applied", applied: { dismissed: 0, ranked: 0, posted: 1 } }), "run_7", { news: [0] }, NOW);
-  assert.equal(twice.ok, false);
-  assert.equal(twice.filed, undefined,
-    "an already-applied run cannot say WHICH notes the first apply filed, so it says nothing");
-});
-
-test("a post that is not from a note is never named in `filed`", () => {
-  // `posted` counts every post; `filed` counts one kind. A genuinely new item
-  // the run invented has no note behind it, and naming it would have the phone
-  // look for a note it is about to delete by id.
-  const run = runOffering();
-  run.proposal.news.push({ prompt: "something the run thought of itself", rank: 2 });
-  const intents = fakeIntents([]);
-  const out = applyProposal(intents, fakeStore(run), "run_7", { news: [0, 1] }, NOW);
-  assert.equal(out.counts.posted, 2);
-  assert.deepEqual(out.filed, ["n1"]);
-  assert.equal(out.detail, "0 retired · 0 ranked · 2 posted · 1 filed from the pad");
+test("a stored run with pad notes loads without them, and the news indices keep their meaning", () => {
+  const root = mkdtempSync(join(tmpdir(), "assess-pad-"));
+  try {
+    const run = {
+      runId: "run_7", repoDir: CWD, status: "done", startedAt: NOW, itemCount: 2, assessableCount: 2,
+      input: { version: 1, at: NOW, cwd: CWD, items: [item("a", "queued"), { id: "n1", source: "note", text: "a note" }] },
+      proposal: {
+        rows: [{ id: "a", verdict: "wanted", evidence: "", rank: 1 }, { id: "n1", verdict: "wanted", evidence: "", rank: 2 }],
+        merges: [], notes: [],
+        news: [{ prompt: "the run's own", rank: 3 }, { prompt: "a note", rank: 2, fromNote: "n1" }],
+      },
+    };
+    mkdirSync(hostStateDir(root), { recursive: true });
+    writeFileSync(join(hostStateDir(root), "assess.json"), JSON.stringify({ run_7: run }));
+    const stored = new AssessStore(root, () => {}).get("run_7");
+    assert.deepEqual(stored.input.items.map((i) => i.id), ["a"]);
+    assert.deepEqual(stored.proposal.rows.map((r) => r.id), ["a"]);
+    assert.deepEqual(stored.proposal.news.map((n) => n.prompt), ["the run's own"]);
+    assert.equal(stored.assessableCount, 1);
+    // An older phone still holds the old sheet and ticks both offers by index.
+    const intents = fakeIntents([]);
+    const out = applyProposal(intents, fakeStore(stored), "run_7", { rows: ["n1"], news: [0, 1] }, NOW);
+    assert.equal(out.detail, "0 retired · 0 ranked · 1 posted");
+    assert.deepEqual([...intents.rows.values()].map((r) => r.payload.steps[0]), ["the run's own"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

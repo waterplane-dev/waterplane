@@ -14,7 +14,7 @@
  * Lifted out of `App.tsx` unchanged; every name App used is a member of one of
  * the two returns. **No draft clobber**: `setCompose("")` only runs where the
  * words are provably in the outbox (after `submitInput`/`queueBacklog`/
- * `dispatchIntent` accepted them, or `addPadNote` kept them); dictation and
+ * `dispatchIntent` accepted them); dictation and
  * snippets APPEND; the clear button takes two taps.
  */
 import { besidePicture } from "../../besideRoom";
@@ -28,13 +28,13 @@ import type { ClientMessage, LaunchOpts, RepoTarget, SessionInfo } from "@waterp
 import { resumeIdOf } from "../../sessionFacts";
 import { restartOfferClosed } from "../Banners";
 import {
-  PAD_EMPTY_TOAST, PAD_KEPT_TOAST, sendModeToast, type SendMode, type SendWhere,
+  sendModeToast, type SendMode, type SendWhere,
   busyPastBudgetToast, busySendAsk, busySendRememberedToast, busySendRoute,
   DICTATION_ARMED_ASK, DICTATION_SEND_TOAST,
 } from "../../composeSend";
 import { hardSendAsk } from "../../budgetInput";
 import { recallWhen } from "../../sendMemory";
-import { addPadNote, loadAdoptions, loadDraft, padNoteId, saveDraft } from "../../outbox";
+import { loadAdoptions, loadDraft, saveDraft } from "../../outbox";
 import { useArmedSeam, useUnreadSend } from "./useUnreadSend";
 import { adoptedSession } from "../queue/adoptions.ts";
 import { PIPE_PAD, decodePipe, keyToBytes } from "../../cliKeys";
@@ -355,7 +355,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
    * `key` is the session id because a held recording can land after the person
    * has walked to another session: these words were said about the one that was
    * on screen, and writing them into a different conversation's draft is worse
-   * than parking them. The queue sends them to the pad instead, and says so.
+   * than parking them. The queue files them in the backlog instead, and says so.
    */
   const voice = useVoice({
     read: () => composeNow.current,
@@ -452,7 +452,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
   function sendSecret() {
     if (!active) return;
     if (!secret) { showToast("type the password first — Send types it into the prompt"); return; }
-    if (connRef.current.status !== "open") { showToast("link is down — a password is never queued; send it once the link is back"); return; }
+    if (connRef.current.status !== "open") { showToast("link is down — a password is never kept; send it once the link is back"); return; }
     track("action:compose.secret.send");
     sendInput(`${secret}\r`);
     setSecret("");
@@ -527,7 +527,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
       focusPipe();
       showToast(connRef.current.status === "open"
         ? "CLI mode — keys go straight to the session; full screen while the keyboard is up (corner button brings the header back)"
-        : "CLI mode — link is down, so keystrokes are NOT queued");
+        : "CLI mode — link is down, so keystrokes are NOT kept");
     }
   }
   /**
@@ -838,30 +838,6 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     });
   }
   /**
-   * **The answer that is not a send: keep the words, run nothing.**
-   *
-   * A pad note has no target and no trigger: nothing in this app ever looks at
-   * it until a person opens the pad. The repo rides along (`cwd`) — the one the
-   * words were AIMED at — because that is what makes PadSheet's *file it*
-   * reachable later. A refusal leaves the box EXACTLY as it is: the words in the
-   * composer are the only copy.
-   */
-  function keepOnPad() {
-    const text = compose.trim();
-    if (!text) { showToast(PAD_EMPTY_TOAST); return; }
-    track("action:compose.pad");
-    const aim = composeAim();
-    const cwd = "target" in aim ? aim.target.cwd : active?.cwd;
-    const why = addPadNote({
-      id: padNoteId(), text, ts: Date.now(),
-      ...(cwd ? { cwd } : {}),
-    });
-    if (why) { showToast(why); return; }
-    pushHistory(compose);
-    setCompose("");
-    showToast(PAD_KEPT_TOAST);
-  }
-  /**
    * Fire a header command chip into the active session.
    *
    * Same durable path as the compose box (`submitInput` → outbox → ackId), NOT
@@ -878,7 +854,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     pushHistory(text);
     // The chip is a single tap with no keyboard and, in reader view, no visible
     // echo — say what happened, and say it honestly when the link is down.
-    showToast(connRef.current.status === "open" ? `sent ${c.title}` : `queued ${c.title} — sends when the link is back`);
+    showToast(connRef.current.status === "open" ? `sent ${c.title}` : `${c.title} is not sent yet — it goes when the link is back`);
   }
 
   return {
@@ -886,7 +862,7 @@ export function useCompose(draft: ComposeDraft, deps: ComposeDeps) {
     sendMode, setSendMode, sendWhere, setSendWhere, sendWhereSid, setSendWhereSid, sendMenu, setSendMenu,
     cliMode, enterSends, voice, aimedSession, noteSendAim, composeAim,
     chord, tapChordMod, sendInput, stepHistory, clearCompose, appendSnippet, focusPipe, toggleCliMode, onPipeInput, flushPipe, onPipeKey,
-    onComposeKey, aimHere, sendCompose, openComposeSend, keepOnPad, runHeaderCmd, seedDraft, typeOn,
+    onComposeKey, aimHere, sendCompose, openComposeSend, runHeaderCmd, seedDraft, typeOn,
     sendNow: () => sendCompose("now"),
     secretAskLine, secret, setSecret, secretShown, setSecretShown, noteCursorLine, dismissSecret, sendSecret, secretFillContext,
   };

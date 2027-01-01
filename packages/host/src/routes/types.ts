@@ -60,12 +60,6 @@ export interface OpVerdict {
   /** The durable row this op produced or found. Same string as `launchId` when
    *  the op was a parked create — the two names are one row now. */
   intentId?: string;
-  /** `assess.apply` only: the pad-note ids whose backlog row actually landed.
-   *  Absent means this op cannot say (so: nothing was filed); `[]` means it can
-   *  say, and nothing was. See the `op.ack` wire type — a phone clears exactly
-   *  `ticked ∩ filed`, and that is the only thing standing between a refused
-   *  post and a tombstoned note. */
-  filed?: string[];
 }
 
 /** What `deliverInput` answers — see `deliver.ts` for what the four states mean.
@@ -185,7 +179,7 @@ export interface HostCtx {
   /** Apply a just-saved auto-download rule to what is already on disk — bounded,
    *  because a rule is usually switched on while looking at the file it is for
    *  (`autopull.ts`, `catchUpCandidates`). Returns what it queued. */
-  pullCatchUp(cwd: string): Promise<PullItem[]>;
+  pullCatchUp(cwd: string, appsOnly?: boolean): Promise<PullItem[]>;
   /** Deliveries running right now, so a retry that races the first one joins it
    *  rather than typing a second copy. Memory only, on purpose. */
   readonly inputsInFlight: Map<string, Promise<InputVerdict>>;

@@ -4,7 +4,6 @@
  * runs it under node.
  */
 import type { Overlay } from "../../routing.ts";
-import { SHEET } from "../../sheetNames.ts";
 
 /** The demo's session the tour drives into (`demo/scenarios/first-look.ts`). */
 export const TOUR_SESSION = "demo-g1";
@@ -27,7 +26,7 @@ export type TourTarget =
 
 /** Icon names, mapped to lucide components in `DemoTourSheet.tsx`. */
 export type TourIcon =
-  | "terminal" | "pointer" | "book" | "list" | "clock" | "hourglass" | "activity"
+  | "terminal" | "pointer" | "book" | "list" | "clock" | "hourglass"
   | "images" | "bell" | "send" | "search" | "gavel" | "coins" | "gauge" | "heart";
 
 export interface TourRow {
@@ -70,23 +69,18 @@ export const TOUR: readonly TourGroup[] = [
     rows: [
       {
         id: "backlog", icon: "list", headline: "Backlog",
-        sentence: "Line up the next jobs for a repo; each one starts by itself when the session goes quiet.",
+        sentence: "Everything you sent or saved, in every repo, from waiting to done. Line up the next jobs; each starts by itself when its repo is free.",
         target: { kind: "sheet", overlay: "backlog" },
       },
       {
-        id: "schedule", icon: "clock", headline: SHEET.automation,
-        sentence: "Run a prompt on a clock — a weekly dependency check, a nightly test run — without being there.",
+        id: "schedule", icon: "clock", headline: "Starts by itself",
+        sentence: "Run a prompt at a set time — a weekly dependency check, a nightly test run — without being there.",
         target: { kind: "sheet", overlay: "schedule" },
       },
       {
         id: "limits", icon: "hourglass", headline: "Carries on after a usage limit",
         sentence: "Restarts the demo in a session that hits the account's limit: it is parked, then continues by itself when the limit resets.",
         target: { kind: "scenario", id: "limit-and-budget", overlay: "limits" },
-      },
-      {
-        id: "activity", icon: "activity", headline: "Everything you posted",
-        sentence: "Every prompt, schedule and build you sent, one row each from waiting to done — sent once, never lost on a bad connection.",
-        target: { kind: "sheet", overlay: "activity" },
       },
     ],
   },

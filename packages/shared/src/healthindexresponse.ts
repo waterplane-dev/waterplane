@@ -16,16 +16,31 @@ import {
   healthMoveWords, healthWeeks, isoWeekOf,
   type HealthIndexResponse, type HealthSeriesRow,
 } from "./healthindex.js";
+import { healthRowUnpacker } from "./healthpack.js";
 
-/** One row per whole JSON line; a torn line is one missing reading, not a dead series. */
-export function parseHealthRows(text: string): HealthSeriesRow[] {
-  const rows: HealthSeriesRow[] = [];
-  for (const line of text.split("\n")) {
+/**
+ * The lines of a series file, one string at a time. A series grows by every commit's path lists, and past 512 MB node
+ * cannot hold it as ONE string: `readFileSync(path, "utf8")` throws and the repo's whole history reads as gone. So a
+ * file is read as bytes and only a line is ever text. A newline byte is never part of a longer UTF-8 character.
+ */
+export function* linesOfBytes(bytes: Uint8Array): Generator<string> {
+  const dec = new TextDecoder();
+  for (let from = 0; from < bytes.length;) {
+    const nl = bytes.indexOf(10, from), to = nl < 0 ? bytes.length : nl;
+    yield dec.decode(bytes.subarray(from, to));
+    from = to + 1;
+  }
+}
+
+/** One row per whole JSON line, its packed lists whole again (`healthpack.ts`); a torn line is one missing reading, not a dead series. */
+export function parseHealthRows(text: string | Iterable<string>): HealthSeriesRow[] {
+  const rows: HealthSeriesRow[] = [], unpack = healthRowUnpacker();
+  for (const line of typeof text === "string" ? text.split("\n") : text) {
     const l = line.trim();
     if (!l) continue;
     try {
       const r: unknown = JSON.parse(l);
-      if (r && typeof r === "object") rows.push(r as HealthSeriesRow);
+      if (r && typeof r === "object") rows.push(unpack(r as Record<string, unknown>) as unknown as HealthSeriesRow);
     } catch { /* a torn line is one missing reading, not a dead series */ }
   }
   return rows;
@@ -63,8 +78,8 @@ export function noScoredWeekWords(rows: readonly HealthSeriesRow[]): string {
   return missing.length ? `${NO_SCORED_WEEK}: the latest week has no ${missing.join(", no ")}` : NO_SCORED_WEEK;
 }
 
-/** The response over `text` (null = no series file). `series: null` + a reason when there is no scored week — never a made-up number. */
-export function healthIndexResponseOf(text: string | null, opts: {
+/** The response over `text`, whole or line by line (null = no series file). `series: null` + a reason when there is no scored week — never a made-up number. */
+export function healthIndexResponseOf(text: string | Iterable<string> | null, opts: {
   /** The context warn line the context entry is scored against. */
   warnChars: number | null;
   now: number;

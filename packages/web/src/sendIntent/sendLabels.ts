@@ -1,5 +1,7 @@
 /** The summary rows: where it goes, what the button says, why it is refused. Split from `sendIntent.ts` (docs/notes/send-architecture.md); pure, no React. */
-import { afterWords, sessionBudgetLabel, describeRule, fmtWhen, type SessionBudget, type Intent } from "@waterplane/shared";
+import { repeats } from "../waiting/cadence.ts";
+import { whenAt } from "../waiting/times.ts";
+import { afterWords, sessionBudgetLabel, describeRule, inWords, whenWords as waitWords, type SessionBudget, type Intent } from "@waterplane/shared";
 import { type SendTarget, type SendWhen, type SendIntent, type SendNames } from "./sendTypes.ts";
 import { launchClause, launchOfTarget, launchWords } from "./sendLaunch.ts";
 import { flagWhenDoneOffered } from "./sendFlag.ts";
@@ -47,7 +49,9 @@ export function targetWords(t: SendTarget, n: SendNames, w?: SendWhen): string {
 
 // `afterWords`/`whenWords` live in `@waterplane/shared` (`schedule.ts`) — one
 // wording for the send sheet and the host's agent route.
-export { afterWords, whenWords } from "@waterplane/shared";
+export { afterWords } from "@waterplane/shared";
+export const whenWords = (w: SendWhen, preview: number | null): string => (w.kind === "held" ? "when I tap Start"
+  : w.kind === "at" && preview != null ? `${whenAt(preview, Date.now())}${repeats(w.rule)} · ${inWords(preview)}` : waitWords(w, preview));
 
 /**
  * The primary button restates the WHOLE decision.
@@ -69,7 +73,7 @@ export function sendLabel(i: SendIntent, n: SendNames, preview: number | null): 
 
 function sendLabelBase(i: SendIntent, n: SendNames, preview: number | null): string {
   if (i.when.kind === "at") {
-    if (preview != null) return `Save for ${fmtWhen(preview)}`;
+    if (preview != null) return `Save for ${whenAt(preview, Date.now())}`;
     // A window rule anchors to a reset this phone cannot see; saving it is the
     // whole point, and the host arms it on the first scrape.
     if (i.when.rule.kind === "window") return `Save for ${describeRule(i.when.rule)}`;
@@ -119,24 +123,21 @@ function sendLabelBase(i: SendIntent, n: SendNames, preview: number | null): str
     case "repos": {
       const many = i.target.dirs.length;
       const where = many === 1 && i.target.dirs[0] !== undefined ? n.repoName(i.target.dirs[0]) : `${many} repos`;
-      return i.sequential ? `Queue in ${where}` : `Fan out to ${where}`;
+      return i.sequential ? `Add to ${where}` : `Fan out to ${where}`;
     }
     case "shell":
-      return later ? `Queue ${n.buildName(i.target.cwd, i.target.buildId)}` : `Run ${n.buildName(i.target.cwd, i.target.buildId)}`;
+      return later ? `Start ${n.buildName(i.target.cwd, i.target.buildId)}` : `Run ${n.buildName(i.target.cwd, i.target.buildId)}`;
   }
 }
 
 /**
  * The same button, with the link down.
  *
- * Offline every send is a queued send and the button says so — except where the
- * label ALREADY opens with that verb, which is most of them now that it
- * restates the whole decision. Unconditionally prefixed, a repo send read
- * `Queue · Start a new session in myapp when free`: one decision
- * announced twice, on the one control a person reads before committing.
+ * Offline the words stay on this phone and go when the desktop is back, so the
+ * label says that first and then the same decision as online.
  */
 export function offlineLabel(label: string): string {
-  return /^(queue|start a new session)\b/i.test(label) ? label : `Queue · ${label}`;
+  return `When online · ${label}`;
 }
 
 /**

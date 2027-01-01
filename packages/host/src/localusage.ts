@@ -100,6 +100,8 @@ const TASK_RE = /\| task (\d+) \|/;
 const NEW_PROMPT_RE = /new prompt, n_ctx_slot = (\d+),.*task\.n_tokens = (\d+)/;
 const PROMPT_EVAL_RE = /prompt eval time =\s*([\d.]+) ms \/\s*(\d+) tokens/;
 const EVAL_RE = /\|\s+eval time =\s*([\d.]+) ms \/\s*(\d+) tokens/;
+/** A request given up on: the client went away or ran out of patience. It names the task without the `| task N |` column. */
+const CANCEL_RE = /\bcancel task, id_task = (\d+)/;
 const STARTED_RE = /msg="llama-server started in ([\d.]+) seconds"/;
 
 /** A Go `time.Duration` string (`56.75µs`, `226.16ms`, `3.39s`, `1m2.5s`) in ms, or null. */
@@ -200,6 +202,10 @@ function* runnerLogSteps(buf: Buffer): Generator<void, { events: RunnerEvent[]; 
         b.genMs = Number(m[1]); b.genTok = Number(m[2]);
       } else if (line.includes("total time =")) {
         done.push(b); pending.delete(task);
+      } else if (line.includes("stop processing")) {
+        // Released with no `total time` before it: cancelled. No timings will come, and a block
+        // left open here is a commit point never reached, so nothing after it would be counted.
+        pending.delete(task);
       }
     } else if (line.startsWith("[GIN]")) {
       const g = GIN_RE.exec(line);
@@ -223,6 +229,8 @@ function* runnerLogSteps(buf: Buffer): Generator<void, { events: RunnerEvent[]; 
         }
       }
     } else {
+      const gone = CANCEL_RE.exec(line)?.[1];
+      if (gone !== undefined) pending.delete(gone);
       const t = TIME_RE.exec(line);
       if (t) {
         const at = Date.parse(t[1] ?? "");
@@ -498,8 +506,10 @@ export class LocalUsageLedger {
         this.samples.push(s);
         if (this.samples.length > RING) this.samples.splice(0, this.samples.length - RING);
         if (s.models.length) this.dirty = true;
+        listenerSlot.peek()?.loaded(now, s.models.map((m) => ({ name: m.name, size: s.sizes[m.name]?.size ?? 0, vram: s.sizes[m.name]?.vram ?? 0 })));
       } else {
         next = this.intervalMs * 4;
+        listenerSlot.peek()?.loaded(now, null);
       }
       this.resolve(now);
       this.trim();
@@ -524,6 +534,7 @@ export class LocalUsageLedger {
         : pickModel(e.at, e.ctxSlot, this.samples, this.loadAts, this.intervalMs);
       foldEvent(this.days, e, model);
       if (e.kind === "request" && e.wallMs != null) spans.push({ at: e.at, wallMs: e.wallMs, model });
+      if (e.kind === "request" && e.timing) listenerSlot.peek()?.answered(e.at, model, e.timing);
       this.dirty = true;
     }
     this.unresolved = keep;
@@ -651,6 +662,11 @@ const ledgerSlot = slot<LocalUsageLedger>("localusage");
 /** Who is told about each request as it is read (`localcallers.ts`). Unset = nobody. */
 const requestsSlot = slot<(spans: RunnerSpan[]) => void>("localusage.requests");
 export function onRunnerRequests(fn: ((spans: RunnerSpan[]) => void) | null): void { requestsSlot.set(fn); }
+
+/** The machine's record (`machinelog.ts`) hears each reading of what is loaded, and each answer once its model is known. */
+export interface RunnerListener { loaded(at: number, models: { name: string; size: number; vram: number }[] | null): void; answered(at: number, model: string | null, t: RunnerTiming): void }
+const listenerSlot = slot<RunnerListener>("localusage.listener");
+export function onRunner(l: RunnerListener | null): void { listenerSlot.set(l); }
 
 /** Called once at boot (never under `--doctor`). Off ⇒ nothing is started. */
 export function startLocalUsage(root: string): void {

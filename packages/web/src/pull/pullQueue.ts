@@ -271,9 +271,9 @@ export function pullPause(this: PullManager, id?: string): void {
     this.patch(target, { state: "paused", rate: undefined, nextRetryAt: undefined });
     return;
   }
-  if (this.active !== target) return;
-  this.abort?.abort();
-  this.active = null;
+  // Between two tries a row is `queued` with nobody moving it: paused, the pump leaves it alone.
+  if (this.active === target) { this.abort?.abort(); this.active = null; }
+  else if (rec?.state !== "queued") return;
   this.patch(target, { state: "paused", rate: undefined, nextRetryAt: undefined });
 }
 

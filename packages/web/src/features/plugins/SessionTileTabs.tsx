@@ -5,13 +5,11 @@
  * the tab follows the tile's own switches (the repo's set-up page, the card's on/off), so folding the tile on
  * the card takes the tab down too.
  *
- * `compact` (more than two tabs in the strip): the word goes and the icon must still tell two simulators apart,
- * so the icon IS the tile's latest picture when this phone has one (a watch face, a phone screen, round), else a
- * small badge with a short mark (`tileMarks`: initials, kept apart when two would match). A long title
- * is cut with an ellipsis, so it never pushes the header's buttons off the row. The header never fetches a picture: it shows what the card already read.
+ * Icon only, like every tab beside a view (`PairTabsSeg`), and the icon must still tell two simulators apart,
+ * so it IS the tile's latest picture when this phone has one (a watch face, a phone screen, round), else a
+ * small badge with a short mark (`tileMarks`: initials, kept apart when two would match). The header never fetches a picture: it shows what the card already read.
  */
 import type { PointerEvent } from "react";
-import { MonitorSmartphone } from "lucide-react";
 import type { PluginView } from "@waterplane/shared";
 import { useStore } from "../../sdk";
 import { allPlugins, folded, tiles } from "./store";
@@ -28,23 +26,19 @@ export function useSessionTiles(at: string | null): PluginView[] {
   return tilesForRepo(list, at).filter((p) => !fold[tileFoldKey(p.manifest.id, at)]);
 }
 
-/** `mark` is this tile's short name among the tabs shown (`tileMarks`), drawn when compact and no picture. */
-export function SessionTileTab({ p, compact, mark, onPointerDown }: { p: PluginView; compact: boolean; mark: string; onPointerDown?: (e: PointerEvent) => void }) {
+/** `mark` is this tile's short name among the tabs shown (`tileMarks`), drawn while there is no picture. */
+export function SessionTileTab({ p, mark, onPointerDown }: { p: PluginView; mark: string; onPointerDown?: (e: PointerEvent) => void }) {
   const id = p.manifest.id;
   const title = p.tile?.title ?? p.manifest.name;
   const src = useStore(tiles)[id]?.src ?? null;
   return (
-    <button className={`pair-tab pair-tile${compact ? " compact" : ""}`} role="tab" aria-selected="false" data-tile={id}
+    <button className="pair-tab pair-tile" role="tab" aria-selected="false" data-tile={id}
       onPointerDown={onPointerDown} aria-label={`open ${title}`} title={`open ${title} — the same view as its picture on Home`}
       onClick={() => openTile(id)}>
-      {/* The face: the tile's latest picture as a round thumbnail, else (icons only) a badge with its mark,
-          else the tile icon beside the name. */}
+      {/* The face: the tile's latest picture as a round thumbnail, else a badge with its mark. */}
       {src
         ? <img className="pair-tile-pic" src={src} alt="" draggable={false} />
-        : compact
-          ? <span className="pair-tile-badge" aria-hidden="true">{mark}</span>
-          : <MonitorSmartphone size={14} aria-hidden="true" />}
-      {!compact && <span className="pair-tile-name">{title}</span>}
+        : <span className="pair-tile-badge" aria-hidden="true">{mark}</span>}
     </button>
   );
 }

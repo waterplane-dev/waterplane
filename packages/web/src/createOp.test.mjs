@@ -140,10 +140,13 @@ test("every queued op that carries launch opts routes it through the gate", () =
       `${line} puts \`${value}\` on a queued op without wireLaunch()`,
     );
   }
-  // Both sweeps that spawn N sessions (the Send sheet's and the fan-out
-  // feature's) must be among what this loop read, or it has gone blind.
-  assert.ok(checked.filter((l) => /fanout|useSend/.test(l)).length >= 2,
-    `the launch sweep read only ${JSON.stringify(checked)} — the two fanout.run sites are not among them`);
+  // Both sweeps that spawn N sessions: the fan-out feature's must be among what
+  // this loop read, or it has gone blind; the Send sheet's is built by `sweepOp`,
+  // whose one call hands it a gated launch.
+  assert.ok(checked.some((l) => /fanout/.test(l)), `the launch sweep read only ${JSON.stringify(checked)}`);
+  const sweeps = [...SRC.matchAll(/(?<!function )\bsweepOp\(([^\n]*)/g)].map((m) => m[1]);
+  assert.equal(sweeps.length, 1);
+  assert.match(sweeps[0], /, wireLaunch\(i\.target\.launch \?\? launch\), /);
 });
 
 /**

@@ -130,7 +130,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "net-retry", group: "sessions", label: "retry on network errors", keywords: "network wifi offline dns outage api error continue retry automatic connection lost" },
   { id: "budget", group: "limits", label: "usage budget", keywords: "reserve headroom pause unattended percent ceiling session window" },
   { id: "budget-session", group: "limits", label: "session ceiling", keywords: "5-hour window percent reserve pause headroom" },
-  { id: "automation", group: "sessions", label: "Waiting work", keywords: "automation scheduled schedule schedules clock cron runs on its own backlog auto peer" }, // glossary-ignore: the old name, kept as a search word
+  { id: "automation", group: "sessions", label: "Backlog", keywords: "automation waiting work queued scheduled schedule schedules clock cron runs on its own backlog auto peer" }, // glossary-ignore: the old name, kept as a search word
   { id: "weekburn", group: "limits", label: "Usage pace", keywords: "week-end burn usage pace this week's burn spend leftover unused budget subscription repos improve" }, // glossary-ignore: the old name, kept as a search word
   { id: "budget-weekly", group: "limits", label: "weekly ceiling", keywords: "week cap percent reserve" },
   { id: "budget-leftover", group: "limits", label: "leftovers in a new week", keywords: "leftover reset week spare budget before reset waiver" },
@@ -157,15 +157,18 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "repo-colours", group: "appearance", label: "repo colours", keywords: "color hue ring pin per repo tab stripe colour blind cvd" },
   { id: "date-format", group: "appearance", label: "date format", keywords: "dates day month year yyyy mm dd iso calendar locale pattern" },
   { id: "tabs", group: "appearance", label: "session tabs", keywords: "strip open sessions switch between bar top" },
-  { id: "logo-count", group: "appearance", label: "number on the logo", keywords: "open tabs count badge home main screen hide" },
+  { id: "logo-count", group: "appearance", label: "number on the logo", keywords: "open tabs count badge home main screen start page top left hide" },
   { id: "button-counts", group: "appearance", label: "numbers on buttons", keywords: "bell unread count badge dot menu notifications hide header" },
   { id: "tabs-count", group: "appearance", label: "tabs that fit", keywords: "how many width narrower wider strip" },
   { id: "tabs-limit", group: "appearance", label: "most tabs shown", keywords: "limit cap max maximum how many strip hide" },
   { id: "tabs-order", group: "appearance", label: "tab order", keywords: "sort opened frequent recent where was i" },
   { id: "tabs-sync", group: "appearance", label: "same tab order on every device", keywords: "sync share phone desktop devices order opened recent across" },
-  { id: "tab-facts", group: "appearance", label: "more on each open-tabs row", keywords: "fields columns data points created opened when idle how long model context age details list ctrl+e" },
+  { id: "tab-facts", group: "appearance", label: "on each session in Sessions", keywords: "more on each open-tabs row fields columns data points first latest prompt started flag cost context curves graph created opened when idle how long model context age details list ctrl+e" },
+  { id: "tab-tiles", group: "appearance", label: "simulators in Sessions", keywords: "garmin xcode iphone apple watch android emulator simulator tile picture plugin start page every repo" },
+  { id: "agent-facts", group: "appearance", label: "on each session in Agents", keywords: "more on each card fields first latest prompt started flag cost context curves graph model idle opened details" },
+  { id: "agent-tiles", group: "appearance", label: "simulators in Agents", keywords: "garmin xcode iphone apple watch android emulator simulator tile picture plugin start page every repo" },
   { id: "repo-order", group: "appearance", label: "repo order", keywords: "launcher sort alphabetical sessions open busiest list repos rank" },
-  { id: "home-facts", group: "appearance", label: "more on each session card", keywords: "home main screen fields data points created opened when idle how long age details row" },
+  { id: "home-facts", group: "appearance", label: "on each session in Cockpit", keywords: "more on each session card first latest prompt started flag cost context curves graph hide home main screen fields data points created opened when idle how long age details row" },
   { id: "unfold-to-end", group: "appearance", label: "unfolding a repo shows its last row", keywords: "launcher expand collapse fold scroll bottom end list sessions chevron" },
   { id: "net-pulse", group: "appearance", label: "connection strip", keywords: "ping latency graph round trip bar link live network" },
   { id: "local-rt", group: "appearance", label: "desktop strip", keywords: "local runner ollama lm studio model loaded memory pressure cpu gpu utilization machine mac bar" },
@@ -177,6 +180,8 @@ export const SETTING_ROWS: SettingRowMeta[] = [
 
   // ── Writing & reading ──────────────────────────────────────────────────
   { id: "enter-sends", group: "appearance", label: "what Return does", keywords: "enter key send newline keyboard compose submit" },
+  { id: "start-route", group: "appearance", label: "fill in repo and time for me", keywords: "start page box suggest choose repo session when model automatic words" },
+  { id: "route-words", group: "appearance", label: "words that fill in the start page", keywords: "start page repo nickname keyword regex regular expression list tonight tomorrow backlog suggest ai" },
   { id: "dictate-lang", group: "appearance", label: "dictation is read as", keywords: "voice speech microphone mic whisper language german english translate transcribe auto detect" },
   { id: "dictate-langs", group: "appearance", label: "languages on the microphone", keywords: "voice speech dictation picker list offer languages mic which" },
   { id: "dictate-local", group: "appearance", label: "local dictation", keywords: "voice speech whisper microphone mic model choose change automatic turbo small large size transcribe install setup local desktop download brew" },
@@ -189,15 +194,15 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "reader-tools", group: "appearance", label: "tool calls in the reader", keywords: "transcript fold list full download details offline" },
   { id: "hints-mode", group: "appearance", label: "button hints", keywords: "explain long press help tooltip first time" },
   { id: "hints-explain", group: "appearance", label: "explain mode", keywords: "help what does this button do tap" },
-  { id: "hints-chip", group: "appearance", label: "? button in the headers", keywords: "help question mark explain chip hide remove space header launcher" },
+  { id: "hints-chip", group: "appearance", label: "? button on a wide window", keywords: "help question mark explain chip hide remove space header launcher" },
   { id: "hints-reset", group: "appearance", label: "explain them again", keywords: "reset dismissed hints help" },
 
   // ── Offline & data ─────────────────────────────────────────────────────
   { id: "install", group: "offline", label: "install this app", keywords: "pwa home screen add standalone chrome ios safari" },
-  { id: "auto-send", group: "offline", label: "auto-send the queue", keywords: "offline queued messages reconnect deliver hold send now" },
-  { id: "serial-sessions", group: "offline", label: "one session at a time per repo", keywords: "queue parallel serialize worktree agents limit" },
+  { id: "auto-send", group: "offline", label: "send by itself when back online", keywords: "auto-send the queue offline queued messages reconnect deliver hold send now" },
+  { id: "serial-sessions", group: "offline", label: "messages from this phone wait their turn", keywords: "one session at a time per repo queue parallel serialize worktree agents limit" }, // glossary-ignore: the old name, kept as search words
   { id: "confirm-queue", group: "offline", label: "ask on reconnect", keywords: "queue review before sending offline drafts stale" },
-  { id: "queue-manage", group: "offline", label: "Waiting work", keywords: "manage the queue queued queued messages waiting outbox" }, // glossary-ignore: the old name, kept as a search word
+  { id: "queue-manage", group: "offline", label: "Backlog", keywords: "not sent yet waiting work manage the queue queued queued messages waiting outbox" }, // glossary-ignore: the old name, kept as a search word
   { id: "bg-fresh", group: "offline", label: "in the background", keywords: "battery drain power hidden background stream offline dead zone fresh latest screen catch up" },
   { id: "data-saver", group: "offline", label: "data saver", keywords: "roaming hotel bandwidth smaller images polling mobile" },
   { id: "downloads", group: "offline", label: "downloads", keywords: "pull files artifacts background fetch resume auto copy once duplicate space keep" },
@@ -218,7 +223,7 @@ export const SETTING_ROWS: SettingRowMeta[] = [
   { id: "lan-logout", group: "connection", label: "log out this device", keywords: "auth token sign out lan" },
   { id: "app-lock", group: "connection", label: "lock this app", keywords: "fingerprint biometric face unlock pin screen lock secure phone app lock" },
   { id: "token-seal", group: "connection", label: "lock the desktop sign-ins", keywords: "token device key seal encrypt fingerprint biometric protect credential password desktop sign-in alerts background link" },
-  { id: "sync-push", group: "connection", label: "push this device's settings", keywords: "sync host copy conflict templates presets pad toolbar wins" },
+  { id: "sync-push", group: "connection", label: "push this device's settings", keywords: "sync host copy conflict templates presets toolbar wins" },
 
   // ── Tools & diagnostics ────────────────────────────────────────────────
   { id: "token-stats", group: "limits", label: "Token usage", keywords: "usage cost spend money per day model repo cache history tokens" },
@@ -308,6 +313,9 @@ export const ROW_SETS: Readonly<Record<string, { name: string; rows: readonly st
     name: "the lines at the top",
     rows: ["net-pulse", "local-rt", "disk-mark", "agent-warn", "agent-alarm", "tabs", "logo-count", "button-counts", "tabs-count", "tabs-limit", "tabs-order", "tabs-sync", "tab-facts"],
   },
+  // The key on the start page's Sessions view and on its Agents view (`core/sessions/ViewGear.tsx`).
+  "sessions-view": { name: "the choices for Sessions", rows: ["tab-facts", "tab-tiles"] },
+  "agents-view": { name: "the choices for Agents", rows: ["agent-facts", "agent-tiles"] },
 };
 
 /** The rows a `set:` pin shows, or null for any other pin. */

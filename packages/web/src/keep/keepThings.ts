@@ -1,14 +1,15 @@
 /**
  * "Keep my things first": before this app's storage is cleared, what is only on this phone goes to the desktop. Unsent words become rescued rows in the
- * backlog of their repo (`rescueFile.ts`), or notes on the synced pad where they name no repo; choices of this phone go into one synced document that its next
+ * backlog of their repo (`rescueFile.ts`), or of the workspace where they name no repo; choices of this phone go into one synced document that its next
  * pairing takes back (`keptDoc.ts`). Never a sign-in and never a key (`clearing.ts`). It says "kept" only of what the desktop has answered for, and names the rest.
  */
 import { RESCUE_WHY, parkedKeyFor, type Rescued } from "@waterplane/shared";
 import { core } from "../core/api.ts";
 import { draftMoved } from "../core/compose/draftStore.ts";
 import { outboxRef } from "../core/queue/store.ts";
+import { endStartBrowse, held, resetChoices, setStartWords, startBrowse, startWords } from "../core/start/startStore.ts";
 import { activeHostId, browserKV, readHosts } from "../hosts.ts";
-import { clearSheetDraft, rescueAuto, saveDraft } from "../outbox.ts";
+import { clearSheetDraft, isSheetCopy, rescueAuto, saveDraft } from "../outbox.ts";
 import { rescueQueue } from "../rescueFile.ts";
 import { LS, lsDel, lsGet, lsJson, lsSet, lsSetChecked } from "../storage.ts";
 import { syncStateOf } from "../syncState.ts";
@@ -27,8 +28,12 @@ function drafts(): { text: string; cwd?: string; clear: () => void }[] {
   const single = (key: string) => { const t = lsGet(key)?.trim(); return t ? [{ text: t, clear: () => lsDel(key) }] : []; };
   return [
     ...texts(LS.composeDrafts).map(([id, text]) => ({ text, cwd: core().world.sessions.find((s) => s.id === id)?.cwd, clear: () => { saveDraft(id, ""); draftMoved.set({ id, text }); } })),
-    ...texts(LS.composeSheets).map(([key, text]) => ({ text, clear: () => clearSheetDraft(key) })),
+    // A sheet's copy of a box's words: the box itself is below.
+    ...texts(LS.composeSheets).filter(([key]) => !isSheetCopy(key)).map(([key, text]) => ({ text, clear: () => clearSheetDraft(key) })),
     ...single(LS.compose), ...single(LS.backlogDraft), ...single(LS.fanoutText),
+    // The box and what "earlier" wrote over are cleared apart: one of them kept here must not go with the other.
+    ...(startBrowse.get().stash.trim() ? [{ text: startBrowse.get().stash.trim(), clear: endStartBrowse }] : []),
+    ...(startWords.get().trim() ? [{ text: startWords.get().trim(), clear: () => { setStartWords(""); resetChoices(); } }] : []),
   ];
 }
 
@@ -60,7 +65,7 @@ export async function keepThings(clips: () => Promise<number>, now = Date.now())
   let words = 0;
   for (const d of drafts()) {
     const r = rescueAuto({ text: d.text, cwd: d.cwd, why: RESCUE_WHY.cleared });
-    if (r.where === "pad" && r.refusal) { still.push(`A draft stays here: ${r.refusal}`); continue; }
+    if (r.where === "kept") { still.push(`A draft stays here: ${r.refusal}`); continue; }
     d.clear(); words++;
   }
   // First what can still go out by itself; then the rest is moved, marked, and waits there for a tap.
@@ -81,10 +86,13 @@ export async function keepThings(clips: () => Promise<number>, now = Date.now())
   for (const end = Date.now() + keepWait.ms; !done() && Date.now() < end;) await wait(250);
 
   const left = outboxRef.current.length;
-  if (left) still.push(`${count(left, "message")} could not be handed over yet and ${left === 1 ? "is" : "are"} only here. Open the queue and send, move or delete ${left === 1 ? "it" : "them"} first.`);
+  if (left) still.push(`${count(left, "message")} could not be handed over yet and ${left === 1 ? "is" : "are"} only here. Open the Backlog, Not sent yet, and send, move or delete ${left === 1 ? "it" : "them"} first.`);
   if (spoken) still.push(`${count(spoken, "recording")} of your voice ${spoken === 1 ? "is" : "are"} not turned into text yet and only here.`);
+  await held.load();
+  const files = held.files.get().length;
+  if (files) still.push(`${count(files, "picture or file")} in the start page's box ${files === 1 ? "is" : "are"} only here. Start it, or take ${files === 1 ? "it" : "them"} out there.`);
   if (wrote && !settingsThere()) still.push("The desktop has not confirmed this phone's settings. Tap again.");
-  if (!padThere()) still.push("The desktop has not confirmed the pad. Tap again.");
+  if (!padThere()) still.push("The desktop has not confirmed the old pad notes. Tap again.");
   still.push(...elsewhere());
   return { words, choices: settingsThere() ? mine!.n : 0, still };
 }

@@ -1,7 +1,7 @@
 /** A slice of assess.ts — moved whole from assess.ts, see docs/notes/assess-architecture.md (host). */
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { AssessInput, AssessNote, AssessProgress, AssessProposal, AssessScope, Intent } from "@waterplane/shared";
+import type { AssessInput, AssessProgress, AssessProposal, AssessScope, Intent } from "@waterplane/shared";
 import { ASSESS_IN_FILE, ASSESS_OUT_FILE, ASSESS_PLAN_FILE, assessCounts, cleanAssessment } from "@waterplane/shared";
 import { detectHeadlessSignedOut, SIGNED_OUT_NOTE } from "../headlessauth.js";
 import { detectHeadlessLimit, limitNote } from "../limit.js";
@@ -43,7 +43,6 @@ export interface AssessRunOutcome {
 export async function runAssessment(
   cwd: string,
   intents: readonly Intent[],
-  notes: readonly AssessNote[],
   now: number = Date.now(),
   /** The cut this run was asked about; absent is the whole repo. Comes off the
    *  intent's own payload, so a run reconciled after a restart is scoped to
@@ -55,7 +54,7 @@ export async function runAssessment(
   /** What `ids` ARE when they are one slot — off the payload, like `ids`. */
   scope?: AssessScope,
 ): Promise<AssessRunOutcome> {
-  const input = buildAssessInput(cwd, intents, notes, now, ids, scope);
+  const input = buildAssessInput(cwd, intents, now, ids, scope);
   const inPath = join(cwd, ASSESS_IN_FILE);
   const outPath = join(cwd, ASSESS_OUT_FILE);
   const planPath = join(cwd, ASSESS_PLAN_FILE);

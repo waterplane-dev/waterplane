@@ -1,5 +1,5 @@
 /** Wording of an instant, a span and a share: the limit windows' reset and time-axis labels, the tiles' dates and spans. */
-import { addLocalDays, datePattern, dayText, dayTimeText, fmtShare, localDaysBetween, type TokenStatsDoc } from "@waterplane/shared";
+import { addLocalDays, clockText, datePattern, chartDayText, dayTimeText, fmtShare, localDaysBetween, type TokenStatsDoc } from "@waterplane/shared";
 
 /**
  * A reset instant as few words as it can be said in. Same day ⇒ the time
@@ -21,18 +21,18 @@ export function tickWhen(ts: number): string {
   if (d.getHours() === 0 && d.getMinutes() === 0) {
     return d.toLocaleDateString(undefined, { weekday: "short" });
   }
-  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return clockText(ts);
 }
 
 export function resetWhen(ts: number, now: number = Date.now()): string {
   const d = new Date(ts);
-  const hm = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const hm = clockText(ts);
   const today = new Date(now);
   const sameDay = d.toDateString() === today.toDateString();
   if (sameDay) return hm;
   const tomorrow = new Date(addLocalDays(now, 1));
   if (d.toDateString() === tomorrow.toDateString()) return `tomorrow ${hm}`;
-  return `${dayText(ts, datePattern(), now)} ${hm}`;
+  return `${chartDayText(ts, datePattern(), now)} ${hm}`;
 }
 
 /** A model id with the prefix every one of them carries taken off — the same

@@ -52,7 +52,7 @@
  *   node tools/repohealth.mjs plot [--fixture]
  *   node tools/repohealth.mjs judge <event-id> [--yes]
  */
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -69,8 +69,9 @@ import {
   perDay,
   preregVersions,
   readRank,
+  packSeries,
+  rewriteRows,
   staleRows,
-  stringifyRow,
   writeFixture,
 } from "./repohealth/series.mjs";
 
@@ -336,21 +337,8 @@ const CHUNK = 25;
  * throwing away the intermediate commits here would mean they could never be
  * recovered without recomputing the series under today's constants.
  */
-/** Rewrite the file's LAST line for `row.sha` in place (atomically); the rest, stale rows included, stays byte for byte. */
-function replaceRow(path, row) {
-  const lines = readFileSync(path, "utf8").split("\n");
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].trim()) continue;
-    let sha;
-    try { sha = JSON.parse(lines[i]).sha; } catch { continue; }
-    if (sha !== row.sha) continue;
-    lines[i] = stringifyRow(row);
-    const tmp = `${path}.tmp-${process.pid}`;
-    writeFileSync(tmp, lines.join("\n"), "utf8");
-    renameSync(tmp, path);
-    return;
-  }
-}
+/** Rewrite the file's LAST line for `row.sha`; the rest, stale rows included, stays byte for byte. */
+const replaceRow = (path, row) => rewriteRows(path, new Map([[row.sha, () => row]]));
 
 function update({ fixture, recut = false }) {
   const started = Date.now();
@@ -494,6 +482,8 @@ function update({ fixture, recut = false }) {
       rows[rows.indexOf(headKnown)] = redone;
     }
   }
+  const packed = packSeries(SERIES);
+  if (packed) process.stderr.write(`repohealth: packed the series' path lists, ${Math.round(packed.before / 1e6)} to ${Math.round(packed.after / 1e6)} MB; every row reads the same\n`);
   const all = rows.concat(fresh);
   const last = all[all.length - 1];
   const secs = ((Date.now() - started) / 1000).toFixed(1);

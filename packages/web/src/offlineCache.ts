@@ -1,6 +1,6 @@
 /**
  * Offline READ cache — lets the phone keep showing transcript / slash /
- * prompt-history / backlog / gallery content while the tunnel to the host is
+ * backlog / gallery content while the tunnel to the host is
  * down.
  * Nothing here is a source of truth: every value is last-known-good, always
  * overwritten by the next live fetch, and safe to lose (worst case is falling
@@ -9,10 +9,9 @@
  * Storage tiers, split by size and by who writes them:
  *  - Transcripts are MBs for a long session → IndexedDB (idb.ts), which has
  *    no meaningful size cap.
- *  - Slash commands and prompt history are small → localStorage, BUT that
- *    quota (~5MB) is shared with the send outbox (outbox.ts), the one store
- *    that must never be evicted by our own growth. History therefore strips
- *    the bulky `output` field before it's ever written here.
+ *  - Slash commands are small → localStorage, BUT that quota (~5MB) is shared
+ *    with the send outbox (outbox.ts), the one store that must never be evicted
+ *    by our own growth.
  *  - Tool inputs/results are NOT in the transcript at all (the document is
  *    `lite` — see the host's transcript.ts); the sets a reader actually opened
  *    are cached separately, also in IndexedDB.
@@ -23,12 +22,12 @@
  *    URLs (public/sw.js), and a downloaded original is in the `pulls` store.
  */
 import { galleryCacheKey, pickCoveringListing, pricedAsNow, type GalleryCoverage, type GalleryRow } from "@waterplane/shared";
-import type { ContextSeriesDoc, HistoryEntry, TokenStatsDoc, TranscriptDoc, TranscriptToolDetail } from "@waterplane/shared";
+import type { ContextSeriesDoc, TokenStatsDoc, TranscriptDoc, TranscriptToolDetail } from "@waterplane/shared";
 import { api, type SlashCommand } from "./api";
 import { dataSaver } from "./media";
 import { idbClear, idbDel, idbGet, idbGetAll, idbSet } from "./idb";
 import { wantedDetail } from "./transcriptUtil";
-import { LS, lsJson, lsSetJson } from "./storage";
+import { LS, lsDel, lsJson, lsSetJson } from "./storage";
 import { activeHost } from "./hosts";
 import { entryUsable, makeEntry, sweepVictims, type ResCacheEntry } from "./resourceCache";
 
@@ -513,42 +512,8 @@ export function putSlashCache(cwd: string, commands: SlashCommand[]): void {
   saveSlashCache(cache);
 }
 
-// ── Prompt history (localStorage) ─────────────────────────────────────────
-
-const HISTORY_KEY = LS.snapHistory;
-const MAX_HISTORY_SESSIONS = 20;
-const MAX_HISTORY_ENTRIES = 50;
-
-/** Same shape as HistoryEntry, minus the captured-output field — see the file
- *  header for why. `output` absent reads identically to `output: undefined`,
- *  so this is drop-in compatible with anything typed `HistoryEntry[]`. */
-type StrippedEntry = Omit<HistoryEntry, "output">;
-type HistorySnap = Record<string, StrippedEntry[]>;
-
-function loadHistoryCache(): HistorySnap {
-  return lsJson(HISTORY_KEY, {});
-}
-function saveHistoryCache(snap: HistorySnap): void {
-  lsSetJson(HISTORY_KEY, snap);
-}
-
-/** Seed a `Map<sessionId, HistoryEntry[]>` for a useState initializer — sync
- *  (localStorage), so it can render before the WS handshake completes. */
-export function loadHistorySnap(): Map<string, HistoryEntry[]> {
-  return new Map(Object.entries(loadHistoryCache()));
-}
-
-/** Cache one session's recorded prompts, output stripped and capped to the
- *  newest `MAX_HISTORY_ENTRIES`. Call this whenever a live `session.history`
- *  reply arrives so the HistorySheet still has something to show offline. */
-export function saveHistoryEntries(sessionId: string, entries: HistoryEntry[]): void {
-  const snap = loadHistoryCache();
-  delete snap[sessionId]; // reinsert at the end — see the slash cache's eviction comment
-  snap[sessionId] = entries.slice(-MAX_HISTORY_ENTRIES).map(({ output: _output, ...rest }) => rest);
-  const keys = Object.keys(snap);
-  if (keys.length > MAX_HISTORY_SESSIONS) for (const k of keys.slice(0, keys.length - MAX_HISTORY_SESSIONS)) delete snap[k];
-  saveHistoryCache(snap);
-}
+// The removed History sheet's copy of the person's prompts: nothing reads it, so it goes.
+lsDel(LS.snapHistory);
 
 // ── The default read cache (IndexedDB) ────────────────────────────────────
 //

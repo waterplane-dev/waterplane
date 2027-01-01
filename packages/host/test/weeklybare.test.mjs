@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-const { nextLimitAttempt, LADDER_MS } = await import("../dist/limitretry.js");
+const { nextLimitAttempt } = await import("../dist/limitretry.js");
 const { pending } = await import("../dist/sessions/timers.js");
 const { WallSlice } = await import("../dist/sessions/wall.js");
 const { LIMIT_RESET_BUFFER_MS } = await import("../dist/sessions/knobs.js");
@@ -29,22 +29,20 @@ const NOW = 1_700_000_000_000;
 
 const input = (over = {}) => ({
   attempts: 1, resetAt: null, blockedSince: NOW - 5 * MIN, now: NOW,
-  buffer: 2 * MIN, maxAttempts: 64, giveUpMs: 8 * DAY, daily: true, ...over,
+  buffer: 2 * MIN, maxAttempts: 64, giveUpMs: 8 * DAY, known: "daily", ...over,
 });
 
 test("daily: the next occurrence is waited for — no ladder underneath it", () => {
-  // 20 h out is far past the 6 h horizon: without `daily` the ladder would run
+  // 20 h out is far past the 6 h horizon: without `known` the ladder would run
   // under the wait (a check-in a minute later); with it, the attempt sits it out.
   const r = nextLimitAttempt(input({ attempts: 1, resetAt: NOW + 20 * HOUR }));
   assert.deepEqual(r, { kind: "at", at: NOW + 20 * HOUR + 2 * MIN, why: "reset" });
-  assert.equal(nextLimitAttempt(input({ attempts: 1, resetAt: NOW + 20 * HOUR, daily: false })).why, "backoff");
+  assert.equal(nextLimitAttempt(input({ attempts: 1, resetAt: NOW + 20 * HOUR, known: undefined })).why, "backoff");
 });
 
-test("daily: attempt 0 keeps its one probe when the reset is beyond the horizon", () => {
+test("daily: no attempt before the earliest it can lift, not even the first (R-sessions-078)", () => {
   assert.deepEqual(nextLimitAttempt(input({ attempts: 0, resetAt: NOW + 20 * HOUR })),
-    { kind: "at", at: NOW + LADDER_MS[0], why: "probe" });
-  // …and no probe when the reset is near: the reset IS the answer.
-  assert.equal(nextLimitAttempt(input({ attempts: 0, resetAt: NOW + HOUR })).why, "reset");
+    { kind: "at", at: NOW + 20 * HOUR + 2 * MIN, why: "reset" });
 });
 
 test("daily: a reset already past rolls forward a whole day, never fires at once", () => {
@@ -118,6 +116,24 @@ test("a log-dated instant wins over a later bare time for the rest of the block"
       b.wall.markLimitBlocked(b.s, dated, true, undefined, true);
       assert.equal(b.s.info.limit.resetAt, dated);
       assert.equal(b.s.limitResetKind, "dated");
+    } finally { b.done(); }
+  } finally { done(); }
+});
+
+test("a log date arriving after the screen's guess moves the timer already armed (R-sessions-078)", () => {
+  const { wall, s, done } = rig();
+  try {
+    const dated = Date.now() + 2 * DAY;
+    wall.markLimitBlocked(s, Date.now() + 3 * HOUR, true, undefined, false);
+    wall.markLimitBlocked(s, dated, true, undefined, true);
+    assert.equal(s.info.limit.nextAttemptAt, dated + LIMIT_RESET_BUFFER_MS);
+    // A wall nobody could date at all was on the ladder's first rung.
+    const b = rig();
+    try {
+      b.wall.markLimitBlocked(b.s, null, false, undefined, false);
+      assert.ok(b.s.info.limit.nextAttemptAt - Date.now() < MIN);
+      b.wall.markLimitBlocked(b.s, dated, true, undefined, true);
+      assert.equal(b.s.info.limit.nextAttemptAt, dated + LIMIT_RESET_BUFFER_MS);
     } finally { b.done(); }
   } finally { done(); }
 });

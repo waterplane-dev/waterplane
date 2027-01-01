@@ -80,7 +80,7 @@ test("a split needs exactly two different, non-empty texts that are not the orig
   }
 });
 
-test("a split is refused on an unknown id, a context row, a pad note, or a row another outcome retires", () => {
+test("a split is refused on an unknown id, a context row, an old pad note, or a row another outcome retires", () => {
   const cases = [
     { splits: [{ sid: "s", id: "ghost", texts: ["x", "y"] }] },
     { splits: [{ sid: "s", id: "ctx", texts: ["x", "y"] }] },

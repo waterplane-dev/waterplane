@@ -5,7 +5,7 @@
 import { buildRunTitle, repoBranchLabel, type ArtifactPolicy, type BuildRecord, type BuildCandidate, type BuildConfig, type BuildRun, type RepoTarget, type ScheduleEntry } from "@waterplane/shared";
 import { buildScheduleEntry, buildScheduleToast, type BuildScheduleCue } from "../../buildSchedule";
 import type { SendWhen } from "../../sendIntent";
-import { core, mapWith, type CoreApi } from "../../sdk";
+import { core, mapWith, setBuildSource, type CoreApi } from "../../sdk";
 import { buildLane, buildQueueTitle, buildQueuedToast, buildRunToast } from "./logic";
 import { artifactPolicies, buildCands, buildLocalIds, buildNameOf, buildVersions, buildOpts, buildRepo, buildRunFocus, buildScheduleEdit, builds, type ParamOptions } from "./store";
 import { randId } from "../../randId";
@@ -64,6 +64,18 @@ export function openBuildFor(repo: RepoTarget, opts?: { schedule?: ScheduleEntry
   c.nav.open("build");
 }
 
+/** The feature's half of `sdk/builds.ts`, handed over at boot. */
+export function bootBuild(): () => void {
+  setBuildSource({
+    runs: builds.runs,
+    // eslint-disable-next-line local/no-silent-send -- a read behind a screen that shows its own state: nobody tapped it
+    ask: (repoDir) => { core().conn.send({ t: "build.list", repoDir }); },
+    run: (repoDir, id) => runBuild(repoDir, id, undefined, { silent: true }),
+    open: (repo, run) => openBuildFor(repo, run ? { run } : undefined),
+  });
+  return () => setBuildSource(null);
+}
+
 /** Re-sync an open build sheet after a reconnect (mobile wake): the host
  *  replays each run's retained tail (full:true) so gap chunks aren't lost. */
 export function resyncBuild(): void {
@@ -87,7 +99,7 @@ export function saveBuilds(repoDir: string, list: BuildConfig[], local?: string[
  * itself over the same output dir. The lane is per repo, so two builds of one
  * repo queue behind each other instead of interleaving.
  */
-export function runBuild(repoDir: string, id: string, params?: Record<string, string>): string {
+export function runBuild(repoDir: string, id: string, params?: Record<string, string>, opts: { silent?: boolean } = {}): string {
   const c = core();
   // Minted HERE so the sheet can name this fire before it exists: `track`
   // has the queue core keep its receipt (with the `runId` it started) and its
@@ -99,7 +111,7 @@ export function runBuild(repoDir: string, id: string, params?: Record<string, st
   const name = buildRunTitle(buildNameOf(repoDir, id), params);
   const offline = c.queue.queueOp({ t: "build.run", repoDir, buildId: id, params },
     buildLane(repoDir), buildQueueTitle(name), { cwd: repoDir, ackId, track: true });
-  c.say.toast(buildQueuedToast(offline, name));
+  if (!opts.silent || offline) c.say.toast(buildQueuedToast(offline, name));
   return ackId;
 }
 

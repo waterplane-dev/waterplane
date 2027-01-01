@@ -26,14 +26,14 @@
  *    with the IndexedDB copy seeded FIRST, because this is read at exactly the
  *    moment the link is the thing misbehaving, and a spinner is a worse answer
  *    than a curve labelled "from 20 min ago".
- *  - **Nothing is gated behind the crosshair.** Every headline is a sentence
- *    above its chart, and the drag readout is a text line under it.
+ *  - **Nothing is gated behind a tap.** Every headline is a sentence above its
+ *    chart, and what a tap reads is text under it. The charts are
+ *    `sessionCharts/`, shared with VS Code.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
 import { BarChart3, Bot, Check, ChevronRight, Coins, ListChecks, Loader, RefreshCw, RotateCcw, Scissors, SearchCheck, SlidersHorizontal, TriangleAlert, Wallet } from "lucide-react";
-import type { AgentRun, ContextSample, ContextSeriesDoc } from "@waterplane/shared";
+import type { ContextSeriesDoc } from "@waterplane/shared";
 import {
-  coldStartText, sessionCostOfSeries, tokenTotal as tokenTot,
+  coldStartText, sessionCostOfSeries,
 } from "@waterplane/shared";
 import { SheetHead } from "../../Sheet";
 import { Empty } from "../../Empty";
@@ -43,33 +43,21 @@ import { NextTurnCost } from "../../NextTurnCost";
 import { api } from "../../api";
 import { useRemoteResource } from "../../useRemoteResource";
 import { getContextSeriesAt, putContextSeries } from "../../offlineCache";
-import { AgentLanesChart, ContextChart, ContextLegend, ModelLegend, SpendChart, SpendLegend, StackLegend } from "../../ContextGraph";
-import { CacheVerdict, KindBar, ScrubHint, Button, Hint, Tag } from "../../kit";
-import {
-  agentReadout, agentSummary, agentUndatedText, autoCompactSetText, axisNote, fmtAxisTime, fmtGap, fmtReading, kindSeries,
-  makePlot, modelSlots, seriesSummary, spendFacts,
-  spendNote, spendSplit, spendSummary, splitNote, splitSummary,
-} from "../../contextPlot";
-import { GAP_BREAK_MS } from "../../contextPlot";
+import { Button, Hint, Tag } from "../../kit";
+import { autoCompactSetText, axisNote } from "../../contextPlot";
+import { SessionCharts } from "../../SessionCharts";
 import { compactOverdue, compactOverdueWords, compactSaid } from "./logic";
 import type { CmdState } from "../../sdk";
-import { AgentTopList, AgentWarnLine } from "../../AgentTopList";
-import { DollarsWhy } from "../../TurnCostCard";
+import { AgentWarnLine } from "../../AgentTopList";
 import { SkillSection } from "../../SkillLanes";
 import { CarriedSection } from "../../CarriedSection";
 
-/** Chart height. Sized to include the x-axis band — a fixed height that only
- *  fits the plot is what gives a chart card its own tiny nested scrollbar. */
-const CHART_H = 220;
-/** The spend chart under it. Shorter on purpose: it carries one monotone curve
- *  and one reference line, and giving it equal height would say the two charts
- *  are equally hard to read rather than that one is the answer to the other. */
-const SPEND_H = 110;
-
-export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan, replanCant, replanNote, agentWarn, budget, onFresh, onCompact, compactState, replanSent, compactCant, onCompactSettings, onExplainCost, unmeasured, backendLabel, onOpenSetup, setupCant, onOpenSkills, skillsCant, onOpenAllSessions, onClose }: {
+export function ContextSheet({ sessionId, title, openLine, online, liveAgentNote, onReplan, replanCant, replanNote, agentWarn, budget, onFresh, onCompact, compactState, replanSent, compactCant, onCompactSettings, onExplainCost, unmeasured, backendLabel, onOpenSetup, setupCant, onOpenSkills, skillsCant, onOpenAllSessions, onClose }: {
   sessionId: string;
   /** The session's own name, so the sheet says WHICH conversation this is. */
   title: string;
+  /** How long it has been open and its share of the week (`logic.ts` `openLine`). */
+  openLine?: string | null;
   /**
    * The backend's own label, or absent for claude.
    *
@@ -218,59 +206,10 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
   );
 
   const doc = res.data;
-  const [hover, setHover] = useState<ContextSample | null>(null);
-  /** The agent tapped on the lane strip — its line under the strip. */
-  const [pickedAgent, setPickedAgent] = useState<AgentRun | null>(null);
-
-  // The SVG is drawn at a MEASURED width rather than stretched to fit: a
-  // viewBox scaled to a box distorts the stroke and the tick text along with
-  // the curve, and a phone rotating is the common case here.
-  //
-  // Measured through a CALLBACK REF, never `useRef` + a mount effect. The box
-  // being measured lives inside `samples.length > 0`, and the series is read
-  // asynchronously (the IndexedDB seed included), so on the sheet's FIRST
-  // commit — which is every single open — there is no node to observe. An
-  // effect with `[]` deps then never looks again: `width` stayed 0 for the life
-  // of the sheet and BOTH charts rendered nothing, leaving a summary, a legend,
-  // a readout line and a caption arranged around a blank strip. A callback ref
-  // fires when the node ARRIVES, which is the event this needs.
-  const roRef = useRef<ResizeObserver | null>(null);
-  const [width, setWidth] = useState(0);
-  const boxRef = useCallback((el: HTMLDivElement | null) => {
-    roRef.current?.disconnect();
-    roRef.current = null;
-    // Detached: the values view replaced the chart. The last width is KEPT —
-    // toggling back re-measures anyway, and zeroing it would blank the chart
-    // for one frame on the way back.
-    if (!el) return;
-    // `clientWidth` is the PADDING box, not the content box — `.ctx-box`
-    // carries its own left/right padding for the gutter every other row in
-    // this list has. Drawing the SVG at the padded width pushed it that much
-    // too wide for the space actually left after the padding, so a
-    // right-anchored label (the axis's last tick, a ref line's "with
-    // subagents") rendered past the visible edge instead of inside the
-    // gutter that was supposed to hold it clear of it.
-    const contentWidth = (el: HTMLDivElement) => {
-      const cs = getComputedStyle(el);
-      return el.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
-    };
-    setWidth(contentWidth(el));
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setWidth(contentWidth(el)));
-    ro.observe(el);
-    roRef.current = ro;
-  }, []);
-  useEffect(() => () => roRef.current?.disconnect(), []);
-
-  const onHover = useCallback((s: ContextSample | null) => setHover(s), []);
-
   const samples = doc?.samples ?? [];
   const events = doc?.events ?? [];
-  const firstSample = samples[0];
   const lastSample = samples[samples.length - 1];
-  const span = firstSample && lastSample ? lastSample.t - firstSample.t : 0;
   const windowTok = doc?.windowTok ?? null;
-  const summary = seriesSummary(samples, events, windowTok, doc?.agents);
   const compacting = compactSaid(compactState ?? null, events);
   const overdue = doc ? compactOverdue(doc) : null;
   const overdueWords = overdue && compactOverdueWords(overdue, !!onCompact);
@@ -290,57 +229,11 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
   const cost = sessionCostOfSeries(samples, doc?.truncated ?? false, doc?.turns ?? null,
     doc ? { usageTok: doc.usageTok, agentTok: doc.agentTok } : null,
     lastSample ? { lastTurnAt: lastSample.t, now: Date.now() } : null);
-  // Long dead stretches are compressed, and the note says how much. Derived
-  // the same way the chart derives them so the two cannot disagree.
-  // What it has SPENT, which the curve above cannot say: that one is a level
-  // and falls at every compaction. Null — and the chart absent, never a flat
-  // line at zero — on a host or a backend that records no running total.
-  // The money rides with it: the host priced every record on its own model and
-  // day (`pricing.ts`), and this screen adds the conversation's cost to its
-  // agents' the same way it adds their tokens. Never re-derived here from a
-  // total and one rate — that is the arithmetic the launcher row and the
-  // all-sessions screen would then each do differently.
-  const spend = spendFacts(samples, doc?.usageTok, doc?.agentTok, doc?.cost
-    ? {
-      total: doc.cost.total + (doc.agentCost?.total ?? 0),
-      agents: doc.agentCost?.total ?? null,
-      unpricedTok: doc.unpricedTok ?? null,
-      fastTok: doc.fastTok ?? null,
-      fastUsd: doc.fastUsd ?? null,
-    }
-    : null);
-  // What those tokens WERE. A separate fact from the curve and from the total,
-  // and the one this screen was missing: "16M spent" with no split beside it
-  // is the number `shared/tokens.ts` opens by calling the app's most
-  // misleading. Null on a host that sends no split, and then this section is
-  // absent — never a bar of zeros. Held independently of `spend` on purpose:
-  // the two arrive from different fields, and a split with no curve is still
-  // worth drawing.
-  const split = spendSplit(doc?.split, doc?.agentSplit);
-
-  // ── stacked by token kind ──────────────────────────────────────────────
-  //
-  // The model→slot map is decided ONCE, off the document, and handed to both
-  // the areas and the subagent bars: they read two different arrays, and a
-  // model that took slot 2 on one and fell into "other" on the one directly
-  // below it would be the same entity in two colours on one screen.
-  const agents = doc?.agents ?? [];
-  const slots = modelSlots(doc?.models, samples.some((sm) => sm.model == null) || agents.some((a) => a.model == null));
-  // The CONTEXT chart stacks the three kinds that ARE context. Output is not in
-  // the window until the turn after, so a stack containing it would not add up
-  // to the line it is drawn inside — a chart disagreeing with itself in the one
-  // way nobody checks.
-  const ctxKinds = kindSeries(samples, "kinds", (id) => id !== "output");
-  // The SPEND chart stacks all four, off the CUMULATIVE tuple: its line is a
-  // running total, and a stack of per-request values under it would end
-  // somewhere far below it.
-  const spendKinds = kindSeries(samples, "cum");
-  // Always stacked by token kind (the picker is gone); flat where no kinds.
-  const ctxBands = ctxKinds;
-  const spendBands = spendKinds;
-  const gaps = samples.slice(0, -1)
-    .map((s, i) => { const nx = samples[i + 1]; return nx ? nx.t - s.t : 0; })
-    .filter((d) => d > GAP_BREAK_MS);
+  // What 100% is, and whose word that is; then the limit line that is set. The measured one's sentence is the chart's own.
+  const windowNote = doc && [
+    axisNote(doc.windowFrom, windowTok, doc.model, backendLabel),
+    doc.autoCompactSet && autoCompactSetText(doc.autoCompactSet),
+  ].filter(Boolean).join(" ");
 
   const doorsRow = (onOpenSetup || onOpenAllSessions) && <div className="sheet-actions ctx-doors">
         {onOpenSetup && (
@@ -412,18 +305,12 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
    *  4. **`.key.on` is never written on this screen** (no CSS rule outside
    *     `.bl-modal-seg`); `.key.active` is the accent fill.
    *
-   * And the ORDER: **the charts sit together, then the panels, then the
-   * captions.** Summary → spend · context · spend · agents (one width, one
-   * x axis, adjacent, so a step in one lines up with a bar in the next) → the
-   * composition strip → the cost panel and its door → expired cache →
-   * compactions → captions. The panels used to be interleaved under the chart
-   * each was "about", which put three blocks of prose between charts that share
-   * an axis and are read together. Each panel leads with a sentence or two;
-   * method prose folds into `details.hint-more`, and an ABSENCE never folds.
+   * And the ORDER: **the charts sit together, then the panels.** Cost → what it
+   * went to → context window → subagents → skills (`sessionCharts/`: one width,
+   * one time axis, one zoom) → what every turn carries → the cost panel and its
+   * door → expired cache → compactions. Each panel leads with a sentence or
+   * two; method prose folds into `details.hint-more`, and an ABSENCE never folds.
    */
-  const spendNotes = spend ? spendNote(spend, doc?.truncated ?? false, !!doc?.agentCum?.length) : null;
-  const splitNotes = split ? splitNote(split, doc?.truncated ?? false) : null;
-  const undated = agentUndatedText(agents, doc?.agentTok);
   return (
     <div className="sheet">
       {/* ONE scroller from the head down: the charts are tall and the phone is short, so the head,
@@ -442,7 +329,7 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
       </SheetHead>
 
       {/* WHICH conversation, and nothing else — the method caption is at the foot. */}
-      <Hint className="ctx-name">{title}</Hint>
+      <Hint className="ctx-name">{title}{openLine && <><br />{openLine}</>}</Hint>
       {doorsRow}
       {!onOpenSetup && setupCant && <Unavailable cants={[{ label: "repo readings", reason: setupCant }]} />}
       {budgetCard}
@@ -458,142 +345,42 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
       {samples.length > 0 && (
         <div className="list">
           {/* ── THE CHARTS, together ─────────────────────────────────────────
-              Same width, same `makePlot` x axis, nothing between them but
-              their own headline and legend. */}
-          <>
-            {/* What it has SPENT leads: the total cost is the question most
-                opens ask. The agents' spend is the grey band on top. */}
-            {spend && <>
-              <div className="ctx-chart-title">{spend.costUsd != null ? "Total cost" : "Tokens spent"}</div>
-              <div className="ctx-summary">{spendSummary(spend, doc?.truncated ?? false)}</div>
-              <div className="ctx-box">
-                {width > 0 && (
-                  <SpendChart samples={samples} events={events} facts={spend}
-                    width={width} height={SPEND_H} bands={spendBands} agents={agents} agentCum={doc?.agentCum} />
-                )}
-              </div>
-              <SpendLegend agents={spend.agents != null && !!doc?.agentCum?.length}
-                dashed={spend.total != null && spend.agents != null} stacked={!!spendBands} />
-              {spendNotes?.lead && <div className="empty ctx-note">{spendNotes.lead}</div>}
-              {spend.costUsd != null && <DollarsWhy className="ctx-method" />}
-            </>}
-
-            {/* The window held, on the same x axis: the spend above is its integral.
-                `/compact` sits at the END of this chart's name — the window is what
-                it changes — and this is the sheet's ONE `/compact`. The cost panel
-                below carried a second (`/compact this one`, same send, same
-                subject) several screens down and only once there was advice; two
-                doors to one send read as two different things. Absent with its
-                reason in TEXT, said here once. */}
-            <div className="ctx-chart-title ctx-chart-title-row">
-              <span>Context window</span>
+              One width, one time axis, one zoom. The doors stand on the window's own card: the
+              window is what they change, and this is the sheet's ONE `/compact`. Absent with its
+              reason in TEXT. */}
+          <SessionCharts key={doc!.claudeSessionId ?? doc!.sessionId} doc={doc!}
+            windowNote={windowNote}
+            doors={(onCompactSettings || onCompact) && <>
               {onCompactSettings && (
                 <Button onClick={onCompactSettings}>
                   <SlidersHorizontal size={14} /> auto-compact
                 </Button>
               )}
               {onCompact && (compacting ? <Tag style={{ whiteSpace: "nowrap" }}><Check size={12} /> /compact {compacting}</Tag> : (
-                <Button onClick={() => onCompact(doc ? Math.max(0, ...events.filter((e) => e.kind === "compact").map((e) => e.t)) : undefined)}>
+                <Button onClick={() => onCompact(Math.max(0, ...events.filter((e) => e.kind === "compact").map((e) => e.t)))}>
                   <Scissors size={14} /> /compact
                 </Button>
               ))}
-            </div>
-            {!onCompact && compactCant && (
-              <Unavailable cants={[{ label: "/compact from here", reason: compactCant }]} />
-            )}
-            {/* The one panel allowed between the charts: it is about the button in the row above it,
-                which stays the sheet's ONE `/compact`. */}
-            {overdueWords && (
-              <div className="ctx-cost ctx-cost-heavy">
-                <div className="ctx-cost-head">
-                  <TriangleAlert size={14} />
-                  <span>{overdueWords.head}</span>
-                </div>
-                <div className="ctx-cost-note">{overdueWords.note}</div>
-              </div>
-            )}
-            {summary && <div className="ctx-summary">{summary}</div>}
-            <div className="ctx-box" ref={boxRef}>
-              {width > 0 && (
-                <ContextChart samples={samples} events={events} width={width} height={CHART_H}
-                  windowTok={windowTok} autoCompactTok={doc?.autoCompactTok ?? null}
-                  autoCompactSetTok={doc?.autoCompactSet?.tokens ?? null}
-                  onHover={onHover} bands={ctxBands} agents={agents} />
-              )}
-            </div>
-            {/* Holds its height whether or not a finger is down. */}
-            <div className="ctx-readout">
-              {hover
-                ? `${fmtAxisTime(hover.t, span)} · ${fmtReading(hover.tok, windowTok)}`
-                : <ScrubHint />}
-            </div>
-            <ContextLegend events={events} agents={agents.filter((a) => a.ctx?.length).length} />
-            {ctxBands && width > 0 && (
-              <StackLegend p={makePlot({
-                width, height: CHART_H, pad: { top: 10, right: 10, bottom: 20, left: 40 },
-                samples, events, refs: [], windowTok, agents,
-              })} samples={samples} series={ctxBands} />
-            )}
-
-            {/* Every subagent as a bar over its own span, on the same axis. */}
-            {agents.length > 0 && <>
-              <div className="ctx-chart-title">Subagents</div>
-              <div className="ctx-summary">{agentSummary(agents, doc?.models)}</div>
-              <div className="ctx-box">
-                {width > 0 && (
-                  <AgentLanesChart samples={samples} events={events} agents={agents}
-                    slots={slots} width={width} picked={pickedAgent} onPick={setPickedAgent} />
-                )}
-              </div>
-              <div className="ctx-readout">
-                {pickedAgent ? agentReadout(pickedAgent, doc?.models, span) : "tap a bar to read that agent"}
-              </div>
-              <ModelLegend slots={slots} only={new Set(agents.map((a) => slots?.slotOf(a.model) ?? 0))} />
-              <AgentTopList agents={agents} models={doc?.models} picked={pickedAgent} onPick={setPickedAgent} />
             </>}
-            {undated && <div className="empty ctx-note">{undated}</div>}
+            besideDoors={<>
+              {!onCompact && compactCant && (
+                <Unavailable cants={[{ label: "/compact from here", reason: compactCant }]} />
+              )}
+              {/* The one panel allowed on a chart: it is about the button right above it. */}
+              {overdueWords && (
+                <div className="ctx-cost ctx-cost-heavy">
+                  <div className="ctx-cost-head">
+                    <TriangleAlert size={14} />
+                    <span>{overdueWords.head}</span>
+                  </div>
+                  <div className="ctx-cost-note">{overdueWords.note}</div>
+                </div>
+              )}
+            </>}
+            more={(ctl) => <SkillSection ctl={ctl} />} />
 
-            {/* Which skills entered a window, and when — one row per skill. */}
-            <SkillSection samples={samples} events={events} own={doc?.skills} agents={agents}
-              width={width} span={span} />
-
-            {/* What the FIRST request carried, part by part (after the skills, owner D). */}
-            {doc && <CarriedSection carried={doc.carried} onSkills={onOpenSkills} skillsCant={skillsCant} />}
-
-            {/* HOW the two lower charts are counted — method, so folded. */}
-            {(spendNotes || agents.length > 0) && (
-              <details className="hint-more ctx-method">
-                <summary>how the spend and agent charts are counted</summary>
-                {spendNotes && <p>{spendNotes.more}</p>}
-                {agents.length > 0 && (
-                  <p>
-                    Each bar runs from an agent's first dated record to its last, coloured by the model
-                    that ran it, and packed into as few rows as fit without two bars overlapping — a row
-                    is not an identity, only the first one that had room. The outlined bar spent the
-                    most. A floor, like every reading here: an agent log this desktop never saw is one
-                    nothing can place.
-                  </p>
-                )}
-              </details>
-            )}
-          </>
-
-          {/* ── What those tokens WERE ───────────────────────────────────────
-              Same hues and words as the all-sessions screen. */}
-          {split && <>
-            {splitSummary(split) && <div className="ctx-summary">{splitSummary(split)}</div>}
-            <KindBar bag={split.all} whole={tokenTot(split.all)} />
-            {splitNotes?.lead && <div className="empty ctx-note">{splitNotes.lead}</div>}
-            {/* Scoped to the session: the corpus wording points at this screen,
-                and its advice would repeat the cost panel below. */}
-            <CacheVerdict totals={split.all} scope="session" />
-            {splitNotes && (
-              <details className="hint-more ctx-method">
-                <summary>how these kinds are counted</summary>
-                <p>{splitNotes.more}</p>
-              </details>
-            )}
-          </>}
+          {/* What the FIRST request carried, part by part (after the skills, owner D). */}
+          {doc && <CarriedSection carried={doc.carried} onSkills={onOpenSkills} skillsCant={skillsCant} />}
 
           {/* ── What the next turn costs, and the fresh-session door ─────────
               A reading, never a gate. The lead is the note and the advice; the
@@ -671,30 +458,6 @@ export function ContextSheet({ sessionId, title, online, liveAgentNote, onReplan
               tok={lastSample ? lastSample.tok : null} />
           )}
 
-          {/* ── Captions ─────────────────────────────────────────────────────
-              A truncated log is an absence and stays open; `axisNote` changes
-              with the document and names the scale every reading is on; the
-              method claim folds. A caption never names a MARK the other half
-              does not draw. */}
-          {/* Said once: the spend and split leads already carry it when drawn. */}
-          {doc?.truncated && !spendNotes && !splitNotes && (
-            <div className="empty ctx-note">
-              This conversation’s log is longer than the host reads in one go, so the
-              curve starts part-way through it.
-            </div>
-          )}
-          <div className="empty ctx-note">
-            {axisNote(doc?.windowFrom, windowTok, doc?.model, backendLabel)}
-            {doc?.autoCompactTok != null && " The dashed line is where a compaction was last observed to fire because the window was full — a measurement, not a setting."}
-            {doc?.autoCompactSet && ` ${autoCompactSetText(doc.autoCompactSet)}`}
-          </div>
-          {gaps.length > 0 && (
-            <div className="empty ctx-note">
-              {gaps.length === 1
-                ? `One stretch of ${fmtGap(gaps[0] ?? 0)} with no activity is compressed on the time axis (the ⁄⁄ mark).`
-                : `${gaps.length} stretches with no activity — the longest ${fmtGap(Math.max(...gaps))} — are compressed on the time axis (the ⁄⁄ marks).`}
-            </div>
-          )}
           <details className="hint-more ctx-method">
             <summary>where these numbers come from</summary>
             <p>

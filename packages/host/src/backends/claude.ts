@@ -23,6 +23,7 @@ import type { CoreBackendDescriptor, LaunchPlan, LaunchRequest } from "./types.j
 import { claudeSources } from "./claude-sources.js";
 import { claudeModels } from "./claudemodels.js";
 import { ensureRepoClaudePlugin, ensureWorkspaceClaudePlugin } from "../reposkill.js";
+import { SESSION_ID_ENV } from "../reposkilltext.js";
 import { homedir } from "node:os";
 import { claudeBinResolution } from "../claudebin.js";
 import { claudeMissingRefusal } from "../doctorclaude.js";
@@ -56,9 +57,13 @@ export const claudeBin = (): string => env("CLAUDE_BIN") || claudeBinResolution(
 // Delivery is best-effort (curl, short timeout, `|| true` so it never blocks a
 // turn); if it never arrives the session degrades to the old silence heuristics.
 // `--noproxy '*'`: curl hands 127.0.0.1 to an `http_proxy` like any address, and the payload holds the prompt.
+// `HOOK_PANE_HEADER`: which PANE is speaking. The payload names only the conversation, and one
+// conversation can be open in two panes (`turn.ts`'s `routeHook`). The shell expands it per hook
+// from the env `tmux.ts` launched the pane with; unset ⇒ curl drops the empty header.
+export const HOOK_PANE_HEADER = "x-host-session";
 export function hookSettingsArg(port: number, askRules: readonly string[] = []): string {
   const url = `http://127.0.0.1:${port}/api/hook`;
-  const cmd = `curl -sS -m 2 --noproxy '*' -X POST ${url} -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true`;
+  const cmd = `curl -sS -m 2 --noproxy '*' -X POST ${url} -H 'content-type: application/json' -H "${HOOK_PANE_HEADER}: $${SESSION_ID_ENV}" --data-binary @- >/dev/null 2>&1 || true`;
   const h = [{ hooks: [{ type: "command", command: cmd, timeout: 5 }] }];
   const hooks = { SessionStart: h, UserPromptSubmit: h, Stop: h, StopFailure: h, Notification: h, SessionEnd: h,
     PreToolUse: [{ matcher: "AskUserQuestion", hooks: h.flatMap((x) => x.hooks) }] };

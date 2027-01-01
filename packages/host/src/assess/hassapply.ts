@@ -168,31 +168,9 @@ function applySplit(intents: AssessIntents, s: AssessSplitApply, runId: string):
 export interface AssessApplyOutcome {
   ok: boolean;
   reason?: string;
-  /** One line naming what happened, including the part that deliberately did
-   *  not happen (pad notes). */
+  /** One line naming what happened, including what was approved and not done. */
   detail: string;
   counts: { dismissed: number; ranked: number; posted: number; requeued: number; named: number };
-  /**
-   * **The pad notes whose backlog row actually LANDED** (`AssessNew.fromNote`),
-   * and the one field here that is not a reading — it is a receipt somebody
-   * deletes words on.
-   *
-   * The phone clears a ticked offer's note when the apply comes back `ok`. But
-   * `intents.post` can REFUSE a row on its own (`PENDING_MAX`, a draft that
-   * could never run) and the loop simply moves on, so an apply where every post
-   * was refused still answers `ok` with `posted: 0`. Ticked three offers at a
-   * host that is full and the phone tombstoned three notes with no row anywhere
-   * — the only pad delete in this app taken on a REMOTE receipt instead of a
-   * durable local copy, which is exactly why it is the one that loses words.
-   *
-   * So the ids travel, and the phone clears `ticked ∩ filed`. **Present and
-   * empty is a claim** ("this host filed nothing"); **absent is the refusal to
-   * claim** — an older daemon, or an apply that never got as far as posting —
-   * and the phone must then clear nothing and say the notes were left on the
-   * pad. Set on every path that RAN the posts, including the ones that posted
-   * none; left absent by the guards above them.
-   */
-  filed?: string[];
 }
 
 /**
@@ -219,31 +197,6 @@ export interface AssessApplyOutcome {
  * anything. An intent that has ALREADY settled (a `failed` row is assessable)
  * cannot be cancelled and does not need to be: it is retired, with its own
  * reason, so it is only dismissed.
- *
- * A pad note is STILL NEVER EDITED HERE, and that is a decision rather than a
- * gap. The pad is a synced setting the daemon stores blind — one opaque string
- * with one `ts` — and the per-note merge that makes it safe to write is the
- * CLIENT's (`shared/pad.ts`, run on adopt). All this host could do is replace
- * the whole string, which is last-write-wins with no diff, on the store whose
- * entire job is to be the last copy of words with no target yet. So a retiring
- * verdict on a note is informational: the sheet shows it, and the count says
- * how many were judged and left on the pad rather than pretending they were
- * retired.
- *
- * What HAS changed is the other verdict. A note the run says is still worth
- * doing is now OFFERED as an ordinary post carrying the note's own words —
- * `cleanAssessment` copies them, so the row that lands is the person's
- * sentence and not a restatement of it — ticked and applied like every other
- * row on the sheet. This side posts the intent and nothing else: the note's
- * clearing is the PHONE's, on the receipt for that post, because the phone is
- * the only half that owns the document the note lives in.
- *
- * **And the receipt NAMES the notes, one by one** (`AssessApplyOutcome.filed`,
- * out on the `op.ack`). `intents.post` refuses on its own — `PENDING_MAX`, a
- * draft that could never run — and this loop moves on, so `ok` is true of an
- * apply where not one row landed. A phone clearing every ticked offer on that
- * `ok` deletes the words and leaves nothing behind them. The ids are the whole
- * fix, and `filed` being ABSENT is its own answer: clear nothing.
  */
 export function applyProposal(
   intents: AssessIntents,
@@ -273,16 +226,6 @@ export function applyProposal(
   // ── Posts first: a merge's dismissal names the id that replaces it ──
   const postedFor = new Map<string, string>();
   let posted = 0;
-  /**
-   * …of which THESE are the pad notes the person asked to have filed — by id,
-   * and only once their row is on disk.
-   *
-   * A post either way (`posted` counts them too), but this list is not a
-   * statistic: it goes out on the `op.ack` and the phone deletes the note it
-   * names. So an id joins it strictly after `intents.post` said yes. The count
-   * for the sentence is `filed.length` — one fact, not two.
-   */
-  const filed: string[] = [];
   /** What was approved and NOT done, one sentence each — said in `detail`. */
   const refused: string[] = [];
   /** A slot check: the ids are rows that fire together (`AssessScope`). */
@@ -299,14 +242,12 @@ export function applyProposal(
      * **`label` is what a PERSON typed** — never machine bookkeeping. It once held
      * `merge of 3: a1 b2 c3`; the link back lives on `AssessRun.proposal.merges[].ids`
      * and each member's `merged into <id>`. Rows with the old label keep it (no
-     * migration: rewriting it is a "words nobody typed" write). A post made of a pad
-     * note wears NO label: those are the person's words, and `itemHeadline` lets a
-     * label beat the headline, so `from an assessment` would claim a machine wrote them.
+     * migration: rewriting it is a "words nobody typed" write).
      */
     const draft: IntentDraft = {
       ...backlogDraft({
         id, cwd: run.repoDir, text: p.prompt,
-        label: p.fromNote ? undefined : "from an assessment",
+        label: "from an assessment",
         order: slotRun && members.length ? memberSeat(members, p.rank ?? now, (x) => intents.get(x)) : (p.rank ?? now),
         // Carried whatever `writeNames` said: the run wrote this prompt in the same
         // breath, so there are no typed words for a title to stand on top of.
@@ -320,9 +261,6 @@ export function applyProposal(
     if (!r.ok || !r.intent) continue;
     if (p.gid && typeof p.rank === "number") postedRanks.push({ id: r.intent.id, rank: p.rank });
     posted++;
-    // Past the refusal check, so the id is on this list only when the row it
-    // came from exists. `continue` above is the whole bug this guards.
-    if (p.fromNote) filed.push(p.fromNote);
     // A posted row takes its place in the same ordering the ranks do, so it
     // takes the same answer. `IntentDraft` has no `handOrdered` — it is the
     // host's field — so it is a follow-up edit rather than a field on the draft.
@@ -342,9 +280,7 @@ export function applyProposal(
 
   // ── Then the retirements ──
   let dismissed = 0;
-  let notes = 0;
   for (const d of m.dismiss) {
-    if (d.source === "note") { notes++; continue; }
     const row = intents.get(d.id);
     if (!row) continue;
     const into = d.gid ? postedFor.get(d.gid) : undefined;
@@ -482,19 +418,10 @@ export function applyProposal(
   // question was answered *leave the rows as they are* would be the line
   // reporting the absence of something the person deliberately declined.
   if (named) parts.push(`${named} titled`);
-  // `requeued`'s rule again. The two pad clauses are opposite halves of one
-  // fact — what came OFF the pad into the backlog, and what was read and left
-  // there — so the filing is said first and neither is said as a zero.
-  if (filed.length) parts.push(`${filed.length} filed from the pad`);
-  if (notes) parts.push(`${notes} pad note${notes === 1 ? "" : "s"} judged and left on the pad`);
   // The slot check's: a split is said as the verb, and what was approved but
   // NOT done is said in full — an apply is never silent about a refusal.
   if (splits) parts.push(`${splits} split in two`);
   parts.push(...refused);
   store.recordApplied(runId, counts, now);
-  // `filed` even when empty: this host RAN the posts, so it can say what landed,
-  // and "nothing did" is an answer the phone is allowed to act on. Only the
-  // guards above — a missing run, a missing proposal, an already-applied one —
-  // leave it absent, because they cannot say.
-  return { ok: true, detail: parts.join(" · "), counts, filed };
+  return { ok: true, detail: parts.join(" · "), counts };
 }

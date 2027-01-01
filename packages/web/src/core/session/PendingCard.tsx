@@ -5,7 +5,6 @@ import { startableInstead } from "../../backendCaps";
 import { StowCorner } from "../../Stowable";
 import { pendingCardHintParts, pendingCardLine, pendingLead, pendingOpenState, pendingSpins } from "./pendingWords.ts";
 import { Button } from "../../kit/Button";
-import { SHEET } from "../../sheetNames";
 import type { BackendInfo } from "@waterplane/shared";
 import type { Connection } from "../conn/useConnection";
 import type { QueueApi } from "../queue/useQueue";
@@ -55,7 +54,7 @@ export function PendingCard({ pendingEntry, entries, blocked, status, backends, 
             {failed && instead.length > 0
               ? "Start it with another program this desktop has instead? Anything typed here goes with it."
               : failed
-              ? `Anything typed here is still in the queue and can be re-aimed from ${SHEET.activity}.`
+              ? `Anything typed here is still on this phone and can be sent elsewhere from the Backlog.`
               : (() => { const [m, more] = pendingCardHintParts(st, hasPrompt); return <>{m}{more ? <span className="term-pending-more"> {more}</span> : null}</>; })()}
           </div>
           {failed && (

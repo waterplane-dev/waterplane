@@ -27,7 +27,7 @@ import {
   holdNews,
   holdRefusal,
   holdTitle,
-  landedAwayWords,
+  landRefusedWords,
   nextDue,
   nextWakeAt,
   saidNothing,
@@ -114,9 +114,8 @@ test("the held sentence is a promise, not an error", () => {
   assert.match(holdNews(clip({ seconds: 120 })), /2m/);
 });
 
-test("words that outlive their box say where they went", () => {
-  assert.match(landedAwayWords(30), /pad/);
-  assert.match(landedAwayWords(30), /30s/);
+test("words that outlive their box and could not be filed: the reason, and that the recording is still there", () => {
+  assert.match(landRefusedWords("no repo is known"), /no repo is known.*recording is kept/);
 });
 
 test("a transcript with no words in it is silence, not a full stop in the box", () => {
@@ -173,7 +172,7 @@ test("the typed part goes with one clip of a send, never twice", () => {
 
 test("the receipt for an armed send says where it went and when it runs", () => {
   assert.match(armedFiledWords({ seconds: 12, repo: "app", offline: false, draftKept: false }), /sent to app; it runs in that session as soon as it is free\.$/);
-  assert.match(armedFiledWords({ seconds: 12, repo: "app", offline: true, draftKept: true }), /sent when the link is back.*what it holds was left/);
+  assert.match(armedFiledWords({ seconds: 12, repo: "app", offline: true, draftKept: true }), /it goes when the link is back.*what it holds was left/);
 });
 
 test("an armed send files where the bar was aimed: its own session, another one, or a new one in the repo", () => {

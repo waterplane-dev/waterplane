@@ -170,3 +170,11 @@ test("fixture: what the first request carried is read off the attachments before
   assert.equal(byKind.skill_listing.chars, 200);
   assert.equal(byKind.skill_listing.count, 2);
 });
+
+test("R-cost-034: the session's charts start over with every session: a zoom is a stretch of time in one of them", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  // By text: no DOM here. Without the key React keeps the old zoom, and the next session's charts are blank.
+  assert.match(read("../webview/SessionView.tsx"), /<SessionCharts key=\{doc\.id\}/);
+  assert.match(read("../../web/src/features/context/ContextSheet.tsx"), /<SessionCharts key=\{doc!\.claudeSessionId \?\? doc!\.sessionId\}/);
+});

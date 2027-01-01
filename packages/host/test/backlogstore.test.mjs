@@ -142,7 +142,8 @@ test("a session REOPENED from Recently closed is not counted, reaped or lingered
     ws: {},
     att: { add: () => {} },
     c: {
-      sessions: { create: (cwd, opts) => { created.push(opts); return { id: "s-new" }; }, kill: () => {} },
+      // nobody has the conversation open (R-sessions-079, `conversationopen.test.mjs`)
+      sessions: { create: (cwd, opts) => { created.push(opts); return { id: "s-new" }; }, kill: () => {}, conversationOpen: () => ({ open: null, ended: [] }) },
       intents: { post: () => ({ ok: false }) },
       recomputeWatched: () => {},
       startPrompt: () => {},

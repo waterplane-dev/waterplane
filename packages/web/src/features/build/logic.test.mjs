@@ -14,7 +14,7 @@ test("a settled run says so by name; anything else says nothing", () => {
 });
 
 test("the tap's receipt has both halves: queued offline, starting online", () => {
-  assert.equal(buildQueuedToast(true, "x"), "queued — the build starts when the link is back");
+  assert.equal(buildQueuedToast(true, "x"), "not sent yet — the build starts when the link is back");
   assert.equal(buildQueuedToast(false, "Release · flavour=free"), "starting “Release · flavour=free”…");
 });
 

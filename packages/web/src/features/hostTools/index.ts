@@ -5,7 +5,7 @@
 import { createElement } from "react";
 import type { FeatureManifest } from "../../sdk";
 import { HostConnectionSettings, HostNotifySettings } from "./HostSettings";
-import { bootHostTools, showHostStat } from "./actions";
+import { bootHostTools } from "./actions";
 import { PhoneSetupSheet } from "./PhoneSetupSheet";
 import { DesktopSetupChecklist } from "./DesktopSetupSettings";
 
@@ -18,7 +18,6 @@ export { endpoints, serveCmd, type Endpoint } from "./logic";
 export const manifest: FeatureManifest = {
   id: "hostTools",
   commands: [
-    { id: "cpu", run: () => { void showHostStat(); } },
   ],
   // The launcher banner's tap: only the setup steps still missing.
   sheets: [{ id: "phonesetup", persisted: false, render: () => createElement(PhoneSetupSheet) }],

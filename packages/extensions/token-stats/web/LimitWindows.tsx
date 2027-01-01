@@ -158,7 +158,10 @@ export function LimitWindows({ usage, onRefresh, history, cuts, scope, onScope, 
             <span className="ts-barlabel">5-hour session</span>
             <span className="ts-barval">not on this plan</span>
           </div>
-          <div className="ts-lim-sub">{sessionWindowGoneText()}</div>
+          <details className="hint-more ctx-method">
+            <summary>why it is not here</summary>
+            <p>{sessionWindowGoneText()}</p>
+          </details>
         </div>
       )}
 

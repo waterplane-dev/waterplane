@@ -331,7 +331,7 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
       },
       async workItem(i) {
         // The schedule's "queue this in that repo" action, unchanged: it still
-        // produces a Backlog row, in the Backlog sheet, with the schedule's own
+        // produces a Backlog row, on the Backlog, with the schedule's own
         // name on it — opening the backlog at 3am, "weekly security sweep" is the
         // only thing that explains an item nobody typed. It is a row in this very
         // store now; `backlog.add` is kept as the one place that mints one.
@@ -356,7 +356,7 @@ export function makeIntentDeps(ctx: ServerCtx): IntentDeps {
         return {
           ok: true,
           childId: item.id,
-          detail: `queued in ${basename(i.cwd)}${chain}${auto ? " (fires when that session is ready)" : ""} · item ${item.id}`,
+          detail: `added to ${basename(i.cwd)}${chain}${auto ? " (starts when that session is ready)" : ""} · item ${item.id}`,
         };
       },
       build: (i) => ctx.builds.execute(i),
@@ -444,8 +444,8 @@ export function startingSlotCount(rows: readonly Pick<Intent, "state" | "target"
 /** The feed row for an `intents.json` that can no longer be written. */
 export function intentsWriteNotice(message: string): { title: string; body: string; tag: string } {
   return {
-    title: "Scheduled work is not reaching disk",
-    body: `The host could not save its backlog and schedules (${message}). New work is refused and nothing new starts ` +
+    title: "The backlog is not reaching disk",
+    body: `The host could not save its backlog (${message}). New work is refused and nothing new starts ` +
       "until it can; check free disk space and that the host's state folder is writable.",
     tag: "intents-write",
   };

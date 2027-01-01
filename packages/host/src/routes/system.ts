@@ -4,7 +4,7 @@
  * notification feed.
  */
 import { PLUGIN_ACK_RE, PROTOCOL_VERSION, haltReceiptWords, logTag, roleAfterHello } from "@waterplane/shared";
-import { haltState, isHalted, setHalted, stopRuns } from "../halt.js";
+import { haltState, isHalted, runCount, setHalted, stopRuns } from "../halt.js";
 import { netRetryConfig, setNetRetry } from "../netretrycfg.js";
 import type { HostMessage, PeerKind, PluginCaller } from "@waterplane/shared";
 import type { WebSocket } from "ws";
@@ -516,10 +516,19 @@ const onHostHalt: Route<"host.halt"> = (a) => {
   });
 };
 
+/** What a halt would end, for the sheet before it. Reads only; the halt never waits for it. */
+const onHaltPreview: Route<"host.haltPreview"> = (a) => {
+  const held = a.c.intents.pending().length, sidecars = runCount();
+  void a.c.sessions.haltPreview()
+    .then((p) => a.c.send(a.ws, { t: "halt.preview", preview: { at: Date.now(), held, sidecars, ...p } }))
+    .catch((e) => console.error(`${logTag} halt preview failed`, e));
+};
+
 export const systemRoutes: RouteTable = {
   "ping": onPing,
   "link.log": onLinkLog,
   "host.halt": onHostHalt,
+  "host.haltPreview": onHaltPreview,
   "hello": onHello,
   "update.status": onUpdateStatus,
   "update.check": onUpdateCheck,

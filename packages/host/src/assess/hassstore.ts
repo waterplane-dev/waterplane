@@ -1,4 +1,5 @@
 /** A slice of assess.ts — moved whole from assess.ts, see docs/notes/assess-architecture.md (host). */
+import { withoutPadNotes } from "@waterplane/shared";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AssessRun } from "@waterplane/shared";
@@ -28,7 +29,7 @@ export class AssessStore {
     try {
       const raw = readJsonGuarded<any>(this.path, null);
       if (raw && typeof raw === "object") {
-        for (const [k, v] of Object.entries(raw)) if (v && typeof v === "object") this.rows.set(k, v as AssessRun);
+        for (const [k, v] of Object.entries(raw)) if (v && typeof v === "object") this.rows.set(k, withoutPadNotes(v as AssessRun));
       }
     } catch { /* fresh host, or a file we could not read — the map still works */ }
     // ── Restart reconciliation ─────────────────────────────────────────────
@@ -131,7 +132,7 @@ export class AssessStore {
   /**
    * Drop the assessed SNAPSHOT from runs that no longer need it.
    *
-   * A run carries the whole `AssessInput` — every open prompt and pad note for
+   * A run carries the whole `AssessInput` — every open prompt for
    * that repo, un-clipped, because the proposal names ids and the sheet has to
    * show the words those ids meant AT THE TIME. That is the right thing to keep
    * while the proposal is still a decision waiting to be made, and dead weight

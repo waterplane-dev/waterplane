@@ -13,6 +13,6 @@ export const area: DoorArea = {
     { label: "Changes", from: "toolbar menu", to: "git", title: TITLE.git },
     { label: "Commits", from: "sheet:git", to: "git", title: TITLE.commits },
     { label: "What is left", from: "repo menu", to: "assess", title: TITLE.assess, task: "See what is left to do", taps: 2 },
-    { label: "Downloads", from: "repo menu", to: "pull", title: TITLE.pull, task: "Set what downloads by itself", taps: 2 },
+    { label: "What comes by itself", from: "repo menu", to: "pull", title: TITLE.pullRules, task: "Set what downloads by itself", taps: 2 },
   ],
 };

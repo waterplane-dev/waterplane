@@ -19,7 +19,7 @@ const dispatchPlan = read("./dispatchPlan.ts");
 const sendSeeds = read("./sendSeeds.ts");
 
 test("a sheet send is never routed through the launch ask: its launch goes over as the override", () => {
-  assert.match(read("../../send/useSendSheet.ts"), /onSend\(\{ prompts: final, target, when, sequential, launchChosen: true \}\)/,
+  assert.match(read("../../send/useSendSheet.ts"), /onSend\(\{ prompts: final, target, when, sequential, details, launchChosen: true \}\)/,
     "the sheet's button no longer says its *model* row is the launch question");
   // `startSessionWithPrompt`'s 5th argument is the override — `shouldAskLaunch`
   // skips the ask for one, and the hosted gate still runs on it.
@@ -42,7 +42,7 @@ test("every LATER new session carries the picked launch, gated by wireLaunch", (
   assert.match(useSend, /chainDraftOf\(i, w, steps, label, [^\n]*, wireLaunch\)/, "the chain's draft is no longer handed the gate");
   assert.match(dispatchPlan, /\(i\.target\.kind === "repos" \|\| i\.target\.kind === "repo"\) && i\.target\.launch \? \{ launch: wireLaunch/,
     "a chain into a new session drops the model");
-  assert.match(useSend, /editPatchOf\(i, steps, label, wireLaunch\)/, "the re-decide patch is no longer handed the gate");
+  assert.match(useSend, /editPatchOf\(i, steps, editing, wireLaunch\)/, "the re-decide patch is no longer handed the gate");
   assert.match(dispatchPlan, /launch: i\.target\.kind === "repo" \? \(i\.target\.launch \? wireLaunch\(i\.target\.launch\) : null\) : undefined,/,
     "re-deciding a waiting row must send its model absolutely — null is the defaults");
 });

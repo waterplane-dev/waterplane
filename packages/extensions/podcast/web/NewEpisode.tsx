@@ -8,7 +8,7 @@ import { useStore } from "@waterplane/sdk";
 import { Button, FilterChip, Hint, PromptComposer, RadioRows, VoiceButton, useBusy, useVoice } from "@waterplane/kit";
 import { ASPECTS, MINUTES, type Choices, type Status } from "../shared/wire.mts";
 import { VoiceDoor } from "./EpisodeCard.tsx";
-import { spanOf, spansFor, tickedRepos, toggleAspect, toggleRepo, whyNot } from "./formLogic.ts";
+import { hasWhole, spanOf, spansFor, tickedRepos, toggleAspect, toggleRepo, whyNot } from "./formLogic.ts";
 import { choices, draftStore, lookForWork, make, makeWhy, setChoices, work } from "./state.ts";
 import { SPAN_LINE, SPAN_WORDS, canWrite, footLine, moreLine, sumOf, workWords, writerOf } from "./words.ts";
 
@@ -49,7 +49,7 @@ function More({ s, c }: { s: Status; c: Choices }) {
 }
 
 export function EpisodeForm({ s, linked }: { s: Status; linked: boolean }) {
-  const c = useStore(draftStore) ?? s.last, w = useStore(work), some = s.episodes.length > 0, span = spanOf(c, some);
+  const c = useStore(draftStore) ?? s.last, w = useStore(work), some = hasWhole(s), span = spanOf(c, some);
   const here = w?.span === span ? w : null, rows = here?.projects ?? null, ticked = rows ? tickedRepos(c, rows) : [];
   useEffect(() => { if (linked) void lookForWork(); }, [span, linked]);
   return (
@@ -78,7 +78,7 @@ export function EpisodeForm({ s, linked }: { s: Status; linked: boolean }) {
 /** The foot of the form: where the words go, and the key that pays for it with the sum on it; or why it cannot be made. */
 export function MakeFoot({ s, linked }: { s: Status; linked: boolean }) {
   const c = useStore(draftStore) ?? s.last, w = useStore(work), refused = useStore(makeWhy), [busy, run] = useBusy();
-  const span = spanOf(c, s.episodes.length > 0), writer = writerOf(s, c.writer), sum = writer && sumOf(writer), not = whyNot(c, w?.span === span ? w.projects : null, s, linked);
+  const span = spanOf(c, hasWhole(s)), writer = writerOf(s, c.writer), sum = writer && sumOf(writer), not = whyNot(c, w?.span === span ? w.projects : null, s, linked);
   return (
     <div className="pc-foot">
       {refused && <Hint tone="warn" role="status">{refused}</Hint>}

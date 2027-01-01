@@ -1,32 +1,21 @@
-import { highlightAt, reanchor, stepHighlight } from "./tabHighlight";
-import { FileText, Flag, Layers, List, Loader, Split, Star, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { FileText, Layers, Loader, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useBackStep } from "./backStep";
 import { askConfirm } from "./Confirm";
 import { repoAccentStyle } from "./format";
 import { useRepoColors } from "./repoColors";
 import { STATUS_LABEL } from "./sessionFacts";
-import { FilterBar, SearchBox } from "./kit";
-import { useHasKeyboard } from "./ShortcutCard";
 import { registerShortcut } from "./shortcuts";
 import {
-  askTabAttach, askTabClose, askTabFile, filterStrip, tabsListInBar, isTabsListPress, fileTabKey, fileTabLabel, setFilePinned, shownRepo, tabCloseAsk, tabStripHeight, useSessionTabs,
-  type FileTab, type SessionTab, type StripTab, type TabsSnapshot, rowLabel,
+  askTabAttach, askTabClose, askTabFile, tabsListInBar, isTabsListPress, fileTabKey, fileTabLabel, setFilePinned, shownRepo, tabCloseAsk, tabStripHeight, useSessionTabs,
+  type FileTab, type SessionTab, type TabsSnapshot,
 } from "./sessionTabs";
-import { sessionOriginWords } from "@waterplane/shared";
 import { Sheet } from "./Sheet";
 import { StripsGear } from "./StripsGear";
-import { Logo } from "./core/Logo";
-import { AttentionChip } from "./core/launcher/AttentionChip";
-import { ExtBoundary } from "./core/ExtBoundary";
-import { tabMarks } from "./core/extensionPoints";
-import type { TabMarkDef } from "./sdk/types";
+import { TabList, TabMarks } from "./core/sessions/TabList";
 import { useWide } from "./core/layout/layout";
-import { usePref } from "./core/prefs";
-import { dateFmt } from "./dateFmt";
-import { rowFactsOf } from "./rowFacts";
+import { homeAsked } from "./core/route/home";
 import { showToast } from "./toast";
-import { track } from "./usage";
 import { createStore, useStore } from "./sdk/store";
 
 /**
@@ -112,7 +101,7 @@ import { createStore, useStore } from "./sdk/store";
  * one is on screen IT is the front tab, not the session under the viewer.
  *
  * **The list button** at the far left opens the same tabs, in the same order,
- * as a vertical list (`TabsList`): at ~10 characters a tab the strip is for
+ * as a vertical list (`core/sessions/TabList.tsx`): at ~10 characters a tab the strip is for
  * the colour, the list is for READING — whole names, the repo and the state
  * in words, and everything the limit cut from the strip. It sits OUTSIDE the
  * scroller (fixed, the strip padded clear of it), so it never scrolls away and
@@ -156,6 +145,8 @@ export function SessionTabsBar() {
   anyRef.current = any;
   // The last tab closed under the open list: shut it, or its Back step stays.
   useEffect(() => { if (!any) setListOpen(false); }, [any]);
+  // The top-left button leaves the list too: it stays tappable over it, and the list is no route.
+  useEffect(() => homeAsked.subscribe(() => listOpenStore.set(false)), []);
   const openRef = useRef(listOpen);
   openRef.current = listOpen;
 
@@ -198,15 +189,16 @@ const viaKeyStore = createStore(false);
 function toggleTabsList(): void { viaKeyStore.set(false); listOpenStore.set((o) => !o); }
 
 /**
- * The "all open tabs" button, drawn by the machine strip (`LocalRtBar`) while
- * the tab strip is switched off — the default at phone width. The SAME list,
- * the same count as the strip's own button; absent with nothing open.
+ * The "all open tabs" button, drawn by the machine strip (`LocalRtBar`) on a wide
+ * window while the tab strip is switched off there. The SAME list, the same count
+ * as the strip's own button; absent with nothing open. A phone has the count on
+ * the top-left button instead (`core/layout/HomeButton.tsx`).
  */
 export function TabsListButton() {
-  const enabled = useSessionTabs((s) => s.enabled);
+  const here = useTabsButtonInBar();
   const n = useSessionTabs((s) => s.all.length);
   const open = useStore(listOpenStore);
-  if (!tabsListInBar(enabled, n > 0)) return null;
+  if (!here) return null;
   return (
     <button className="lrt-tabs" aria-label="list all open tabs" title="all open tabs as a list"
       aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggleTabsList(); }}>
@@ -232,31 +224,10 @@ export function TabsMenuItem({ size, onOpen }: { size: number; onOpen: () => voi
   );
 }
 
-/**
- * The launcher's logo, as the way to the same list at phone width: the mark is the first thing a
- * person taps, and the count in the machine strip did not look like a button. The count on it is
- * that button's own, drawn small on its bottom edge, and the card behind comes and goes with it: without
- * a number it reads as a broken edge. With nothing open there is none, and the list says
- * so. On a wide window the tab strip's button is right there, so the mark stays a mark.
- */
-export function TabsLogo({ size, label }: { size: number; label?: string }) {
-  const n = useSessionTabs((s) => s.all.length);
-  const open = useStore(listOpenStore);
-  const counted = usePref("logoCount");
-  if (useWide()) return <Logo size={size} label={label} />;
-  return (
-    <button className={`logo-tabs${counted && n > 1 ? " many" : ""}`} data-hint="tabs.logo" aria-expanded={open}
-      aria-label={`open tabs, ${n}`} title="open tabs — every open session and pinned file, as a list you can filter"
-      onClick={() => { track("action:nav.logoTabs"); viaKeyStore.set(false); listOpenStore.set(true); }}>
-      <Logo size={size} label="" />
-      {counted && n > 0 && <span className="logo-tabs-n" aria-hidden="true">{n}</span>}
-    </button>
-  );
-}
-
 /** True while the machine strip must stay up to hold the list button. */
 export function useTabsButtonInBar(): boolean {
-  return useSessionTabs((s) => tabsListInBar(s.enabled, s.all.length > 0));
+  const wide = useWide();
+  return useSessionTabs((s) => tabsListInBar(wide, s.enabled, s.all.length > 0));
 }
 
 /** What already owns the keyboard: an in-app dialog (`primaryKey.ts`'s set). */
@@ -320,190 +291,15 @@ function Strip({ listOpen, onList }: { listOpen: boolean; onList: () => void }) 
   );
 }
 
-/** The list with its own subscription — it opens with the strip off too. */
-function ListLayer(p: { viaKey: boolean; onClose: () => void }) {
-  const s = useSessionTabs<TabsSnapshot>((x) => x);
-  useRepoColors();
-  const fileOn = !!s.fileActive && s.files.some((f) => fileTabKey(f) === s.fileActive);
-  return <TabsList s={s} fileOn={fileOn} {...p} />;
-}
-
-/**
- * Every open tab, top to bottom in the strip's left-to-right order, uncut by
- * the limit — the strip made READABLE: the whole name wraps instead of
- * ellipsizing, with the repo and the state in words under it. A tap opens it
- * exactly as the tab would; the × asks exactly as the tab's does.
- *
- * **A filter above the list** (`filterStrip`: every typed word, anywhere in
- * what the row says), and with it the keyboard: ↑/↓ (or Ctrl+N/P, or Ctrl+E
- * again) move a highlight, Return opens it, Esc closes. The box takes focus
- * only where a keyboard is known — a fine pointer, a hardware key seen, or the
- * Ctrl+E that opened it — because focus on a touch phone is a soft keyboard
- * over half the list nobody asked to type into.
- */
-function TabsList({ s, fileOn, viaKey, onClose }: {
-  s: TabsSnapshot; fileOn: boolean; viaKey: boolean; onClose: () => void;
-}) {
-  const keyboard = useHasKeyboard();
-  const [query, setQuery] = useState("");
-  // The facts a person added to a row in Settings (`tab-facts`), read at draw time.
-  const factPicks = usePref("tabFacts");
-  const now = Date.now();
-  // A fork's row names the session it came from while that one is still a tab.
-  const tabTitleOf = (id: string) => { for (const x of s.all) if (x.kind === "session" && x.tab.id === id) return x.tab.label; return undefined; };
-  // The launcher's "N waiting" chip, here as this list's filter: the count is
-  // the tabs whose session waits on a box, and a tap shows exactly those. Off
-  // by itself once none waits, so it never leaves an empty list behind.
-  const waitN = s.all.filter((x) => x.kind === "session" && x.tab.status === "wait").length;
-  const [waitPick, setWaitOnly] = useState(false);
-  const waitOnly = waitPick && waitN > 0;
-  const rows = useMemo(() => {
-    const hit = filterStrip(s.all, query, (st) => STATUS_LABEL[st]);
-    return waitOnly ? hit.filter((x) => x.kind === "session" && x.tab.status === "wait") : hit;
-  }, [s.all, query, waitOnly]);
-  const isOn = (x: StripTab) => x.kind === "file" ? fileTabKey(x.file) === s.fileActive : !fileOn && x.tab.id === s.activeId;
-  // The highlight starts on the tab you are on, so the first ↓ is "the next one".
-  const rowKey = (x: StripTab) => x.kind === "file" ? fileTabKey(x.file) : x.tab.id;
-  const [hl, setHl] = useState<string | null>(() => { const x = s.all.find(isOn); return x ? rowKey(x) : null; });
-  const lastAt = useRef(0);
-  const keys = rows.map(rowKey);
-  const at = highlightAt(keys, hl, lastAt.current);
-  // Written on commit, not in render: a render React throws away must not move it.
-  useLayoutEffect(() => { lastAt.current = Math.max(0, at); });
-  // The highlighted tab closed: the row now drawn becomes the identity.
-  useLayoutEffect(() => { const k = reanchor(keys, hl, lastAt.current); if (k !== hl) setHl(k); });
-  const listRef = useRef<HTMLUListElement | null>(null);
-
-  const step = (d: number) => setHl(stepHighlight(keys, hl, lastAt.current, d));
-  useEffect(() => { if (query || waitOnly) { lastAt.current = 0; setHl(null); } }, [query, waitOnly]);
-  useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [at]);
-
-  function open(x: StripTab) {
-    onClose();
-    if (x.kind === "file") askTabFile(x.file); else askTabAttach(x.tab.id);
-  }
-  async function close(t: SessionTab) {
-    const ask = tabCloseAsk(t.label, t.status !== "exited");
-    if (await askConfirm(ask)) askTabClose(t.id);
-  }
-  function onKey(e: ReactKeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing) return;
-    const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
-    const k = e.key.toLowerCase();
-    if (e.key === "ArrowDown" || (ctrl && k === "n")) { e.preventDefault(); step(1); }
-    else if (e.key === "ArrowUp" || (ctrl && k === "p")) { e.preventDefault(); step(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); const r = rows[at]; if (r) open(r); }
-    // preventDefault: the wide layout's Esc (`escape.ts`) steps Back unless
-    // the press was already answered — this close IS that Back.
-    else if (e.key === "Escape") { e.preventDefault(); onClose(); }
-  }
-
-  const hidden = s.all.length - rows.length;
+/** The list with its own subscription — it opens with the strip off too. The body is the start page's own (`TabList`). */
+function ListLayer({ viaKey, onClose }: { viaKey: boolean; onClose: () => void }) {
+  const n = useSessionTabs((x) => x.all.length);
   return (
     <div className="stab-list-layer">
-      <Sheet title={`open tabs · ${s.all.length}`} onClose={onClose} actions={<StripsGear before={onClose} />}>
-        <div className="stab-list-find">
-          <SearchBox className="grow" value={query} placeholder="type to find a tab"
-            autoFocus={viaKey || keyboard} role="combobox" aria-expanded="true" aria-controls="stab-list"
-            aria-activedescendant={rows[at] ? `stab-row-${at}` : undefined}
-            enterKeyHint="go" spellCheck={false} autoCapitalize="off" autoComplete="off"
-            onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} />
-          {waitN > 0 && (
-            <div className="stab-list-chips">
-              <AttentionChip kind="wait" n={waitN} scope={waitN === 1 ? "open tab" : "open tabs"} on={waitOnly}
-                onClick={() => setWaitOnly(!waitOnly)} />
-            </div>
-          )}
-          {(viaKey || keyboard) && <span className="stab-list-keys">↑ ↓ to choose · Return opens · Esc closes</span>}
-        </div>
-        {hidden > 0 && (
-          <FilterBar onClear={() => { setQuery(""); setWaitOnly(false); }}>
-            {rows.length} of {s.all.length}{waitOnly ? " waiting for your answer" : ""}{query.trim() ? `${waitOnly ? " and" : ""} match “${query.trim()}”` : ""}
-          </FilterBar>
-        )}
-        <ul className="stab-list" id="stab-list" role="listbox" ref={listRef}>
-          {s.all.length === 0 && <li className="stab-list-none">Nothing is open. “New session” on a repo opens one, and it is listed here.</li>}
-          {rows.length === 0 && s.all.length > 0 && <li className="stab-list-none">No open tab{waitOnly ? " waiting for your answer" : ""} matches “{query.trim()}”.</li>}
-          {rows.map((x, i) => {
-            const sel = i === at ? " sel" : "";
-            const on = isOn(x) ? " on" : "";
-            const common = { "data-i": i, id: `stab-row-${i}`, role: "option", "aria-selected": i === at, onClick: () => open(x) };
-            if (x.kind === "file") {
-              const f = x.file;
-              return (
-                <li key={fileTabKey(f)} {...common} className={`stab-row stab-file${on}${sel}`} style={repoAccentStyle(f.repo)}>
-                  <FileText size={16} className="stab-fico" aria-hidden="true" />
-                  <span className="stab-row-text">
-                    <span className="stab-row-label">{fileTabLabel(f.path)}</span>
-                    <span className="stab-row-sub">{f.repo ? shownRepo(f.repo) : "file"} · pinned file · {f.path}</span>
-                  </span>
-                </li>
-              );
-            }
-            const t = x.tab;
-            return (
-              <li key={t.id} {...common} className={`stab-row${on}${sel}`} data-state={t.status} style={repoAccentStyle(t.repo)}>
-                {t.status === "coding"
-                  ? <Loader size={16} className="spin stab-spin" aria-hidden="true" />
-                  : <span className="stab-led" aria-hidden="true" />}
-                <span className="stab-row-text">
-                  <span className="stab-row-label">
-                    {rowLabel(t)}{" "}
-                    {t.fanout && <span className={`stab-kind${t.fanout.tag === "fan-out lead" ? " lead" : ""}`} title={sessionOriginWords(t.origin)?.title}><Split size={12} aria-hidden="true" /> {t.fanout.tag}</span>}
-                    {t.starred && <span className="stab-tag starred" role="img" aria-label="starred"><Star size={13} fill="currentColor" /></span>}
-                    {t.flagBy && <span className={`stab-tag fu-${t.flagBy}`} role="img" aria-label="flagged for follow up"><Flag size={13} fill="currentColor" /></span>}
-                    <TabMarks sessionId={t.id} size={13} />
-                  </span>
-                  <span className="stab-row-sub">
-                    {/* The name already is the repo on most fan-out rows; the label above says how it was opened. */}
-                    {t.fanout && t.label === shownRepo(t.repo) ? "" : `${shownRepo(t.repo)} · `}{STATUS_LABEL[t.status]}
-                    {rowFactsOf(t, factPicks, now, dateFmt(), tabTitleOf).filter((f) => !(f.key === "origin" && t.origin?.kind === "fanout")).map((f) => <span key={f.key} className="stab-row-fact" title={f.title}> · {f.text}</span>)}
-                    {t.fanout?.asked && !t.label.includes(t.fanout.asked.slice(0, 20)) && <span className="stab-row-fact"> · {t.fanout.asked}</span>}
-                  </span>
-                </span>
-                {(t.spent || t.turns != null) && (
-                  <span className="stab-row-nums">
-                    {t.spent && <span aria-label={`cost so far ${t.spent}`}>{t.spent}</span>}
-                    {t.turns != null && <span className="stab-row-turns" aria-label={`${t.turns} turn${t.turns === 1 ? "" : "s"} logged so far`}><List size={12} aria-hidden="true" />{t.turns}</span>}
-                  </span>
-                )}
-                <button className="stab-x" aria-label={`close ${t.label}`} title="close this session"
-                  onClick={(e) => { e.stopPropagation(); void close(t); }}>
-                  <X size={18} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      <Sheet title={`open tabs · ${n}`} onClose={onClose} actions={<StripsGear before={onClose} />}>
+        <TabList viaKey={viaKey} onClose={onClose} />
       </Sheet>
     </div>
-  );
-}
-
-function TabMark({ d, sessionId, size }: { d: TabMarkDef; sessionId: string; size: number }) {
-  const m = d.useMark(sessionId);
-  if (!m) return null;
-  // Its words ride the label for a screen reader; `title` is for a desktop pointer only.
-  return <span className="stab-mark" role="img" aria-label={m.title} title={m.title}><d.icon size={size} /></span>;
-}
-
-/**
- * What an extension says this session waits on (`TabMarkDef`, the vault's asks): a glyph beside the
- * label, never a control — the tab's tap opens the session, whose header has the counted key.
- */
-function TabMarks({ sessionId, size }: { sessionId: string; size: number }) {
-  const ms = tabMarks();
-  if (!ms.length) return null;
-  return (
-    <>
-      {ms.map((x) => (
-        <ExtBoundary key={x.key} feature={x.feature} what="its mark on a session tab">
-          <TabMark d={x.d} sessionId={sessionId} size={size} />
-        </ExtBoundary>
-      ))}
-    </>
   );
 }
 

@@ -16,7 +16,7 @@ An image costs roughly `(width x height) / 750` tokens:
 
 | frame | approx. tokens |
 | --- | --- |
-| 390x844 phone | ~440 |
+| 448x998 phone (Pixel 8 Pro: the size for any picture a person will see) | ~600 |
 | 1440x900 desktop | ~1,730 |
 | a six-frame viewport/theme matrix | ~6,000 |
 

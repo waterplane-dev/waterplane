@@ -107,8 +107,8 @@ test("fast mode: the cost warning quotes this model's fast card, and says so whe
 
 test("R-ui-149: a tapped ultracode or fast row says it waits until the footer moves", () => {
   assert.equal(footerWaiting({ from: undefined }, false, undefined), "sent — waiting for the footer");
-  assert.match(footerWaiting({ from: false }, true, false), /^queued/);
-  assert.match(footerWaiting(null, true, false), /^queued/, "still on this phone after the tap's own time: no second one is offered");
+  assert.match(footerWaiting({ from: false }, true, false), /^not sent yet/);
+  assert.match(footerWaiting(null, true, false), /^not sent yet/, "still on this phone after the tap's own time: no second one is offered");
   assert.equal(footerWaiting({ from: false }, false, true), null);
   assert.equal(footerWaiting(null, false, false), null);
 });

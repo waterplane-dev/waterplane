@@ -144,10 +144,14 @@ const ROUTES = [
   // The background relay (server/bgrelay.ts): one queued frame from a phone with no page; POST only.
   "POST /api/relay",
   "* /api/relay",
+  // Words for the start page list (routewords/routewords.ts): one cheap call on a tap, a suggestion only. POST, not passive.
+  "POST /api/routewords",
   // The reach guard (reachguard.ts): the outage log, and the guard's data-free, local-only poke.
   "GET /api/host/outages",
   // How many agents ran at once, recorded by this desktop (agentcountlog.ts).
   "GET /api/host/agentcount",
+  // The machine and its local models over time, recorded by this desktop (machinelog.ts).
+  "GET /api/host/machine",
   "POST /api/host/reach-guard/poke",
   // An existing folder becomes a workspace (`workspace.ts`, R-workspaces-001/003); never in passive.ts.
   "POST /api/workspace/add",
@@ -156,6 +160,8 @@ const ROUTES = [
   // "Make it a repo" (R-workspaces-005): the GET draws the confirm, the POST moves; never in passive.ts.
   "GET /api/workspace/promote",
   "POST /api/workspace/promote",
+  // The prompt pad's notes into the backlogs, once (`padmove.ts`). A write: POST, not passive.
+  "POST /api/pad/move",
   // The repo scope: resolves the target, then the table below (relative to it).
   "* /api/repos/:id/*",
   "POST /api/repos/:id/archive/bookmark",

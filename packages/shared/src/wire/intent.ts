@@ -118,6 +118,20 @@ export interface IntentDraft {
 }
 
 /**
+ * What an item is called and judged, and its session's cap, saved with the rest of an edit
+ * (`intent.update`'s `details`). The same words as `backlog.update`'s: `""` clears a field, `budget: null` the cap,
+ * absent leaves it alone. One frame, so an edit is taken whole or refused whole.
+ */
+export interface ItemDetailsPatch {
+  label?: string;
+  headline?: string;
+  category?: ItemCategory | "";
+  estimate?: string;
+  value?: ItemValue | "";
+  budget?: SessionBudget | null;
+}
+
+/**
  * An edit to an intent that has not started.
  *
  * Every field is an ABSOLUTE value, never a delta, which is what makes the
@@ -160,6 +174,15 @@ export interface IntentPatch {
    * Only ever set by a tap that says exactly that; nothing infers it.
    */
   pinned?: boolean;
+  /**
+   * The hold (`Intent.manual`): `true` keeps the item waiting for a tap, `false`
+   * lets its trigger start it, absent leaves it alone.
+   *
+   * It has to be sayable here because a new trigger does not lift the hold: the
+   * ladder asks `manual` first, so a held item given a clock kept waiting for a
+   * tap while its receipt said when it would start.
+   */
+  manual?: boolean;
   /**
    * `--continue` the repo's last conversation when this row opens its fresh
    * session (`Intent.resume`).

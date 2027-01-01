@@ -49,7 +49,7 @@ export function BuildScheduleForm({ build, entry, usage, options, online, onAppr
 
   return (
     <div className="sheet">
-      <SheetHead title={<><CalendarClock size={16} /> {entry ? "Edit the schedule" : "Run on a clock"} · {build.name}</>} onClose={onCancel} />
+      <SheetHead title={<><CalendarClock size={16} /> {entry ? "Change when it runs" : "Run at a set time"} · {build.name}</>} onClose={onCancel} />
       <div className="build-body">
         <Hint tone="mono">{build.dir ? `${build.dir}$ ` : ""}{build.cmd}</Hint>
         {build.params?.length ? (
@@ -82,7 +82,7 @@ export function BuildScheduleForm({ build, entry, usage, options, online, onAppr
       </div>
       {!online && (
         <Hint>
-          <CloudOff size={13} style={{ verticalAlign: "-2px" }} /> No connection: the schedule is queued and saved on the desktop once the link is back.
+          <CloudOff size={13} style={{ verticalAlign: "-2px" }} /> No connection: this stays on this phone and is saved on the desktop once the link is back.
         </Hint>
       )}
     </div>

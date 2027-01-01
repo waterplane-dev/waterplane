@@ -13,7 +13,7 @@ import { WebSocket } from "ws";
 
 export const COMPOSER = 'textarea[placeholder^="Message"]';
 export const SEND = 'button.send[title^="Send to this session"]';
-const QUEUE_WORDS = /not delivered|sending \u201c|\d queued \u2014|confirming it ran/i;
+const QUEUE_WORDS = /not delivered|sending \u201c|\d queued \u2014|not sent yet|confirming it ran/i;
 
 /** Every pane on the script's private tmux servers (`lib-tmuxiso.mjs`), scrollback included. */
 export function tmuxPanes() {

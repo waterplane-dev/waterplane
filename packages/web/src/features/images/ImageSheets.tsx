@@ -14,7 +14,7 @@ import { api } from "../../api";
 import { sized, viewerWidth } from "../../media";
 import { core, useStore } from "../../sdk";
 import { useBesideRoom } from "../../besideRoom";
-import { ann, collage, flow, newImages, swipe } from "./store";
+import { ann, collage, flow, newImages, startNext, swipe } from "./store";
 import {
   afterText, afterUpload, closeAnnotator, closeSwipe, collageClose, collageCombine, collageSeparate, dispatchImage,
   markFromSwipe, parkAnnotated, refFromSwipe, sendAllBatch, setSwipe, skipImage,
@@ -43,13 +43,15 @@ export function useAnnBeside(): boolean {
 
 /** The annotator, on the picture `ann` holds. */
 export function MarkUpSheet() {
-  const a = useStore(ann);
+  const a = useStore(ann), next = useStore(startNext);
   const beside = useAnnBeside();
   if (!a) return null;
   // Read at render, like App's `imageReturnRef.current`: the flow is set before
   // the sheet opens and does not change while it is up.
   const sessionFlow = flow.ret === "session";
   const batch = !!a.total && a.total > 1;
+  // The start page's box keeps the picture until a repo is chosen: nothing is sent from here.
+  const held = flow.ret === "start";
   // The session's box, edited from here when it is not on screen beside the
   // annotator. `typeOn` is the compare-and-set edit: it refuses when the box no
   // longer holds what this render showed, so nothing typed elsewhere is lost.
@@ -62,12 +64,12 @@ export function MarkUpSheet() {
   } : undefined;
   return <ImageAnnotator prompt={prompt} source={a.source} repoId={a.repoId} index={a.index} total={a.total} facts={a.facts}
     onUploaded={afterUpload}
-    onDispatch={sessionFlow ? dispatchImage : undefined}
+    onDispatch={sessionFlow || held ? dispatchImage : undefined} held={held} heldGo={held ? next : undefined}
     // Backlog / gallery flows upload inline inside the sheet; with no tunnel
     // that used to throw away a picture that had just been marked up.
     onPark={parkAnnotated}
     onSkip={batch ? skipImage : undefined}
-    onSendAll={batch && sessionFlow ? sendAllBatch : undefined}
+    onSendAll={batch && (sessionFlow || held) ? sendAllBatch : undefined}
     onText={afterText}
     onClose={closeAnnotator} />;
 }

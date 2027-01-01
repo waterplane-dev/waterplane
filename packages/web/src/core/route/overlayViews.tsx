@@ -136,7 +136,7 @@ export function overlayLayer(ctx: OverlayCtx): ReactNode | null {
         if (runNow) {
           setOverlay(null);
           if (submitInput(active.id, active.cwd, name, "command")) {
-            showToast(connRef.current.status === "open" ? `running ${name}` : `${name} queued — it runs when the link is back`);
+            showToast(connRef.current.status === "open" ? `running ${name}` : `${name} is not sent yet — it runs when the link is back`);
           }
         } else { insertCompose(name); setOverlay(null); }
       }} />;

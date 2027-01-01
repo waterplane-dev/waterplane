@@ -52,6 +52,7 @@ export * from "./usagesources.js";
 export * from "./sessionwindow.js";
 /** What an arbitrary span cost, by hour, repo and conversation — `GET /api/costwindow`. */
 export * from "./wire/costwindow.js";
+export * from "./wire/ownspend.js";
 
 /** Which notification kinds may fire at all — checked on BOTH ends. */
 export * from "./wire/notify.js";
@@ -186,6 +187,7 @@ export * from "./wire/localcallers.js";
 export * from "./localcallers.js";
 export * from "./reachguard.js";
 export * from "./agentcount.js";
+export * from "./machinelog.js";
 
 /** A backend's own token ledger (`GET /api/tokenstats/<id>`) — never summed with claude's. */
 export * from "./wire/backendtokens.js";
@@ -227,6 +229,7 @@ export * from "./collage.js";
 /** The pad's per-note merge and its tombstones — what stops a synced pad from
  *  deleting notes behind your back — plus the words the sheet says. */
 export * from "./pad.js";
+export * from "./padmove.js";
 
 /** The usage BUDGET — the ceiling that stops automatic work BEFORE the CLI's
  *  own limit banner, and lets it start again when the window resets. */
@@ -309,6 +312,7 @@ export * from "./fanoutruns.js";
  *  dollars-per-weekly-point (a refusal when it cannot be calibrated), and the
  *  burn rate's reset-cut stretch and push words. */
 export * from "./costwindow.js";
+export * from "./ownspend.js";
 /** A backend's own ledger cut to a span, on its hours — beside claude's figure, never in it (c2). */
 export * from "./ledgerspan.js";
 export * from "./burn.js";
@@ -406,6 +410,7 @@ export * from "./repohealthread.js";
 export * from "./healthindex.js";
 /** The whole index answer from a series file, for the host route and the VS Code view alike. */
 export * from "./healthindexresponse.js";
+export * from "./healthpack.js";
 /** The context one request carried, per week, for the line beside the score. */
 export * from "./healthspend.js";
 /** A repo's requirements list: the prompt filter, the item format, the preset. */
@@ -475,3 +480,7 @@ export * from "./lineartrim.js";
 
 /** "A name is a folder name, not a path": one rule for a topic and a promoted repo. */
 export * from "./foldername.js";
+
+/** Where typed words should go: what a suggestion is, and the person's own list of words that makes one. */
+export * from "./promptroute.js";
+export * from "./routewords.js";

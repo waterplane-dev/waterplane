@@ -8,11 +8,11 @@ import { OVERLAY_ALIAS, OVERLAY_IDS, PERSISTED_OVERLAYS, mergedTarget } from "./
 import { TAB, HEALTH_SECTION, TITLE } from "./sheetNames.ts";
 
 test("the old ids open the merged screens on their tab", () => {
-  assert.deepEqual(mergedTarget("queue"), { overlay: "waiting", tab: "queued" });
-  assert.deepEqual(mergedTarget("schedule"), { overlay: "waiting", tab: "scheduled" });
+  assert.deepEqual(mergedTarget("queue"), { overlay: "waiting", group: "unsent" });
+  assert.deepEqual(mergedTarget("schedule"), { overlay: "waiting", group: "self" });
   assert.deepEqual(mergedTarget("repohealth"), { overlay: "health", tab: "repo", section: "score" });
   assert.deepEqual(mergedTarget("speedtest"), { overlay: "connection", tab: "speed" });
-  assert.deepEqual(mergedTarget("waiting"), { overlay: "waiting", tab: "activity" });
+  assert.deepEqual(mergedTarget("waiting"), { overlay: "waiting" });
   assert.equal(mergedTarget("git"), null);
   assert.equal(mergedTarget(null), null);
 });
@@ -23,6 +23,7 @@ test("every alias and tab has its words, and the merged ids are overlay ids", ()
     assert.ok(TITLE[id], `no title for ${id}`);
   }
   for (const t of Object.values(OVERLAY_ALIAS)) {
+    if (t.overlay === "waiting") continue; // one list: a page of it, no tab
     assert.ok(TAB[t.overlay][t.tab], `no words for ${t.overlay}/${t.tab}`);
     if ("section" in t) assert.ok(HEALTH_SECTION[t.section], `no words for section ${t.section}`);
   }

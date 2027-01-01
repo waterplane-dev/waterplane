@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { dismissToast, onToast, tapToast } from "./toast";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { dismissToast, onToast, tapToast, toastLift } from "./toast";
 
 /**
  * The toast, mounted once beside `App` (see `toast.ts`). Renders nothing when
@@ -26,6 +26,12 @@ const LONG_CHARS = 120;
 export function ToastLayer() {
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => onToast(setMsg), []);
+  /** Where it stands while a sheet's footer is on screen: on top of it, never over its buttons. */
+  const [lift, setLift] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!msg) return;
+    setLift(toastLift([...document.querySelectorAll(".sheet-actions")].map((e) => e.getBoundingClientRect()), window.innerHeight));
+  }, [msg]);
   useEffect(() => {
     if (!msg) return;
     // Capture phase, so a handler that stops propagation cannot keep it up.
@@ -37,7 +43,8 @@ export function ToastLayer() {
   }, [msg]);
   if (!msg) return null;
   return (
-    <button className="toast" role="status" aria-live="polite" title="dismiss" onClick={tapToast}>
+    <button className="toast" role="status" aria-live="polite" title="dismiss" onClick={tapToast}
+      style={lift == null ? undefined : { bottom: `max(${lift}px, calc(80px + env(safe-area-inset-bottom)))` }}>
       {msg}
       {/* Only under a sentence long enough to need saying where it went —
           "copied" does not need a footnote. */}

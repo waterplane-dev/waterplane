@@ -1,18 +1,16 @@
 /**
  * What the span covers and the day and hour series cut to it: the range, its day rows, the daily
- * total and its running sum, the 7-day trend, the mix rows and their model bands, the hours, and the
+ * total, the 7-day trend, the mix rows and their model bands, the hours, and the
  * filled twins an area may be drawn over. Called where these memos always stood in `TokenStatsBody`
  * (hook ORDER is pinned in `tools/tokenstatspins.test.mjs`).
  */
 import { useMemo } from "react";
 import {
-  type CostBreakdown, cumulative, dayToMs, hourKeyMs, type TokenStatsDoc, type TokenTotals, zeroCost, zeroTotals,
-} from "@waterplane/shared";
-import { dayText } from "@waterplane/sdk";
+  type CostBreakdown, dayToMs, hourKeyMs, type TokenDay, type TokenStatsDoc, type TokenTotals, zeroCost, zeroTotals, chartDayText } from "@waterplane/shared";
 import { type DayPoint, fillMix, fillSeries, HOUR_MS, hourPoints, modelBands, rollingMean } from "@waterplane/kit";
 import { TREND_DAYS } from "./constants.ts";
 import {
-  calendarFrom, hoursCover, isLiveSpan, spanDayCount, spanDays, spanHours, spanRange, spanUndatedText, trendWithoutUndated,
+  calendarFrom, cutEdgeDays, hoursCover, isLiveSpan, spanDayCount, spanDays, spanHours, spanRange, spanUndatedText, trendWithoutUndated,
   type SpanSel,
 } from "./span.ts";
 import { type WindowCut } from "./usageCut.ts";
@@ -35,20 +33,18 @@ export function useSpanSeries({ doc, span, active, valueOf }: {
     : null;
   const effId = (isLiveSpan(span.id) && !active) || daysRefused ? "all" : span.id;
   const range = useMemo(() => spanRange({ id: effId, back: span.back }, active, Date.now()), [effId, span.back, active]);
-  /** The day rows the span touches — calendar days, its first and last counted whole. */
-  const days = useMemo(() => spanDays(doc?.days ?? [], range), [doc, range]);
+  const hoursWhole = hoursCover(doc?.hoursFrom, range);
+  /** The day rows the span touches. A limit window opens and closes inside a day, and where the hour record reaches it
+   *  those two days are cut to its hours; `whole` are the same days uncut, for what is only counted by the day. */
+  const { days, whole } = useMemo(() => {
+    const whole = spanDays(doc?.days ?? [], range);
+    return { whole, days: active && range && hoursWhole ? cutEdgeDays(whole, spanHours(doc?.hours ?? [], range, hourKeyMs), range) : whole };
+  }, [doc, range, active, hoursWhole]);
   const calDays = spanDayCount(effId);
 
   const daily: DayPoint[] = useMemo(
     () => days.map((d) => ({ day: d.day, t: dayToMs(d.day), v: valueOf(d) })),
     [days, valueOf],
-  );
-  // The running total starts at the span's own zero — a total that began before the left edge
-  // would draw a cliff at the first point and mean nothing.
-  const running: DayPoint[] = useMemo(
-    () => cumulative(daily.map((d) => ({ day: d.day, total: d.v })))
-      .map((d) => ({ day: d.day, t: dayToMs(d.day), v: d.sum })),
-    [daily],
   );
 
   /**
@@ -77,10 +73,9 @@ export function useSpanSeries({ doc, span, active, valueOf }: {
    * the per-model split and the subagent launches are on it, and a row reduced
    * to `TokenTotals` is a row the by-model stack cannot be drawn from.
    */
-  const mixRows = useMemo(
-    () => days.map((d) => ({ t: dayToMs(d.day), day: d.day, totals: d as TokenTotals, src: d })),
-    [days],
-  );
+  const rowOf = (d: TokenDay) => ({ t: dayToMs(d.day), day: d.day, totals: d as TokenTotals, src: d });
+  const mixRows = useMemo(() => days.map(rowOf), [days]);
+  const launchRows = whole.map(rowOf);
   /**
    * Which model wears which colour, over the WHOLE document and not the visible
    * window — see `modelBands`. Folded by alias, so a dated snapshot and its
@@ -97,8 +92,8 @@ export function useSpanSeries({ doc, span, active, valueOf }: {
    *  this part of the screen, and the sentence it would carry is already in the
    *  subagent KPI tile above. */
   const agentDays = useMemo(
-    () => days.reduce((n, d) => n + (d.agents ?? []).reduce((m, a) => m + a.count, 0), 0),
-    [days],
+    () => whole.reduce((n, d) => n + (d.agents ?? []).reduce((m, a) => m + a.count, 0), 0),
+    [whole],
   );
 
   /**
@@ -107,9 +102,8 @@ export function useSpanSeries({ doc, span, active, valueOf }: {
    * so (`hourNote`) — never a chart quietly narrower than its tag.
    */
   const hourRows = useMemo(() => spanHours(doc?.hours ?? [], range, hourKeyMs), [doc, range]);
-  const hoursWhole = hoursCover(doc?.hoursFrom, range);
   const hoursFromWords = doc?.hoursFrom != null
-    ? dayText(doc.hoursFrom)
+    ? chartDayText(doc.hoursFrom)
     : null;
 
   const hourly: DayPoint[] = useMemo(
@@ -140,7 +134,7 @@ export function useSpanSeries({ doc, span, active, valueOf }: {
   );
   const hourlyFilled = useMemo(() => fillSeries(hourly, HOUR_MS), [hourly]);
   return {
-    daysRefused, effId, range, days, calDays, daily, running, trend, mixRows, bands, canModel, agentDays,
+    daysRefused, effId, range, days, calDays, daily, trend, mixRows, launchRows, bands, canModel, agentDays,
     hourRows, hoursWhole, hoursFromWords, hourly, dailyFilled, mixFilled, hourlyFilled,
   };
 }

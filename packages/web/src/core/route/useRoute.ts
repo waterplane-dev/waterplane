@@ -15,6 +15,7 @@ import { parseFocus, parseHash, type Overlay } from "../../routing.ts";
 import { pushBackDepth, screenAsks, setRouted, subscribeScreenParams } from "../../backStep.ts";
 import { landPop, landRoute } from "./landRoute.ts";
 import { installShellBack } from "./bootBack.ts";
+import { answerHome } from "./home.ts";
 import { viewerHandles } from "../../docKind.ts";
 import { useLatest } from "../../sdk/hooks.ts";
 
@@ -27,6 +28,8 @@ export function useRoute() {
   // History bookkeeping for the routing effects below: whether the boot entry
   // has been adopted yet, and how deep in our own stack the current entry is.
   const routeInitRef = useRef(false);
+  // The top-left button moved the route (`answerHome`, below): read once, by the landing it causes.
+  const homewardRef = useRef(false);
   // The depth and the keys of the entries we pushed are `routeStack`
   // (`backStep.ts`) — so closing a sheet can UNWIND to the screen underneath
   // instead of stacking a copy of it on top.
@@ -86,7 +89,9 @@ export function useRoute() {
     const first = !routeInitRef.current;
     routeInitRef.current = true;
     // Seed, known, stay, go or push — and what each files with the entry landed on (`landRoute.ts`).
-    landRoute(activeId, overlay, focusRepo, first);
+    const home = homewardRef.current;
+    homewardRef.current = false;
+    landRoute(activeId, overlay, focusRepo, first, home);
   }, [activeId, overlay, focusRepo, asks]);
   // Back/forward (or any external hash edit) → re-derive state from the URL —
   // EXCEPT the overlay, which the URL is allowed to be missing.
@@ -117,6 +122,10 @@ export function useRoute() {
     setRouted(true); // a dialog may take a Back step from now on (`useDialogStep`)
     return () => { setRouted(false); window.removeEventListener("popstate", onPop); window.removeEventListener("hashchange", onPop); };
   }, []);
+  // The top-left button (`home.ts`): the session, the sheet and a repo focus go by the setters every close uses.
+  const hereRef = useLatest({ activeId, overlay, focusRepo });
+  useEffect(() => answerHome(() => !hereRef.current.activeId && !hereRef.current.overlay && !hereRef.current.focusRepo,
+    () => { homewardRef.current = true; setOverlay(null); setActiveId(null); setFocusRepo(null); }), [hereRef]);
   // The native shell's Back handler asks US whether there is a screen to go back
   // to, rather than reading the WebView's history: that history also holds the
   // documents an over-the-air bundle swap loaded, and going "back" into one of

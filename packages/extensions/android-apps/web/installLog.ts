@@ -62,11 +62,11 @@ export function logDeviceName(): string {
 }
 
 /** Name this phone — the name pairing uses as well (`setDeviceName`), so there is one name, not two. */
-export function setLogDeviceName(name: string, records: readonly PullRecord[]): void {
+export function setLogDeviceName(name: string): void {
   setDeviceName(name);
   // Re-report at once: the name rides on every entry, so the log can show the
   // new one the moment it is typed rather than after the next install.
-  void reportInstalls(records, true);
+  void reportInstalls(latest, true);
 }
 
 export { deviceModel };
@@ -90,6 +90,9 @@ export function reportRows(records: readonly PullRecord[]): InstallReportRow[] {
     installAuto: r.installAuto,
   }));
 }
+
+/** This phone's records as the boot last heard them. */
+let latest: readonly PullRecord[] = [];
 
 /** What the last report said, so an unchanged one is not re-sent on every
  *  repaint of the download queue. The HOST is idempotent either way; this is
@@ -164,7 +167,7 @@ export function startInstallLog(): () => void {
   let records: readonly PullRecord[] = [];
   let open = false;
   let on = isExtensionEnabled("android-apps");
-  const unRecords = watchPullRecords((r) => { records = r; if (open && on) void reportInstalls(r); });
+  const unRecords = watchPullRecords((r) => { records = r; latest = r; if (open && on) void reportInstalls(r); });
   const unStatus = watchConnStatus((s) => {
     const was = open;
     open = s === "open";

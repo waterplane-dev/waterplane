@@ -144,6 +144,8 @@ export interface DemoModel {
   /** `/api/repos/<id>/inbox` files, per repo id. */
   inbox?: { [repoId: string]: unknown[] };
   artifactPolicies?: { [repoDir: string]: Frame<"artifacts.config">["policy"] };
+  /** What comes by itself, per repo; a repo with none sends everything. */
+  pullRules?: { [repoDir: string]: Frame<"pull.config">["config"] };
   settings?: Frame<"settings.all">["doc"];
   notifications?: Frame<"notification.list">["items"];
   plugins?: Frame<"plugin.list">["plugins"];

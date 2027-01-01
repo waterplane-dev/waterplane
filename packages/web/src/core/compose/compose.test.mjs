@@ -35,7 +35,7 @@ const CLEAR = /\bsetCompose\(\s*(?:""|''|``)\s*\)/g;
 /**
  * Every clear in the tree, by file, and — in file order — the ACCEPT each one
  * must follow: the line that proves the words are somewhere else now (a send
- * the queue took, a pad note that landed, the second tap of an armed clear, a
+ * the queue took, the second tap of an armed clear, a
  * sheet that posted). A clear is checked to sit after its own accept and after
  * the clear before it, so a new one cannot borrow an earlier guard.
  */
@@ -62,8 +62,6 @@ const CLEARS = {
     /if \(!submitInput\(/,
     // openComposeSend: only once the sheet has posted, and only the box it came from.
     /onPosted: \(\) => \{\s*if \(activeIdRef\.current === from\)/,
-    // keepOnPad: addPadNote returned no refusal.
-    /if \(why\) \{ showToast\(why\); return; \}/,
   ],
   // Send's menu: `Add to backlog` / `Start a new session when free` — the words
   // are a durable backlog row (`queueBacklog` non-null) before the box empties.
@@ -130,9 +128,9 @@ test("the Send sheet's draft slot has one spelling, sendIntent.ts's", () => {
   // `SEND_DRAFT` is defined once, in sendIntent.ts (the images feature and the
   // core both import it); a literal here would be a second key a round trip
   // through the annotator never finds.
-  const entry = read("../send/SendSheetEntry.tsx");
-  for (const src of [sendHook, entry, hook, bar]) assert.equal(count(src, '"send.compose"'), 0);
-  assert.match(sendHook, /SEND_DRAFT,[^;]*from "\.\.\/\.\.\/sendIntent"/);
+  const entry = read("../send/SendSheetEntry.tsx"), seeding = read("../send/seedSendDraft.ts");
+  for (const src of [sendHook, seeding, entry, hook, bar]) assert.equal(count(src, '"send.compose"'), 0);
+  assert.match(seeding, /SEND_DRAFT,[^;]*from "\.\.\/\.\.\/sendIntent\.ts"/);
   assert.match(entry, /import \{ SEND_DRAFT \} from "\.\.\/\.\.\/sendIntent"/);
 });
 

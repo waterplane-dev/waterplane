@@ -39,13 +39,7 @@ const ROOTS = [SRC, ...readdirSync(EXT).map((d) => join(EXT, d, "web")).filter((
 const PKGS = join(ROOT, "packages");
 
 /** Files whose sub-view Back deliberately does NOT step out of — with why. */
-const EXEMPT = {
-  // The note editor's arrow DISCARDS the unsaved text (`closeEditor` clears
-  // the draft). Wiring the gesture to it would turn a swipe into a delete of
-  // typed words; as it is, the swipe leaves the sheet and the stashed draft
-  // re-opens the editor next time (`local/no-draft-clobber`).
-  "web/src/PadSheet.tsx": "arrow discards the draft",
-};
+const EXEMPT = {};
 
 function tsxFiles(dir) {
   const out = [];

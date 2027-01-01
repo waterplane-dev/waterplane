@@ -22,6 +22,11 @@ html, body {
   overflow: hidden;
 }
 
+/* The connection strip, the machine strip and the top-left button beside them, as ONE height: the two strips
+   stacked, or the button's least height where they are lower or off (`--ui-home-h`, `HomeButton.tsx`; unset on a
+   wide window). Whatever clears the strips adds this, so it clears the button too. */
+html { --ui-bars-h: max(var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px), var(--ui-home-h, 0px)); }
+
 .screen {
   display: flex;
   flex-direction: column;
@@ -33,8 +38,9 @@ html, body {
      app is one of those two, so no view — including ones written later — has to
      know either exists in order to stay clear of them. A further strip adds its
      variable to the same calc sites: `--ui-tabs-h` (SessionTabsBar) and
-     `--ui-dock-h` (DockBar) did. With the machine strip off its 18px stay empty. */
-padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + max(var(--ui-localrt-h, 0px), 18px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px));
+     `--ui-dock-h` (DockBar) and `--ui-halt-h` (the halt banner) did. The two strips are read as `--ui-bars-h` everywhere
+     else; here, with the machine strip off, its 18px stay empty. */
+padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + max(var(--ui-pulse-h, 0px) + max(var(--ui-localrt-h, 0px), 18px), var(--ui-home-h, 0px)) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px));
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -44,15 +50,18 @@ padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pu
    In typing room and full screen the strips above it are hidden and it takes the top. */
 .dock {
   position: fixed; left: 0; right: 0; z-index: 60;
-  top: calc(var(--app-top, 0px) + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--dock-at, 0px));
+  top: calc(var(--app-top, 0px) + env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--dock-at, 0px));
   height: 48px; display: flex; align-items: center; gap: var(--sp-8); overflow: hidden;
   padding-left: calc(var(--gutter) + env(safe-area-inset-left)); padding-right: calc(var(--gutter) + env(safe-area-inset-right));
   background: var(--panel); border-bottom: 1px solid var(--line); color: var(--fg);
 }
 html[data-typing="1"] .dock { top: calc(var(--app-top, 0px) + env(safe-area-inset-top) + var(--dock-at, 0px)); }
-/* The halt banner (`11-token-stats.css`) stands under such a strip, not over it: the strip may hold the only way to stop a voice. */
-html:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + 8px); }
-html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + 8px); }
+/* The halt banner (`11-token-stats.css`) stands under such a strip, not over it: the strip may hold the only way to stop
+   a voice. In typing room the strips above are hidden, so it moves up with the dock. */
+html[data-typing="1"] .staged-bar.halt-bar { top: calc(env(safe-area-inset-top) + var(--ui-dock-h, 0px) + 4px); }
+/* A centred dialog keeps below the banner too, and scrolls inside what is left. */
+html:has(.halt-bar) .bl-modal-backdrop { padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px)); }
+html:has(.halt-bar) .bl-modal-backdrop > * { max-height: 100%; overflow-y: auto; }
 
 /* Both headers — the launcher's and a session's. The padding and the gap were
    10/12 and 8: on the session screen that is four rows of chrome (title, the
@@ -73,17 +82,6 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
    strip and the first repo card (owner, 2026-11-19). The session header keeps its tight bar. */
 .topbar.launcher-top { padding-top: var(--sp-12); padding-bottom: var(--sp-12); }
 .brand { display: flex; align-items: center; gap: var(--sp-8); font-weight: var(--fw-semibold); flex: 0 0 auto; }
-/* The launcher's logo as the open-tabs button (`TabsLogo`): the mark is the front card of a small
-   stack, with the count centred on its bottom edge — neutral, because red is the bell's. */
-.logo-tabs { position: relative; display: block; flex: 0 0 auto; padding: 0; border: 0; border-radius: var(--r-8); background: none; color: inherit; font: inherit; cursor: pointer; }
-.logo-tabs.many { margin-right: var(--sp-4); } /* the back card's edge */
-.logo-tabs .logo { position: relative; box-shadow: 0 0 0 1px var(--panel); border-radius: var(--r-8); }
-.logo-tabs.many::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--dim); border-radius: var(--r-8); background: var(--raise); opacity: .7; transform: translate(4px, -4px); }
-.logo-tabs::after { content: ""; position: absolute; inset: -4px; } /* the tap area: past 44px without growing the mark */
-.logo-tabs:active .logo, .logo-tabs[aria-expanded="true"] .logo { opacity: .75; }
-.brand .logo-tabs-n { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 var(--sp-4);
-  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg);
-  font-size: calc(var(--fs-11) * var(--ui-font, 1)); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; line-height: 16px; text-align: center; letter-spacing: 0; max-width: none; }
 /* The launcher menu's host row (features/hosts/HostMenuItem.tsx): a long
    desktop name ellipsizes instead of widening the row. */
 /* Settings → another desktop, without the app (features/hosts/HostsSettings.tsx). */
@@ -147,19 +145,6 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
 /* `.set-note` is `flex-basis: 100%` for wrapping rows; in these COLUMNS that is a full height. */
 :is(.pair-sheet, .pair-card, .pair-confirm, .pair-demo, .pair-foot, .pair-state, .pair-welcome) > .set-note { flex-basis: auto; }
 .brand span { white-space: nowrap; letter-spacing: 0.02em; }
-/* The desktop's own ≤4-word name for this session (`SessionInfo.tabTitle`).
-   WRAPS rather than clipping — the tab strip is where this name is abbreviated,
-   and this is the place it is read whole. `white-space: normal` restates the
-   wrap because `.brand span` is nowrap. In the session header it flows inline
-   beside the branch (see `.sess-top .brand-name`); everywhere else it keeps the
-   line of its own it has always had. */
-.brand-name {
-  flex: 1 1 100%; min-width: 0; max-width: 55vw;
-  display: inline-flex; align-items: center; gap: var(--sp-4);
-  white-space: normal; overflow-wrap: anywhere; letter-spacing: 0;
-  font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-medium); color: var(--muted);
-}
-.brand-name svg { flex: 0 0 auto; opacity: .75; }
 /* It may wrap onto a second line, so the brand has to be allowed to have rows.
    Only in a header: `.brand` is also a sheet head, which has no second line to
    give. */
@@ -171,62 +156,38 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
    and the tab you got there from are visibly one thing. 3px, exactly
    `.row-wrap`'s stripe.
 
-   TWO rows, and the break is stated rather than discovered. It was four: the
-   title, the derived name under it, the chip strip, and the five icon buttons
-   that could not fit beside the chips. A wrapping flex row breaks wherever the
-   base sizes happen to say, so the fix is not a basis that works at this repo
-   name and this `--ui-font` — it is `.hdr-row2`, one child holding both of the
-   things that share the second row, with a 100% basis that can only ever start
-   a line. */
+   TWO rows, and the break is stated rather than discovered: the title with the
+   controls beside it, then the button row (`.hdr-row2`), one child with a 100%
+   basis that can only ever start a line. A wrapping flex row breaks on BASE
+   sizes before it shrinks anything, so nothing here relies on a basis that
+   happens to fit at this repo name and this `--ui-font`. */
 .sess-top { border-left: 3px solid var(--repo-stripe, var(--repo-accent, transparent)); padding-left: var(--sp-6); }
-/* The title takes the first row: it is the only thing up here worth a row, and
-   it is the one thing that wraps. (The launcher's `.brand` is a 40px logo that
-   must stay beside the menu, which is why this is `.sess-top` and not
-   `.topbar`.) */
-/* Basis ZERO so the title's own three parts wrap INSIDE it. With basis `auto`
-   the brand is as wide as its max-content — repo, branch, model and the derived
-   name all on one line, pushing each other along — and nothing inside it ever
-   breaks. From zero it takes the row that is left beside the back button and
-   wraps within it, which is what makes the name below a second LINE rather
-   than a second row of the header. */
-/* …but never from LESS than 13em: below that the view switch beside it
-   (`.hdr-view`) breaks onto a line of its own instead of the title breaking
-   into a column one word wide. The 1000 grow is so that while the two DO share
-   a line, the title takes the slack and the switch keeps its natural width. */
-.sess-top .brand { flex: 1000 1 13em; min-width: 0; gap: var(--sp-6); font-size: calc(var(--fs-15) * var(--ui-font, 1)); }
-/* [Claude | Shell | Desktop] + the two name buttons — one child, so the line
-   breaks before the group and never inside it. Grow 1 against the title's 1000
-   is ~nothing beside the title; alone on its line it is all of it, and the
-   tabs stretch into a full-width segmented control. */
-.hdr-view { flex: 1 0 auto; display: flex; align-items: center; gap: var(--sp-6); }
-.hdr-view > .pair-tabs { flex: 1 0 auto; }
-.hdr-view .pair-tab { flex: 1 0 auto; justify-content: center; }
+/* Two lines beside the controls: the session's name, and where it runs and on what. From basis ZERO, so it
+   takes what back button and controls leave and wraps INSIDE that. Never clipped: the tab strip is where
+   the name is abbreviated, this is where it is read whole. (`.brand span` is nowrap, hence the restated wrap.) */
+.sess-top .brand { flex: 1 1 0; min-width: 0; flex-flow: column nowrap; align-items: flex-start; gap: 0; }
+.sess-top .brand-name {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere; letter-spacing: 0; line-height: var(--lh-12);
+  font-size: calc(var(--fs-16) * var(--ui-font, 1)); font-weight: var(--fw-semibold);
+}
+.sess-top .brand-where { max-width: 100%; white-space: normal; font-weight: var(--fw-regular); }
+.sess-top .brand-where > .row-sub { display: inline; white-space: normal; overflow-wrap: anywhere; font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
+.sess-top .brand-where > .row-sub span { white-space: normal; }
+.sess-top .brand-where .brand-part { display: inline-block; max-width: 100%; }
+/* The button row. Its left end stands still: the views ([Claude | Shell | Desktop | a simulator]) and the
+   favourite files. The rest scrolls beside them (`.hdr-cmds`). */
+.hdr-row2 { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: var(--sp-6); }
+.hdr-view { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-6); }
+.hdr-view:empty { display: none; }
+.hdr-view > .pair-tabs { min-height: 40px; box-sizing: border-box; }
 /* A contributed view's tab and its × (`headerViews.ts`): one segment, the ×
-   narrow and never stretched — it takes the tab down, the ☰ menu brings it back. */
-.pair-view { display: inline-flex; align-items: stretch; flex: 1 0 auto; }
-.hdr-view .pair-tab.pair-view-x { flex: 0 0 auto; padding: 0 var(--sp-6); }
-/* The desktop's name for this session flows INLINE here rather than claiming a
-   row of its own (`.brand-name`'s 100% basis, which is right in the launcher's
-   header). It still wraps and is still never clipped — what four words are for
-   — but a short one now costs nothing, and short is what a ≤4-word name usually
-   is. */
-.sess-top .brand-name { flex: 0 1 auto; max-width: 100%; }
-/* …and the title text itself may break: `.brand span` is nowrap, which is right
-   for the model chip and wrong for a two-part repo · branch on a 390px phone. */
-.sess-top .brand { white-space: normal; }
-/* The second row: the command chips and the icon buttons, together. A 100%
-   basis is what makes it a ROW rather than something that fits beside the title
-   when the title is short and does not when it is long. */
-.hdr-row2 { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); }
-/* The view switch is the row's first child (it was the header's own): a 100% basis keeps it on a line
-   of its own, exactly where it broke before. A short phone folds the two into one strip (`16-short-phone.css`). */
-.hdr-row2 > .hdr-view { flex: 1 0 100%; }
-/* A queued open keeps one control (drop the open): it rides on the title row, not a row of its own. */
-.sess-top.pending .hdr-row2 { flex: 0 0 auto; margin-left: auto; }
-/* The icon buttons, as ONE flex child of that row, pushed to its end — grouped
-   so the row can break between the chips and the controls and never between
-   the controls themselves, which is what made the fourth row. */
-.hdr-ctl { display: flex; align-items: center; gap: var(--sp-6); flex: 0 0 auto; margin-left: auto; }
+   narrow — it takes the tab down, the ☰ menu brings it back. */
+.pair-view { display: inline-flex; align-items: stretch; }
+.hdr-view .pair-tab.pair-view-x { padding: 0 var(--sp-6); }
+/* Bell, × and ☰, as ONE flex child at the end of the title row, so it can only break around the group. */
+.hdr-ctl { display: flex; align-items: center; gap: var(--sp-6); flex: 0 0 auto; margin-left: auto; align-self: flex-start; }
+/* The × says "close" in red on its own; a red box around it made it the loudest thing on the screen. */
+.hdr-ctl > .key.danger { border-color: var(--line); }
 /* A header button is SMALLER than a button in a sheet, and only here. `.key`'s
    46×44 is the fingertip it is right to spend in a menu or on a form; in a bar
    that already wraps, every 4px of it is measured against a whole extra ROW of
@@ -239,21 +200,20 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
 /* The usage meter's segments (`.usage-multi`, two sources or more) are header keys too: without
    this they took `.key`'s 46×44 and 8/12 padding, so claude's own segment widened and the row grew
    4px the moment a second source appeared. */
-.topbar > .key, .hdr-ctl > .key, .hdr-pin > .key, .topbar > .usage-multi > .key { min-width: 40px; min-height: 40px; padding: var(--sp-6) var(--sp-8); }
-/* ── Header command chips ────────────────────────────────────────────
-   One-tap user-configured commands, between the session title and the view
-   controls. The row is the flexible element (the title shrinks first): a chip
-   list can be long, and pushing the reader/collapse buttons off the screen
-   would cost the two controls that get you out of here. */
+.topbar > .key, .hdr-ctl > .key, .hdr-row2 .key, .topbar > .usage-multi > .key { min-width: 40px; min-height: 40px; padding: var(--sp-6) var(--sp-8); }
+/* The status line's context chip: two readings in one door, the window's number in the ink colour. */
+.sess-status button.row-sub > .ctx-spark-pair { margin-left: var(--sp-6); }
+.sess-status button.row-sub > b { color: var(--fg); font-weight: var(--fw-semibold); }
+.sess-status .ctx-spark-use:not([class*="spend-warn"]) { color: var(--fg); }
+/* ── The button strip ────────────────────────────────────────────────
+   The session's marks, its name, the pinned actions and the one-tap commands,
+   every one the same 40px key. It is the row's flexible element: however long
+   the list or however many views stand beside it, it scrolls, and the row never
+   breaks. */
 .hdr-cmds {
   display: flex;
   align-items: center;
   gap: var(--sp-6);
-  /* Basis ZERO, not `auto`. A flex line is broken on BASE sizes before anything
-     is shrunk, so a chip list measuring wider than the row pushed the control
-     group onto a line of its own however well this scrolls. From zero it never
-     forces a break: it takes the room left beside the controls and scrolls
-     inside it, which is what it was always meant to do. */
   flex: 1 1 0;
   min-width: 0;
   overflow-x: auto;
@@ -268,21 +228,15 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
 /* A pinned toolbar ACTION in the same row — same chip size as a command chip,
    icon-only (renderToolbarItem is called with compact = true). */
 .hdr-pin { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--sp-6); }
-.hdr-pin > .key, .hdr-pin .key { min-width: 0; padding: var(--sp-6) var(--sp-8); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
+.hdr-pin .key { font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
 /* Pin picker inside the header-commands sheet. */
 .pin-head { margin-top: var(--sp-10); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
 .pin-cloud { display: flex; flex-wrap: wrap; gap: var(--sp-6); margin-top: var(--sp-6); }
 .pin-cloud .key { display: inline-flex; align-items: center; gap: var(--sp-4); }
-/* The model line may break at its own spaces in the session header: beside
-   the [Claude | Shell] tabs the title has ~120px on a 390px phone, and a
-   nowrap "opus-5-5 · medium" was CLIPPED there rather than wrapped. */
-.sess-top .brand > .row-sub { white-space: normal; }
 /* [Claude | Shell] (`SessionHeader` `PairTabsSeg`): the CLI ↔ companion-shell
-   pair as two tabs on the title row. One rounded track, the tab on screen lit
-   in the pair's orange — the hue the corner toggle it replaced wore. Its own
-   size, not `.key`'s: it sits beside a title that wraps, and 34px tall at 12px
-   text is what keeps it from costing the title a line on a 390px phone. Never
-   shrinks — a clipped "Sh…" is a tab nobody can read. */
+   pair as two tabs at the still end of the button row. One rounded track, the
+   tab on screen lit in the pair's orange — the hue the corner toggle it
+   replaced wore. Never shrinks — a clipped "Sh…" is a tab nobody can read. */
 .pair-tabs {
   flex: 0 0 auto; display: inline-flex; align-items: stretch; padding: var(--sp-2); gap: var(--sp-2);
   border: 1px solid var(--line); border-radius: var(--r-8); background: var(--raise);
@@ -615,15 +569,16 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
 /* The launcher's grip says it in words: what it cuts can be a banner. */
 .sess-chrome-grip.worded { height: 20px; gap: var(--sp-4); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
 
+/* A line may draw nothing by its own rule (the side column on a phone): no heading over an empty group. */
+.toolbar-group:not(:has(button)) { display: none; }
 .toolbar-group-head { flex: 1 1 100%; font-size: calc(var(--fs-12) * var(--ui-font, 1)); opacity: .7; padding: var(--sp-6) var(--sp-8) 0; }
 .toolbar-group { display: contents; }
-/* Past two tabs (`PairTabsSeg` `compact`): icons only, each a square segment that hugs its icon (never
-   stretched into a wide empty pill), so the strip stays small beside the title. A simulator's tab
+/* With any view beside the session, or past two tabs (`PairTabsSeg` `compact`): icons only, each a square segment that hugs its icon (never
+   stretched into a wide empty pill), so the strip beside them keeps its room. A simulator's tab
    (features/plugins `SessionTileTabs`) wears its latest picture, round with a hairline ring, else a badge
-   with its mark — two simulators never look the same. The picture is also the icon beside a worded tab. */
-.hdr-view > .pair-tabs.compact { flex: 0 0 auto; }
-.hdr-view .pair-tabs.compact .pair-tab { flex: 0 0 auto; min-width: 36px; padding: 0 var(--sp-6); justify-content: center; }
-.hdr-view .pair-tabs.compact .pair-tab.pair-view-x { min-width: 0; }
+   with its mark — two simulators never look the same. */
+.hdr-view .pair-tabs.compact .pair-tab { min-width: 36px; padding: 0 var(--sp-6); justify-content: center; }
+.hdr-view .pair-tabs.compact .pair-tab.pair-view-x { min-width: 32px; padding: 0 var(--sp-6) 0 0; }
 .pair-tile-pic {
   width: 20px; height: 20px; flex: 0 0 auto; display: block; object-fit: cover; border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line); background: var(--raise);
@@ -635,9 +590,6 @@ html[data-typing="1"]:has(.dock) .staged-bar.halt-bar { top: calc(env(safe-area-
   font-size: calc(var(--fs-10) * var(--ui-font, 1)); font-weight: var(--fw-bold); letter-spacing: .04em; line-height: 1;
 }
 .pair-tile:hover .pair-tile-badge, .pair-tile:focus-visible .pair-tile-badge { background: var(--accent-tint-hi); }
-/* A tile tab with its words: a long simulator name is cut, never pushes the header's buttons off the row. */
-.hdr-view .pair-tab.pair-tile:not(.compact) { flex: 0 1 auto; max-width: 12.5em; min-width: 0; }
-.pair-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Favourite files, dropped down from the header's heart (`FavFilesButton.tsx`):
    the burger menu's panel (`.toolbar`), each row the file's name then its folder. */
 .fav-menu .fav-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -84,6 +84,10 @@ export interface AnnotatorProps {
   /** Batch only: send the current (flattened) image plus every remaining one
    *  raw/as-is, no more annotating. `mode` applies once all uploads finish. */
   onSendAll?: (cur: AnnDispatch, mode: AnnSend) => void;
+  /** The picture is kept in a box that has no repo yet (the start page): "Add" is the main verb. */
+  held?: boolean;
+  /** With `held`: what the box does next if it is told to, e.g. "start in todo-garden", and whether "when it's free" is one. */
+  heldGo?: { label: string; free: boolean } | null;
   /** "Text only": the words the desktop read off this picture, as edited, sent
    *  INSTEAD of the picture (annOcr.ts). Absent ⇒ the verb is not offered. */
   onText?: (text: string) => void;

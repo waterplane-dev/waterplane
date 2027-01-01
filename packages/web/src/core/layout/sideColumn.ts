@@ -20,7 +20,7 @@
  * Never on the phone layout: that is structure, decided by `layout.ts` alone.
  *
  * HOW: no element moves. The screen's flex column WRAPS (`[data-side-col]`,
- * `styles/17-wide-layout.css`): the terminal is ordered first at full height,
+ * `styles/18-wide-layout.css`): the terminal is ordered first at full height,
  * so everything else flows into a second line beside it. The session element
  * keeps its parent and position, so the xterm is never remounted — switching
  * is one refit, like crossing 1024.

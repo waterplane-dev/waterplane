@@ -28,6 +28,7 @@ import { deadUploads } from "./outbox";
 import type { OutboxEntry } from "./outbox";
 import { refsIn, type FileRef } from "./fileRefs";
 import { idbClearWhere, idbDel, idbGet, idbKeys, idbSet } from "./idb";
+import { uploadBytes } from "./core/queue/uploadBytes.ts";
 
 export type { AttachStatus };
 
@@ -173,7 +174,7 @@ export async function localBytes(
 ): Promise<Blob | null> {
   if (state === "sending") {
     const e = outbox.find((x) => x.mode === "upload" && x.upload?.relPath === relPath);
-    const blob = e ? await idbGet<Blob>("uploads", e.ackId) : null;
+    const blob = e ? await uploadBytes.read(e.ackId) : null;
     if (blob) return blob;
   }
   if (state === "sending" || state === "kept" || state === "dead" || state === "missing" || state === "unknown") {
@@ -205,8 +206,9 @@ export interface AttachOpenDetail {
    *  can answer, since there is no repo to ask. */
   repoId: string | null;
   state: AttachStatus["state"];
-  /** Open the ANNOTATOR on the picture instead of the viewer (`markOnTap`). */
-  mark?: boolean;
+  /** Open the ANNOTATOR on the picture instead of the viewer (`markOnTap`). `"send"`: from the Send sheet's words, so
+   *  the marked picture goes back to them. */
+  mark?: boolean | "send";
 }
 export function requestAttachOpen(d: AttachOpenDetail): void {
   try { window.dispatchEvent(new CustomEvent(ATTACH_OPEN_EVENT, { detail: d })); } catch { /* no DOM */ }

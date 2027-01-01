@@ -17,7 +17,7 @@
  */
 import { useState, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Effort } from "@waterplane/shared";
-import { MAX_SPOKES, nodeAt, nodeXY, ringRadius, spokeAngle, spokeLabel, wheelCandidates, wheelSpokes, type WheelGeom } from "./modelWheel";
+import { MAX_SPOKES, nodeAt, nodeXY, ringRadius, spokeAngle, spokeLabel, chartLabel, wheelCandidates, wheelSpokes, type WheelGeom } from "./modelWheel";
 import { LS, lsJson, lsSetJson } from "./storage";
 import { Hint } from "./kit/Hint";
 
@@ -84,7 +84,7 @@ export function WheelChart({ spokes, efforts, current, value, onPick }: WheelCha
         return (
           <g key={m}>
             <line x1={0} y1={0} x2={R_OUT * c} y2={R_OUT * Math.sin(a)} className="mw-spoke" />
-            <text x={LABEL_R * c} y={LABEL_R * Math.sin(a)} textAnchor={anchor} dominantBaseline="middle" className={cls}>{spokeLabel(m)}</text>
+            <text x={LABEL_R * c} y={LABEL_R * Math.sin(a)} textAnchor={anchor} dominantBaseline="middle" className={cls}>{chartLabel(m)}</text>
           </g>
         );
       })}
@@ -121,6 +121,8 @@ export interface WheelPickerProps {
   now: ReactNode;
   /** The sentence above the chart: what the point under the finger means. */
   says: ReactNode;
+  /** Sentence and chart only (`LaunchPicker`). */
+  brief?: boolean;
   /** Drawn between the chart and the model chips (Apply, version chips). */
   children?: ReactNode;
 }
@@ -132,7 +134,7 @@ export interface WheelPickerProps {
  * before one exists, the one picked) stays a spoke even when its chip is off,
  * and the note under the chips says so rather than the chip refusing the tap.
  */
-export function WheelPicker({ cat, efforts, current, value, onPick, onClear, now, says, children }: WheelPickerProps): ReactNode {
+export function WheelPicker({ cat, efforts, current, value, onPick, onClear, now, says, brief = false, children }: WheelPickerProps): ReactNode {
   const [hidden, setHidden] = useState<string[]>(() => lsJson<string[]>(LS.wheelHidden, []));
   const keep = current?.model ?? value?.model;
   const spokes = wheelSpokes(cat, keep, hidden);
@@ -146,11 +148,11 @@ export function WheelPicker({ cat, efforts, current, value, onPick, onClear, now
   };
   return (
     <>
-      <div className="mw-now muted">{now}</div>
+      {!brief && <div className="mw-now muted">{now}</div>}
       <Hint className="mw-says">{says}</Hint>
       <WheelChart spokes={spokes} efforts={efforts} current={current} value={value} onPick={onPick} />
       {children}
-      {all.length > 1 && (
+      {!brief && all.length > 1 && (
         <div className="mw-models">
           {/* Count only chips: the session's model can be a spoke the catalogue
               does not name (opus-5-5 beside the aliases) — counting it read "9 of 8". */}

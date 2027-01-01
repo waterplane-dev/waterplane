@@ -131,7 +131,7 @@ export function downloadStatus(rec: PullRecord | undefined): DownloadStatus {
     if (rec.savedPresent === true) {
       return {
         phase: "saved", pct: 100, label: `in ${saveFolder(rec.savedTo)}`,
-        detail: `in ${rec.savedTo} · nothing to do — a second save would only make another copy beside it`,
+        detail: `saved in ${rec.savedTo}`,
       };
     }
     if (rec.savedPresent === false) {
@@ -162,7 +162,7 @@ export function downloadStatus(rec: PullRecord | undefined): DownloadStatus {
     phase: "have", pct: 100, label: "save to device",
     detail: rec.saveError
       ? `on this device — saving it out failed: ${rec.saveError}`
-      : "on this device — put it where a file manager can see it",
+      : "kept inside this app — save to device puts it in your Downloads folder",
   };
 }
 

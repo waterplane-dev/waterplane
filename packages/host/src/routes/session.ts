@@ -21,7 +21,7 @@ import { localStartNotice } from "../localslot.js";
 import { searchArchivedPrompts } from "../archivesearch.js";
 import type { InputVerdict, Route, RouteArgs, RouteSpec, RouteTable } from "./types.js";
 import { notePosted, type AuthorRef } from "../promptby.js";
-import { personOn, personProof } from "../personlink.js";
+import { personOn } from "../personlink.js";
 import { sourceCommand, stopTurn } from "../sourceverbs.js";
 import { recordSent } from "../sentlog.js";
 
@@ -258,6 +258,17 @@ const onSessionCreate: RouteSpec<"session.create"> = {
         a.c.send(a.ws, { t: "toast", text: reason });
         return { ok: false, reason };
       }
+      // A plain reopen of a conversation that is already open is answered with THAT session
+      // (R-sessions-079), as a second restart tap is above. A fork is a new conversation, "pick"
+      // names none yet, and a relaunch replaces its own session below.
+      const plainResume = resumeSessionId && !a.msg.forkAtTurn && !a.msg.replaceSessionId && a.msg.resumeMode !== "fork" && a.msg.resumeMode !== "pick";
+      const before = plainResume ? a.c.sessions.conversationOpen(resumeSessionId as string) : null;
+      if (before?.open) {
+        a.c.send(a.ws, { t: "toast", text: "already open — this is the running session" });
+        a.c.broadcast({ t: "session.list", sessions: a.c.sessions.list() });
+        if (first) void a.c.startPrompt(before.open, first, { by: personOn(a.ws) });
+        return { ok: true, sessionId: before.open };
+      }
       const carry = a.msg.replaceSessionId && !a.msg.forkAtTurn ? a.c.sessions.carryFor(a.msg.replaceSessionId, resumeSessionId) : null;
       if (a.msg.replaceSessionId) a.c.sessions.kill(a.msg.replaceSessionId, undefined, "replaced");
       const info = await a.c.sessions.create(cwd, { cols: a.msg.cols, rows: a.msg.rows, title, resume: a.msg.resume, carry,
@@ -273,6 +284,8 @@ const onSessionCreate: RouteSpec<"session.create"> = {
         a.c.sessions.supersede(a.msg.replaceSessionId, info.id, "replaced");
         replacedBy.set(a.msg.replaceSessionId, info.id);
       }
+      // …and so does the exited row a reopen continues, or it stands beside the new one.
+      for (const gone of before?.ended ?? []) a.c.sessions.supersede(gone, info.id);
       // A person's own start past the local-model cap is TOLD, never refused
       // (`localslot.ts`): "another local-model session is working — …".
       const localOver = localStartNotice(launch, { sessionId: info.id });
@@ -802,13 +815,6 @@ const onSignInContinue: RouteSpec<"signin.continue"> = {
   },
 };
 
-const onSessionPin: Route<"session.pin"> = (a) => {
-    const { id, entryId } = a.msg;
-    a.c.sessions.pin(id, entryId);
-    // The frame proves nothing (an agent's script can send it on loopback): the pin counts as the person's for a card only once their device is proven.
-    if (entryId) void personProof(a.ws).then((yes) => { if (yes) a.c.sessions.markPinByPerson(id, entryId); });
-};
-
 const onSessionRecord: Route<"session.record"> = (a) => {
     a.c.sessions.recordPrompt(a.msg.id, a.msg.text, a.msg.kind);
 };
@@ -884,7 +890,6 @@ export const sessionRoutes: RouteTable = {
   "session.netRetryCancel": onSessionNetRetryCancel,
   "session.netRetryNow": onSessionNetRetryNow,
   "signin.continue": onSignInContinue,
-  "session.pin": onSessionPin,
   "session.record": onSessionRecord,
   "session.history": onSessionHistory,
   "session.search": onSessionSearch,

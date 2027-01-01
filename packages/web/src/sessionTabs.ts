@@ -87,6 +87,11 @@ export interface SessionTab {
   /** A fan-out's session (R-tabs-022): the label beside its name, and what the run was asked, which is
    *  what tells two runs in one list apart. */
   fanout?: { tag: "fan-out" | "fan-out lead"; asked?: string };
+  /** What the opt-in row parts draw (`core/sessions/SessionParts.tsx`), as the session has them. */
+  firstPrompt?: string;
+  lastPrompt?: string;
+  followUp?: FollowUp;
+  contextSpark?: SessionInfo["contextSpark"];
 }
 
 /** What the host puts before a lead's name; the label beside it already says so. */
@@ -112,9 +117,9 @@ export function fanoutTag(s: Partial<Pick<SessionInfo, "origin" | "firstPrompt">
  * money where it could be priced and tokens otherwise (`SpendSparkline`).
  */
 export function tabFacts(
-  s: Partial<Pick<SessionInfo, "starred" | "followUp" | "contextSpark" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin" | "firstPrompt">>,
+  s: Partial<Pick<SessionInfo, "starred" | "followUp" | "contextSpark" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin" | "firstPrompt" | "lastPrompt">>,
   turns: number | null,
-): Pick<SessionTab, "starred" | "flagBy" | "turns" | "spent" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin" | "fanout"> {
+): Pick<SessionTab, "starred" | "flagBy" | "turns" | "spent" | "running" | "turnActive" | "lastTurnAt" | "model" | "contextLeft" | "origin" | "fanout" | "firstPrompt" | "lastPrompt" | "followUp" | "contextSpark"> {
   const fanout = fanoutTag(s);
   const spent = costChip(s.contextSpark?.costUsd) ?? usageChip(s.contextSpark?.usageTok);
   return {
@@ -126,7 +131,10 @@ export function tabFacts(
     ...(s.origin ? { origin: s.origin } : {}),
     ...(fanout ? { fanout } : {}),
     ...(s.starred ? { starred: true } : {}),
-    ...(s.followUp ? { flagBy: s.followUp.by } : {}),
+    ...(s.followUp ? { flagBy: s.followUp.by, followUp: s.followUp } : {}),
+    ...(s.firstPrompt ? { firstPrompt: s.firstPrompt } : {}),
+    ...(s.lastPrompt ? { lastPrompt: s.lastPrompt } : {}),
+    ...(s.contextSpark ? { contextSpark: s.contextSpark } : {}),
     ...(turns != null ? { turns } : {}),
     ...(spent ? { spent } : {}),
   };
@@ -545,15 +553,15 @@ export function tabCloseAsk(label: string, running: boolean): { title: string; l
  * pinned file's path — or in the session's id, the name an agent gives a session. Words, not a fuzzy score: the list keeps the strip's own
  * order, so a row never jumps for matching "better". Empty query = all of them.
  * `statusWord` is the caller's (`STATUS_LABEL` lives in a .tsx this pure file
- * cannot import).
+ * cannot import). `prompts`: the rows show the first and latest prompt, so those are searched too.
  */
-export function filterStrip(all: readonly StripTab[], query: string, statusWord: (s: SessionStatus) => string): StripTab[] {
+export function filterStrip(all: readonly StripTab[], query: string, statusWord: (s: SessionStatus) => string, prompts = false): StripTab[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [...all];
   return all.filter((x) => {
     const hay = (x.kind === "file"
       ? `${fileTabLabel(x.file.path)} ${x.file.repo} ${shownRepo(x.file.repo)} pinned file ${x.file.path}`
-      : `${x.tab.label} ${x.tab.repo} ${shownRepo(x.tab.repo)} ${statusWord(x.tab.status)} ${x.tab.fanout ? `${x.tab.fanout.tag} ${x.tab.fanout.asked ?? ""}` : ""} ${x.tab.id}`).toLowerCase();
+      : `${x.tab.label} ${x.tab.repo} ${shownRepo(x.tab.repo)} ${statusWord(x.tab.status)} ${x.tab.fanout ? `${x.tab.fanout.tag} ${x.tab.fanout.asked ?? ""}` : ""} ${prompts ? `${x.tab.firstPrompt ?? ""} ${x.tab.lastPrompt ?? ""}` : ""} ${x.tab.id}`).toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }
@@ -569,17 +577,16 @@ export function isTabsListPress(e: { key: string; ctrlKey: boolean; metaKey: boo
 
 /**
  * **The strip's switch is one per LAYOUT**: off at phone width, on at wide, until
- * a person flips the one for the width they are at. On a phone the list button
- * moves into the machine strip (`tabsListInBar`) and the vertical list is the
- * way between sessions; a wide window has the room for the row of tabs.
+ * a person flips the one for the width they are at. On a phone the count is on
+ * the top-left button (`core/layout/HomeButton.tsx`); a wide window has the room
+ * for the row of tabs.
  */
 export function tabsSwitchKey(layout: Layout): string { return layout === "phone" ? LS.sessionTabsPhone : LS.sessionTabs; }
 export function tabsDefaultOn(layout: Layout): boolean { return layout !== "phone"; }
 export const tabsEnabled = (): boolean => { const l = layoutStore.get(); return lsBool(tabsSwitchKey(l), tabsDefaultOn(l)); };
-/** Where the "all open tabs" button lives: on the strip while the strip is
- *  drawn (where it always was), in the machine strip while it is switched off —
- *  never both, and never neither while a tab exists. */
-export function tabsListInBar(enabled: boolean, anyTabs: boolean): boolean { return !enabled && anyTabs; }
+/** Whether the machine strip holds the "all open tabs" button: on a wide window whose tab strip (where the
+ *  button otherwise is) is switched off, while a tab exists. Never on a phone: the top-left button has the count. */
+export function tabsListInBar(wide: boolean, enabled: boolean, anyTabs: boolean): boolean { return wide && !enabled && anyTabs; }
 export const tabsCount = (): number => clampTabCount(lsNum(LS.sessionTabsCount, TAB_COUNT_DEFAULT));
 /** This device follows the shared order — absent is ON (the default). */
 export const tabsSynced = (): boolean => lsGet(LS.sessionTabsSync) !== "0";

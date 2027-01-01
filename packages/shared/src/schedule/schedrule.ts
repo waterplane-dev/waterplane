@@ -168,7 +168,7 @@ export function ruleAnchor(rule: ScheduleRule): RuleAnchor {
 /**
  * **Does this rule keep standing after it fires?** The one answer for
  * "is this a schedule, or a thing that happens once" — the host's arm/settle
- * logic, the schedule sheet's pause-vs-on/off split, and the verdict ladder's
+ * logic, the Backlog's pause-vs-on/off split, and the verdict ladder's
  * one-off branch all ask here rather than hand-rolling `kind !== "once"`,
  * which stopped being a complete answer the day `oneShot` could apply to a
  * `weekly` or `window` rule too.

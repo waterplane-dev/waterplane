@@ -35,7 +35,7 @@ export interface Intent {
    *  WORKTREE, deliberately not the repo, so two worktrees stay independent. */
   serial?: boolean;
   /** Hold this fire until nothing else on the host is `starting`/`running` —
-   *  the schedule sheet's "wait until it's free". An ADDITION to whatever the
+   *  the Backlog's "wait until it's free". An ADDITION to whatever the
    *  trigger already says, never a substitute for it: `serial` alone stops two
    *  fires piling into the SAME repo, this stops N schedules — each aimed at
    *  its own, otherwise-idle repo — firing together. */

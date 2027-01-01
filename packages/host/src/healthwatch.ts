@@ -34,7 +34,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
-  BRAND, LEGACY, healthIndexResponseOf, logTag, repoHealthIndexOf,
+  BRAND, LEGACY, healthIndexResponseOf, linesOfBytes, logTag, repoHealthIndexOf,
   type HealthIndexResponse, type NotifyOpen, type RepoHealthIndex,
 } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
@@ -70,8 +70,8 @@ export interface HealthWatchDeps {
   warnChars(wt: string): number | null;
   notify(kind: "health", p: { title: string; body: string; tag: string; open: NotifyOpen }): void;
   now?(): number;
-  /** The series file's text, or null when there is none. Default: the real file. */
-  readSeries?(wt: string): string | null;
+  /** The series file's text or its lines, or null when there is none. Default: the real file. */
+  readSeries?(wt: string): string | Iterable<string> | null;
   /** A cheap stamp of the series file (mtime+size), or null when there is
    *  none; a change makes `summaryFor` re-derive. Default: `stat` of the real file. */
   seriesStamp?(wt: string): string | null;
@@ -92,10 +92,10 @@ export function seriesPathOf(wt: string): string | null {
   return null;
 }
 
-function readSeriesFile(wt: string): string | null {
+function readSeriesFile(wt: string): Iterable<string> | null {
   const p = seriesPathOf(wt);
   if (!p) return null;
-  try { return readFileSync(p, "utf8"); } catch { return null; }
+  try { return linesOfBytes(readFileSync(p)); } catch { return null; }
 }
 
 function seriesStampOf(wt: string): string | null {
@@ -133,7 +133,7 @@ export class HealthWatch {
 
   private now(): number { return (this.deps.now ?? Date.now)(); }
   private weekly(): boolean { return (this.deps.enabled ?? (() => env("HEALTH_WEEKLY") !== "0"))(); }
-  private text(wt: string): string | null { return (this.deps.readSeries ?? readSeriesFile)(wt); }
+  private text(wt: string): string | Iterable<string> | null { return (this.deps.readSeries ?? readSeriesFile)(wt); }
   private stamp(wt: string): string {
     try { return (this.deps.seriesStamp ?? seriesStampOf)(wt) ?? "none"; } catch { return "none"; }
   }

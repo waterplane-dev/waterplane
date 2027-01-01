@@ -17,15 +17,16 @@
  * is a SENTENCE, never a zero.
  */
 import { useMemo } from "react";
-import { fmtCount, fmtExact, fmtMoney, type UsageReading } from "@waterplane/shared";
+import { clockText, fmtCount, fmtExact, fmtMoney, type UsageReading } from "@waterplane/shared";
 import { ledgers } from "@waterplane/sdk";
-import { Empty, fillSeries, rollingMean, useBoxWidth, useRemoteResource, Button } from "@waterplane/kit";
+import { Empty, fillSeries, rollingMean, useBoxWidth, useRemoteResource, Button, ChartCard } from "@waterplane/kit";
 import {
   type AvailableLedger, costLines, kindRows, kindsTotal, ledgerAbsent, ledgerHero, dayWords, modelRows, recentDays, scopeWords,
   tokenDayPoints, turnsWords, unitDayPoints, unitHero,
 } from "./backendLedger.ts";
 import { KindBars, NumRow } from "./LedgerParts.tsx";
 import { DayChart } from "./charts/DayChart.tsx";
+import { busiestDayTitle, mostTitle } from "./chartWords.ts";
 import { SourceWindows } from "./SourceWindows.tsx";
 import { TREND_DAYS } from "./constants.ts";
 import { useRescan } from "./useRescan.ts";
@@ -63,9 +64,9 @@ export function BackendLedgerView({ id, label, online, fresh, reading = null, ta
   const tokens = useMemo(() => (ok ? daySeries(tokenDayPoints(ok)) : null), [ok]);
   const units = useMemo(() => (unit ? daySeries(unitDayPoints(unit.days)) : null), [unit]);
   const models = ok ? modelRows(ok) : [];
-  const trendNote = (n: number) => (n > TREND_DAYS ? ` Dashed: the ${TREND_DAYS}-day mean.` : "");
   return (
-    <div className="list ts-list" ref={boxRef}>
+    <div className="list ts-list">
+      <div className="ts-probe" ref={boxRef} />
       {reading && <SourceWindows reading={reading} online={online} ledger />}
       <Empty res={res} empty={!doc} thing={`${label}’s token statistics`} noun="scan">
         {null}
@@ -79,7 +80,7 @@ export function BackendLedgerView({ id, label, online, fresh, reading = null, ta
             <>
               <div className="ts-hero-wrap">
                 <div className="ts-hero" title={`${fmtExact(hero.total)} tokens`}>{fmtCount(hero.total)}</div>
-                <div className="ts-hero-sub">tokens {turnsWords(ok, hero.turns)} — of which:</div>
+                <div className="ts-hero-sub">tokens {turnsWords(ok, hero.turns)}</div>
               </div>
               <KindBars rows={hero.rows} />
             </>
@@ -95,8 +96,7 @@ export function BackendLedgerView({ id, label, online, fresh, reading = null, ta
           )}
 
           {hero && tokens && tokens.pts.length > 0 && (
-            <>
-              <div className="section section-head"><span>Tokens per day <span className="section-hint">· {table ? "newest first" : "all days kept"}</span></span></div>
+            <ChartCard title={busiestDayTitle(tokens.pts, false) ?? "Tokens per day"} sub={table ? "One row per day, newest first." : "Across: every day kept. Up: tokens of every kind, lower is cheaper."}>
               {table
                 ? [...recentDays(ok)].reverse().map((d) => (
                   <NumRow key={d.day} label={d.day} value={d.rows.length ? fmtCount(d.total) : "—"}
@@ -108,32 +108,25 @@ export function BackendLedgerView({ id, label, online, fresh, reading = null, ta
                     ]} />
                 ))
                 : width > 0 && (
-                  <>
-                    <DayChart pts={tokens.pts} width={width} kind="columns" trend={tokens.trend} label={`${label} tokens per day`} />
-                    <div className="empty ts-foot">Every token kind summed per day.{trendNote(tokens.pts.length)}</div>
-                  </>
+                  <DayChart pts={tokens.pts} width={width} kind="columns" trend={tokens.trend} label={`${label} tokens per day`} />
                 )}
-            </>
+            </ChartCard>
           )}
 
           {unit && units && (
-            <>
-              <div className="section section-head"><span>{unit.name} <span className="section-hint">· all time</span></span></div>
+            <ChartCard title={busiestDayTitle(units.pts, unit.name) ?? unit.name} sub={table ? "One row per day, newest first." : `Across: every day kept. Up: ${unit.name}, lower is cheaper.`}>
               <div className="ts-hero-wrap">
                 <div className="ts-hero">{fmtCount(unit.total)}</div>
-                <div className="ts-hero-sub">{unit.name}. This is the unit {label} is billed in; it is not tokens.</div>
+                <div className="ts-hero-sub">{unit.name} in all: the unit {label} is billed in, not tokens</div>
               </div>
               {table
                 ? unit.days.slice(-14).reverse().map((d) => (
                   <NumRow key={d.day} label={d.day} value={fmtCount(d.n)} subs={[unit.name]} />
                 ))
                 : width > 0 && (
-                  <>
-                    <DayChart pts={units.pts} width={width} kind="columns" trend={units.trend} label={`${unit.name} per day`} />
-                    <div className="empty ts-foot">{unit.name} per day.{trendNote(units.pts.length)}</div>
-                  </>
+                  <DayChart pts={units.pts} width={width} kind="columns" trend={units.trend} unit={`${unit.name} a day`} label={`${unit.name} per day`} />
                 )}
-            </>
+            </ChartCard>
           )}
 
           {money && (
@@ -153,17 +146,16 @@ export function BackendLedgerView({ id, label, online, fresh, reading = null, ta
           )}
 
           {ok.models.length > 0 && (
-            <>
-              <div className="section section-head"><span>By model <span className="section-hint">· tokens, all time</span></span></div>
+            <ChartCard title={mostTitle(ok.models.map((m) => ({ name: m.label, v: kindsTotal(m.kinds) })), false) ?? "By model"} sub="One bar per model, longest first: tokens since the first day kept. Shorter is cheaper.">
               {table || models.length === 0
                 ? ok.models.map((m) => (
                   <NumRow key={m.key} label={m.label} title={m.key} value={fmtCount(kindsTotal(m.kinds))}
                     subs={[`${m.turns.toLocaleString()} turns`, ...kindSubs(m.kinds)]} />
                 ))
                 : <KindBars rows={models} />}
-            </>
+            </ChartCard>
           )}
-          {ok.scannedAt > 0 && <div className="empty ts-foot">Read at {new Date(ok.scannedAt).toLocaleTimeString()}.</div>}
+          {ok.scannedAt > 0 && <div className="empty ts-foot">Read at {clockText(ok.scannedAt)}.</div>}
         </>
       )}
     </div>

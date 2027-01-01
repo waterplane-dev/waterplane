@@ -26,6 +26,7 @@ import { demoActiveId, isDemo, openRepoHealthFor } from "../../demoEntry";
 import { TOUR_REPO, cardShown, cueShown, hintShown } from "./logic";
 import { claimHookSession, closeHookCard, closeStartCue, hookDoor, hookReadUsed, openDemoTourSheet } from "./actions";
 import { useTour } from "./store";
+import { openWaiting } from "../../waitingWork";
 import { Button } from "../../kit";
 
 /** The toggle the hint points at — `ScreenCorner`'s reader switch. */
@@ -64,7 +65,8 @@ export function DemoHookHint({ session, readMode }: { session: SessionInfo; read
   useLayoutEffect(() => {
     if (!shown || readMode) { setSpot(null); return undefined; }
     const wrap = ref.current?.parentElement;
-    const btn = wrap?.querySelector<HTMLElement>(TOGGLE) ?? null;
+    // The corner group that holds the toggle is drawn on the screen itself (`ScreenCorner`), not in this box.
+    const btn = (wrap?.closest(".screen") ?? wrap)?.querySelector<HTMLElement>(TOGGLE) ?? null;
     if (!wrap || !btn) { setSpot(null); return undefined; }
     const place = () => {
       const w = wrap.getBoundingClientRect();
@@ -95,6 +97,11 @@ export function DemoHookHint({ session, readMode }: { session: SessionInfo; read
 
 /** The repo `+ now` the start cue points at: todo-garden's (`core/launcher/RepoGroup.tsx` titles it). */
 const START = `button.repo-start-btn[title^="new session in ${TOUR_REPO} "]`;
+
+/** Is the cue at that button due? The start page then opens on the view the button is on (`core/launcher/startView.ts`). */
+export function useDemoCue(): boolean {
+  return cueShown(useTour(), { demo: isDemo(), scenario: demoActiveId(), active: false });
+}
 
 /**
  * The demo's first screen is the repo list, as a real one is, and its one cue: start a session on
@@ -160,7 +167,7 @@ export function DemoHookCard({ session, readMode }: { session: SessionInfo; read
   const c = core();
   const repo = c.world.activeRepo;
   const tiles = [
-    { id: "schedule" as const, Icon: CalendarClock, head: "Schedule against your week", sub: "Prompts on a clock, run while you are away.", go: () => c.nav.open("schedule") },
+    { id: "schedule" as const, Icon: CalendarClock, head: "Schedule against your week", sub: "Prompts at a set time, run while you are away.", go: () => openWaiting({ group: "repeats" }) },
     { id: "tokens" as const, Icon: Coins, head: "What it cost", sub: "Every token this desktop spent, with its split.", go: () => c.nav.open("tokens") },
     // Repo health is per repo: the session's own. Without one the tile is not drawn.
     ...(repo ? [{ id: "health" as const, Icon: HeartPulse, head: "Repo health", sub: "How the code is trending, read off the repo.", go: () => openRepoHealthFor(repo.id) }] : []),

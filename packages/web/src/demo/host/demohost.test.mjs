@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { PROTOCOL_VERSION, promptFingerprint } from "@waterplane/shared";
 import { createDemoHost, restoreDemoHost, NOT_IN_DEMO, RECEIPTS, DURABLE_OPS, assertShippable } from "./index.ts";
 import { HANDLERS } from "./handlers.ts";
+import { demoAgentCount, demoMachine } from "./machine.ts";
 import { NO_DESKTOP } from "./builds.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -335,7 +336,7 @@ test("localrt.watch is answered at once with machine readings, back-filled once,
   assert.ok(f.length > 1, "the first watch back-fills, so the strip's line has a shape at once");
   for (const x of f) {
     assert.notEqual(x.disabled, true, "the demo desktop is measured, not 'not polled here'");
-    assert.equal(x.sample.reachable, false, "no local runner on the demo desktop");
+    assert.deepEqual([x.sample.reachable, x.sample.models], [true, []], "the runner is up and holds nothing");
     assert.deepEqual(x.sample.models, []);
     assert.ok(x.sample.memTotal > 0 && x.sample.cpuPct >= 0 && x.sample.cpuPct <= 100);
   }
@@ -343,6 +344,25 @@ test("localrt.watch is answered at once with machine readings, back-filled once,
   h.conn.receive({ t: "localrt.watch" });
   const again = h.frames().filter((m) => m.t === "localrt.sample").length - f.length;
   assert.ok(again <= 1, "a renewal sends only the slots since, never the back-fill again");
+});
+
+test("the demo's record of the machine: three weeks, one night off, models that worked, and an end that agrees with the live reading (R-desktop-034, R-local-models-008)", () => {
+  const now = new Date(2026, 11, 30, 15, 12).getTime(), D = 86_400_000, GB = 1024 ** 3;
+  const doc = demoMachine(now - 14 * D, now, now), again = demoMachine(now - 14 * D, now, now);
+  assert.deepEqual(doc, again, "the same question is answered the same way");
+  assert.equal(doc.oldest, demoMachine(now - 90 * D, now, now).oldest);
+  assert.ok(now - doc.oldest <= 21 * D + 60_000);
+  const gap = doc.cpu.map((v, i) => (v == null ? new Date(doc.from + (i + 0.5) * doc.stepMs) : null)).filter(Boolean);
+  assert.ok(gap.length > 0 && gap.every((d) => d.getDate() === 21 || d.getDate() === 22), "one night off, and nothing else is missing");
+  assert.equal(demoAgentCount(now - 14 * D, now, now).total.filter((v) => v == null).length > 0, true, "the agents' record is off that night too");
+  assert.equal(doc.models.length, 3);
+  for (const m of doc.models) {
+    const sum = (xs) => xs.reduce((a, b) => a + b, 0), speed = sum(m.out) / (sum(m.outMs) / 1000);
+    assert.ok(m.spans.length > 1 && speed > 10 && speed < 120, `${m.name}: ${speed} tokens a second`);
+  }
+  const live = demoMachine(now - 3_600_000, now, now);
+  assert.ok(Math.abs(live.diskFree.at(-1) / GB - 148) < 1 && Math.abs(live.used.at(-1) / GB - 46) < 1 && Math.abs(live.cpu.at(-1) - 25) < 14);
+  assert.equal(live.models.reduce((n, m) => n + (m.held.at(-1) ?? 0), 0), 0, "nothing is loaded now, as the live reading says");
 });
 
 test("session.create → op.ack with its id; attach replays in full, a current resume point replays nothing", () => {

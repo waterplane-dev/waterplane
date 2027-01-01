@@ -59,8 +59,8 @@ export function LimitSettings() {
           track("action:budget.toggle");
           c.conn.liveSend({ t: "budget.set", budget: { ...budget.budget, enabled: !budget.budget.enabled } }, `usage budget ${budget.budget.enabled ? "off" : "on"}`);
         }}
-        note={windows ? (noSess ? "Pause queued sends and automatic backlog starts once the weekly ceiling below is reached." : "Pause queued sends and automatic backlog starts once the 5-hour window is this far used.") : "Pause queued sends and automatic backlog starts once a dollar period reaches its cap."}
-        more={<p>It starts again by itself when the window resets — nothing is lost, the queue just waits. An explicit <strong>send now</strong>, an answer to a question box, and file uploads are never held back.</p>}
+        note={windows ? (noSess ? "What starts by itself waits once the weekly ceiling below is reached." : "What starts by itself waits once the 5-hour window is this far used.") : "What starts by itself waits once a dollar period reaches its cap."}
+        more={<p>It starts again by itself when the window resets — nothing is lost, it just waits. An explicit <strong>send now</strong>, an answer to a question box, and file uploads always go.</p>}
       >
         {/* What it says RIGHT NOW, in the host's own words — the same
             sentence a held queue row and a waiting backlog item show, so

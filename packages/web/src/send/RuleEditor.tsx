@@ -1,8 +1,9 @@
 /** How often, the once and weekly fields, the next-fire line and the week bar. Split from `SendSheet.tsx` (docs/notes/send-architecture.md). */
+import { whenAt } from "../waiting";
 import { DAY_LABELS, composeRule, describeRule } from "@waterplane/shared";
 import { RadioRows, Hint } from "../kit";
 import { ScheduleWeekBar } from "../ScheduleWeekBar";
-import { DEVICE_TZ, fmtWhen, inWords, quickTimes, toLocalInput } from "../sendIntent";
+import { DEVICE_TZ, inWords, quickTimes, toLocalInput } from "../sendIntent";
 import type { RuleModel } from "./useRuleFields";
 import { MoreRule } from "./MoreRule";
 import { WindowRule } from "./WindowRule";
@@ -45,7 +46,7 @@ export function RuleEditor({ m }: { m: RuleModel }) {
           <div className="sched-days">
             {quickTimes().map((q) => (
               <button key={q.key} className={`row-chip${quickKey === q.key ? " on" : ""}`}
-                title={fmtWhen(q.at)}
+                title={whenAt(q.at, Date.now())}
                 onClick={() => { setQuickKey(q.key); patchRule({ at: q.at }); }}>{q.label}</button>
             ))}
           </div>
@@ -105,7 +106,7 @@ export function RuleEditor({ m }: { m: RuleModel }) {
       <MoreRule m={m} />
       <Hint>
         {preview != null
-          ? <>Next fire: <b>{fmtWhen(preview)}</b> · {inWords(preview)}{rule.tz ? ` (anchor in ${rule.tz})` : ""}{recurs ? "" : " · then it stops"}</>
+          ? <>Next fire: <b>{whenAt(preview, Date.now())}</b> · {inWords(preview)}{rule.tz ? ` (anchor in ${rule.tz})` : ""}{recurs ? "" : " · then it stops"}</>
           : rule.kind === "window"
             // A `window` rule's preview is null until the host has read
             // a usage figure — that is not "never", it is "not yet",

@@ -76,10 +76,12 @@ faster cadence answers a different question.
 **The host keeps NO history** — it emits samples, the phone keeps the ring (`link.ts`'s pulse split:
 a ring buffer on the host is a second copy of a series the phone is already drawing).
 
-**Tokens per second is absent and must stay absent.** Nothing this host can read publishes it, and
-the available estimate — PTY bytes over wall clock — is wrong in both directions that matter: a TUI
-repaints, so screen bytes are not output tokens, and a model thinking emits nothing while doing the
-expensive part. F2 in `open-sourcing.md`. `packages/host/test/localrt.test.mjs`,
+**Tokens per second is the runner's own figure, or absent** (`localspeed.ts`, 2026-12-31). `/api/ps`
+has none, but ollama's `server.log` prints it about every three seconds while a request runs and once
+at its end. The lines name no model, so the figure is shown only while exactly one is resident and the
+newest server start loaded that model's own file. PTY bytes over wall clock stay ruled out: a TUI
+repaints, and a model thinking prints nothing. `packages/host/test/localspeed.test.mjs`,
+`packages/host/test/localrt.test.mjs`,
 `packages/host/test/gpustat.test.mjs`.
 
 ### `sysstat.ts` — the machine, the way `top` would have told you
@@ -473,10 +475,10 @@ the shared `OPT_INS` catalog and this module answers the one question about each
   intent store: recurring, not archived, not spent, realpath-equal cwd; a prompt carrying
   `optInMarker(id)` is the card's own schedule) and the registered fix ids (`requirements` is offered
   only while its extension is loaded). `null` prompts ⇒ `unknown`.
-- **The two Android offers read two owners.** `apk-download` is the repo's `autopull.json` (handed in as
-  `pullRule`); a rule that is on but leaves the newest APK out is `off` and `partial`. `apk-install` is the
-  synced `installAllow` list (`installAllowSetting`; absent ⇒ `unknown`, since a phone may hold it unsynced).
-  Android's own install permission is per phone, so the Apps screen says that half.
+- **The Android offer is one row, `apk-download`** (two until 2026-12-28). On or off is the repo's
+  `autopull.json` alone (`pullRule`): its `apps` switch, or a file rule that takes the newest APK. The synced
+  `installAllow` list only words the detail (updates by itself / install it once), because whether an app is
+  installed is each phone's to know, and the Android apps screen says that half.
 - **`links` is answered by the links extension** (`api.optIn`, plugin API 2.11): its pins are its own file, so
   core asks it rather than reading `links.json`. No answer ⇒ the extension is off: the offer stays, its card
   says where to switch it on, because it ships off and nothing else in a repo names it.
@@ -755,6 +757,14 @@ sign of its trailing slope are both computed over rows, so a doubled row silentl
 window it lands in. Single-flight is keyed by WORKTREE and not globally, because two different
 repos measuring themselves at once is harmless and a global lock would make one phone wait on
 another's backfill for no reason at all.
+
+**A grown file is packed, never trimmed.** Every row names every unreached module and every dead export, so
+this repo's file reached 545 MB at 5,346 rows, 89% of it lists that hardly move between commits. Deleting old
+lists would have changed old scores (the score counts them) and emptied the narrative (it names them). So past
+256 MB `update` rewrites the file with each list as a difference from a whole row at most 50 rows back
+(shared `healthpack.ts`, `packSeries`), and swaps it in only when every line unpacks to the row it came from.
+`load` and `parseHealthRows` unpack; a smaller file stays plain rows, which an older VS Code extension reads. An
+older reader of a packed file finds the lists absent, so it shows no score rather than a wrong one.
 
 **The refresh is a plain POST and not a durable op with an ackId.** Everything on that ladder exists
 because words ran twice or never ran — a prompt typed into a live session, a scheduled item, a

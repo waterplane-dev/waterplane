@@ -65,7 +65,7 @@ function release(pluginId: string): void {
 export interface AskModelDeps {
   /** The paid call. Absent ⇒ the real seam. */
   complete?(req: CompletionRequest): Promise<CompletionRun>;
-  meter(e: { service: string; model: string; kind: string; inTok: number; outTok: number; ts: number }): void;
+  meter(e: { service: string; model: string; kind: string; inTok: number; outTok: number; cacheRead?: number; cacheWrite?: number; usd?: number; ts: number }): void;
   /** Halt refusal sentence, or null. Absent ⇒ `halt.ts`. */
   halted?(): string | null;
   /** The session a question may name. Absent ⇒ there is none, and naming one is refused. */
@@ -146,7 +146,7 @@ export async function askModelFor(pluginId: string, deps: AskModelDeps, req: Plu
     if (!run.ok) return { ok: false, why: run.why };
     if (run.usage) {
       const u = run.usage;
-      deps.meter({ service: own ? own.origin : "claude", model, kind: `plugin:${pluginId}`, inTok: u.inTok + u.cacheRead + u.cacheWrite, outTok: u.outTok, ts: Date.now() });
+      deps.meter({ service: own ? own.origin : "claude", model, kind: `plugin:${pluginId}`, inTok: u.inTok + u.cacheRead + u.cacheWrite, outTok: u.outTok, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, ...(run.usd != null ? { usd: run.usd } : {}), ts: Date.now() });
     }
     return { ok: true, text: run.text, ms };
   } catch (e) {

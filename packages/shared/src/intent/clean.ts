@@ -22,6 +22,7 @@ import { INTENT_MAX_DIRS, INTENT_MAX_NEEDS } from "./row.js";
 import { INTENT_BLOCK_ORDER, intentReasonText } from "./words.js";
 import { cleanBudgetWaiver } from "./budgetpass.js";
 import { cleanAssessScope } from "../assess.js";
+import { cutOrigin } from "../padmove.js";
 
 // ── Normalising one row ──────────────────────────────────────────────────────
 
@@ -209,7 +210,7 @@ export function cleanIntentRow(raw: unknown, now: number): Intent | null {
     // that forgot it had already followed one resurrection would be requeued at
     // the next wall and typed a second time. See `Intent.followed`.
     followed: r.followed === true ? true : undefined,
-    origin: str(r.origin).slice(0, 40) || undefined,
+    origin: cutOrigin(str(r.origin)) || undefined,
     groupId: str(r.groupId).slice(0, 64) || undefined,
     noLead: r.noLead === true ? true : undefined,
   };
@@ -525,11 +526,11 @@ export type IntentFieldWriter = "edit" | "post" | "host";
 export const INTENT_FIELD_WRITER = {
   // what to do, where and when — re-decidable while the row waits
   payload: "edit", trigger: "edit", cwd: "edit", target: "edit",
-  serial: "edit", holdForHost: "edit", auto: "edit", pinned: "edit", resume: "edit",
+  serial: "edit", holdForHost: "edit", auto: "edit", pinned: "edit", manual: "edit", resume: "edit",
   closeWhenDone: "edit", flagWhenDone: "edit", archived: "edit", order: "edit",
   label: "edit", title: "edit", launch: "edit",
   // stated once, at the post
-  id: "post", interject: "post", manual: "post",
+  id: "post", interject: "post",
   headline: "post", headlineBy: "post", category: "post", categoryBy: "post",
   estimate: "post", value: "post", rescued: "post",
   cols: "post", rows: "post", budget: "post", replaceSessionId: "post",

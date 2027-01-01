@@ -4,7 +4,6 @@ Keeps one list of the web addresses that belong to your projects, so you do not 
 
 ## Where to find it
 - **Home menu › Links** — the list: pinned links with up or down, then found links you have not pinned. Tap a link to open it outside the app. The search box and count chips narrow the list. The + beside the search pins an address by hand.
-- **Session menu › links** — the same list, from inside a session.
 - **Repo menu › opt-ins › Links** — says whether the repo has a pinned link and opens the list cut to that repo, where one is pinned or typed in.
 - **Repo row** — a small chip on a repo's title line. It counts that repo's pinned links ("links 3"). If the repo has none pinned, it counts links found for it ("found 2"). A tap opens the list cut to that repo only.
 

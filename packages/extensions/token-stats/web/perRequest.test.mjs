@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { clipRuns, hasRepoDays, reqDays, repoPerRequest, rollingPerRequest, unpricedIn } from "./perRequest.ts";
+import { clipRuns, hasRepoDays, priceLines, reqDays, repoPerRequest, rollingPerRequest, unpricedIn } from "./perRequest.ts";
 
 const NOW = new Date(2026, 8, 28, 12).getTime();
 const key = (back) => {
@@ -83,4 +83,25 @@ test("per repo under a span: the span against as many days before it", () => {
   assert.ok(Math.abs(a.cur - 0.1) < 1e-9);
   assert.ok(Math.abs(a.prev - 0.3) < 1e-9, "the three days before, not seven");
   assert.equal(a.change, -67);
+});
+
+test("a repo's line stands on the same days as the whole record's: a day it has no price is empty, never another day's", () => {
+  const days = [];
+  // Everything from 20 days back; /b only in the last 12, so its own line starts later and is shorter.
+  for (let b = 20; b >= 0; b--) days.push(day(b, ["/a", 10, 1], ...(b <= 12 ? [["/b", 10, b + 1]] : [])));
+  const all = rollingPerRequest(reqDays(days)), mine = rollingPerRequest(reqDays(days, "/b"));
+  const l = priceLines(all, mine);
+  assert.deepEqual(l.mine.map(([t]) => t), l.all.map(([t]) => t), "one set of times");
+  assert.ok(l.mine.length > mine.flat().length, "the case the shorter list used to shift");
+  const real = new Map(mine.flat().map((p) => [p.t, p.v]));
+  for (const [t, v] of l.mine) assert.equal(v, real.get(t) ?? null);
+});
+
+test("a cut in the whole line stays a cut in both", () => {
+  const days = [];
+  for (let b = 30; b >= 20; b--) days.push(day(b, ["/a", 10, 1]));
+  for (let b = 5; b >= 0; b--) days.push(day(b, ["/a", 10, 1]));
+  const runs = rollingPerRequest(reqDays(days)), l = priceLines(runs, runs);
+  assert.equal(l.all.filter(([, v]) => v == null).length, 1);
+  assert.deepEqual(l.all, l.mine);
 });

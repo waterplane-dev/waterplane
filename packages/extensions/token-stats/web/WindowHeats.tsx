@@ -1,12 +1,13 @@
 /** Every window before this one as a box: the stepper, the two heat grids and their selection. */
 import { useCallback, useMemo } from "react";
-import { ChevronLeft, ChevronRight, Grid3x3 } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { fmtCount, fmtUsd, tokenTotal } from "@waterplane/shared";
 import {
   type GridSeries, heatFrac, heatGrid, heatStep, LIVE_WINDOWS, type LiveWindowId, type WindowCell, type WindowCut, windowGrid,
   windowWhen,
 } from "./usageCut.ts";
-import { type ResourceState, Button } from "@waterplane/kit";
+import { boxesPerRow, heatRows } from "./heatRows.ts";
+import { type ResourceState, Button, ChartCard, useBoxWidth } from "@waterplane/kit";
 
 /**
  * WHICH window the readouts are cut to: a kind, and how many windows back.
@@ -119,22 +120,15 @@ export function WindowHeats({ grids, res, money, scope, onScope }: {
         <div className="empty ts-caveat">These grids are the last copy this device had.</div>
       )}
       {boxes && <><div className="empty ts-caveat">
-        Oldest first; the last box is the window running now. An <b>empty</b> box ran
-        nothing, which is a reading; an <b>outlined</b> one is a window the hour record
-        does not reach, which is not.
+        The last box is the window running now. An <b>empty</b> box ran nothing; an <b>outlined</b> one is a window the
+        hour record does not reach, so nobody knows.
       </div>
       <details className="hint-more ctx-method">
         <summary>how to read the boxes</summary>
         <p>
-          A tap cuts every readout above down to that one window. Shaded by{" "}
-          <b>{money ? "list-price cost" : "tokens"}</b> against the busiest box in ITS OWN grid — the
-          two never share a scale, because a week holds about thirty-four five-hour
-          windows. The scale is square-rooted, so a box twice as dark is rather more
-          than twice as busy.
-          {" "}Each box counts from the hour nearest the moment its window opened to the
-          hour nearest its reset — the same rule the live readout above states — so every
-          hour is in exactly one box, and a box is off its window by at most half an hour
-          at each end.
+          Each grid is shaded against its OWN busiest box: a week holds about thirty-four five-hour windows, so one scale
+          for both would leave the small ones blank. A box twice as dark is rather more than twice as busy. Each box counts
+          from the hour nearest its window’s start to the hour nearest its reset, so every hour is in exactly one box.
         </p>
       </details></>}
     </div>
@@ -164,25 +158,25 @@ function WindowHeat({ spec, grid, money, scope, onScope }: {
   const max = vals.reduce<number>((m, v) => Math.max(m, v ?? 0), 0);
   const counted = vals.filter((v) => v != null).length;
   const ran = vals.filter((v) => (v ?? 0) > 0).length;
-  const head = spec.id === "session" ? "Five-hour windows" : "Weekly windows";
-  if (!cells.length && !allRefused) return null;
+  const what = spec.id === "session" ? "five-hour window" : "week";
+  const top = max > 0 ? cells[vals.indexOf(max)] : null;
   const fmt = (v: number) => (money ? fmtUsd(v) : `${fmtCount(v)} tokens`);
   const dense = cells.length > HEAT_DENSE;
+  const [width, boxRef] = useBoxWidth();
+  if (!cells.length && !allRefused) return null;
 
   return (
+    <ChartCard title={top ? `The busiest ${what} was ${windowWhen(top.openedAt, top.resetAt)}: ${fmt(max)}` : `Every ${what} on record`}
+      sub={cells.length > 0 ? `One box per ${what}, oldest first, with the days a row’s first and last box began; darker is more ${money ? "dollars" : "tokens"}. ${ran} of ${counted} had anything in them. Pick one to set the span to it.` : undefined}>
     <div className="ts-heat">
-      <div className="section section-head">
-        <span>
-          <Grid3x3 size={12} style={{ verticalAlign: "-2px", marginRight: 4 }} />
-          {head}
-        </span>
-        {cells.length > 0 && <span className="ts-heat-n">{ran} of {counted} had anything in them</span>}
-      </div>
 
       {cells.length > 0 && <>
-      <div className={`ts-heat-grid${dense ? " dense" : ""}`}>
-        {cells.map((c, i) => {
-          const v = vals[i];
+      <div className={`ts-heat-grid${dense ? " dense" : ""}`} ref={boxRef}>
+        {width > 0 && heatRows(cells, boxesPerRow(width, dense ? 12 : 20, dense ? 2 : 4)).map((row, k) => (
+        <div key={k} className="ts-heat-row">
+        <span className="ts-heat-date">{row.from}</span>
+        <span className="ts-heat-boxes">{row.cells.map((c) => {
+          const v = valueOf(c);
           const on = scope?.id === spec.id && scope.back === c.back;
           const step = v == null ? 0 : heatStep(heatFrac(v, max), HEAT_STEPS);
           const when = windowWhen(c.openedAt, c.resetAt);
@@ -203,7 +197,9 @@ function WindowHeat({ spec, grid, money, scope, onScope }: {
               // lets go.
               onClick={() => onScope(on ? null : { id: spec.id, back: c.back })} />
           );
-        })}
+        })}</span>
+        {row.cells.length > 1 && <span className="ts-heat-date">{row.to}</span>}
+        </div>))}
       </div>
 
       <div className="ts-heat-key">
@@ -211,7 +207,7 @@ function WindowHeat({ spec, grid, money, scope, onScope }: {
         {Array.from({ length: HEAT_STEPS }, (_, i) => (
           <span key={i} className={`ts-heat-b s${i}`} aria-hidden="true" />
         ))}
-        <span className="ts-heat-key-l">more{max > 0 ? ` · busiest ${fmt(max)}` : ""}</span>
+        <span className="ts-heat-key-l">more</span>
       </div>
       </>}
 
@@ -220,5 +216,6 @@ function WindowHeat({ spec, grid, money, scope, onScope }: {
       {allRefused && <div className="empty ts-caveat">{allRefused}</div>}
 
     </div>
+    </ChartCard>
   );
 }

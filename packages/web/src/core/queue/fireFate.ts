@@ -15,7 +15,7 @@
  */
 import { createStore } from "../../sdk/store.ts";
 
-/** The host's `op.ack` for one tracked fire: `runId` absent = a host that does not name it. */
+/** The host's receipt for one tracked fire: `runId` is the run it started, or the backlog item it made (`backlog.ack`'s `itemId`); absent = a host that does not name it. */
 export type FireAck = { ok: boolean; runId?: string; reason?: string };
 
 /** Tracked fires by ackId — `null` until the receipt arrives. */
@@ -86,7 +86,7 @@ export function firedRun<R>(runs: readonly R[], fate: FireFate | null, idOf: (r:
 
 /** The sentence for a fire that will never get a receipt. Never says it ran. */
 export function droppedWords(what: string, reason?: string): string {
-  return `The ${what} was not sent${reason ? ` — ${reason}` : " — its queue row is gone"}. Run it again when you want it.`;
+  return `The ${what} was not sent${reason ? ` — ${reason}` : " — it is no longer on this phone"}. Run it again when you want it.`;
 }
 
 /** This tab's tracked fires. Written by `queueOp` (track) and `onOpAck` alone. */

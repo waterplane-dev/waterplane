@@ -16,7 +16,7 @@ import { compactSeen, ctxSid } from "./store";
  * the list is still there behind the sheet when it closes. Tapping the rest
  * of the row is how you enter the conversation, and that is the larger half.
  */
-export function openContextFor(s: SessionInfo): void {
+export function openContextFor(s: Pick<SessionInfo, "id">): void {
   const c = core();
   c.say.track("action:session.context");
   ctxSid.set(s.id);

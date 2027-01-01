@@ -4,7 +4,7 @@
  * sweep entries and the "new N" strip. The upload BUFFER is not here — the
  * bytes are the send path, so it is the queue's (`core().queue.uploads`).
  */
-import type { BacklogItem, RepoTarget } from "@waterplane/shared";
+import type { RepoTarget } from "@waterplane/shared";
 import type { AnnDispatch, AnnSend, AnnSource } from "../../ImageAnnotator";
 import type { AttachOpenDetail } from "../../attachments";
 import { ATTACH_OPEN_EVENT, localBytes } from "../../attachments";
@@ -20,7 +20,7 @@ import {
 } from "./store";
 import {
   annReturnOverlay, markedRef, ocrBlock, pasteRepeatsHeld,
-  parkLane, swapImageRef, trimNewImages, type NewImg,
+  parkLane, swapInDraft, trimNewImages, type NewImg,
 } from "./logic";
 import { goTo, insertPath } from "./navActions";
 import { setSwipe, closeSwipe, referenceNewImage, onAttachOpen } from "./viewerActions";
@@ -47,12 +47,19 @@ export function pickFileFor(repoId: string): void {
   docInput?.click();
 }
 
+/** The start page's two pickers: no repo is known yet (`filesForStart`). */
+export function pickForStart(kind: "image" | "file"): void {
+  flow.ret = "start";
+  flow.pickRepo = "";
+  (kind === "image" ? imageInput : docInput)?.click();
+}
+
 function takePick(input: HTMLInputElement): { files: File[]; repoId: string } | null {
   const files = Array.from(input.files ?? []);
   input.value = "";
   const repoId = flow.pickRepo;
   flow.pickRepo = null;
-  return files.length && repoId ? { files, repoId } : null;
+  return files.length && (repoId || flow.ret === "start") ? { files, repoId: repoId ?? "" } : null;
 }
 
 /** Files picked through the any-type picker. A PDF or a zip has nothing to
@@ -70,6 +77,7 @@ function onPickFiles(input: HTMLInputElement): void {
   const pick = takePick(input);
   if (!pick) return;
   core().say.track("action:attach.file");
+  if (flow.ret === "start") { filesForStart(pick.files); return; }
   routeFiles(pick.files, pick.repoId);
 }
 /** The any-type picker's routing, by each file's own type — also what a share
@@ -102,6 +110,7 @@ function onPickImage(input: HTMLInputElement): void {
   const pick = takePick(input);
   if (!pick) return;
   const { files, repoId } = pick;
+  if (flow.ret === "start") { filesForStart(files); return; }
   const [onlyFile] = files;
   if (files.length === 1 && onlyFile) { openAnnotator({ source: onlyFile, repoId }); return; }
   // Many images: one picture or several? Declining resumes what this flow did
@@ -154,7 +163,7 @@ export function annBatch(files: AnnSource[], repoId: string): void {
  * More than one image was picked — ask whether they are one picture.
  *
  * In front of EVERY multi-image pick (compose bar, any-type picker, Start
- * sheet, pad, backlog), because the reason to combine is a property of the
+ * sheet, backlog), because the reason to combine is a property of the
  * pictures, not of where they were picked: a mark cannot cross from one image
  * to the next, so a bug that spans three screens can only be circled once they
  * are on one canvas. `separate` is exactly what that pick site did before this
@@ -236,11 +245,11 @@ async function uploadMany(files: File[], repoId: string): Promise<void> {
   goTo(null); ann.set(null);
   say.toast(core().conn.status === "open"
     ? `Sent ${saved.length} · paths copied`
-    : `${saved.length} queued · they upload when the link is back`);
+    : `${saved.length} not sent yet · they upload when the link is back`);
 }
 
 /** A close back onto the compose box, taken once. Stale after a few seconds or
- *  under a sheet (the backlog-item return opens one), so a later remount never
+ *  under a sheet, so a later remount never
  *  steals the caret. */
 export function takeBoxReturn(): boolean {
   const at = boxReturn.get();
@@ -258,7 +267,7 @@ export async function parkAnnotated(blob: Blob, name: string): Promise<string | 
   if (!a) return null;
   const c = core();
   const dir = c.world.repos.find((r) => r.id === a.repoId)?.worktreePath ?? a.repoId;
-  const lane = parkLane(flow.ret, dir, c.world.active?.id ?? null, flow.sendRepo?.worktreePath, flow.padRepo?.worktreePath);
+  const lane = parkLane(flow.ret, dir, c.world.active?.id ?? null, flow.sendRepo?.worktreePath);
   return (await c.queue.queueImageUpload(a.repoId, blob, name, lane, dir))?.relPath ?? null;
 }
 
@@ -271,6 +280,12 @@ export async function parkAnnotated(blob: Blob, name: string): Promise<string | 
 export function dispatchImage(cur: AnnDispatch, mode: AnnSend): void {
   const a = ann.get();
   if (!a) return;
+  if (flow.ret === "start") {
+    holdThen([flow.startSink?.hold(cur, flow.startId ?? undefined)], mode);
+    flow.startId = null; // the next one of a batch is a picture of its own
+    if (a.rest?.length) advanceBatch(); else closeAnnotator();
+    return;
+  }
   const up = core().queue.uploads;
   const buf = up.ensureUploadBuf(a.repoId);
   if (mode === "run") buf.submit = true;
@@ -303,22 +318,50 @@ export function sendAllBatch(cur: AnnDispatch, mode: AnnSend): void {
   const a = ann.get();
   if (!a) return;
   const { repoId, rest = [] } = a;
+  if (flow.ret === "start") {
+    holdThen([flow.startSink?.hold(cur), ...rest.map(holdRaw)], mode);
+    closeAnnotator();
+    return;
+  }
   const up = core().queue.uploads;
   const buf = up.ensureUploadBuf(repoId);
   if (mode === "run") buf.submit = true;
   if (mode === "queue") buf.queue = true;
   up.queueUpload(buf, cur.blob, cur.name, cur.note, cur.size);
-  for (const s of rest) {
-    // `s.url` is a blob:/data: URL this page minted, so there is no host to
-    // route to, no auth to carry, and nothing that can hang.
-    // eslint-disable-next-line no-restricted-globals -- an object URL, not the API
-    const blob: Blob | Promise<Blob> = s instanceof File ? s : fetch(s.url).then((r) => r.blob());
-    up.queueUpload(buf, blob, s.name, factsOf(s));
-  }
+  for (const s of rest) up.queueUpload(buf, bytesOf(s), s.name, factsOf(s));
   buf.closed = true;
   ann.set(null); goTo(null);
   up.settleUploads(buf);
 }
+/** A picked picture as it is. `s.url` is a blob:/data: URL this page minted, so there is no host to route to, no auth
+ *  to carry, and nothing that can hang. */
+// eslint-disable-next-line no-restricted-globals -- an object URL, not the API
+const bytesOf = (s: AnnSource): Blob | Promise<Blob> => (s instanceof File ? s : fetch(s.url).then((r) => r.blob()));
+const holdRaw = (s: AnnSource): Promise<boolean> | undefined => flow.startSink?.hold({ blob: bytesOf(s), name: s.name, note: factsOf(s) });
+
+/** "Add & start": the start waits for every picture, and one that could not be read keeps all of it in the box. */
+function holdThen(holds: (Promise<boolean> | undefined)[], mode: AnnSend): void {
+  flow.startHolds.push(...holds);
+  const go = mode === "none" ? undefined : flow.startSink?.go(mode === "queue" ? "free" : "run");
+  void Promise.all(flow.startHolds).then((ok) => { if (ok.every(Boolean)) go?.(); });
+}
+
+/** Files for the start page's box, however they came (picked, pasted, dropped, a window's picture): pictures are
+ *  marked first, exactly like a compose attach; anything else is held as it is. */
+export function filesForStart(files: File[]): void {
+  flow.ret = "start"; flow.startId = null; flow.startHolds = [];
+  const images = files.filter(isAnnotatable), [only] = images;
+  for (const f of files) if (!isAnnotatable(f)) flow.startHolds.push(holdRaw(f));
+  if (!only) { flow.ret = "session"; return; }
+  if (images.length === 1) { openAnnotator({ source: only, repoId: "" }); return; }
+  offerCollage(images, "", (ordered) => annBatch(ordered, ""));
+}
+/** A held picture, tapped: mark it again. `note` is what was marked before; those marks are in its pixels already. */
+export function markHeld(id: string, file: File, note?: string): void {
+  flow.ret = "start"; flow.startId = id; flow.startHolds = [];
+  openAnnotator({ source: file, repoId: "", facts: note });
+}
+
 /** The annotator's own close. Session flow: whatever was already dispatched
  *  still uploads and lands in compose. */
 export function closeAnnotator(): void {
@@ -326,34 +369,15 @@ export function closeAnnotator(): void {
   const up = core().queue.uploads;
   const b = up.current();
   if (flow.ret === "session" && b) { b.closed = true; up.settleUploads(b); }
-  flow.ret = "session"; flow.backlogEdit = null;
+  flow.ret = "session"; flow.startId = null; flow.sendSwap = null;
   ann.set(null); goTo(back);
 }
 
-/** Where a finished single upload goes: the backlog item being re-marked, the
- *  Send sheet's draft, the pad's, or the compose box. */
+/** Where a finished single upload goes: the Send sheet's draft, or the compose box. */
 export async function afterUpload(relPath: string, note?: string): Promise<void> {
   const ref = markedRef(relPath, note);
   const say = core().say;
-  if (flow.ret === "backlog-item" && flow.backlogEdit) {
-    const { id, oldPath, text } = flow.backlogEdit;
-    flow.backlogEdit = null;
-    flow.ret = "session";
-    const next = swapImageRef(text, oldPath, ref);
-    ann.set(null); goTo("backlog");
-    // `backlog.update` is not a durable op (no ackId, nothing on the queue can
-    // carry it), so the receipt is `liveSend`'s: said only when the frame left
-    // on an open socket. A bare `send` offline sat in ws.ts's RAM buffer — lost
-    // to a reload — under a toast claiming the row had changed. The picture
-    // itself is parked and uploads regardless; only the row's words wait.
-    if (next !== text) {
-      core().conn.liveSend({ t: "backlog.update", id, text: next }, `updated image: ${relPath}`,
-        `no connection — the marked image will still upload (${relPath}), but the backlog row lives on the desktop and still names the old one`);
-    } else say.toast(`updated image: ${relPath}`);
-    return;
-  }
   if (flow.ret === "send") { appendSendDraft(ref); return; }
-  if (flow.ret === "pad") { appendPadDraft(ref); return; }
   // Insert into the compose box only when a session is open; always copy.
   if (core().world.active) core().compose.insert(ref);
   await copyText(ref);
@@ -373,20 +397,9 @@ export async function afterUpload(relPath: string, note?: string): Promise<void>
 export function afterText(text: string): void {
   const block = ocrBlock(text);
   const c = core();
-  if (flow.ret === "backlog-item" && flow.backlogEdit) {
-    const { id, oldPath, text: row } = flow.backlogEdit;
-    flow.backlogEdit = null;
-    flow.ret = "session";
-    ann.set(null); goTo("backlog");
-    c.conn.liveSend({ t: "backlog.update", id, text: swapImageRef(row, oldPath, block) }, "the image is now its text",
-      "no connection — the backlog row lives on the desktop and still names the image");
-    return;
-  }
-  if (flow.ret === "send") c.compose.appendSheetDraft(SEND_DRAFT, block);
-  else if (flow.ret === "pad") {
-    c.compose.appendSheetDraft("pad.editor", block);
-    if (!c.compose.loadSheetDraft("pad.editor.id")) c.compose.seedSheetDraft("pad.editor.id", "new");
-  } else if (c.world.active) c.compose.insert(block);
+  if (flow.ret === "start") flow.startSink?.text(block, flow.startId ?? undefined);
+  else if (flow.ret === "send") intoSendDraft(block);
+  else if (c.world.active) c.compose.insert(block);
   else void copyText(block);
   const a = ann.get();
   if (a?.rest && a.rest.length) { advanceBatch(); c.say.toast(`Text added ${a.index}/${a.total} · next…`); return; }
@@ -434,11 +447,13 @@ export function appendToBatch(files: File[]): void {
   const a = ann.get();
   if (!a) return;
   const images = files.filter(isAnnotatable);
-  if (files.length > images.length) void uploadMany(files.filter((f) => !isAnnotatable(f)), a.repoId);
+  const rest = files.filter((f) => !isAnnotatable(f));
+  if (flow.ret === "start") rest.forEach(holdRaw);
+  else if (rest.length) void uploadMany(rest, a.repoId);
   if (images.length) ann.set({ ...a, rest: [...(a.rest ?? []), ...images], total: (a.total ?? 1) + images.length, index: a.index ?? 1 });
 }
 
-// ── Send sheet and pad: the annotator's round trip ───────────────────
+// ── Send sheet: the annotator's round trip ───────────────────
 
 /**
  * Park the images a start-sheet prompt refers to. They go in the SAME lane as
@@ -464,7 +479,7 @@ export async function attachForInbox(repo: RepoTarget, files: File[], lane = `cr
 }
 
 /**
- * Images picked in the Send sheet (or the pad) go through the ANNOTATOR,
+ * Images picked in the Send sheet go through the ANNOTATOR,
  * exactly like a compose attach. Pointing at the part that is wrong is usually
  * the whole reason a screenshot is sent from a phone, and this is the entry
  * point where the picture is most often the entire brief.
@@ -474,16 +489,24 @@ export async function attachForInbox(repo: RepoTarget, files: File[], lane = `cr
  * sheet re-reads its draft when it comes back. That is also what makes the
  * path survive a reload taken inside the annotator.
  */
-export function annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pad", facts?: readonly string[]): void {
+export function annotate(repo: RepoTarget, files: File[], returnTo: "send", facts?: readonly string[]): void {
   if (!files.length) return;
   nameFacts(files, facts);
   flow.ret = returnTo;
-  if (returnTo === "send") flow.sendRepo = repo; else flow.padRepo = repo;
+  flow.sendRepo = repo; flow.sendSwap = null;
   const [onlyFile] = files;
   if (files.length === 1 && onlyFile) { openAnnotator({ source: onlyFile, repoId: repo.id }); return; }
   offerCollage(files, repo.id, (ordered) => annBatch(ordered, repo.id));
 }
 
+/** Into the Send sheet's words: where the picture it was made from stood, else at the end of the first prompt. */
+function intoSendDraft(ref: string): boolean {
+  const c = core(), old = flow.sendSwap;
+  flow.sendSwap = null;
+  if (old && c.compose.rewriteSheetDraft(SEND_DRAFT, (d) => swapInDraft(d, old, ref))) return true;
+  c.compose.appendSheetDraft(SEND_DRAFT, ref);
+  return false;
+}
 /** Put a marked image's path into the Start sheet's first prompt and go back
  *  to it (or on to the next image of a batch). The FIRST prompt is the one that
  *  rides inside `session.create`, and the upload was parked in that create's
@@ -491,7 +514,7 @@ export function annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pa
  *  naming it is typed. */
 function appendSendDraft(ref: string): void {
   const c = core();
-  c.compose.appendSheetDraft(SEND_DRAFT, ref);
+  const swapped = intoSendDraft(ref);
   const a = ann.get();
   if (a?.rest && a.rest.length) { advanceBatch(); c.say.toast(`Attached ${a.index}/${a.total} · next…`); return; }
   flow.ret = "session";
@@ -502,36 +525,8 @@ function appendSendDraft(ref: string): void {
   const seeded = c.nav.sendSeeded();
   goTo(seeded ? "send" : null);
   void copyText(ref);
-  c.say.toast(seeded ? "attached · the path is in the prompt" : `path copied: ${ref}`);
+  c.say.toast(seeded ? (swapped ? "the marked picture took the old one's place" : "attached · the path is in the prompt") : `path copied: ${ref}`);
 }
-/** Put a marked image's path into the pad editor's FIRST step and go back to
- *  it (or on to the next image of a batch). \f separates the chain, exactly as
- *  in the Start sheet's draft. */
-function appendPadDraft(ref: string): void {
-  const c = core();
-  c.compose.appendSheetDraft("pad.editor", ref);
-  // The editor reopens on the buffer, so it needs an id to reopen AS: a note
-  // being written for the first time is "new".
-  if (!c.compose.loadSheetDraft("pad.editor.id")) c.compose.seedSheetDraft("pad.editor.id", "new");
-  const a = ann.get();
-  if (a?.rest && a.rest.length) { advanceBatch(); c.say.toast(`Attached ${a.index}/${a.total} · next…`); return; }
-  flow.ret = "session";
-  ann.set(null);
-  c.nav.open("pad");
-  void copyText(ref);
-  c.say.toast("attached · the path is in the note");
-}
-
-/** Open an image referenced by a backlog item in the annotator; the marked copy
- *  swaps the path in the item. */
-export function backlogEditImage(it: BacklogItem, relPath: string): void {
-  const id = core().world.repos.find((r) => r.worktreePath === it.repoDir)?.id;
-  if (!id) { core().say.toast("unknown repo"); return; }
-  flow.ret = "backlog-item";
-  flow.backlogEdit = { id, oldPath: relPath, text: it.text };
-  annotateUrl(api.artifactUrl(id, relPath), relPath.split("/").pop() || "image", id);
-}
-
 /** The viewer's `mark`. A session strip's picture annotates the original from
  *  its strip row; an ad-hoc one its full-res URL. */
 export function markFromSwipe(row: SwipeItem, strip: readonly NewImg[]): void {
@@ -569,17 +564,23 @@ export {
  * can be marked again (owner, 2026-12-07 — the viewer's `mark` was one tap
  * further). The host's copy when it is there; else this phone's own bytes (a
  * queued upload, or one kept after it died), as a File. What the annotator sends lands in the box
- * as every compose attach does. No copy anywhere, or no repo to send into:
+ * as every compose attach does. One in the Send sheet's words goes back to that sheet, in the old picture's place. No copy anywhere, or no repo to send into:
  * the viewer, which says so itself.
  */
-async function markAttachment(d: AttachOpenDetail): Promise<void> {
+export async function markAttachment(d: AttachOpenDetail): Promise<void> {
   const name = d.relPath.split("/").pop() || d.relPath;
   if (!d.repoId) { onAttachOpen(d); return; }
   core().say.track("action:attach.mark");
-  if (d.state === "host") { annotateUrlForSession(api.artifactUrl(d.repoId, d.relPath), name, d.repoId); return; }
+  const aim = (): void => {
+    const send = d.mark === "send";
+    flow.ret = send ? "send" : "session";
+    flow.sendSwap = send ? d.relPath : null;
+    if (send) flow.sendRepo = core().world.repos.find((r) => r.id === d.repoId) ?? null;
+  };
+  if (d.state === "host") { aim(); annotateUrl(api.artifactUrl(d.repoId, d.relPath), name, d.repoId); return; }
   const blob = await localBytes(d.relPath, d.state, [...core().queue.entries]);
   if (!blob) { onAttachOpen(d); return; }
-  flow.ret = "session";
+  aim();
   openAnnotator({ source: new File([blob], name, { type: blob.type }), repoId: d.repoId });
 }
 

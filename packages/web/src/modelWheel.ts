@@ -46,6 +46,12 @@ export function spokeLabel(model: string): string {
   return model.replace(/^claude-/i, "").replace(/\[1m\]$/i, " 1M");
 }
 
+/** `spokeLabel` as the drawing has room for: a longer id is cut in the middle. Its full name is in the sentence and on the button. */
+export function chartLabel(model: string): string {
+  const l = spokeLabel(model);
+  return l.length <= 12 ? l : `${l.slice(0, 6)}…${l.slice(-5)}`;
+}
+
 /**
  * Where the floating wheel's top goes, in viewport px: just under the button
  * that opened it while the whole popover fits below, slid up until it does

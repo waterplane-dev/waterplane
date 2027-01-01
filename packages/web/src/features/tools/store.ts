@@ -8,10 +8,12 @@
  */
 import { createStore } from "../../sdk";
 import type { NetHealthFocus } from "./NetHealthSheet";
-import type { LocalRtFocus } from "../../LocalRtBar";
+import type { DesktopSubject } from "./logic";
 
 /** Which reading on the connection strip asked for the health sheet. */
 export const netFocus = createStore<NetHealthFocus | undefined>(undefined);
 /** Which reading on the local-runtime strip was tapped — same shape and same
  *  reason as `netFocus`. */
-export const localRtFocus = createStore<LocalRtFocus | undefined>(undefined);
+export const localRtFocus = createStore<DesktopSubject | undefined>(undefined);
+/** Counts the openings: a reading tapped while the sheet is up starts it anew at that reading. */
+export const localRtOpens = createStore(0);

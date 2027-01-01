@@ -152,6 +152,7 @@ async function runTextTask(task: SidecarTask, req: NameRequest): Promise<NameRun
 
   // ── claude engine ────────────────────────────────────────────────────────
   const run = await runHeadlessClaude({
+    feature: task,
     cwd: req.cwd,
     args: [
       "-p", "--output-format", "json",

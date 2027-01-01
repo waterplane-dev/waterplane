@@ -109,6 +109,10 @@ export const SYNCED_SETTING_KEYS = [
   lsKey("pinnedRepos"),
   /** Enter submits vs. inserts a newline. */
   lsKey("enterSends"),
+  /** The start page fills in the repo and the time from the words, by the list below. */
+  lsKey("start.route"),
+  /** That list (`routewords.ts`): what this person calls their repos, and the words for later. Absent: the built-in one. */
+  lsKey("start.routeWords"),
   /**
    * The person's dictation vocabulary (`dictateterms.ts`) — words the
    * transcriber keeps getting wrong. Unlike the dictation LANGUAGE, which is a

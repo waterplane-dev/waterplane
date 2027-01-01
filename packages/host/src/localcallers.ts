@@ -25,7 +25,8 @@ import { basename, dirname, join } from "node:path";
 import { addLocalDays, envName, modelBaseName, type ClosedSession, type LocalCaller, type LocalCallersDoc, type SessionInfo } from "@waterplane/shared";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
-import { ollamaUrl, ownRunnerCallOpen } from "./localrt.js";
+import { installSpeedReader, ollamaUrl, ownRunnerCallOpen } from "./localrt.js";
+import { createSpeedReader } from "./localspeed.js";
 import { localUsageEnabled, localUsageOff, localUsageState, onRunnerRequests, startLocalUsage, type RunnerSpan, type RunnerState } from "./localusage.js";
 import { liveSessionOfProbes, walkToPane, type SessionOfPane } from "./plugins/plugintoolkit/sessionof.js";
 import { slot } from "./slot.js";
@@ -370,6 +371,7 @@ const logSlot = slot<LocalCallerLog>("localcallers");
 
 /** Called once at boot (never under `--doctor`): the runner's ledger, and this record, which lives off the ledger's reading of the log. */
 export function startLocalRecords(root: string, sessions: CallerSessions): void {
+  installSpeedReader(createSpeedReader());
   startLocalUsage(root);
   if (logSlot.peek() || !localUsageEnabled()) return;
   const log = new LocalCallerLog(root, realDeps(sessions));

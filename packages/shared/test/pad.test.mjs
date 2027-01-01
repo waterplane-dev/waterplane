@@ -14,8 +14,7 @@ import assert from "node:assert/strict";
 import {
   adoptPad, draftToRescue, mergePad, parsePad, removeNotes, serializePad, upsertNote,
   PAD_TOMB_CAP, PAD_TOMB_TTL_MS,
-  DRAFT_KEPT_TOAST, DRAFT_REFUSED_TOAST, FILE_WORDS, PAD_HINT, PAD_WRITE_REFUSED,
-  padFiledToast, padFullText, padMigratedToast,
+  DRAFT_REFUSED_TOAST,
 } from "../dist/index.js";
 
 const NOW = 1_700_000_000_000;
@@ -257,32 +256,11 @@ test("adoptPad converges in one more round trip", () => {
 
 // ── the words ────────────────────────────────────────────────────────
 
-test("the sheet's own sentences", () => {
-  assert.equal(
-    PAD_HINT,
-    "Notes with no target yet — write them anywhere, offline included, and aim them later. " +
-    "A note that names a repo can be filed straight onto that repo's backlog. " +
-    "Sending or filing one uses the normal queue, so it survives a dead tunnel like anything else you type.",
-  );
-  assert.equal(
-    padFullText(400, 498),
-    "the pad is full (400 notes, 498 KB) — your text is still in the editor; send, file or clear a note first",
-  );
-  assert.equal(
-    PAD_WRITE_REFUSED,
-    "this phone's storage refused the note — your text is still in the editor; free some space, or send or clear a note first",
-  );
-  assert.equal(padMigratedToast(1), "one note that was kept on this phone is back on the pad");
-  assert.equal(padMigratedToast(10), "10 notes that were kept on this phone are back on the pad");
-  assert.equal(DRAFT_KEPT_TOAST, "kept your unfinished prompt — it is a note on the pad");
+test("a draft nothing could take is said in words", () => {
   assert.equal(
     DRAFT_REFUSED_TOAST,
-    "the pad could not take your unfinished prompt, so it was left in the box — nothing was replaced",
+    "your unfinished prompt could not be put aside, so it was left in the box: nothing was replaced",
   );
-  assert.equal(FILE_WORDS.label, "file it");
-  assert.equal(FILE_WORDS.title("myapp"), "put it on myapp's backlog as it is — it waits there, nothing runs now");
-  assert.equal(padFiledToast("myapp", true), "filed offline — it reaches myapp's backlog when the link is back");
-  assert.equal(padFiledToast("myapp", false), "filed — on myapp's backlog");
 });
 
 // ── draftToRescue: the LOCAL overwrite ───────────────────────────────

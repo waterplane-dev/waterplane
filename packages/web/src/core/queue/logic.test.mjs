@@ -92,7 +92,7 @@ test("gone lanes: only queued input rows, never a chained prompt, and an exit be
 
 test("a lane is named for what it will DO", () => {
   const sessions = [{ id: "s1", title: "myapp · fix", cwd: "/r/myapp" }];
-  assert.equal(laneLabelOf(row({ mode: "op", op: { t: "schedule.run", id: "x" }, sessionId: "fanout" }), sessions), "Scheduled run, by hand");
+  assert.equal(laneLabelOf(row({ mode: "op", op: { t: "schedule.run", id: "x" }, sessionId: "fanout" }), sessions), "A repeating one, run by hand");
   assert.equal(laneLabelOf(row({ mode: "op", sessionId: "fanout" }), sessions), "Fan-out");
   assert.equal(laneLabelOf(row({ mode: "op", sessionId: "fu:r1" }), sessions), "Fan-out follow-up");
   assert.equal(laneLabelOf(row({ mode: "op", sessionId: "build:/r/myapp" }), sessions), "myapp · builds");

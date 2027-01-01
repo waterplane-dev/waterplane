@@ -8,7 +8,7 @@
 type Player = Pick<HTMLMediaElement, "muted" | "paused" | "pause" | "addEventListener">;
 interface Proto { play(this: Player): Promise<void> }
 
-export interface OneVoice { /** Make the others quiet. */ hush(): void; off(): void }
+export interface OneVoice { /** Make the others quiet. */ hush(): void; /** Does another one sound now? */ busy(): boolean; off(): void }
 
 export function watchSounds(proto: Proto, mine: () => unknown, other: () => void): OneVoice {
   const real = proto.play, going = new Set<Player>(), known = new WeakSet<Player>();
@@ -27,6 +27,7 @@ export function watchSounds(proto: Proto, mine: () => unknown, other: () => void
   proto.play = watched;
   return {
     hush() { for (const a of [...going]) { going.delete(a); if (!a.paused) a.pause(); } },
+    busy: () => [...going].some((a) => !a.paused),
     // Somebody may have wrapped it after us: then ours stays, and only stops telling.
     off() { if (proto.play === watched) proto.play = real; other = () => {}; },
   };

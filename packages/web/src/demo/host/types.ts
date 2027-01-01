@@ -29,7 +29,7 @@
  *    state would be gone. Every handled message may change state, so the
  *    transport snapshots after each `onChange` and restores on boot.
  */
-import type { ClientMessage, HostMessage } from "@waterplane/shared";
+import type { BacklogItem, ClientMessage, HostMessage } from "@waterplane/shared";
 import type { DemoBuilds } from "./builds.ts";
 import type { DemoFaultRule } from "./faults.ts";
 import type { DemoSnapshot } from "./snapshot.ts";
@@ -119,6 +119,8 @@ export interface DemoFaults {
   fired(): { rule: number; count: number }[];
   /** Give this desktop build commands (`builds.ts`), or replace the ones it has. */
   builds(b: DemoBuilds): void;
+  /** Put an item in its backlog. */
+  item(it: BacklogItem, auto?: boolean): void;
   /** Hand every open socket `msg` now, past every rule: with `drop` rules, the
    *  test decides which frame lands when, and a receipt it holds is sent here. */
   emit(msg: HostMessage): void;

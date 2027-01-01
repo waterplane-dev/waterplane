@@ -6,7 +6,7 @@
  * week" is offered, and what a running repo's row says.
  */
 import type { WeekBurnStatus } from "@waterplane/shared";
-import { isWeekBurnOrigin, repoLabel, twinWheres, type BacklogItem } from "@waterplane/shared";
+import { clockText, isWeekBurnOrigin, repoLabel, twinWheres, type BacklogItem } from "@waterplane/shared";
 
 /** The chips for the stop line; the saved value is added when it is none of these. */
 export const STOP_CHOICES: readonly number[] = [80, 90, 95, 100];
@@ -45,7 +45,7 @@ export function saveVerb(picked: number, pickedThisWeek: boolean): SaveVerb {
 /** "Wed 18:00": an ENGLISH weekday (the sentence is English; the phone's locale is not) and the sheet's own clock. */
 export function startDay(ts: number): string {
   const day = new Date(ts).toLocaleDateString("en-US", { weekday: "short" });
-  const t = new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const t = clockText(ts);
   return `${day} ${t}`;
 }
 

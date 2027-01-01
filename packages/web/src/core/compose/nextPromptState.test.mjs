@@ -64,7 +64,7 @@ test("parked and un-parked are different sentences, and different verbs", () => 
   assert.equal(view({ entries: [entry({ holdUntilIdle: true })] }).held, true);
   assert.match(view({ entries: [entry({ holdUntilIdle: true })] }).why, /waits for this turn/);
   assert.equal(view().held, false);
-  assert.match(view().why, /as soon as the queue reaches it/);
+  assert.match(view().why, /as soon as its turn comes/);
 });
 
 test("a wall outranks the link, which outranks the park", () => {
@@ -123,7 +123,7 @@ test("an upload BEHIND the prompt blocks nothing", () => {
     entry({ ackId: "img", mode: "upload", status: "pending", text: "" }),
   ];
   assert.equal(view({ entries, busy: false }), null, "nothing is in this prompt's way");
-  assert.match(view({ entries }).why, /as soon as the queue reaches it/);
+  assert.match(view({ entries }).why, /as soon as its turn comes/);
 });
 
 test("a FAILED upload ahead is not a wait — it is over", () => {
@@ -208,7 +208,7 @@ test("the host's own sentence wins over anything this side would guess", () => {
  * Offline, `pinned` is the last synced snapshot — it may be hours old and the
  * row may already have run. "The desktop is holding it" asserted from a copy,
  * with no age on it, is a claim about right now made from something nobody has
- * checked. The Backlog sheet ages the same snapshot; this strip did not.
+ * checked. The Backlog ages the same snapshot; this strip did not.
  */
 test("offline, the desktop's line says how old the copy it is reading is", () => {
   const v = view({ entries: [], online: false, asOf: "3h ago", pinned: [pin("i1", "carry on")] });

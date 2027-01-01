@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readAllCss } from "../../../../../tools/csssource.mjs";
 import { chipCut } from "@waterplane/shared";
-import { claudeDoorBeside, claudeSegmentFigures, figuresHot, infoFigures, readingsOf, tokensOpenSource } from "../../features/tokens/logic.ts";
+import { claudeDoorBeside, claudeSegmentFigures, figuresHot, infoFigures, readingsOf, tokensOpenSource, weekFigures } from "../../features/tokens/logic.ts";
 
 const T = 1_800_000_000_000;
 const info = (o = {}) => ({ ok: true, sessionPct: 12, weeklyPct: 40, sessionResetAt: T + 3600_000, weeklyResetAt: T + 86_400_000, checkedAt: T, ...o });
@@ -79,7 +79,7 @@ test("two sources or more: one Gauge, header-key metrics, the group last in the 
     "a group segment wears `.topbar > .key`'s 40px and 6/8 padding, so claude keeps its width");
   assert.ok(!/\.usage-multi \.usage-seg \{[^}]*min-height/.test(css), "no 44px floor of its own: the row is the touch floor");
   assert.match(css, /\.topbar > \.usage-multi \{ order: 10; flex: 0 1 auto; flex-wrap: wrap; \}/, "last in the bar, wrapping inside");
-  assert.match(css, /:is\(\.topbar > \.key, \.hdr-ctl > \.key, \.hdr-pin > \.key, \.topbar > \.usage-multi > \.key\)/, "the desktop's mouse sizes too");
+  assert.match(css, /:is\(\.topbar > \.key, \.hdr-ctl > \.key, \.hdr-row2 \.key, \.topbar > \.usage-multi > \.key\)/, "the desktop's mouse sizes too");
 });
 
 test("the markup keeps today's claude chip and never prints ? for another source", () => {
@@ -102,4 +102,12 @@ test("no 5-hour window on the plan: the face collapses to the week, never a `?`"
   assert.equal(infoFigures(info({ sessionPct: null })).noSess, undefined, "a bare null is not 'no window'");
   const src = readFileSync(new URL("./UsageChip.tsx", import.meta.url), "utf8");
   assert.match(src, /\{!f\.noSess && <>/, "chip and inline strip both gate the 5-hour figure on noSess");
+});
+
+test("R-tabs-027 the start page's chip: the week alone, the 5-hour window beside it once it is nearly spent", () => {
+  const face = (o) => weekFigures(infoFigures(info(o)));
+  assert.equal(face({ sessionPct: 42 }).noSess, true);
+  assert.equal(face({ sessionPct: 80 }).noSess, undefined, "nearly spent: it is what stops the next hour");
+  assert.equal(face({ sessionPct: 42, weeklyPct: null }).noSess, undefined, "with no week read, the one figure there is");
+  assert.equal(face({ sessionPct: null }).wk, 40);
 });

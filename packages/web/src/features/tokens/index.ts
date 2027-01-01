@@ -11,11 +11,11 @@ import { BillingSettings } from "./BillingSettings";
 import { WeekShareSettings } from "./WeekShareSettings";
 import { TokenSettings } from "./TokenSettings";
 
-export { useUsage, useWeekIncl, useWeekRefused, useWeekUsdPerPct } from "./store";
+export { useUsage, useWeekIncl, useWeekRefused, useWeekUsdPerPct, weekUsdPerPctNow } from "./store";
 export { useBilling, useUsageFace } from "./store";
 export { clearTokensOn, openTokensOn, readingsNow, tokensOpenOn, tokensOpenOnNow, useTokensOpenOn, useUsageReadings } from "./store";
 export type { UsageFace, ClaudeFigures } from "./logic";
-export { claudeDoorBeside, claudeFigures, claudeSegmentFigures, figuresHot, headerReadings, hiddenNote, infoFigures, launcherReadings, tokensOpenSource } from "./logic";
+export { claudeDoorBeside, claudeFigures, claudeSegmentFigures, figuresHot, headerReadings, hiddenNote, infoFigures, launcherReadings, tokensOpenSource, weekFigures } from "./logic";
 
 export const manifest: FeatureManifest = {
   id: "tokens",

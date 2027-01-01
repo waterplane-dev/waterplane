@@ -5,7 +5,7 @@
  * mean would be a number with no object.
  */
 import { BarChart3, ListChecks } from "lucide-react";
-import { Button, Hint, Unavailable } from "@waterplane/kit";
+import { Button, Unavailable } from "@waterplane/kit";
 
 export function AlwaysOnDoors({ hasSession, onSession, onRepo }: {
   /** Whether a session is attached: the context door shows THAT session's view. */
@@ -20,7 +20,10 @@ export function AlwaysOnDoors({ hasSession, onSession, onRepo }: {
         <Button onClick={onRepo}><ListChecks size={14} /> Repo readings</Button>
       </div>
       {!hasSession && <Unavailable cants={[{ label: "Session context", reason: "open a session to see what its turns carry" }]} />}
-      <Hint>What every turn carries is read per session (its context view) and per repo (Repo readings › set-up › Agent context weight).</Hint>
+      <details className="hint-more">
+        <summary>where to read what every turn carries</summary>
+        <p>It is read per session (its context view) and per repo (Repo readings › set-up › Agent context weight).</p>
+      </details>
     </div>
   );
 }

@@ -186,7 +186,7 @@ function post(repo: RepoTarget, row: SetupRow): Outcome {
   }
   // No `autoFire`: an ordinary row, which the person's own auto switch starts or holds.
   const q = c.queue.queueBacklog({ ...repoItemOpts(target, { kind: "idle" }, seed.prompts, c.launch.wire), ackId, track: true });
-  return q === null ? { s: "failed", text: "it could not be queued", retry: true } : { s: "queued", ackId, after };
+  return q === null ? { s: "failed", text: "it could not be kept", retry: true } : { s: "queued", ackId, after };
 }
 
 /** Every queued row in every repo, against what the queue says became of it. */

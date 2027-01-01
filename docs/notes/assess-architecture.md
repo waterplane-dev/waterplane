@@ -35,7 +35,7 @@ moving a hook down reorders effects. The model `m` is `{ p, ...state }`.
 | `arowsGroups.ts` | `LEAVE_WORDS`, the strips and merge cards, `assessGroups`, `assessRowHead` |
 | `arowsBulk.ts` | the unclear tally, bulk and merge confirmation words |
 | `arowsApply.ts` | the guide, ticks counted, `assessApplySummary`/`Label`/`Note` |
-| `arowsAfter.ts` | after an apply: the backlog route, the receipt, new-item and pad-note words, the filed split |
+| `arowsAfter.ts` | after an apply: the backlog route, the receipt, new-item words |
 | `arowsRun.ts` | `assessApplyBlocker`/`assessRunBlocker` and `assessWatch` |
 
 ## The sheet (`assess/`)
@@ -49,7 +49,7 @@ moving a hook down reorders effects. The model `m` is `{ p, ...state }`.
 | `AsxSlotCards.tsx` | a slot check's conflict cards (words, no choice) and split cards (approve/leave) |
 | `AsxActions.tsx` / `AsxHead.tsx` / `AsxFooter.tsx` | the verbs; the pinned run status; the apply bar and the route out |
 | `AsxTop.tsx` | verdict counts, the guide, detail, the watch panel, empty states, refused notes |
-| `AsxStrips.tsx` / `AsxNews.tsx` / `AsxTail.tsx` | the verdict strips; proposed new items and offered pad notes; what the run looked at, then `AsxAsks.tsx` (the pin and naming answers) |
+| `AsxStrips.tsx` / `AsxNews.tsx` / `AsxTail.tsx` | the verdict strips; proposed new items; what the run looked at, then `AsxAsks.tsx` (the pin and naming answers) |
 
 Nothing here changes what applies itself: `onApply` is called from one place (`apply` in the hook), behind
 the one Apply tap.

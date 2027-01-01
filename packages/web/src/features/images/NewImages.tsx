@@ -121,8 +121,8 @@ export function NewImagesTag({ sessionId }: { sessionId: string }) {
 }
 
 /** The toolbar's `inbox`: new outbox files since this repo was last opened. */
-export function InboxToolbarItem({ repo, dismiss }: { repo: RepoTarget | null; dismiss(): void }) {
+export function InboxToolbarItem({ repo, label, dismiss }: { repo: RepoTarget | null; label: boolean; dismiss(): void }) {
   if (!repo || repo.outboxCount <= 0) return null;
   return <Button key="inbox" className="count" title={`${repo.outboxCount} new outbox file${repo.outboxCount > 1 ? "s" : ""} since last opened — open gallery`}
-    onClick={() => { dismiss(); openOutboxFor(repo.id); }}><Images size={16} /> {repo.outboxCount}</Button>;
+    onClick={() => { dismiss(); openOutboxFor(repo.id); }}><Images size={16} />{label && <> New files</>} {repo.outboxCount}</Button>;
 }

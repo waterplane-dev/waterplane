@@ -57,6 +57,7 @@ export { installLinkMeters, startLinkReporting } from "./link/linkMeters";
 export { labelForUrl, netBegin } from "./link/linkOps";
 export { PULSE_CAP, pulseEnabled, pulseWhenMode, setPulseEnabled, setPulseWhen, startLinkProbes, summarize } from "./link/linkPulse";
 export type { PulseSource, PulseSummary } from "./link/linkPulse";
+export { onLinkRetry, retryLink } from "./link/linkRetry";
 export { linkOnline, linkStatus, noteLinkStatus } from "./link/linkStatus";
 export { linkSnapshot, subscribeLink, useLink } from "./link/linkStore";
 export { lastSyncEver, noteHostSeen, noteSynced, syncParts, syncSnapshot, whenText } from "./link/linkSync";

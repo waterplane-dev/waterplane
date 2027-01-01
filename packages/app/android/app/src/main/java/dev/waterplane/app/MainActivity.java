@@ -157,6 +157,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShellKeystorePlugin.class);
         registerPlugin(ShellTlsPlugin.class);
         registerPlugin(ShellAppsPlugin.class);
+        registerPlugin(ShellMediaPlugin.class);
 
         super.onCreate(savedInstanceState);
 
@@ -201,6 +202,7 @@ public class MainActivity extends BridgeActivity {
         // The service is the only poster of OS notifications, and it must post
         // none while the user is looking at the app's own feed.
         ShellLinkService.setAppForeground(true);
+        ShellMediaService.appInFront(this);
         openRequest.deliver();
         pairRequest.deliver();
         shareRequest.deliver();
@@ -279,6 +281,11 @@ public class MainActivity extends BridgeActivity {
 
     static void nudgeWebView(String reason) {
         callWindow("shellNudge", JSONObject.quote(reason));
+    }
+
+    /** A key of a headset, a car or the lock screen, for what the page plays ({@link ShellMediaService}). */
+    static void mediaKey(String key) {
+        callWindow("shellMediaKey", JSONObject.quote(key));
     }
 
     /**

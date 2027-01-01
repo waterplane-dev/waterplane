@@ -157,7 +157,7 @@ export interface RegistryDeps {
   configDir: string;
   sessions: SessionManager;
   decision(row: DecisionLogEntry): void;
-  meter(e: { service: string; model: string; kind: string; inTok: number; outTok: number; ts: number }): void;
+  meter(e: { service: string; model: string; kind: string; inTok: number; outTok: number; cacheRead?: number; cacheWrite?: number; usd?: number; ts: number }): void;
   /** Test seam over `api.askModel`'s paid call. Absent ⇒ `sidecar.ts`'s `runCompletionTask`. */
   complete?(req: CompletionRequest): Promise<CompletionRun>;
   notify: Notify;

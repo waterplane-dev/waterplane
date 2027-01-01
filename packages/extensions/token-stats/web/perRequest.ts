@@ -103,6 +103,17 @@ export function rollingPerRequest(rows: readonly ReqDay[], days = PER_REQ_DAYS, 
   return runs;
 }
 
+/**
+ * The whole record's line and one repo's on ONE set of days, so a chart that reads both at the same place reads the same
+ * day: a day one of them has no price is a null there, never its neighbour's. A cut between two runs of the first is a null too.
+ */
+export function priceLines(all: readonly ReqPoint[][], mine: readonly ReqPoint[][]): { all: [number, number | null][]; mine: [number, number | null][] } {
+  const of = (runs: readonly ReqPoint[][]) => new Map(runs.flat().map((p) => [p.t, p.v]));
+  const a = of(all), m = of(mine), cuts = all.slice(1).map((r, i) => (all[i]!.at(-1)!.t + r[0]!.t) / 2);
+  const times = [...new Set([...a.keys(), ...m.keys(), ...cuts])].sort((x, y) => x - y);
+  return { all: times.map((t) => [t, a.get(t) ?? null]), mine: times.map((t) => [t, m.get(t) ?? null]) };
+}
+
 /** Clip runs to `[lo, hi]` (epoch ms), dropping any run left empty. */
 export function clipRuns(runs: readonly ReqPoint[][], lo: number, hi: number): ReqPoint[][] {
   return runs.map((r) => r.filter((p) => p.t >= lo && p.t <= hi)).filter((r) => r.length > 0);

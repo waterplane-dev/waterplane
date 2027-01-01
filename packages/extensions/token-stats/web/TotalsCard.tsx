@@ -3,16 +3,20 @@ import { dateText } from "@waterplane/sdk";
 import { type ComponentProps, type ReactNode } from "react";
 import { CircleHelp } from "lucide-react";
 import {
-  type CostBreakdown, DOLLARS_WHY, DOLLARS_WHY_HEAD, fmtCount, fmtExact, fmtUsd, priceSourceText, type TokenConvo, type TokenStatsDoc, tokenTotal,
+  cacheReading, type CostBreakdown, DOLLARS_WHY, DOLLARS_WHY_HEAD, fmtCount, fmtExact, fmtUsd, priceSourceText, type TokenConvo, type TokenStatsDoc, tokenTotal,
   type TokenGroup, type TokenTotals, topGroups,
 } from "@waterplane/shared";
-import { ScopeCard, ScopeTag, TopConvos } from "./TokenInsights.tsx";
+import { ScopeCard, TopConvos } from "./TokenInsights.tsx";
 import { cutSpan, type WindowCut } from "./usageCut.ts";
 import { type DaysCut } from "./span.ts";
-import { CacheVerdict, modelBands } from "@waterplane/kit";
+import { ChartCard, modelBands } from "@waterplane/kit";
 import { WindowHeats, type WindowScope, WindowStep } from "./WindowHeats.tsx";
 import { WeekCosts } from "./WeekCosts.tsx";
-import { Bars, ModelLegend } from "./charts/Bars.tsx";
+import { Bars } from "./charts/Bars.tsx";
+import { costliestTitle, longestTitle, mostTitle } from "./chartWords.ts";
+import { cacheLine, turnParts } from "./turnWords.ts";
+import { short } from "./when.ts";
+import { type SpanTop } from "./useSpanWords.ts";
 import { Composition, DaysTiles, Tiles, WindowTiles } from "./Readouts.tsx";
 import { TableView } from "./TableView.tsx";
 import { type FoldRead, foldStateText } from "./weekBands.ts";
@@ -52,7 +56,7 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
   reposRefusal?: string | null;
   /** The costliest conversations for the span on screen: the rows, the span's total they are a
    *  share of, and the words the section's tag and caption carry. */
-  top: { rows: TokenConvo[]; total: number; tag: string; note?: string };
+  top: SpanTop;
   /** The Setup check's cut on this list, drawn above the rows (its "n of N" and clear); absent when uncut. */
   topBar?: ReactNode;
   /** A costliest row's dollars as weekly points, off the screen's one calibration; null where it
@@ -67,6 +71,12 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
   canOpen?: (id: string) => boolean;
   onOpenConvo?: (id: string) => void;
 }) {
+  const parts = (rows: readonly TokenGroup[]) => rows.map((g) => ({ name: short(g.label), v: money ? g.cost.total : tokenTotal(g) }));
+  const modelRows = active ? active.models : dcut ? dcut.cut.models : doc.models;
+  const modelsKnown = active ? active.modelSplit : dcut ? dcut.cut.modelSplit : true;
+  const cut = active || dcut;
+  const repoRows = reposRefusal ? null : cut ? scopeRepos ?? null : doc.repos;
+  const barSub = (what: string) => `One bar per ${what}, longest first: ${money ? "dollars at list prices" : "tokens"} ${scopeWords === "all time" ? "since the first log" : `in ${scopeWords}`}. Shorter is cheaper.`;
   return (
     <>
 
@@ -76,7 +86,7 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
       <ScopeCard title="Totals" chips={null}
         caption={active
           ? <>{cutSpan(active, Date.now())}
-            {weekTwin && <> Counted from the desktop’s hour record, like the figure under the limit bar; <em>Where the week went</em> folds each conversation’s log, so the two can differ by what ran between the two reads.</>}</>
+            {weekTwin && <> <em>Where the week went</em> is read from each conversation’s log instead, so the two can differ by what ran between the two reads.</>}</>
           : dcut
             ? <>{dcut.caption}</>
             : <>Every conversation on record.</>}>
@@ -152,7 +162,7 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
         </details>
       </>}
 
-      <CacheVerdict totals={shownTotals!} />
+      <CacheLine totals={shownTotals!} tiled={!money && !table} />
 
       {/* What the GAPS cost, as opposed to the work.
                   
@@ -181,44 +191,34 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
           ? <DaysTiles days={dcut.cut.days} totals={dcut.cut.totals} cost={dcut.cut.cost} calendarDays={dcut.calendarDays} money={money} />
           : <Tiles doc={doc} money={money} />}
 
-        <div className="section section-head" data-ev="models">
-          <span>By model <ScopeTag>{scopeWords}</ScopeTag></span>
-        </div>
-        {(active ?? dcut?.cut)
-          ? ((active ?? dcut!.cut).modelSplit
-            ? <Bars rows={topGroups((active ?? dcut!.cut).models, 6, "models")} money={money} />
+        <div data-ev="models">
+        <ChartCard title={(modelsKnown && mostTitle(parts(modelRows), money)) || "By model"} sub={modelsKnown ? barSub("model") : undefined}>
+          {modelsKnown
+            ? <Bars rows={topGroups(modelRows, 6, "models")} money={money} hues={bands} />
             : <div className="empty">
-                No model split in this desktop’s hour buckets yet — the host records one from
+                No model split in this desktop’s hour buckets yet: the host records one from
                 the next scan on. The tokens and money above are counted either way.
-              </div>)
-          : <Bars rows={topGroups(doc.models, 6, "models")} money={money} />}
+              </div>}
+        </ChartCard>
+        </div>
 
-        <div className="section section-head"><span>By repo <ScopeTag>{scopeWords}</ScopeTag></span></div>
-        {/* Under a window the repos come from the host's fold of that span's conversations —
-            an hour bucket carries the model, not the repo. While it is read, offline or
-            refused (an older host), a sentence says which. */}
-        {reposRefusal
-          ? <div className="empty">{reposRefusal}</div>
-          : (active || dcut)
-          ? (scopeRepos
-            ? <Bars rows={topGroups(scopeRepos, 8, "repos")} money={money} bands={canModel ? bands : undefined} />
-            : <div className="empty">{foldStateText(scopeRes ?? { state: "loading" }, "window")}</div>)
-          : <Bars rows={topGroups(doc.repos, 8, "repos")} money={money}
-              bands={canModel ? bands : undefined} />}
-        {(active || dcut) && scopeRepos && !reposRefusal && canModel && <ModelLegend bands={bands} />}
-        {!active && !dcut && canModel && <>
-          <ModelLegend bands={bands} />
-          <details className="hint-more ctx-method">
-            <summary>why the split is there</summary>
-            <p>
-              Each bar is split by the model that ran there. It is the answer to the question
-              the lengths raise and cannot settle: two repos with the same token count can be
-              several-fold apart in cost, because opus is 2.5× sonnet per token and 5× haiku —
-              so a repo whose share of the <b>money</b> is bigger than its share of the tokens
-              is a repo running a dearer model, and nothing else.
-            </p>
-          </details>
-        </>}
+        {/* Under a window the repos come from the host's fold of that span's conversations: an hour
+            bucket carries the model, not the repo. While it is read, offline or refused (an older
+            host), a sentence says which. */}
+        <ChartCard title={(repoRows && longestTitle(parts(repoRows), money)) || "By repo"} sub={repoRows ? barSub("repo") : undefined}>
+          {repoRows
+            ? <Bars rows={topGroups(repoRows, 8, "repos")} money={money} bands={canModel ? bands : undefined} />
+            : <div className="empty">{reposRefusal ?? foldStateText(scopeRes ?? { state: "loading" }, "window")}</div>}
+          {repoRows && canModel && (
+            <details className="hint-more ctx-method">
+              <summary>why the bars are split by model</summary>
+              <p>
+                Two repos with the same tokens can cost several times apart: opus is 2.5× sonnet per token and 5× haiku. A repo
+                with a bigger share of the money than of the tokens ran a dearer model.
+              </p>
+            </details>
+          )}
+        </ChartCard>
         </> : <TableView doc={doc} days={days} cut={active ?? (dcut ? { long: scopeWords, modelSplit: dcut.cut.modelSplit, models: dcut.cut.models } : null)} part="groups"
           repos={reposRefusal ? null : scopeRepos} reposNote={reposRefusal ?? foldStateText(scopeRes ?? { state: "loading" }, "window")} />}
 
@@ -229,14 +229,13 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
             scopes THIS box to that window, which is why they are in it. No grid (an older host, the
             VS Code panel, which reads no limit window) ⇒ no heading over nothing. */}
         {grids.size > 0 && <>
-          <div className="section section-head"><span>Past windows <ScopeTag>tap one to set the span to it</ScopeTag></span></div>
           <WindowHeats grids={grids} res={hist} money={money} scope={scope} onScope={setScope} />
         </>}
       </ScopeCard>
 
       {/* ── The conversations that carried the bill ─────────────────── */}
-      <div className="section section-head" data-ev="top">
-        <span>Costliest conversations <ScopeTag>{top.tag}</ScopeTag></span>
+      <div data-ev="top">
+        <ChartCard title={costliestTitle(top.rows.map((c) => c.cost.total), top.total, { cut: !!topBar, everything: top.everything }) ?? "Costliest conversations"} sub={`One row per conversation, the dearest first: ${top.tag}.`} />
       </div>
       {topBar}
       {top.note && <div className="empty ts-caveat">{top.note}</div>}
@@ -245,11 +244,25 @@ export function TotalsCard({ doc, money, table, active, dcut, scope, setScope, g
         <TopConvos rows={top.rows} total={top.total} pts={pts}
           nameOf={nameOf} onExplain={onExplain} isLive={isLive} canOpen={canOpen} onOpen={onOpenConvo} />
         <div className="empty ts-caveat">
-          Each counts its subagents in{pts ? <>; weekly points are given only for a conversation that ran wholly inside this week, since the rate is this week’s</> : null}. <b>Explain the cost</b> starts a new session that reads
-          that conversation’s log, names what made it expensive and lists ideas — it changes
-          nothing until you pick one.
+          Subagents are counted in.{pts && top.rows.some((c) => pts(c.cost.total, c)) ? <> Weekly points stand only on a conversation that ran wholly inside this week.</> : null} <b>Explain the cost</b> starts
+          a new session that reads that log and lists ideas; it changes nothing until you pick one.
         </div>
       </>}
     </>
   );
+}
+
+/** What the cache did, in one line, with the reasoning folded. The words are shared's (`cacheReading`). `tiled`: the tiles under it say the line's two figures, so only the reasoning stands here. */
+function CacheLine({ totals, tiled }: { totals: TokenTotals; tiled: boolean }) {
+  const r = cacheReading(totals, "corpus"), line = cacheLine(totals), parts = turnParts(totals);
+  if (!r || !line) return null;
+  return (<>
+    {!tiled && <div className="empty ts-caveat">{line}</div>}
+    <details className="hint-more ctx-method">
+      <summary>{tiled ? "what a turn carries, and what the cache saves" : "what that means"}</summary>
+      <p>{r.cacheNote}</p>
+      {r.contextNote && <p>{r.contextNote}{r.advice ? ` ${r.advice}` : ""}</p>}
+      {parts && <p>{parts}</p>}
+    </details>
+  </>);
 }

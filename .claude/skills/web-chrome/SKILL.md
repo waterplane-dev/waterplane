@@ -42,7 +42,7 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   gesture does, so a sheet opened from a sheet closes to that sheet. **A sub-view with its own back
   arrow (an opened file, an editor, a detail pane) calls `useBackStep(open, close)`** or the swipe
   pops the whole sheet — `tools/backstep.test.mjs` enforces it. **A new door is a row in `scripts/ui/journey-back-lands.mjs`**, which really taps it and takes Back both ways (`npm run test:ui back-lands`, run before committing per `CLAUDE.md`). Never wire it to a close that
-  DISCARDS typed words (`PadSheet`'s editor is exempt for that). Features get it from `sdk`. **What is drawn OVER the screen (confirm, ask
+  DISCARDS typed words. Features get it from `sdk`. **What is drawn OVER the screen (confirm, ask
   dialog, hint card, popover) calls `useDialogStep(open, dismiss)`**: Back is its backdrop's answer; its entry is dead at once and popped 50 ms later, so a
   route the ANSWER moves lands first. The same guard names one without it, `journey-back-lands-overlays.mjs` takes Back over each; a new overlay is a row in `backlands/_overlays.mjs`.
 - `scrollKeep.ts` — **Back lands where a sheet's list was** (R-navigation-006): every scroll inside a `.sheet` is filed under the Back-stack entry on screen, by its path below the sheet; only a RETURN (`scrollLanded`, called beside `routeLanded`) puts it back, waiting up to `RESTORE_MS` for the list to fill, ending at the first touch; a push or fresh open forgets that depth. A screen with its own rule opts out with `data-scroll-own` (the launcher keeps `launcherScroll`). Journey `back-keeps-scroll`. [Why](../../../docs/notes/web/chrome.md#back-lands-where-the-list-was-scrollkeepts).
@@ -60,7 +60,7 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
 - **The signed web bundle, phone side**: the policy table runs before any file is fetched, in the check and again in the download.
   `updateTrust.ts` is that table, pure; `updatePins.ts` how a key comes to be believed. **Only what is inside `signed` is read.** A welcome's `updateKey` is believed by the socket's OWN address (`conn.dialUrl` through `plainInShell`), never `plainHostRoute()` at message time. A changed key needs that offer AND a manifest it signed; `gen` drops only on a person's answer. **With nothing allowed the shell decides** (`requiresPin`), never the platform. **Allowed = the row's own key is the shell's** (`allowedHere`), never the id alone; **a no is the row's** (`updateNo`), and a greeting never replaces a row's `hostId` (R-apk-031). **An unsigned refusal never says "update the desktop"**: a key file it cannot read looks the same. A passive device has no socket: with `requiresPin` it reads the key beside the manifest.
 - **Bundle chunking** (`vite.config.ts`: Rolldown `codeSplitting.groups` built from `CHUNK_ORDER`) is an UPDATE boundary, not a load-time tweak:
-  `webbundle.ts` ships only files whose sha256 moved. Nothing is lazily loaded but `noble` (all of `@noble/*`, only ever a dynamic import): off the preload list, and still a local file in the shell.
+  `webbundle.ts` ships only files whose sha256 moved. The `boot` chunk is there for ORDER: `hostBoot.ts` must run before any store reads a key. Nothing is lazily loaded but `noble` (all of `@noble/*`, only ever a dynamic import): off the preload list, and still a local file in the shell.
 - `Markdown.tsx` + `fileRefs.ts` / `media.ts` / `thumbSrc.ts` — React nodes only, never `dangerouslySetInnerHTML`; **an anchor only for an absolute
   `http(s)`/`mailto:` href** (in the Capacitor WebView `target="_blank"` is a SAME-FRAME navigation). Plus `fileRefs.ts` (**a written-out transport path is recognised anywhere; a BARE filename only in a code span, only for media, and only when the repo's listing — `transportIndex.ts`, read while the reader is open, never cached to disk — holds exactly one file by that name**) ·
   `media.ts`/`uploadScale.ts` (**`encodeCanvas`, the one way a canvas becomes bytes** — a bare
@@ -97,6 +97,7 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   identical). **The × asks** (`Confirm.tsx`) and archives. **Nothing to show ⇒ nothing drawn**, height
   published as 0. `tabLabel` is the one label rule: the host's ≤4-word `tabTitle`, else the title with
   the repo prefix cut, never blank and never invented.
+- `HomeButton.tsx` (`core/layout/`) + `core/route/home.ts` — **the logo with the open-tabs count at the top left of every phone-layout screen, the way to the start page** (R-tabs-023); `null` on a wide window. **`goHome()` is the one verb** (through `leaveTyped`); it only COUNTS (`homeAsked`), `useRoute` answers with its own setters and lands with `home`, past any sheet a close or the arrow stops at, and the start page shows Sessions, at its top. **The strips and the button are ONE height, `--ui-bars-h`**: clear that, never add `--ui-pulse-h` and `--ui-localrt-h` yourself (`homeButton.test.mjs`); the strips start at `--ui-home-w` and fill what the sum leaves them. **The halt banner takes real room**: while up, its measured `--ui-halt-h` is added wherever `--ui-dock-h` is (`dockPlaces.test`), so it covers no control. [Why](../../../docs/notes/web/chrome.md#the-logo-at-the-top-left-homebuttontsx).
 - `repoColors.ts` + `RepoColorSheet.tsx` (+ `shared/repocolor.ts`) — **which repo is which colour, as
   a decision a person may take.** A RING of hues (literal lists in `packages/shared/src/repocolor.ts`) indexed by the repo-name hash, four rings to
   choose from (one measured under simulated CVD in `theme.test.mjs`), and **a hue a person may pin per repo
@@ -107,12 +108,12 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   more repos than hues is a SENTENCE, never a dimmed button. **Synced** (`waterplane.repoColors`) where
   `waterplane.theme` is not: which colour a repo is, is a fact about the person. Only the HUE is decided
   here; `--repo-sat`/`--repo-lit` are per theme.
-- **The session header is TWO rows and the break is STATED** (`.hdr-row2`). **A wrapping flex row breaks
+- **The session header is TWO rows and the break is STATED** (`.hdr-row2`, R-toolbar-017): the name over repo · model with `.hdr-ctl` (bell, ×, ☰) beside it; then `.hdr-view` (the tabs, which never scroll; icons only once a view is among them) and the scrolling `.hdr-cmds`. The status line says only what no sheet or strip on screen says (`core/session/statusFacts.ts`). **A wrapping flex row breaks
   on BASE sizes before it shrinks anything**: `.hdr-cmds` sits at basis ZERO so a long list eats its OWN row; `.hdr-ctl` groups the buttons
   so the break never lands between two of them. **The typing keeps stay DIRECT children** —
   `.screen.typing .topbar > *:not(.hdr-typing-keep)` hides a nested one with its group. A header button is
   40px on the phone layout (32px under `html[data-layout="wide"]` with a fine pointer, `styles/`), not
-  `.key`'s 46×44. **On a short phone (≤520 wide, ≤700 high, `styles/16-short-phone.css`, R-layout-040) the view switch is the FIRST child of `.hdr-row2` and the row is one scrolling strip** with `.hdr-ctl` sticky at its right edge; the status line is one scrolling line and the compose attachment a one-line chip — each scroller draws the `xcue` arrow; `journey-short-phone-session` pins the terminal's height. The header wears the
+  `.key`'s 46×44. **On a short phone (≤520 wide, ≤700 high, `styles/16-short-phone.css`, R-layout-040) the status line is one scrolling line** and the compose attachment a one-line chip — each scroller draws the `xcue` arrow; `journey-short-phone-session` pins the terminal's height. The header wears the
   repo's hue as `.row-wrap`'s own 3px stripe — and drops it in typing room, where the bar is gone.
 - `ArchiveSheet.tsx` — the route back to a session you closed. The × is an ARCHIVE: it sends
   **`session.remove`, never `session.kill`**. **`session.remove` is answered with the session list even for an UNKNOWN
@@ -135,7 +136,7 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   before its own click lands.
 - **The corner group** (drawn by the terminal area, web-term's `core/session/` file; `.term-zoom`, top right of the TERMINAL *and* the READER, floating for the
   `conn-banner` reason — a strip in flow refits the grid and SIGWINCHes the PTY; drawn on `.screen` from `.term-zoom-anchor`, draggable anywhere there, `cornerPlace.ts`): the **reader/CLI
-  switch** (moved OFF the header — full screen hides that row), the zoom pair, then **full screen LAST**,
+  switch** (moved OFF the header — full screen hides that row), one `Aa` (`ZoomPop.tsx` holds the zoom pair), then **full screen LAST**,
   anchored RIGHT and growing leftward. **It draws and toggles what is ON SCREEN (`chromeHidden`), never
   either switch**. `fullScreenTap` (pure, tested) asks for the opposite of what is visible and moves BOTH
   the switch and the peek to agree; Alt+G (`core/session/fullScreenKey.ts`) is the same `toggleFullScreen`. **Two stored zooms, one per surface** (`waterplane.termZoom` /
@@ -145,7 +146,7 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   button is ABSENT with the end named, never dimmed.
 - **The terminal toolbar IS the burger's MENU** (`core/session/ToolbarMenu.tsx`) — a vertical list of labelled line items, a full-width
   child of the wrapping header (never a popover), capped at `50svh` with its own scroll, shut by
-  default at every width. The switch is in the header, never in the menu it opens. **A tap closes
+  default at every width. The switch is in the header, never in the menu it opens. **A line already pinned is not repeated in it** (`inMenu`, R-toolbar-015), and a line whose job another control on the screen does is not added (R-toolbar-016). **A tap closes
   it** (`closeToolbarMenu`, same persisted key as the burger) except `MENU_KEEP_OPEN`, which mutate
   in place. **Labels are not optional here** — `ToolbarCfg.iconsOnly` is deprecated; only the header
   PINS are icon-only. One rendering at every width on the phone layout; the wide layout puts the launcher in `aside.ws-side` (`Workspace.tsx`).
@@ -154,7 +155,8 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   of them) and **never dimmed** — the loss leaves as a COUNT on the slash line of the cants strip,
   from this same call. **`canSlash: true` is the list unchanged**, so a claude header is
   byte-identical. Predicate is `runHeaderCmd`'s own, on the TEXT never the title.
-- `LauncherScreen.tsx` (`core/launcher/`) — **the launcher is ONE list**
+- `startView.ts` + `SessionsView.tsx` + `LauncherHead.tsx` (`core/launcher/`) — **the start page has three views** (R-tabs-027, R-tabs-031): Sessions (the box of `core/start/`, then the open tabs), Cockpit (the page of repos, `LauncherScreen.tsx`) and Agents (`AgentsView.tsx` + `agentsWords.ts`: measures nothing itself, counts and cards are one array). `startViewOf` is the one rule, `chooseStartView` the one writer; a forced view (repo focus) is never remembered. **What the views share lives in `LauncherHead.tsx`**, never copied; a header mark on Sessions is there only while it applies. The tab rows are `core/sessions/TabList.tsx` for the page and the open-tabs list alike: on the page no caret, no highlight until typed. Journeys start on Cockpit by the harness's own seed (`openJourney`'s `startView`). [Why](../../../docs/notes/web/chrome.md#the-start-pages-views-corelauncherstartviewts-sessionsviewtsx).
+- `LauncherScreen.tsx` (`core/launcher/`) — **the launcher is ONE list** on its Cockpit view
   (`repoGroups`, a memo in `useLauncherModel.ts` over `repoGroupsOf` in `model.ts`): a repo group header per repo whether or not it has a
   live session, its sessions under it and its worktrees as start-point rows. A repo with nothing running is ONE ROW. **Launcher state is module stores: the screen unmounts under every sheet**, and a filter must survive the round trip. Session rows sort strictly by `createdAt` (status never enters the key), with a manual per-device
   order, same-repo rows kept contiguous and a companion shell glued under its session (`glueCompanions`, applied in `model.ts`). The local/external switch is a menu entry, not
@@ -175,6 +177,6 @@ The chrome around whatever is on screen: theme, routing and Back, the link store
   `StowCorner`, a counted button in the terminal's corner group, present only while something is folded.
   **Folding only inside `StowHome`** (the session screen); elsewhere the strip draws unfolded with no fold
   control. Used by `ShellLinksBar`, `BlockBar`, `NextPrompt`, `NewImagesStrip` (new files), `PullBar` (the download strip), `QueueBars` (the standing strip and the reconnect question; `queueFoldKey`: a new row or a failure unfolds). Reasoning: [web.md](../../../docs/notes/web/chrome.md#a-strip-above-the-prompt-bar-folds-it-never-closes-stowabletsx--stowts).
-- `layout.ts` + `Workspace.tsx` (`core/layout/`) — **PHONE OR WIDE is one fact, one writer** (`startLayout`'s media-query listener; `WIDE_MIN_PX` 1024, **width ONLY** — pointer/hover decide affordances, never structure). **No hysteresis**: anything that must survive a crossing lives outside the frame (the draft in `App`, PTY bytes in `useTermFeed`, the overlay in the route); **never a remount** — both layouts return the same two-slot fragment, so the session screen sits at the same React position at every width. `html[data-layout="wide"]` carries the CSS (one block, `styles/17-wide-layout.css`, last); the launcher moves to `aside.ws-side`. Read `useLayout()`/`useWide()`, never a second width test.
+- `layout.ts` + `Workspace.tsx` (`core/layout/`) — **PHONE OR WIDE is one fact, one writer** (`startLayout`'s media-query listener; `WIDE_MIN_PX` 1024, **width ONLY** — pointer/hover decide affordances, never structure). **No hysteresis**: anything that must survive a crossing lives outside the frame (the draft in `App`, PTY bytes in `useTermFeed`, the overlay in the route); **never a remount** — both layouts return the same two-slot fragment, so the session screen sits at the same React position at every width. `html[data-layout="wide"]` carries the CSS (one block, `styles/18-wide-layout.css`, last); the launcher moves to `aside.ws-side`. Read `useLayout()`/`useWide()`, never a second width test.
 - `PassiveScreen.tsx` + `passiveMode.ts` — the kids' phone: **the HOST is the boundary**
   (`host/passive.ts` allows a passive token only what `passiveAllows` names — health, the web bundle the OTA update reads, the passive screen's own state, the theme, and the artifact download of an APK the auto-pull queue holds right now; the WebSocket is refused outright, `server/wsops.ts`); this is a courtesy. `bootMode` (pure) picks the one screen — the host's answer, else the remembered mark — and **a passive boot opens no socket**. Never widen what the passive screen can reach.

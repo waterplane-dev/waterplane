@@ -29,34 +29,31 @@ export const isFeatureSheetId = (o: unknown): o is FeatureSheetId => typeof o ==
 /** Every overlay id, as a runtime list: the door registry's guard (`tools/appdoors.test.mjs`) checks
  *  each one has a door or a stated reason. `waiting`, `health` and `connection` are the three merged
  *  screens of the whole-app journey spec (D4, D7); the ids they absorb stay, as `OVERLAY_ALIAS`. */
-export const OVERLAY_IDS = ["slash", "image", "swipe", "gallery", "new", "send", "backlog", "git", "model", "text", "toolbar", "history", "secret", "setup", "speedtest", "branches", "decisions", "updates", "pluginManager", "pluginTile", "pluginSettings", "settings", "notifications", "snippets", "build", "search", "features", "nethealth", "fanout", "queue", "pad", "pull", "hdrcmd", "sentlog", "questions", "outline", "limits", "weekburn", "schedule", "clip", "scrollback", "browse", "collage", "archive", "activity", "clihealth", "assess", "context", "tokens", "launchask", "hostedack", "localrt", "sweep", "repocolor", "repohealth", "storage", "hosts", "pairqr", "devices", "elsewhere", "shells", "logins", "answers", "sessionBudget", "compactSettings", "phonesetup", "codefolder", "reposync", "whatsnew", "onboard", "demotour", "share", "skills", "setupcheck", "repoSetup", "waiting", "health", "connection", "topic", "newworkspace", "promote"] as const satisfies readonly OverlayId[];
-export type Overlay = null | "slash" | "image" | "swipe" | "gallery" | "new" | "send" | "backlog" | "git" | "model" | "text" | "toolbar" | "history" | "secret" | "setup" | "speedtest" | "branches" | "decisions" | "updates" | "pluginManager" | "pluginTile" | "pluginSettings" | "settings" | "notifications" | "snippets" | "build" | "search" | "features" | "nethealth" | "fanout" | "queue" | "pad" | "pull" | "hdrcmd" | "sentlog" | "questions" | "outline" | "limits" | "weekburn" | "schedule" | "clip" | "scrollback" | "browse" | "collage" | "archive" | "activity" | "clihealth" | "assess" | "context" | "tokens" | "launchask" | "hostedack" | "localrt" | "sweep" | "repocolor" | "repohealth" | "storage" | "hosts" | "pairqr" | "devices" | "elsewhere" | "shells" | "logins" | "answers" | "sessionBudget" | "compactSettings" | "phonesetup" | "codefolder" | "reposync" | "whatsnew" | "onboard" | "demotour" | "share" | "skills" | "setupcheck" | "repoSetup" | "waiting" | "health" | "connection" | "topic" | "newworkspace" | "promote" | FeatureSheetId;
+export const OVERLAY_IDS = ["slash", "image", "swipe", "gallery", "new", "send", "backlog", "git", "text", "toolbar", "secret", "setup", "speedtest", "branches", "decisions", "updates", "pluginManager", "pluginTile", "pluginSettings", "settings", "notifications", "snippets", "build", "search", "features", "nethealth", "fanout", "queue", "pad", "pull", "hdrcmd", "sentlog", "questions", "outline", "limits", "weekburn", "schedule", "clip", "scrollback", "browse", "collage", "archive", "activity", "clihealth", "assess", "together", "context", "tokens", "launchask", "hostedack", "localrt", "sweep", "repocolor", "repohealth", "storage", "hosts", "pairqr", "devices", "elsewhere", "shells", "logins", "answers", "sessionBudget", "compactSettings", "phonesetup", "codefolder", "reposync", "whatsnew", "onboard", "demotour", "share", "skills", "setupcheck", "repoSetup", "waiting", "health", "connection", "topic", "newworkspace", "promote", "halt"] as const satisfies readonly OverlayId[];
+export type Overlay = null | "slash" | "image" | "swipe" | "gallery" | "new" | "send" | "backlog" | "git" | "text" | "toolbar" | "secret" | "setup" | "speedtest" | "branches" | "decisions" | "updates" | "pluginManager" | "pluginTile" | "pluginSettings" | "settings" | "notifications" | "snippets" | "build" | "search" | "features" | "nethealth" | "fanout" | "queue" | "pad" | "pull" | "hdrcmd" | "sentlog" | "questions" | "outline" | "limits" | "weekburn" | "schedule" | "clip" | "scrollback" | "browse" | "collage" | "archive" | "activity" | "clihealth" | "assess" | "together" | "context" | "tokens" | "launchask" | "hostedack" | "localrt" | "sweep" | "repocolor" | "repohealth" | "storage" | "hosts" | "pairqr" | "devices" | "elsewhere" | "shells" | "logins" | "answers" | "sessionBudget" | "compactSettings" | "phonesetup" | "codefolder" | "reposync" | "whatsnew" | "onboard" | "demotour" | "share" | "skills" | "setupcheck" | "repoSetup" | "waiting" | "health" | "connection" | "topic" | "newworkspace" | "promote" | "halt" | FeatureSheetId;
 export type OverlayId = Exclude<Overlay, null | FeatureSheetId>;
 // Both ways: the list holds only ids of the union (`satisfies` below) and every id of the union is in the list.
 type MissingId = Exclude<OverlayId, typeof OVERLAY_IDS[number]>;
 const overlayIdsComplete: [MissingId] extends [never] ? true : MissingId = true;
 void overlayIdsComplete;
 
-/** The tabs of the merged screens, by code id (the words are `sheetNames.ts` `TAB`). */
-export type WaitingTab = "activity" | "queued" | "backlog" | "scheduled";
 export type HealthTab = "repo" | "desktop";
 export type HealthSection = "checks" | "score" | "watch" | "optins" | "skills" | "sessions";
 export type ConnectionTab = "health" | "speed";
 export type MergedTarget =
-  | { overlay: "waiting"; tab: WaitingTab }
+  | { overlay: "waiting"; group?: "unsent" | "self" }
   | { overlay: "health"; tab: HealthTab; section?: HealthSection }
   | { overlay: "connection"; tab: ConnectionTab };
 
 /**
- * An old id that now opens a merged screen on one of its tabs (D4, D7). The old ids are NOT retired:
- * persisted URL hashes, history keys and the ~22 `openBacklogCut` callers keep naming them, and each
- * lands on the merged screen at its tab. Code ids are never renamed, only where they land.
+ * An old id that now opens another screen, on one of its pages or tabs (D4, D7). The ids stay because phones and
+ * desktops keep them: a toolbar somebody arranged, an address in the history, a notification's link.
  */
 export const OVERLAY_ALIAS = {
-  activity: { overlay: "waiting", tab: "activity" },
-  queue: { overlay: "waiting", tab: "queued" },
-  backlog: { overlay: "waiting", tab: "backlog" },
-  schedule: { overlay: "waiting", tab: "scheduled" },
+  activity: { overlay: "waiting" },
+  queue: { overlay: "waiting", group: "unsent" },
+  backlog: { overlay: "waiting" },
+  schedule: { overlay: "waiting", group: "self" },
   setup: { overlay: "health", tab: "repo", section: "checks" },
   repohealth: { overlay: "health", tab: "repo", section: "score" },
   setupcheck: { overlay: "health", tab: "repo", section: "checks" },
@@ -71,10 +68,16 @@ export type AliasedOverlay = keyof typeof OVERLAY_ALIAS;
 export function mergedTarget(o: Overlay): MergedTarget | null {
   if (o === null) return null;
   if (o in OVERLAY_ALIAS) return OVERLAY_ALIAS[o as AliasedOverlay];
-  if (o === "waiting") return { overlay: "waiting", tab: "activity" };
+  if (o === "waiting") return { overlay: "waiting" };
   if (o === "health") return { overlay: "health", tab: "repo" };
   if (o === "connection") return { overlay: "connection", tab: "health" };
   return null;
+}
+
+/** Where one of the four old ids of waiting work lands on the Backlog: the list, or one of its pages. Null for any other id. */
+export function waitingAlias(o: Overlay): { group?: "unsent" | "self" } | null {
+  const t = o === "waiting" ? null : mergedTarget(o);
+  return t?.overlay === "waiting" ? t : null;
 }
 
 // Overlays worth putting in the URL (reload-stable; the transient ones —
@@ -87,6 +90,7 @@ export function mergedTarget(o: Overlay): MergedTarget | null {
 // repo held in memory (`assessRepo`), and the hash carries the overlay name and
 // not the repo — so a restored route would paint a sheet with no repo, which is
 // the empty-sheet-on-reload case this list exists to avoid.
+// "together" is not in here for the same reason: its group (`togetherAim`) is held in memory.
 // "context" IS in here, and the distinction is exactly the one "assess" fails:
 // it is scoped to the ACTIVE SESSION, which the hash already carries, and it
 // reads through a cache seeded first — so a restored route paints the curve
@@ -131,10 +135,10 @@ export function mergedTarget(o: Overlay): MergedTarget | null {
 // session's budget under a chip that was tapped on another.
 // `feature:<id>/<sheet>` is never in here either, for "assess"'s reason: an extension's sheet is
 // scoped to state held in memory, and the hash carries the overlay name and not that state.
-// "waiting" is in here for "backlog"'s and "activity"'s reason: it is those two screens (and the queue and
-// the schedules) under one frame, each painted from a host read seeded off a cache. "health" is NOT, for
+// "waiting" is in here because it is painted from a host read seeded off a cache, and its page and repo are in the
+// hash beside it. "health" is NOT, for
 // "repohealth"'s reason (a repo held in memory), and "connection" is NOT, for "nethealth"'s.
-export const PERSISTED_OVERLAYS = new Set<Overlay>(["gallery", "new", "backlog", "git", "model", "toolbar", "browse", "archive", "activity", "clihealth", "context", "pull", "tokens", "repocolor", "storage", "waiting"]);
+export const PERSISTED_OVERLAYS = new Set<Overlay>(["gallery", "new", "git", "toolbar", "browse", "archive", "clihealth", "context", "pull", "tokens", "repocolor", "storage", "waiting"]);
 
 /**
  * Sheets that are not persisted but still come back WHOLE on a pop: they declare `SheetDef.keep`
@@ -177,8 +181,8 @@ export function parseHash(): {
   activeId: string | null;
   overlay: Overlay;
   image?: { repoId: string; relPath: string };
-  /** The Waiting work tab the hash carried (`wt=`). */
-  waitingTab?: WaitingTab;
+  /** Where the Backlog was: its page (`wt=`) and repo folder (`wr=`), as written; `features/waiting` reads them. */
+  waiting?: WaitingHash;
   file?: { repoId: string; relPath: string; name?: string; mtime?: number };
   /** A cold plugin-alert tap (`sw.js`): open this plugin's screen. */
   plugin?: string;
@@ -186,7 +190,9 @@ export function parseHash(): {
   notif?: NotificationItem;
 } {
   const p = new URLSearchParams(location.hash.replace(/^#/, ""));
-  const o = p.get("o") as Overlay;
+  // An address kept from before the one list: an old id is that list, on its page.
+  const said = p.get("o") as Overlay, old = waitingAlias(said);
+  const o: Overlay = old ? "waiting" : said;
   // A notification cold-tap encodes the produced image; open it in the VIEWER
   // (see `viewImage`) — marking is a button away inside it.
   const imgRepo = p.get("imgRepo"), imgPath = p.get("imgPath");
@@ -201,15 +207,16 @@ export function parseHash(): {
     ? { repoId: dlRepo, relPath: dlPath, name: p.get("dlName") || undefined, mtime: mtime || undefined }
     : undefined;
   const notif = notifFromShell(`notif:${p.get("notif") ?? ""}`) ?? undefined;
-  const wt = p.get("wt");
-  const waitingTab = o === "waiting" && wt && WAITING_TAB_KEYS.includes(wt) ? (wt as WaitingTab) : undefined;
-  return { activeId: p.get("a") || null, overlay: o && PERSISTED_OVERLAYS.has(o) ? o : null, waitingTab, image, file, plugin: p.get("plugin") || undefined, notif };
+  const waiting = o === "waiting" ? { page: p.get("wt") || old?.group, repo: p.get("wr") || undefined } : undefined;
+  return { activeId: p.get("a") || null, overlay: o && PERSISTED_OVERLAYS.has(o) ? o : null, waiting, image, file, plugin: p.get("plugin") || undefined, notif };
 }
 
-/** The tab Waiting work is showing, when not its home tab: `waitingWork.ts` registers it so the hash carries it (a reload lands on the same tab). */
-let waitingTabCarrier: (() => WaitingTab | null) | null = null;
-export function setWaitingTabCarrier(f: () => WaitingTab | null): void { waitingTabCarrier = f; }
-const WAITING_TAB_KEYS: readonly string[] = ["activity", "queued", "backlog", "scheduled"];
+/** Where the Backlog is, beside its id in the hash, so a reload lands on the same group and repo. */
+export interface WaitingHash { page?: string; repo?: string }
+let waitingCarrier: (() => WaitingHash) | null = null;
+export function setWaitingCarrier(f: () => WaitingHash): void { waitingCarrier = f; }
+/** The same, for who asks what that screen shows; null before the feature has loaded. */
+export const waitingShown = (): WaitingHash | null => waitingCarrier?.() ?? null;
 
 /** Serialize route → hash string ("" when at the session list root). */
 export function routeToHash(activeId: string | null, overlay: Overlay): string {
@@ -217,8 +224,9 @@ export function routeToHash(activeId: string | null, overlay: Overlay): string {
   const p = new URLSearchParams();
   if (activeId) p.set("a", activeId);
   if (persist) p.set("o", persist);
-  const wt = persist === "waiting" ? waitingTabCarrier?.() : null;
-  if (wt) p.set("wt", wt);
+  const at = persist === "waiting" ? waitingCarrier?.() : undefined;
+  if (at?.page) p.set("wt", at.page);
+  if (at?.repo) p.set("wr", at.repo);
   const s = p.toString();
   return s ? `#${s}` : "";
 }
@@ -334,12 +342,16 @@ export const VACANT = "\u0000vacant";
  * `VACANT` slots over the current screen are not screens: the decision is taken
  * from the screen under them, and a close or an unwind takes them with it.
  *
+ * `home` is the top-left button's landing (`core/route/home.ts`): it names the start page itself, so
+ * neither one-Back rule applies (each would stop at a sheet on the way) and the bare launcher is searched for.
+ *
  * @returns `stay` (already there), `go` (history.go by that delta) or `push`.
  */
 export function routeStep(
   stack: readonly (string | undefined)[],
   depth: number,
   key: string,
+  home = false,
 ): { kind: "stay" } | { kind: "go"; delta: number } | { kind: "push" } {
   const live = (k: string | undefined) => k !== undefined && k !== VACANT;
   const isStep = (k: string | undefined) => k === VACANT || (k !== undefined && k !== screenOfKey(k));
@@ -354,7 +366,7 @@ export function routeStep(
     const [ka, , kr] = screenOfKey(k!).split("|");
     return ka === a && kr === r;
   };
-  if (!o && live(cur) && overlayFromKey(cur!) && onSame(cur)) {
+  if (!home && !o && live(cur) && overlayFromKey(cur!) && onSame(cur)) {
     let below = top - 1;
     while (below > 0 && stack[below] === VACANT) below--;
     if (below >= 0 && onSame(stack[below])) return { kind: "go", delta: below - depth };
@@ -368,7 +380,7 @@ export function routeStep(
   // previous session". The sheet under it must be one that comes back WHOLE:
   // none, or a persisted one. A transient sheet (Send, a feature sheet) is held
   // in memory and reopens emptied, so the arrow searches for the bare launcher.
-  if (!a && !o && live(cur) && screenOfKey(cur!).split("|")[0]) {
+  if (!home && !a && !o && live(cur) && screenOfKey(cur!).split("|")[0]) {
     let below = top - 1;
     while (below > 0 && stack[below] === VACANT) below--;
     const k = below >= 0 ? stack[below] : undefined;

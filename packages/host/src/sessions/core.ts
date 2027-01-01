@@ -375,8 +375,8 @@ export interface Session {
    * Where THIS block's `limit.resetAt` came from, when it matters to the retry
    * cadence: `dated` — an instant the CLI recorded (its log, or a backend's own
    * channel); `daily` — a weekly notice's bare clock time read off the screen,
-   * a lower bound re-armed once a day (`limitretry.ts`'s `daily`). Absent for
-   * anything else. A `dated` instant is never overwritten by a `daily` one for
+   * a lower bound re-armed once a day (`limitretry.ts`'s `known`). Either way
+   * nothing is typed before it. Absent for anything else. A `dated` instant is never overwritten by a `daily` one for
    * the rest of the block. Reset where a block begins and where one lifts.
    */
   limitResetKind?: "dated" | "daily";
@@ -716,7 +716,7 @@ export interface SessionCore {
   // ── wall.ts (S6) ──
   newLimitState(): SessionLimit;
   limitAuto(s: Session): boolean;
-  limitRetry(s: Session, now: number, resetAt?: number | null, daily?: boolean): LimitRetry;
+  limitRetry(s: Session, now: number, resetAt?: number | null, known?: "dated" | "daily"): LimitRetry;
   limitLog(s: Session): LimitLogVerdict;
   checkLimit(s: Session): void;
   // ── apiretry.ts ──

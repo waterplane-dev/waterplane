@@ -123,3 +123,16 @@ test("a re-attached claude session starts idle, and its repaint decides from the
     assert.equal(busy.s.info.idle, false, "a turn still running reads as working off its repaint");
   } finally { quiet.stop(); busy.stop(); }
 });
+
+test("the CLI waiting to try again is not done, however quiet it is; the row gone, it is", () => {
+  const h = harness();
+  try {
+    h.s.sawData = true; h.s.info.idle = false; h.s.info.idleSince = undefined; h.s.turnActive = h.s.info.turnActive = true;
+    h.output(IDLE.replace("────", "✻ API error · retrying… · attempt 1/10\n\n────"));
+    turn.checkIdle(h.core, h.s);
+    assert.equal(h.s.info.idle, false, "standing in its retry wait");
+    h.output(IDLE);
+    turn.checkIdle(h.core, h.s);
+    assert.equal(h.s.info.idle, true);
+  } finally { h.stop(); }
+});

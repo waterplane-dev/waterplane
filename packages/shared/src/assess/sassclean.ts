@@ -89,6 +89,7 @@ export function cleanAssessment(raw: unknown, input: readonly AssessItem[]): Ass
   const assessable: string[] = [];
   for (const it of input) {
     if (!it || typeof it.id !== "string" || !it.id || items.has(it.id)) continue;
+    if (it.source === "note") continue; // pad notes are gone (R-queue-032)
     items.set(it.id, it);
     if (!it.context) assessable.push(it.id);
   }
@@ -312,56 +313,11 @@ export function cleanAssessment(raw: unknown, input: readonly AssessItem[]): Ass
   for (const r of rows) if (r.verdict === "wanted" && r.rank != null) next = Math.max(next, r.rank);
   for (const r of rows) if (r.verdict === "wanted" && r.rank == null) r.rank = Math.min(MAX_RANK, ++next);
 
-  // ── 6. The pad notes this run says are still worth doing ─────────────────
-  //
-  // `wanted` on an intent row is a rank. On a pad note it was NOTHING: the note
-  // was read, judged and left where it was, because the pad is a synced
-  // document the host does not own — so the one verdict that says "this is
-  // still worth doing" had no route into the backlog at all.
-  //
-  // The offer is synthesised HERE, from the note's OWN text, and that is the
-  // whole design: "it carries the note's words" is true by construction rather
-  // than because the CLI was asked to copy them and did. It is an OFFER — a row
-  // in `news` somebody has to tick — so nothing applies itself, and the note
-  // itself is still never touched by anything on this side.
-  const offers: AssessNew[] = [];
-  /** trimmed note text → the note's id, for the duplicate rule below. */
-  const offeredText = new Map<string, string>();
-  for (const r of rows) {
-    if (r.verdict !== "wanted") continue;
-    const it = items.get(r.id);
-    // A context row was given to be read, and an intent row that is still
-    // wanted already has a row of its own — posting a second one carrying the
-    // same words is how a prompt runs twice.
-    if (!it || it.context || it.source !== "note") continue;
-    const text = typeof it.text === "string" ? it.text : "";
-    if (!text.trim()) continue;
-    offers.push({
-      prompt: text,
-      ...(r.rank != null ? { rank: r.rank } : {}),
-      // Whatever the run called the row it judged. A naming is a reading of the
-      // words, and these are the same words.
-      ...headlineNaming(r.headline, r.category),
-      fromNote: r.id,
-    });
-    offeredText.set(text.trim(), r.id);
-  }
-
-  // ── 7. New items ─────────────────────────────────────────────────────────
+  // ── 6. New items ─────────────────────────────────────────────────────────
   const news: AssessNew[] = [];
   for (const n of rawNew) {
     const prompt = promptOf(n);
     if (!prompt) { note("a proposed new item had no prompt, so it was dropped."); continue; }
-    // The CLI was told not to restate a note under `new`, and a run that does it
-    // anyway would put the same sentence on the sheet twice — once as the
-    // person's words and once as the machine's, ticked separately, posting two
-    // rows. The note's own copy is the one that is kept, because it is the one
-    // that can clear the note it came from.
-    const repeated = offeredText.get(prompt);
-    if (repeated) {
-      note(`a proposed new item repeated pad note “${repeated}” word for word; the note itself is offered instead.`);
-      continue;
-    }
     if (prompt.length > MAX_PROMPT_CHARS) {
       note(`a proposed new item was over ${MAX_PROMPT_CHARS} characters; it was dropped rather than cut short.`);
       continue;
@@ -376,13 +332,6 @@ export function cleanAssessment(raw: unknown, input: readonly AssessItem[]): Ass
       ...headlineNaming(headlineOf(n.headline ?? n.title, prompt), categoryOf(n.category ?? n.kind)),
     });
   }
-
-  // AFTER the loop, and deliberately not counted against `MAX_NEW`: that cap is
-  // there to stop a run that INVENTS thirty things, and these are sentences the
-  // person already wrote and can already see. Appended rather than prepended so
-  // the indices `AssessChoices.news` names stay the ones a client built from
-  // the CLI's own list.
-  news.push(...offers);
 
   const conflicts = cleanConflicts(arr(doc.conflicts), canDecide, note);
   const splits = cleanSplits(arr(doc.splits), items, canDecide, rows, memberOf, note);

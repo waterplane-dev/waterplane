@@ -1,41 +1,8 @@
-/* 03-compose.css: queue sheet, PromptComposer, send split-button, mic/dictation, toolbar menu, console zoom, model wheel, mode section, auth, passive, sheet head. */
-/* ── Queued-messages sheet ──────────────────────────────────────────── */
-.queue-lane { border-bottom: 1px solid var(--line); }
-.queue-lane-head {
-  display: flex; align-items: center; gap: var(--sp-8);
-  padding: var(--sp-8) var(--sp-12) var(--sp-4); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted);
-  text-transform: uppercase; letter-spacing: .04em;
-}
-.queue-lane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-lane-count { margin-left: auto; opacity: .7; }
-/* The action buttons are seven icons (~38 px each): on a phone they claim the
-   whole row width, and a `flex: 1; min-width: 0` text column next to them
-   collapses to nothing — the queued prompt then wraps ONE WORD PER LINE, which
-   is unreadable exactly when reading it is the point (deciding whether to still
-   send it). So the row WRAPS: the text keeps a 240 px floor and the buttons
-   drop onto their own line below it when that no longer fits. */
-.queue-row { display: flex; flex-wrap: wrap; padding: var(--sp-6) var(--sp-12) var(--sp-10); }
-.queue-row.pending { opacity: .65; }
-/* typed, the desktop still confirming: a state look, not "off" — its buttons answer in words */
-.queue-row.confirming { opacity: .65; }
-.queue-row.failed .queue-meta { color: var(--dead); }
-.queue-text {
-  flex: 1 1 240px; min-width: 0; text-align: left; background: none; border: 0; color: var(--fg);
-  font: inherit; padding: 0; display: flex; flex-direction: column; gap: var(--sp-4);
-}
-.queue-text:disabled { cursor: default; }
-/* Full text, wrapped — a queued prompt is the thing being judged; truncating it
-   to one line would make "is this still what I want to send?" unanswerable. */
-.queue-text-body { white-space: pre-wrap; overflow-wrap: anywhere; }
-.queue-meta { display: flex; align-items: center; gap: var(--sp-4); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
+/* 03-compose.css: PromptComposer, send split-button, mic/dictation, toolbar menu, console zoom, model wheel, mode section, auth, passive, sheet head. */
 .queue-row-acts { display: flex; align-items: center; flex: 0 0 auto; }
-/* Only in a ROW — the same class inside `.queue-edit` is a full-width
-   cancel/spacer/Save bar and must keep its stretch. */
-.queue-row > .queue-row-acts { margin-left: auto; }
 /* Icon-only in this row: the 42 px floor is sized for `.key`s with a word in
    them, and seven of those do not fit a phone row at all. */
 .queue-row-acts .key { min-width: 0; }
-.queue-edit { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12) var(--sp-12); }
 
 /* The shared prompt surface (PromptComposer.tsx).
 
@@ -46,8 +13,8 @@
    `min-height` is the floor for when the steps do arrive. */
 .promptc { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .promptc-area { flex: 1 0 auto; min-height: 8.5em; }
-/* The same composer INSIDE something else (a queue row being rewritten, a
-   backlog item being edited): it must take the height it asked for and no more,
+/* The same composer INSIDE something else (a queue row being rewritten): it
+   must take the height it asked for and no more,
    or it squeezes the fields it is sitting among — and with no flex parent to
    fill, `flex: 1` + an 8.5em floor is just a fixed 8.5em box. */
 .promptc-inline { flex: none; min-height: 0; overflow: visible; }
@@ -324,8 +291,7 @@
   min-width: 0; width: 100%; gap: var(--sp-8);
   background: var(--panel);
 }
-/* The console-zoom readout: what the terminal is drawn at, sitting between the
-   two buttons that change it. Deliberately NOT `.key` — it is prose, and a span
+/* The end of a text-size ladder, as a word between the two buttons that change it. Deliberately NOT `.key` — it is prose, and a span
    wearing the button styling beside two real buttons is the confusion
    `Unavailable.tsx` exists about. `nowrap` because "12px · smallest" breaking
    across two lines pushes every button along. */
@@ -333,7 +299,7 @@
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--sp-4);
   white-space: nowrap; font-size: calc(var(--fs-12) * var(--ui-font, 1));
 }
-/* The same pair FLOATING in the terminal's top-right corner. Absolute, never in
+/* The corner group, FLOATING in the terminal's top-right corner. Absolute, never in
    the flex column: a strip in flow takes height off the terminal, and a
    terminal that changes height refits and SIGWINCHes the PTY — the claude TUI
    answers that by clearing and repainting the whole screen. A zoom control must
@@ -345,9 +311,16 @@
 /* `top`/`right` are `useCornerDrag.ts`'s: at the anchor, or where it was dragged to. */
 .term-zoom {
   position: absolute; z-index: 5;
-  display: flex; align-items: center; gap: var(--sp-4);
-  pointer-events: none;
+  display: flex; align-items: stretch; gap: 1px; pointer-events: none;
 }
+/* One joined row: the gaps show the group's own ground, so they are the dividers. Folded into a grid
+   (`data-fold`) the cells do not fill their rows, and the buttons stand apart. */
+.term-zoom:not([data-fold]) { background: var(--line); border: 1px solid var(--float-edge); border-radius: var(--r-10); box-shadow: var(--elev-1); }
+.term-zoom:not([data-fold]) .key { height: 34px; min-height: 34px; border: 0; border-radius: 0; box-shadow: none; background: var(--panel); }
+.term-zoom:not([data-fold]) > .key:first-child { border-radius: var(--r-8) 0 0 var(--r-8); }
+.term-zoom:not([data-fold]) > .key:last-child { border-radius: 0 var(--r-8) var(--r-8) 0; }
+.term-zoom:not([data-fold]) .key.active { background: var(--pick-fill); }
+.term-zoom[data-fold] { gap: var(--sp-4); }
 .term-zoom[data-off] { display: none !important; }
 .term-zoom > * { pointer-events: auto; }
 /* Whole or not drawn (`useWholeBars.ts`): with the keyboard up the terminal can
@@ -379,12 +352,6 @@ html[data-typing="1"] .term-zoom-anchor { top: calc(env(safe-area-inset-top) + 4
   min-width: 36px; min-height: 36px; height: 36px; padding: 0 var(--sp-6);
   background: var(--panel-veil-hi); border-color: var(--float-edge);
   box-shadow: var(--elev-1);
-}
-/* The readout rides over live output, so it gets the same veil the buttons have
-   — muted text straight on a repainting TUI is unreadable half the time. */
-.term-zoom .term-zoom-px {
-  height: 36px; box-sizing: border-box; padding: 0 var(--sp-6); border-radius: var(--r-8);
-  background: var(--panel-veil-hi); border: 1px solid var(--float-edge);
 }
 /* The model wheel (`ModelWheel.tsx`): floats for the same reason the corner
    group floats — in flow it would refit the PTY. Fixed to the VIEWPORT (and
@@ -433,6 +400,8 @@ html[data-typing="1"] .term-zoom-anchor { top: calc(env(safe-area-inset-top) + 4
 .mw-hub { fill: var(--muted); }
 .mw-now { font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
 .mw-apply { align-self: stretch; }
+.mw-typed-row { display: flex; gap: var(--sp-6); margin-top: var(--sp-6); }
+.mw-typed-row .search { flex: 1; min-width: 0; margin: 0; }
 /* Room for its longest sentence, so a pick that changes the words never moves
    the chart under the finger. */
 .form-hint.mw-says { min-height: 3.9em; margin: 0; padding: 0; }
@@ -536,7 +505,7 @@ html[data-typing="1"] .term-zoom-anchor { top: calc(env(safe-area-inset-top) + 4
    `min-height: 0` and scrolls first, so this only engages when the fixed children above it outgrow
    the screen — a long error, a wrapped head. Without it that content was clipped with nothing to
    scroll, recurringly (sheetscroll.test.mjs). */
-.sheet { overflow-y: auto; display: flex; flex-direction: column; height: 100%; padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px)); background: var(--bg); }
+.sheet { overflow-y: auto; display: flex; flex-direction: column; height: 100%; padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px)); background: var(--bg); }
 /* WRAPS, and the title SHRINKS. `.brand` is `flex: 0 0 auto` globally, so the
    `min-width: 0` below it bought nothing: a long repo name kept its full width
    and pushed the head's action buttons off the right edge with nothing to

@@ -1,12 +1,13 @@
 /** A slice of assess.ts — moved whole from assess.ts, see docs/notes/shared-architecture.md. */
 import type { ItemCategory } from "../naming.js";
+import type { AssessRun } from "../wire/work.js";
 import { type AssessItem, type AssessProposal } from "./sassio.js";
-import { type AssessSource, type AssessVerdict } from "./sassvocab.js";
+import { type AssessVerdict } from "./sassvocab.js";
 import { type AssessChoices, assessDismissReason } from "./sasswords.js";
 import { headlineNaming } from "./sassclean.js";
 
 /** What applying needs to know that the proposal does not carry: which run this
- *  was, and which store each id's words live in. */
+ *  was, and what it judged. */
 export interface AssessApplyContext {
   runId: string;
   items: readonly AssessItem[];
@@ -16,7 +17,6 @@ export interface AssessApplyContext {
  *  delete: `deleteArchived` stays the only thing in this app that loses words. */
 export interface AssessDismiss {
   id: string;
-  source: AssessSource;
   verdict: AssessVerdict;
   /** The finished sentence, from `assessDismissReason`. */
   reason: string;
@@ -53,16 +53,6 @@ export interface AssessPost {
    */
   headline?: string;
   category?: ItemCategory;
-  /**
-   * **The pad note whose words this IS, verbatim** — `AssessNew.fromNote`,
-   * carried through to the side that performs the mutation.
-   *
-   * The host posts the row and still never reads or writes the pad; the phone
-   * clears the note when the receipt for this post comes back. Which is the
-   * only way the words do not end up in two places at once with nothing saying
-   * which of them is going to run.
-   */
-  fromNote?: string;
 }
 
 /**
@@ -153,10 +143,7 @@ export interface AssessMutations {
    * **The titles and kinds to write onto existing rows** — empty unless
    * `AssessChoices.writeNames` was explicitly true.
    *
-   * Intent rows only. A PAD note is not the host's to edit: the pad is a
-   * synced document whose every write is somebody's typing, and a run adding
-   * a title to it would be this app's one draft-clobbering write path. A
-   * context row is not in here either — it was given to be read, not decided
+   * A context row is not in here: it was given to be read, not decided
    * about, and a title is a decision about it.
    *
    * Independent of every approval on the sheet: naming is one answer to one
@@ -167,6 +154,41 @@ export interface AssessMutations {
    * way to title a row is to accept a verdict about it.
    */
   name: AssessName[];
+}
+
+/** A new item an older build synthesised from a pad note (`fromNote`). */
+function isNoteOffer(n: unknown): boolean {
+  return !!(n as { fromNote?: unknown } | null)?.fromNote;
+}
+
+/**
+ * **A stored run, without its pad notes** (R-queue-032). A run written by an
+ * older build may judge notes and offer them as new items; the pad is gone, so
+ * they are dropped quietly. Offers were always appended AFTER the run's own new
+ * items, so no index `AssessChoices.news` names moves.
+ */
+export function withoutPadNotes(run: AssessRun): AssessRun {
+  const items = run.input?.items ?? [];
+  const gone = new Set(items.filter((i) => i?.source === "note").map((i) => i.id));
+  const p = run.proposal;
+  if (!gone.size && !p?.news?.some(isNoteOffer)) return run;
+  const kept = (ids: readonly string[]): string[] => ids.filter((id) => !gone.has(id));
+  const assessable = items.filter((i) => gone.has(i.id) && !i.context).length;
+  return {
+    ...run,
+    ...(run.itemCount != null ? { itemCount: run.itemCount - gone.size } : {}),
+    ...(run.assessableCount != null ? { assessableCount: run.assessableCount - assessable } : {}),
+    ...(run.input ? { input: { ...run.input, items: items.filter((i) => !gone.has(i.id)) } } : {}),
+    ...(p ? {
+      proposal: {
+        ...p,
+        rows: p.rows.filter((r) => !gone.has(r.id)),
+        merges: p.merges.map((m) => ({ ...m, ids: kept(m.ids) })).filter((m) => m.ids.length),
+        news: p.news.filter((n) => !isNoteOffer(n)),
+        ...(p.conflicts ? { conflicts: p.conflicts.map((c) => ({ ...c, ids: kept(c.ids) })).filter((c) => c.ids.length > 1) } : {}),
+      },
+    } : {}),
+  };
 }
 
 /** Where a row posted by an assessment came from. Capped like every other
@@ -209,7 +231,14 @@ export function applyAssessment(
   const okMerges = new Set(choices.merges ?? []);
   const okNews = new Set(choices.news ?? []);
   const src = new Map<string, AssessItem>();
-  for (const it of ctx.items) if (it && typeof it.id === "string" && it.id) src.set(it.id, it);
+  // A run stored by an older build may still hold pad notes: they are not rows
+  // here, so nothing about them is ranked, dismissed, named or posted.
+  const noteIds = new Set<string>();
+  for (const it of ctx.items) {
+    if (!it || typeof it.id !== "string" || !it.id) continue;
+    if (it.source === "note") noteIds.add(it.id);
+    else src.set(it.id, it);
+  }
 
   const origin = assessOrigin(ctx.runId);
   const dismiss: AssessDismiss[] = [];
@@ -222,6 +251,8 @@ export function applyAssessment(
   // member on its own account afterwards.
   for (const g of proposal.merges) {
     if (!okMerges.has(g.gid)) continue;
+    // Only notes in it: they are backlog rows already, so posting would double them.
+    if (g.ids.length && g.ids.every((id) => noteIds.has(id))) continue;
     post.push({
       prompt: g.prompt, rank: g.rank, origin, sourceIds: [...g.ids], gid: g.gid,
       ...headlineNaming(g.headline, g.category),
@@ -232,7 +263,6 @@ export function applyAssessment(
       done.add(id);
       dismiss.push({
         id,
-        source: it.source,
         verdict: "merged",
         reason: assessDismissReason("merged", g.rationale),
         evidence: g.rationale,
@@ -250,7 +280,7 @@ export function applyAssessment(
   for (const s of proposal.splits ?? []) {
     if (!okSplits.has(s.sid) || done.has(s.id)) continue;
     const it = src.get(s.id);
-    if (!it || it.context || it.source !== "intent") continue;
+    if (!it || it.context) continue;
     done.add(s.id);
     split.push({ sid: s.sid, id: s.id, texts: [...s.texts], origin, rationale: s.rationale });
   }
@@ -261,10 +291,6 @@ export function applyAssessment(
     if (!it || it.context) continue;
     if (r.verdict === "merged" || r.verdict === "unclear") continue;
     if (r.verdict === "wanted") {
-      // A pad note has no order to be moved to and no queue to be put back
-      // into — its words are inert until somebody sends them, which is the
-      // pad's own one tap and not this run's to spend.
-      if (it.source !== "intent") continue;
       // A row that FAILED is not in the order at all, so a position on it is
       // not the verdict being carried out; putting it back is. The two are not
       // alternatives — a re-queued row still takes the place the assessment
@@ -276,7 +302,6 @@ export function applyAssessment(
     done.add(r.id);
     dismiss.push({
       id: r.id,
-      source: it.source,
       verdict: r.verdict,
       reason: assessDismissReason(r.verdict, r.evidence),
       evidence: r.evidence,
@@ -284,15 +309,10 @@ export function applyAssessment(
   }
 
   proposal.news.forEach((n, i) => {
-    if (!okNews.has(i)) return;
-    // `fromNote` travels when there is one. The decision is the same decision —
-    // a ticked offer is posted like any other — and the field is what lets the
-    // phone clear the note this row's words came off once the post lands.
-    post.push({
-      prompt: n.prompt, rank: n.rank, origin,
-      ...(n.fromNote ? { fromNote: n.fromNote } : {}),
-      ...headlineNaming(n.headline, n.category),
-    });
+    // An older run's offer of a pad note keeps its index and posts nothing: the
+    // note is a backlog row already (`padmove.ts`).
+    if (!okNews.has(i) || isNoteOffer(n)) return;
+    post.push({ prompt: n.prompt, rank: n.rank, origin, ...headlineNaming(n.headline, n.category) });
   });
 
   // ── The names, which are one answer about the whole run ──────────────────
@@ -307,8 +327,8 @@ export function applyAssessment(
     for (const r of proposal.rows) {
       if (!r.headline && !r.category) continue;
       const it = src.get(r.id);
-      // A pad note has no row to title, and a context row was given to be read.
-      if (!it || it.context || it.source !== "intent") continue;
+      // A context row was given to be read.
+      if (!it || it.context) continue;
       name.push({ id: r.id, ...headlineNaming(r.headline, r.category) });
     }
   }

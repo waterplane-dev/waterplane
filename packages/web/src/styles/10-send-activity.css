@@ -1,4 +1,4 @@
-/* 10-send-activity.css: file browser, SendSheet, Activity (.act-*), triage, CLI health, Confirm, launcher nav, context graph start. */
+/* 10-send-activity.css: file browser, SendSheet, the assessment's cards (.act-*), CLI health, Confirm, launcher nav, context graph start. */
 /* ── File browser (FilesSheet) ──────────────────────────────────────── */
 /* Breadcrumb: horizontally scrollable on purpose — a deep path must never
    wrap and push the list down a row on every tap. */
@@ -85,50 +85,39 @@
    "this belongs to the row above" needs no explaining. */
 .send-sum {
   display: flex; align-items: center; gap: var(--sp-10); width: 100%;
-  min-height: 48px; padding: var(--sp-10) var(--sp-12); text-align: left;
+  min-height: 48px; padding: var(--sp-10) var(--gutter); text-align: left;
   background: var(--panel); color: var(--fg);
   border: 0; border-top: 1px solid var(--line); cursor: pointer;
 }
+/* The words, their files and *another prompt* start where To, When and Details do. */
+.send-sheet .promptc > .search { margin-left: var(--gutter); margin-right: var(--gutter); }
+.send-sheet :is(.promptc-step, .promptc-add, .attach-strip) { padding-left: var(--gutter); padding-right: var(--gutter); }
 .send-sum-k { flex: 0 0 auto; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); min-width: 3.2em; }
 /* The answer takes the room and truncates rather than wrapping: a two-line
    summary row is the same height as the picker it was meant to save. */
 .send-sum-v { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .send-exp {
-  padding: 0 var(--sp-12) var(--sp-10); border-left: 2px solid var(--accent); margin-left: var(--sp-12);
+  padding: 0 var(--gutter) var(--sp-10) var(--sp-12); border-left: 2px solid var(--accent); margin-left: var(--gutter);
 }
 .send-exp .segmented { padding: var(--sp-8) 0; background: none; border-bottom: 0; }
 .send-exp .sched-days, .send-exp .form-hint, .send-exp .section { padding-left: 0; padding-right: 0; }
 .send-exp .row { padding-left: var(--sp-6); }
+.send-details > .search { box-sizing: border-box; width: 100%; margin-left: 0; margin-right: 0; }
+/* What to do with an item stands on a line of its own, never between the keys that write into it. */
+.sheet-actions .item-verbs { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 /* The target and repo lists have to take their space out of the composer, or a
    dozen repos push the send button off the bottom of the phone. */
 .send-exp .pad-pick, .send-exp .list { max-height: 42vh; overflow-y: auto; }
 
-/* ── Activity: every posted piece of work, one row for its whole life ──
-   Two rules here are load-bearing and should survive any restyling.
-
-   The bucket is the row's LEFT EDGE, not its background. Six tinted row
-   backgrounds in a scrolling list is a rainbow nobody reads and it costs the
-   prose its contrast; a 3 px rule at the margin is legible at a glance and
-   costs nothing.
-
-   And a `done` row is DIMMED, never hidden. The whole claim of this screen is
-   that a row never vanishes on a state change — it changes verdict — so the
-   finished ones have to stay where they were, just quieter. Its WORDS dim, never
-   its buttons: a whole row at .62 made a working "save to phone" look dead. */
+/* ── The assessment's rows and cards (`assess/Asx*.tsx`) ──
+   A finished one is dimmed, never hidden. Its WORDS dim, never its buttons. */
 .act-list { padding-bottom: var(--sp-8); }
 .act-row {
   border-bottom: 1px solid var(--line);
   border-left: 3px solid transparent;
   padding: var(--sp-2) 0 var(--sp-6);
 }
-.act-needsYou { border-left-color: var(--warn); }
-.act-failed   { border-left-color: var(--dead); }
 .act-running  { border-left-color: var(--accent); }
-.act-waiting  { border-left-color: var(--dim); }
-.act-scheduled{ border-left-color: var(--sched); }
-.act-done     { border-left-color: var(--ok); }
-.act-done .act-body { opacity: .62; }
-.act-row.act-aiming { background: var(--accent-wash); }
 
 .act-body {
   display: flex; flex-direction: column; gap: var(--sp-4); width: 100%;
@@ -153,35 +142,13 @@
   overflow: hidden; white-space: pre-wrap; word-break: break-word; font-size: calc(var(--fs-14) * var(--ui-font, 1));
 }
 .act-text-full { display: block; -webkit-line-clamp: unset; }
-.act-verdict, .act-delivery, .act-due, .act-last, .act-tries, .act-stale, .act-prog {
+.act-verdict, .act-stale {
   display: flex; align-items: center; gap: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted);
 }
 .act-stale { color: var(--warn); }
-/* The rule that fired a build run — opens it. Its own tap target, under the body. */
-.linkish.act-from-sched { min-height: 36px; padding: 0 var(--sp-12); white-space: normal; text-align: left; }
 .act-last-bad { color: var(--dead); }
-.act-bar { flex: 1 1 auto; height: 3px; background: var(--line); border-radius: var(--r-2); overflow: hidden; }
-.act-bar > i { display: block; height: 100%; background: var(--accent); }
-.act-prog-n { flex: 0 0 auto; }
-
-.act-targets { padding: 0 var(--sp-12) var(--sp-4) var(--sp-12); }
-.act-target { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) 0; font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
-.act-target-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.act-target-state { flex: 0 0 auto; color: var(--muted); }
-.act-t-failed .act-target-state { color: var(--dead); }
-.act-t-done .act-target-state { color: var(--ok); }
 
 .act-acts { display: flex; flex-wrap: wrap; gap: var(--sp-6); padding: var(--sp-2) var(--gutter) var(--sp-4) calc(var(--gutter) - 3px); }
-.act-acts-more { padding-top: 0; }
-/* A row's verbs wrap among themselves; `more` sits beside the group, never in its line.
-   A basis of 0 means the group never pushes `more` onto a row of its own: it takes what
-   is left of the FIRST line and wraps its own buttons inside that. */
-.act-acts-verbs { display: flex; flex-wrap: wrap; gap: var(--sp-6); flex: 1 1 0; min-width: 0; }
-.act-acts > .act-more { flex: none; align-self: flex-start; }
-/* …and a verb wider than what is left (a long one at a large `--ui-font`) wraps its WORDS
-   inside its button rather than painting over `more` — `.assess-sheet .act-acts`'s rule. */
-.act-acts-verbs > .key { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: break-word; }
-.act-acts-verbs > .key > svg { flex: none; }
 /* What the row CANNOT do — deliberately nothing like a button.
    A disabled `.key` keeps its border, its icon and its size and differs only by
    `opacity: .4`, which on a phone (no hover, no cursor) is not a signal, it is a
@@ -203,142 +170,28 @@
 .act-cants-fold > summary::-webkit-details-marker { display: none; }
 .act-cants-fold[open] > summary svg:last-child { transform: rotate(180deg); }
 .act-cants-fold > .act-cants { padding: 0 0 var(--sp-6); }
-.act-aim { padding: 0 var(--sp-12) var(--sp-10); border-left: 2px solid var(--accent); margin-left: var(--sp-12); }
-.act-aim .row { padding-left: var(--sp-6); }
-.act-aim .form-hint { padding-left: 0; }
 .act-filters { display: flex; flex-wrap: wrap; gap: var(--sp-6); padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--line); }
 .act-count { color: var(--muted); font-size: calc(var(--fs-11) * var(--ui-font, 1)); }
-/* Activity's head: the kit's filter chips (one always lit), the line that NAMES the empty
-   buckets instead of drawing a chip reading 0, and the triage toggles. `.act-hint` only carries
-   a catalog hint for long press; it must not become a flex item of its own. */
-.fchips.act-fchips { padding: var(--sp-2) calc(var(--gutter) - 3px) 0; }
-.act-none { padding: 0 var(--gutter) var(--sp-4); color: var(--muted); font-size: calc(var(--fs-12) * var(--ui-font, 1)); }
-.fchips.act-toggles { padding: 0 calc(var(--gutter) - 3px) var(--sp-2); border-bottom: 1px solid var(--line); }
-.act-hint { display: contents; }
 
-/* ── Triage: eighty-four rows, a couple of minutes ──────────────────────
-   The strip under the chips. Its four controls all HIDE or REORDER rows, so
-   every one of them stays visibly lit while it is on: this is the screen a
-   person opens to find a prompt they think they lost, and a filter that is
-   quietly still on from last week is indistinguishable from the loss. */
+/* What hides or reorders the rows below: each control stays lit while it is on, or a cut left on reads as a loss. */
 .act-triage {
   display: flex; flex-wrap: wrap; gap: var(--sp-6); padding: var(--sp-6) var(--sp-12);
   border-bottom: 1px solid var(--line);
 }
 
-/* "Showing only the ones you tapped Manage over."
-   The sheet may hold a caller's shortlist (App's `activityFocus`), and this is
-   the screen whose whole job is proving nothing was lost — so a subset is never
-   silent: accent-tinted, naming what it is showing, with the way out in the
-   same line. */
-.act-focus {
-  display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap;
-  background: var(--accent-tint); border-bottom: 1px solid var(--line); color: var(--fg);
-}
-.act-focus .key { margin-left: auto; }
-
-/* The checkbox column. Only present in selection mode, which is why the row
-   becomes a flex container only then — an always-on 34 px gutter would cost
-   the prose a tenth of a phone's width for a mode nobody is in. */
-.act-row.act-picking { display: flex; align-items: flex-start; gap: 0; }
-.act-row.act-picking .act-rowmain { flex: 1 1 auto; min-width: 0; }
-/* Inside the row's 3px stripe, like `.act-body`'s text. */
-.act-rowmain > .form-hint { padding-left: calc(var(--gutter) - 3px); padding-right: calc(var(--gutter) - 3px); }
-.act-pick {
-  flex: 0 0 auto; background: none; border: 0; color: var(--muted);
-  padding: var(--sp-10) var(--sp-4) var(--sp-10) var(--sp-8); cursor: pointer;
-}
-.act-pick.on { color: var(--accent); }
-
-/* A filed row is DIMMED and marked, never hidden from its own chip: "dismiss
-   is not delete" has to be visible on the row, not only in a tooltip. Its words
-   dim; its "bring back" stays a button that looks like one. */
+/* A filed row is dimmed and marked. Its words dim; its "bring back" stays a button that looks like one. */
 .act-filed .act-body { opacity: .7; }
 /* The assessment's proposal cards borrow the class and have no `.act-body`: they keep the
    whole-card dim until that sheet splits its words from its buttons too. */
 .q-card.act-filed { opacity: .7; }
 .act-filed-note { display: flex; align-items: center; gap: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
-
-/* The schedule list's two kinds. A repeating rule and a one-off are read for
-   different reasons, and a heading is the cheapest thing that can say which you
-   are looking at — the rows themselves render identically. Muted and small: it
-   is a divider, not a control. */
-.sched-head {
-  display: flex; align-items: center; gap: var(--sp-6);
-  padding: var(--sp-10) var(--sp-12) var(--sp-4) var(--sp-12); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted);
-}
-
-/* A schedule card's typed name: a line of its own, WRAPPED. As a `.row-title`
-   beside two pills it was clipped mid-word ("Spend what i…"). It breaks only
-   between words, unless one word alone is wider than the card. */
-.sched-title {
-  margin-bottom: var(--sp-4); font-size: calc(var(--fs-16) * var(--ui-font, 1)); font-weight: var(--fw-semibold); line-height: var(--lh-13);
-  overflow-wrap: break-word;
-}
-
-/* A card's quieter verbs (the link to its work, skip next, pause, delete), under its two
-   buttons: plain text-buttons, so the weight says which two the card is opened for. Quieter
-   in paint, never in reach — each is still a 44 px target, and none is greyed. */
-.sched-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-16); margin-top: var(--sp-2); }
-.sched-acts:empty { display: none; }
-.sched-acts .link-btn { min-height: 44px; padding: 0 var(--sp-2); margin: 0; font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
-.sched-acts-hint { display: contents; }
-
-/* The one-offs that are over: a SENTENCE at the foot of the list, not a section
-   of rows. It sits apart from the last card so it is not read as one. */
-.sched-spent { margin-top: var(--sp-10); }
-
-/* "Runs on its own, no clock": standing facts drawn above the cards. Its lines are
-   sentences, so it is not a `.section` (that uppercases); a gap keeps it off the first card. */
-.auto-foot { margin-bottom: var(--sp-10); }
-/* The door sits under its sentence, inside the gutter, so it never touches the edge at 360. */
-.auto-foot .row-wrap { flex-direction: column; align-items: flex-start; gap: var(--sp-6); padding: var(--sp-8) var(--gutter); }
-.auto-foot .row-wrap > .row-sub { white-space: normal; }
-
-/* **The directory of clocks.** A one-off aimed at one place is a BACKLOG row —
-   recurrence decides the list — so these are not cards and must not look like
-   them: no border, no button row, one line each, and the whole line is the one
-   affordance it has. Deliberately quieter than `.q-card`: a card is something
-   you act on here, a line is a door to somewhere the acting happens. */
-.sched-head-note { margin-left: auto; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--dim); }
-.sched-clocks { display: flex; flex-direction: column; }
-.sched-clocks-repo {
-  padding: var(--sp-6) var(--sp-12) var(--sp-2) var(--sp-12); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--dim);
-}
 /* The When editor for a re-time, drawn OVER the list that asked, so a cancel
    leaves that list's ticks and filter exactly where they were. */
 .retime-layer { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
 .retime-layer > .sheet { flex: 1 1 auto; min-height: 0; }
+.retime-layer .row-chip { min-height: 44px; }
 
-/* The pick list's line: the tick, then the ordinary line inside it — so the
-   phone-width wrap below applies to the words and never strands the tick. */
-.sched-clock.sched-clock-pick { flex-wrap: nowrap; align-items: flex-start; }
-.sched-clock.sched-clock-inner { flex: 1 1 0; min-width: 0; padding: 0; border: 0; min-height: 0; }
-
-.sched-clock {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); width: 100%; text-align: left;
-  /* A fingertip row, not a line of text with a tap target somewhere in it. */
-  min-height: 40px; padding: var(--sp-8) var(--sp-12);
-  background: none; border: none; border-bottom: 1px solid var(--line);
-  font: inherit; font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--fg); cursor: pointer;
-}
-button.sched-clock:active { background: var(--raise); }
-.sched-clock-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sched-clock-when { flex: 0 1 auto; min-width: 0; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--sched); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sched-clock-state { flex: none; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); }
-.sched-clock-go { flex: none; color: var(--muted); }
-/* Why a waiting line waits — its own full-width line under the rest, after the
-   open icon too (`order`), so the sentence is read and not ellipsed. */
-.sched-clock-why { flex: 1 0 100%; order: 1; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); white-space: normal; }
-/* At phone width the clock and the state drop under the words rather than
-   squeezing the one thing that tells two rows apart down to an ellipsis. */
-@media (max-width: 460px) {
-  .sched-clock { flex-wrap: wrap; align-items: flex-start; }
-  .sched-clock-name { flex: 1 0 100%; white-space: normal; }
-}
-
-/* A group of rows that say the same thing. The strip is the decision unit; the
-   rows under it keep every one of their own buttons. */
+/* A group of rows under one head; the rows keep their own buttons. */
 .act-group { border-left: 0; }
 /* The head is the TOP of the card below it, never a footer of the one above:
    it wears the lead row's stripe (`act-<bucket>`), runs into that row with no
@@ -354,14 +207,7 @@ button.sched-clock:active { background: var(--raise); }
   border-left-width: 3px; border-left-style: solid;
   padding: var(--sp-10) var(--sp-12) var(--sp-2) calc(var(--gutter) - 3px);
 }
-.act-group-head .act-pick { padding: 0 var(--sp-4) 0 0; }
 .act-group-n { display: flex; align-items: center; gap: var(--sp-4); color: var(--fg); }
-.act-group-span { flex: 0 0 auto; }
-/* The one fact that decides "already done". It is the only thing on this strip
-   that gets a colour, because it is the only one that changes the answer. */
-.act-group-ran { display: flex; align-items: center; gap: var(--sp-4); color: var(--ok); text-decoration: underline; }
-/* A count, so a tap: it opens exactly those copies (`groupElsewhereWords`). */
-.act-group-else { flex: 0 0 auto; text-decoration: underline; }
 .act-group-more { margin-left: auto; }
 
 /* The bulk bar, pinned in `.sheet-actions`. It always states its counts on the
@@ -429,7 +275,7 @@ button.sched-clock:active { background: var(--raise); }
 
 .cli-row { padding: var(--sp-10) var(--sp-14); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-6); }
 /* The verdict is the row's LEFT EDGE, not its background — the same call
-   `ActivitySheet` makes: a tinted row competes with the text it is about. */
+   the list makes: a tinted row competes with the text it is about. */
 .cli-row.cli-degraded { border-left: 2px solid var(--warn); }
 .cli-row.cli-broken { border-left: 2px solid var(--dead); }
 .cli-row.cli-healthy, .cli-row.cli-unknown { border-left: 2px solid transparent; }
@@ -469,7 +315,7 @@ button.sched-clock:active { background: var(--raise); }
 .confirm-backdrop { z-index: 85; }
 .ask-text-input { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--fs-16); padding: var(--sp-8) var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--bg); color: var(--fg); }
 .ask-text-note { margin-top: var(--sp-6); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); line-height: var(--lh-14); }
-.confirm-lines { margin: 0; padding-left: var(--sp-16); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); line-height: var(--lh-15); }
+.confirm-lines { overflow-wrap: anywhere; margin: 0; padding-left: var(--sp-16); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); line-height: var(--lh-15); }
 .confirm-remember { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-10); min-height: 44px; font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--fg); }
 .confirm-remember input { width: 20px; height: 20px; margin: 0; }
 .confirm-go { background: var(--dead); border-color: var(--dead); color: var(--on-dead); }
@@ -481,6 +327,12 @@ button.sched-clock:active { background: var(--raise); }
    empty" are two claims and reading them as one is how a stale list passes
    for a current one. */
 .empty-stale { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--warn); padding-bottom: 0; }
+/* What is being tried, and the tap that tries again (`kit/ReadAgain.tsx`): on the sentence's own line where it fits. */
+.read-again { display: inline-flex; align-items: center; gap: var(--sp-6); white-space: nowrap; color: var(--muted); vertical-align: middle; }
+.empty-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-12); } .empty-stale > span:first-child { flex: 0 1 auto; }
+.empty-msg > .read-again { display: flex; justify-content: center; margin-top: var(--sp-8); }
+/* In a sheet that scrolls as a column a strip that scrolls sideways may shrink to nothing: Storage's `re-measure` was cut in half (owner's note, 2026-10-31). */
+.sheet > .annot-tools { flex: none; }
 
 /* ── Launcher navigation menu ────────────────────────────────────────
    The burger and its panel. The panel is a full-width flex child of the

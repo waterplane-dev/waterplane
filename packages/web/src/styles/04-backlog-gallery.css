@@ -155,7 +155,7 @@
 /* Words for a screen reader that the picture already says (the unread dot). */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .viewer { position: fixed; inset: 0; background: var(--scrim-media); display: flex; align-items: center; justify-content: center; z-index: 10; }
-.viewer-body { width: 100vw; height: 100dvh; box-sizing: border-box; padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px)); display: flex; flex-direction: column; gap: var(--sp-8); }
+.viewer-body { width: 100vw; height: 100dvh; box-sizing: border-box; padding-top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px)); display: flex; flex-direction: column; gap: var(--sp-8); }
 /* The pinch/pan stage fills all space above the path + action row. */
 .zoom-stage {
   flex: 1; min-height: 0; overflow: hidden; position: relative;
@@ -237,7 +237,7 @@
    its own, or the connection bar sits across the top of the one control that
    gets you out of a full-screen image. */
 .viewer-close {
-  position: absolute; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + 10px); right: 12px;
+  position: absolute; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px) + var(--ui-tabs-h, 0px) + var(--ui-dock-h, 0px) + var(--ui-halt-h, 0px) + 10px); right: 12px;
   width: 40px; height: 40px; border-radius: var(--r-round);
   background: var(--panel-veil); color: var(--fg); border: 1px solid var(--float-edge);
   display: inline-flex; align-items: center; justify-content: center;
@@ -265,24 +265,10 @@
 .check-icon { display: inline-flex; flex: 0 0 auto; }
 .check-label { flex: 1; font-weight: var(--fw-semibold); min-width: 0; }
 .check-detail { color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); line-height: var(--lh-14); padding-left: var(--sp-24); word-break: break-word; }
-/* The Apps card's three steps (build, download, install), and their details nested inside a step: a card is
-   already a check row, so its steps are compact rows without their own bottom rule. */
-.app-steps > .check-row { padding: var(--sp-6) var(--sp-10); border-bottom: 0; }
-.app-steps .check-list .check-row { padding: var(--sp-4) var(--sp-10); border-bottom: 0; }
 .bl-row { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12) var(--gutter); border-bottom: 1px solid var(--line); }
 .bl-head { display: flex; align-items: flex-start; gap: var(--sp-8); }
 .bl-main { flex: 1; display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
-/* Three lines closed, not two: the row shows the item's OWN text now (a label
-   is a 40-character truncation of it), and two lines of a phone-width column is
-   not enough to tell "add the age to each row" from "add the age to the header".
-   Open (`.open`) it is the whole instruction.
-
-   SHARED, not backlog-only: the schedule card's prompt block is this clamp and
-   this `.bl-text-btn` too. It used to be a character slice — `slice(0, 110)` —
-   which ended a card on "already fi", and the fix is not a second clamp that
-   happens to agree with this one today. One three-line prose clamp in the app;
-   a copy of it is how two screens drift a line apart and nobody notices which
-   one is right. */
+/* Three lines closed; open (`.open`) it is the whole text. The one three-line prose clamp of the app. */
 .bl-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-14); }
 /* An opened shell row (`features/shells/ShellsSheet.tsx`): the whole command,
    wrapped and selectable, and the tail of its output in a scroll box of its own
@@ -295,224 +281,26 @@
 }
 .shell-out { max-height: 55vh; overflow-y: auto; }
 .shell-path { overflow-wrap: anywhere; font-size: calc(var(--fs-11) * var(--ui-font, 1)); }
-/* A label somebody actually typed — above the text, quieter than it. */
-.bl-label { font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-/* …and the same line when a MACHINE wrote it. Not uppercased — a derived title
-   is a sentence somebody may want to read, where a typed label is a tag — and
-   carrying the `Sparkles` mark inline, which is the one thing a reader has to
-   see at a glance: whose words are at the top of their own list. Muted like its
-   twin, because it is still the quiet line above the words that matter. */
-.bl-headline { display: inline-flex; align-items: center; gap: var(--sp-4); text-transform: none; letter-spacing: 0; }
-/* Cost and worth in front of a title (`estimatePrefix`): never uppercased — "~$3 · 20 min" is a figure, not a heading. */
-.bl-est { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--fg, inherit); }
-/* What a spender costs, under the button that spends it. `bl-pass-cost`'s
-   weight, because it is the same fact about the same kind of call. */
-.bl-cost { font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); margin-top: var(--sp-4); }
-/* Ages sit in the meta line with the status tag; tabular figures so a column of
-   them does not shimmer as the clock ticks. */
-.bl-age { font-variant-numeric: tabular-nums; }
-/* **The repo bar is a BAR.** It carried no rule of its own, so it inherited
-   `.form`'s column and drew its controls — the repo and `assess` — as full-width
-   blocks stacked down the phone, chrome before a single item. They are one
-   row: the repo grows, the verbs take their own width, and a narrow screen wraps rather than scrolls. */
-.bl-repobar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-6); padding: var(--sp-8) var(--gutter); }
-.bl-repobar > .search { flex: 1 1 160px; min-width: 0; margin: 0; }
-/* A `.rc` pill is a STATE and a `.key` is a VERB — the shapes stay apart. But
-   a pill's own padding is a 26px target, which is not a fingertip beside a
-   44px button on the one device this sheet is used from. */
-.bl-repobar > .key, .bl-repobar > .rc { flex: 0 0 auto; }
-.bl-repobar > .rc { min-height: 44px; }
-.bl-repobar > .form-hint { flex: 1 1 100%; padding: 0; }
-/* The backlog's filter chips (`BacklogFilterBar.tsx`): the kit's `.fchips` rows (status + clock,
-   age, kind), stacked in one panel. A row wraps, because a chip past the right edge behind a
-   gesture nobody discovers on a phone does not exist; the row is as tall as its chips, so a
-   cut that hides an axis (`drawnChips`) takes its whole row away. */
-.bl-fchips { background: var(--panel); border-bottom: 1px solid var(--line); padding: var(--sp-2) 0; }
-/* Search and the archived cut are ONE row: `show archived (10)` was a
-   full-width button of its own between the query and the chips, in a sheet
-   whose list starts below the fold. */
-.bl-searchrow { flex-direction: row; align-items: flex-end; gap: var(--sp-8); padding: 0 var(--gutter); }
-.bl-searchrow > .bl-search { flex: 1; min-width: 0; }
-.bl-searchrow > .bl-search .search { margin: 0; }
-/* The icon's 20px cleared the field's own 10px side margin, which this row
-   takes off — it would otherwise float clear of the text it belongs to. */
-.bl-searchrow .bl-search-icon { left: 10px; }
-.bl-searchrow > .fchip { align-self: center; margin-right: -3px; }
-/* The backlog's own bulk verbs (`backlog/BulkBars.tsx`): `.link-btn`s, no panel and no frame,
-   on the left edge the chips above them start at (`--gutter`).
-   They were a `.key` each in an `.annot-tools` panel, which read as a second row of primary
-   buttons under the slim filters and began at 8, 22 and 10px. The 44px row is the fingertip
-   (the negative margin `.sheet .link-btn` takes would overlap the row above); a bar's note
-   shares the verb's edge. */
-.bl-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-16); padding: 0 var(--gutter); }
-.sheet .bl-bulk .link-btn { min-height: 44px; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
-.bl-bulk > .act-cants { padding: var(--sp-10) 0; }
-.bl-bulk-bar > .form-hint { padding: var(--sp-8) var(--sp-8) var(--sp-2); }
 .bl-text-btn { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; }
 .bl-text-btn.open { -webkit-line-clamp: unset; }
-/* In a `.q-card` (the schedule sheet) the block it replaced was an
-   `.approve-hint`, which carries the card's 8px rhythm in its own margin; a
-   `.bl-text-btn` zeroes margins for the backlog's gap-driven column. Without this
-   the prompt sits flush against the row of buttons under it. */
+/* In a card the button needs the card's own 8px rhythm: `.bl-text-btn` zeroes its margins. */
 .q-card .bl-text-btn { margin: 0 0 var(--sp-8); }
-.bl-thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-6); margin-top: var(--sp-4); }
-.bl-thumb { padding: 0; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--panel); overflow: hidden; cursor: pointer; line-height: 0; }
-.bl-thumb img { width: 72px; height: 72px; object-fit: cover; display: block; }
-.bl-thumb:active { border-color: var(--accent); }
-.bl-meta { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); flex-wrap: wrap; }
-.bl-error { font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--dead); margin-top: var(--sp-2); }
-/* Why a queued item is still queued. Muted, not a warning colour: waiting for
-   the agent to finish a turn is the normal case, and painting it red would
-   make the ordinary state look like a fault. */
-.bl-waiting { display: block; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); margin-top: var(--sp-2); }
-/* The reason is a BUTTON when it names something one tap fixes — today, the
-   one sentence left that does: a row aimed at a session by hand, whose session
-   is where you would go to look. Styled as the same line of text, underlined,
-   so it reads as an explanation you can act on rather than a second control. */
-.bl-waiting-act { padding: 0; border: none; background: none; font: inherit; font-size: calc(var(--fs-11) * var(--ui-font, 1)); text-align: left;
-  color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.bl-check { display: block; margin-top: var(--sp-2); max-width: 100%; padding: 0; background: none; border: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: calc(var(--fs-11) * var(--ui-font, 1)); }
-button.bl-check { cursor: pointer; }
-.bl-check-done { color: var(--ok); }
-.bl-check-partial, .bl-check-questions { color: var(--warn); }
-.bl-check-not_done, .bl-check-error { color: var(--dead); }
-.bl-check-checking { color: var(--muted); }
-/* One at-limit fact, one colour — the same `--limit` the launcher and the session header use. */
-.bl-check-limited, .bl-validate-limited, .bl-check-signedOut, .bl-validate-signedOut { color: var(--limit); }
-.bl-check-detail { margin-top: var(--sp-4); }
-/* A row's *its session once done* choice, and a slot-held row's *close one
-   to make room* list. Keys WRAP (`flex: 0 1 auto; min-width: 0; white-space:
-   normal`): `as set globally (currently: close when done)` is wider than a
-   320px screen at a large system font scale. */
-.bl-close-choice { margin-top: var(--sp-4); }
-.bl-close-chips, .bl-slots { display: flex; flex-wrap: wrap; gap: var(--sp-6); margin-top: var(--sp-4); }
-.bl-close-chips .key, .bl-slots > .key { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; text-align: left; }
-.bl-slot-list { list-style: none; margin: 0; padding: 0; flex: 0 0 100%; display: flex; flex-direction: column; gap: var(--sp-4); }
-.bl-slot { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--line); border-radius: var(--r-8); }
-.bl-slot > .key { flex: none; }
-.bl-slot-open { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2);
-  padding: 0; border: none; background: none; font: inherit; color: var(--fg); text-align: left; cursor: pointer; }
-.bl-slot-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bl-slot-sub { font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); }
-.bl-check-detail pre { margin: 0; padding: var(--sp-8) var(--sp-10); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-8); color: var(--fg); font-size: calc(var(--fs-12) * var(--ui-font, 1)); line-height: var(--lh-14); white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow-y: auto; }
-.bl-check-when { display: block; margin-top: var(--sp-4); font-size: calc(var(--fs-10) * var(--ui-font, 1)); color: var(--muted); }
-.bl-validate-achieved { color: var(--ok); }
-.bl-validate-likely, .bl-validate-unclear { color: var(--warn); }
-.bl-validate-unlikely, .bl-validate-error { color: var(--dead); }
-.bl-validate-validating { color: var(--muted); }
-.bl-steps { margin-top: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
-.bl-steps-head { font-size: calc(var(--fs-10) * var(--ui-font, 1)); color: var(--muted); }
-.bl-step { justify-content: flex-start; white-space: normal; text-align: left; height: auto; }
-.bl-actions { display: flex; gap: var(--sp-6); flex-wrap: wrap; align-items: center; padding-left: var(--sp-24); }
-/* Natural widths, not `flex: 1 1 auto`. Stretched to fill, six verbs of very
-   different weight — a pencil, *when*, *drop the clock*, *fire*, archive,
-   remove — drew as one evenly-divided segmented control, which says they are
-   six equally likely answers to the same question. They are not: most rows
-   want none of them. At their own width the row reads as a toolbar, the long
-   labels are the ones that look long, and the wrap happens where the words
-   run out rather than where the justification decided. */
-.bl-actions .key { flex: 0 0 auto; min-width: 44px; padding: var(--sp-8) var(--sp-10); font-size: calc(var(--fs-13) * var(--ui-font, 1)); }
-/* Remove is pushed to the far edge, so the one irreversible button on the row
-   is never the neighbour of whichever verb happened to be drawn last. */
-.bl-actions .key.danger { margin-left: auto; }
-/* The group that is the session on screen. Accent, not a colour of its own:
-   this app already means "the thing you are pointed at" by it. */
-.bl-here { color: var(--accent); border: 1px solid var(--accent); font-size: calc(var(--fs-11) * var(--ui-font, 1)); padding: var(--sp-2) var(--sp-8); margin-left: var(--sp-8); vertical-align: 1px; }
-/* The re-time pick list's tick: a real button with a phone-sized target, and
-   only drawn on rows `retimeEligible` lets move — the rest say why in the bar. */
-.bl-pick { flex: none; background: none; border: 0; padding: 0 var(--sp-2); margin: -2px 0 0; min-width: 32px; min-height: 32px; color: var(--accent); display: inline-flex; align-items: flex-start; justify-content: center; cursor: pointer; }
-/* The pick list's bar stays on screen while ticking down a long list: the tick
-   on row 25 and the button that sends it are one screen. Above the sticky
-   group heads (z 1). */
-.bl-pick-bar { position: sticky; top: 0; z-index: 2; background: var(--bg); }
 .bl-num { flex: none; min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); padding-top: 1px; }
-.bl-search { position: relative; display: flex; align-items: flex-end; gap: var(--sp-8); }
-.bl-search-icon { position: absolute; left: 20px; bottom: 14px; color: var(--muted); pointer-events: none; }
-.bl-search .search { flex: 1; padding-left: var(--sp-32); }
-.bl-combo { resize: none; min-height: 42px; max-height: 140px; line-height: var(--lh-14); font-family: inherit; }
-.bl-search-clear { flex: 0 0 auto; align-self: center; background: none; border: 1px solid var(--line); border-radius: var(--r-8); color: var(--muted); display: flex; padding: var(--sp-8); }
 .gallery-meta { margin-left: auto; font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bl-order { display: flex; flex-direction: column; gap: var(--sp-2); flex: none; }
-/* No move keys (newest first, offline, a lone row): no column, or its gap alone held every row 8px off the right gutter. */
-.bl-order:empty { display: none; }
-.bl-order .key { padding: var(--sp-2) var(--sp-6); min-height: 22px; min-width: 34px; }
-.bl-edit { display: block; padding: var(--sp-12); }
-.bl-running { background: var(--accent-wash); }
-/* **A finished row is not a disabled one.** `.bl-done` was `opacity: .55` on
-   the whole `.bl-row`, and the row class is `bl-${status}` — so every done item
-   drew its words, its chips AND its six buttons at just over half strength,
-   next to a failed row at full. Every one of those buttons works on a done row:
-   `re-fire`, `check`, `validate`, the pencil, archive, remove. Dimming them
-   says "not clickable" about controls that are, which is the claim
-   `Unavailable.tsx` exists to stop being made in pixels instead of words — and
-   it said it about the row you are most likely to want to re-fire.
-   What a row's state is, the status word already says, in `--ok` or `--dead`.
-   What it gets here is an EDGE, the device `.bl-next` already uses: visible
-   down a scrolling list, and it touches neither legibility nor affordance.
-   `.bl-next`'s accent edge is below and wins — "auto runs this one next" is a
-   fact about the future and beats a fact about the past. */
-.bl-done { box-shadow: inset 3px 0 0 var(--ok); }
-.bl-failed { box-shadow: inset 3px 0 0 var(--dead); }
 .tag-queued { color: var(--muted); }
 .tag-running { color: var(--accent); }
 .tag-done { color: var(--ok); }
 .tag-failed { color: var(--dead); }
-/* Called off (`calledOff.ts`): settled, never ran, nothing went wrong — no edge, no alarm. */
-.tag-calledoff { color: var(--muted); }
-/* A row's own chips. `bl-chip` is `bl-next`'s shape without its claim: `next`
-   is the accent because it is the thing about to happen, these are facts about
-   what already happened to the row. `bl-merged` (the schedule link) is a
-   BUTTON; `bl-hand` is not, because "you placed this" is nothing to tap. */
+/* A row's chip: a fact about it. */
 .bl-chip { margin-left: var(--sp-8); border-radius: var(--r-6); padding: 1px var(--sp-6); border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: calc(var(--fs-11) * var(--ui-font, 1)); }
 button.bl-chip { cursor: pointer; }
-.bl-merged { color: var(--purple); border-color: var(--purple); }
 /* **What KIND of thing a row is — a word and an icon, and NO colour of its
    own.** The obvious design is a red `bug`, and it is wrong here for a reason
    this list makes sharp: the `failed` tag two chips along is already red, so a
    column of red bug chips reads as a column of failures. Colour in this sheet
    belongs to what HAPPENED to a row; the kinds differ by word and glyph. */
 .bl-cat { display: inline-flex; align-items: center; gap: var(--sp-4); }
-/* A pass has this row in hand right now. Same shape, same muted colour: it is
-   the row saying what is being done to it, not a warning about it. */
-.bl-naming { display: inline-flex; align-items: center; gap: var(--sp-4); }
-.bl-hand { color: var(--star); border-color: var(--star-edge); }
-/* A row that waits on a CLOCK rather than on its turn. `--sched` is the token
-   this app already uses for "armed for a wall-clock time" (Activity's own
-   scheduled rail), so a timed backlog row and a timed Activity row are the same
-   colour — which is the whole point of moving the row here: it is one thing,
-   not two. The HOLD chip beside it is deliberately plain `bl-chip`: two
-   coloured chips on one line is two claims competing, and the clock is the one
-   that decides when anything happens. */
-.bl-clock { color: var(--sched); border-color: var(--sched); }
-/* **Where this row sits in the queue its clock makes**, with the two verbs that
-   move it there. Same colour family as `.bl-clock` beside it — it is the same
-   subject, said one step further — and the arrows are inside the chip so the
-   position and the way to change it are one control and not two things a reader
-   has to connect. The buttons are 24px of touch target inside an 11px chip:
-   below that nothing on a phone can be hit reliably. */
-.bl-clock-seat { color: var(--sched); border-color: var(--line); display: inline-flex; align-items: center; gap: var(--sp-4); }
-.bl-seat-move { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px;
-  margin: -4px 0; padding: 0; border: none; background: none; color: var(--sched); cursor: pointer; }
-/* The head over one clock's rows inside the *on a clock* cut. Not sticky: the
-   session-group head above it already owns that position, and two sticky bars
-   on a phone leave the list a slit. */
-.bl-clock-head { position: static; background: none; border-top: 1px solid var(--line); padding-top: var(--sp-10); }
-.bl-clock-head .bl-group-title { color: var(--sched); white-space: normal; }
-/* What wrote a row (an agent), and what an offered verb does — the sentence
-   that replaces a dimmed button. Same weight and colour as `bl-waiting`: both
-   are the row explaining itself, not warning about itself. */
-.bl-smart-note { display: block; font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); margin-top: var(--sp-2); }
-.bl-next { margin-left: var(--sp-8); font-size: calc(var(--fs-11) * var(--ui-font, 1)); font-weight: var(--fw-semibold); color: var(--accent); border: 1px solid var(--accent); border-radius: var(--r-6); padding: 1px var(--sp-6); }
-.bl-row:has(.bl-next) { box-shadow: var(--stripe); }
-.bl-row.dragging { opacity: .5; background: var(--raise); }
-
-/* Session groups — each running session's queue within a repo */
-.bl-group { border-bottom: 2px solid var(--line); }
-.bl-group:last-child { border-bottom: none; }
-.bl-group-head { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); background: var(--panel); position: sticky; top: 0; z-index: 1; }
 .bl-group-title { flex: 1; font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-semibold); color: var(--fg); display: inline-flex; align-items: center; gap: var(--sp-6); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bl-group-meta { display: inline-flex; align-items: center; gap: var(--sp-6); font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted); }
-.bl-group-empty { padding: var(--sp-10) var(--sp-12); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
 /* The desktop Edit screen: which address is in use now (top), then one card per address, each tagged the same way (the in-use tag turns green only while it answers). */
 .route-now { border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: var(--r-8); padding: var(--sp-10) var(--sp-14); margin-bottom: var(--sp-12); }
 .route-now.ok { border-left-color: var(--ok); }

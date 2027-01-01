@@ -205,7 +205,7 @@ test("repo actions: registry order, a null label is omitted, a throw drops the e
   const icon = () => null;
   const t = createRepoActionTable([
     { id: "a", repoActions: [
-      { id: "one", icon, label: (r) => `one in ${r.repoName}`, title: () => "t1", run: (r, c) => ran.push(["one", r.id, c === core]) },
+      { id: "one", group: "work", icon, label: (r) => `one in ${r.repoName}`, title: () => "t1", run: (r, c) => ran.push(["one", r.id, c === core]) },
       { id: "hidden", icon, label: () => null, run: () => ran.push("hidden") },
     ] },
     { id: "b", repoActions: [
@@ -216,7 +216,7 @@ test("repo actions: registry order, a null label is omitted, a throw drops the e
   let acts;
   const errors = quietly(() => { acts = t.actions(REPO); t.actions(REPO); });
   await tick();
-  assert.deepEqual(acts.map((a) => [a.key, a.label, a.title]), [["a:one", "one in myapp", "t1"], ["b:two", "two", undefined]]);
+  assert.deepEqual(acts.map((a) => [a.key, a.label, a.title, a.group]), [["a:one", "one in myapp", "t1", "work"], ["b:two", "two", undefined, "setup"]]);
   assert.equal(errors, 2, "the label that threw is logged each time");
   assert.deepEqual(toasts, ["b stopped handling repo action bad"], "…and said once");
   acts[0].run();

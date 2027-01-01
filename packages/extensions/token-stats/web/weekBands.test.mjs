@@ -54,6 +54,7 @@ test("an hour's answer carries its split and its session count", () => {
   const t = new Date(2026, 9, 6, 14).getTime(); // a Tuesday
   const b = { hour: "", t, usd: 31, tok: 1, byRepo: [r("/tiptoi", 20), r("/garmin", 9), r("/x", 1), r("/y", 1)], convoIds: ["1", "2", "3", "4", "5", "6", "7"] };
   assert.equal(hourText(b), "Tue 14:00–15:00 · $31.00 · tiptoi $20.00, garmin $9.00, 2 others · 7 sessions");
+  assert.equal(hourText({ ...b, byRepo: b.byRepo.slice(0, 3) }), "Tue 14:00–15:00 · $31.00 · tiptoi $20.00, garmin $9.00, x $1.00 · 7 sessions", "one left over is named, never \"1 other\"");
   // Sessions the cap folded ran in that hour too: the count is all of them, listed or not.
   assert.match(hourText({ ...b, restConvos: 5 }), / · 12 sessions$/);
 });

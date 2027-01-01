@@ -64,6 +64,10 @@ export type DictationGate = (o: { sid: string; box: string; go: () => void }) =>
 /** What every file of the queue core reads: App's deps flattened, plus what
  *  `useQueue` owns — refs where a timer or a socket event reads it later. */
 export interface QueueEnv extends Omit<QueueDeps, "conn"> {
+  /** The messages (ackIds) the Backlog says were given up on and nobody has dealt with. */
+  notDeliveredNow(): string[];
+  /** The messages put away with their words, and the files they name: nothing sends those again by itself. */
+  putAwayNow(): ReadonlySet<string>;
   connRef: Ref<HostConnection>;
   /** The socket's status as of this render (`useConnection`). */
   status: string;
@@ -177,23 +181,20 @@ export interface PendingFns {
 export interface VerbFns {
   restoreOutbox(): void;
   dismissOutbox(): void;
-  /** False when refused (a relayed row): the caller must not say "edited". */
-  editQueued(ackId: string, text: string): boolean;
+  /** False when refused (a relayed row): the caller must not say "edited". `chain`: a work item's whole chain, `text` first. */
+  editQueued(ackId: string, text: string, chain?: string[]): boolean;
   /** true = moved (false: gone, or refused in a toast). */
   retargetQueued(ackId: string, to: { sessionId: string; cwd: string; mode?: "input" | "backlog"; targetSessionId?: string }): boolean;
   handToDesktop(ackId: string): void;
   toggleHoldQueued(ackId: string): void;
-  toggleSerialQueued(ackId: string): void;
   scheduleQueueRows(scheduleId: string): OutboxEntry[];
   dropScheduleQueue(rows: readonly OutboxEntry[]): void;
   /** False when refused (a relayed row): the caller must not copy the words elsewhere or say "discarded".
    *  `mayHaveRun` unlocks a STUCK relayed row only (`relayedRow.ts`'s `removeRelayedStuck`). */
   removeQueued(ackId: string, opts?: { mayHaveRun?: boolean }): boolean;
-  addPromptToQueuedCreate(ackId: string, text: string): void;
   moveQueued(ackId: string, dir: -1 | 1): void;
   sendQueuedNow(ackId: string): void;
   retryFailedQueued(): void;
-  restoreQueued(ackId: string): void;
   repoIdOfEntry(e: OutboxEntry): string | null;
 }
 

@@ -4,15 +4,9 @@ import { stateRel } from "../brand.js";
 // ── The vocabulary ───────────────────────────────────────────────────────────
 
 /**
- * Where one assessable item's words live — the two stores addressable by `cwd`:
- * the intent store, and the pad.
- *
- * The pad is NOT "where words go when a send gives up" any more. `retireToPad`
- * is deleted: a queue row that fails now keeps its own row and its own full
- * words for as long as it takes, so nothing is moved anywhere on a failure. The
- * pad is thoughts written with no target — which named a repo because they
- * attached a file, or were written for one — and that `cwd` is the whole reason
- * an assessment of a repo has anything to say about them.
+ * Where one assessable item's words live: the intent store. `note` is only in a
+ * run stored by a build that still had the prompt pad; it is dropped on read
+ * (`withoutPadNotes`, R-queue-032) and nothing writes it.
  */
 export type AssessSource = "intent" | "note";
 

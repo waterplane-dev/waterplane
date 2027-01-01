@@ -122,7 +122,7 @@ export function BillingSettings() {
         id="billing-periods" label="dollar periods and caps" icon={CircleDollarSign}
         note={scraped && periods.length === 0 ? "Optional on a subscription: a month or a span in dollars beside the two windows." : undefined}
         more={<>
-          <p>Spend is this desktop's ledger at list price, not your invoice. A cap holds <b>automatic</b> work (the backlog, the queue, timed sends) until the period resets; a prompt you send by hand always goes. The hard stop is Anthropic's own spend limit.</p>
+          <p>Spend is this desktop's ledger at list price, not your invoice. A cap holds <b>automatic</b> work (whatever starts by itself in the Backlog) until the period resets; a prompt you send by hand always goes. The hard stop is Anthropic's own spend limit.</p>
           <p>A calendar month starts on its billing day in the zone you name (the 31st means the last day of a short month). A rolling 30 days has no reset, so a schedule cannot wait for it.</p>
         </>}
       >

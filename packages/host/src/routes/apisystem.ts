@@ -19,7 +19,7 @@ import { themeOverlayState, wireThemeOverlay } from "../themeoverlay.js";
 import { collectDebug, drainUpload, serveDownload } from "../speedtest.js";
 import { sendBody, notModified, statTag } from "../httpio.js";
 import { webBundleFile, webBundleManifest } from "../webbundle.js";
-import { claudeBin } from "../backends/index.js";
+import { HOOK_PANE_HEADER, claudeBin } from "../backends/index.js";
 import { handleAgentIntents, proposalNotice } from "../agentintents.js";
 import { handleAgentFollowUp } from "../agentfollowup.js";
 import { handleAgentBuilds } from "../agentbuild.js";
@@ -161,7 +161,8 @@ export const SYSTEM_ROUTES: readonly ApiEntry[] = [
     // CLI's own hook command, which has nobody to show a 400 to, and the sink's
     // contract is "no-op on anything it cannot use" (an unknown session included).
     const body = await readJson(req, { optional: true }).catch(() => ({}));
-    try { ctx.sessions.onHookEvent(body); } catch { /* a bad hook must never break the host */ }
+    const pane = req.headers[HOOK_PANE_HEADER];
+    try { ctx.sessions.onHookEvent({ ...body, hostSessionId: typeof pane === "string" ? pane.trim() : undefined }); } catch { /* a bad hook must never break the host */ }
     res.writeHead(204).end();
     return true;
   }),

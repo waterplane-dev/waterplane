@@ -5,21 +5,20 @@
  * DOES is still App's (`runToolbar`, the command switch, handed in): it reads
  * the reader, the search sheet and the socket, and a feature's own command
  * falls through it to `runFeatureCommand`. What is here is how an item is
- * DRAWN — the stateful ones (untracked, star), a feature's own
+ * DRAWN — the stateful ones (changes, star), a feature's own
  * (`featureToolbarItem` — `plugins` is one), and the generic labelled button.
  */
 import { Fragment, type ReactNode } from "react";
-import { FileDiff, PanelRight, RotateCw, Settings, Smartphone, Star } from "lucide-react";
+import { FileDiff, HelpCircle, PanelRight, Settings, Smartphone, Star } from "lucide-react";
 import type { RepoTarget, SessionInfo } from "@waterplane/shared";
 import type { Overlay } from "../../routing";
 import type { PendingStars } from "../../localState";
 import { FOLLOWUP_CLEAR, FOLLOWUP_SET, FlagIcon, followUpButtonTitle, followUpClass } from "../sessions/followUp";
 import { SessionBookmark } from "../sessions/bookmark";
-import { HINTS } from "../../hints";
-import { shortModel } from "../../sessionFacts";
+import { HINTS, setExplainMode } from "../../hints";
 import { isShellBackend, shellBackend, type BackendList } from "../../backendCaps";
 import { toolbarItemFitsTarget } from "./toolbarFit";
-import { orderedToolbarItems, toolbarGroup, TOOLBAR_GROUPS, type ToolbarCfg, type ToolbarItem } from "../../toolbar";
+import { inMenu, orderedToolbarItems, toolbarGroup, TOOLBAR_GROUPS, type ToolbarCfg, type ToolbarItem } from "../../toolbar";
 import { Unavailable } from "../../Unavailable";
 import { featureToolbarItem } from "../toolbarItems";
 import { menuItems, sessionViews } from "../extensionPoints";
@@ -34,7 +33,6 @@ import { openExternal } from "../../openExternal";
 import { track } from "../../usage";
 import type { Connection } from "../conn/useConnection";
 import { gitPending, gitSyncText, gitTitle } from "../../gitCounts";
-import { openToolbarGit } from "../../gitLanding";
 import { Button } from "../../kit/Button";
 import { setPref, usePref } from "../prefs";
 import { useWide } from "../layout/layout.ts";
@@ -63,29 +61,28 @@ export interface ToolbarCtx {
 
 /**
  * Render one terminal-toolbar item, honoring hide + icons-only config. The
- * leading dynamic chips (inbox/untracked/plugins) render conditionally
+ * leading dynamic chips (inbox/plugins) render conditionally
  * with their own click behavior; everything else is a generic runToolbar button.
  * Returns null when the item is hidden or not applicable right now.
  */
 export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false): ReactNode {
-  const { active, pending, status, activeRepo, toolbarCfg, pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, setOverlay, runToolbar, backends } = c;
+  const { active, pending, status, activeRepo, toolbarCfg, pendingStars, toggleStar, pendingFollowUps, toggleFollowUp, runToolbar, backends } = c;
   // `compact` = rendered in the session header as a PIN: always icon-only (the
   // row shares one line with the title), and NOT subject to `hidden` — hiding
   // an action from the menu is a normal thing to do once it is pinned above.
-  // Otherwise this is a line of the burger's menu, where the label is not
+  // Otherwise this is a line of the burger's menu (never one already pinned: `inMenu`), where the label is not
   // optional: a vertical list of bare glyphs is a column of riddles, and the
   // label is the entire reason a menu beats the strip this replaced.
-  if (!compact && toolbarCfg.hidden.includes(t.id)) return null;
+  if (!compact && !inMenu(toolbarCfg, t.id)) return null;
   const label = !compact;
   // A tap on a menu line is a choice, so it shuts the menu behind it — the
   // same thing the launcher's `.nav-more` does. `compact` pins are not in a
   // menu and close nothing.
   const dismiss = () => { if (!compact) closeToolbarMenu(t.id); };
-  // A shell has no model to pick, and the logins sheet is for nothing else.
+  // The logins sheet is for a shell and nothing else.
   // `isShellBackend` reads the host's `kind` and falls back to the id, so a
   // shell outliving a `backends` frame is still one.
   const isShell = isShellBackend(backends, active?.backend);
-  if (t.id === "model" && isShell) return null;
   if (t.id === "logins" && !isShell) return null;
   // A workspace has no project to diff and no build commands (R-workspaces-002).
   if (!toolbarItemFitsTarget(t.id, activeRepo)) return null;
@@ -93,9 +90,15 @@ export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false
   // needs a host that can open one at all.
   if (t.id === "companion" && (isShell || pending || !shellBackend(backends))) return null;
   switch (t.id) {
-    case "untracked":
-      if (!activeRepo || !gitPending(activeRepo)) return null;
-      return <Button key="untracked" className="count" title={gitTitle(activeRepo)} onClick={() => { dismiss(); openToolbarGit(activeRepo.id, setOverlay); }}><FileDiff size={ICON} /> {activeRepo.changedCount > 0 && activeRepo.changedCount}{gitSyncText(activeRepo) && <span className="git-ab"> {gitSyncText(activeRepo)}</span>}</Button>;
+    case "diff": {
+      const n = activeRepo && gitPending(activeRepo) ? activeRepo : null;
+      return (
+        <Button key="diff" className={n ? "count" : undefined} data-hint="toolbar:diff" aria-label={compact ? t.name : undefined}
+          title={n ? gitTitle(n) : t.name} onClick={() => { dismiss(); runToolbar("diff"); }}>
+          <FileDiff size={ICON} />{label && <> {t.name}</>}{n && n.changedCount > 0 && <> {n.changedCount}</>}{n && gitSyncText(n) && <span className="git-ab"> {gitSyncText(n)}</span>}
+        </Button>
+      );
+    }
     // The star is stateful, so it is not the generic button: it says whether
     // this session IS starred (filled) and whether the desktop has agreed yet
     // (`star-pending`'s dotted underline). Absent on a queued open — there is
@@ -158,7 +161,7 @@ export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false
       const own = featureToolbarItem(t.id, { label, dismiss, openMenu: () => setToolbarOpen(true), active });
       if (own !== undefined) return <Fragment key={t.id}>{own}</Fragment>;
       // The toolbar is the worst offender the hints exist for: icons-only by
-      // default, and a `title` of "fork" / "ctx" / "teleport" explains
+      // default, and a `title` of "scrollback" / "select" explains
       // nothing even where a tooltip WOULD render. One lookup here covers
       // every generic item — long-press (or explain mode) gets the real
       // sentence from `HINTS`, and the tooltip gets it too on a desktop.
@@ -171,7 +174,7 @@ export function renderToolbarItem(c: ToolbarCtx, t: ToolbarItem, compact = false
         <Button key={t.id} data-hint={`toolbar:${t.id}`} aria-label={compact ? t.name : undefined}
           title={`${hint ? `${hint.title} — ${hint.what}` : t.name}${tallyTitle(tally)}`}
           onClick={() => { dismiss(); runToolbar(t.id); }}>
-          <t.Icon size={ICON} />{label && <> {t.id === "model" ? (shortModel(active?.model) || t.name) : t.name}</>}{tally == null ? null : <> {tally}</>}
+          <t.Icon size={ICON} />{label && <> {t.name}</>}{tally == null ? null : <> {tally}</>}
         </Button>
       );
     }
@@ -238,10 +241,9 @@ function CountedMenuLine({ ext, label, dismiss }: { ext: ContributedEntry; label
  * which verbs wait for the session rather than a column of buttons that could
  * only answer with a toast.
  */
-export function ToolbarMenu({ c, usedOrder, refreshTerminal }: {
+export function ToolbarMenu({ c, usedOrder }: {
   c: ToolbarCtx;
   usedOrder: string[];
-  refreshTerminal(): void;
 }): ReactNode {
   const { active, pending, toolbarCfg, setOverlay } = c;
   if (pending) return (
@@ -253,7 +255,6 @@ export function ToolbarMenu({ c, usedOrder, refreshTerminal }: {
   );
   return (
     <div className="toolbar" role="menu" aria-label="toolbar">
-      <Button title="refresh terminal" onClick={() => { closeToolbarMenu(); refreshTerminal(); }}><RotateCw size={ICON} /> Refresh terminal</Button>
       {active.remoteUrl && <Button onClick={() => { closeToolbarMenu(); if (!openExternal(active.remoteUrl!)) showToast("Could not open the app link - the browser blocked it or it is not an http(s) address."); }} title="open in app"><Smartphone size={ICON} /> Open in app</Button>}
       {TOOLBAR_GROUPS.map((g) => {
         const rows = orderedToolbarItems(toolbarCfg, usedOrder).filter((t) => toolbarGroup(t.id) === g).map((t) => renderToolbarItem(c, t)).filter((n) => n != null && n !== false);
@@ -275,6 +276,10 @@ export function ToolbarMenu({ c, usedOrder, refreshTerminal }: {
         </Button>
       ))}
       <Button title="customize toolbar" onClick={() => { closeToolbarMenu(); setOverlay("toolbar"); }}><Settings size={ICON} /> Customize toolbar</Button>
+      {/* Explain mode, as on the start page's ☰: the header carries no `?`. `data-nohint`, or the mode it
+          turns on would explain this line instead of leaving. */}
+      <Button data-nohint title="help — tap any button to read what it does, nothing runs until you are done"
+        onClick={() => { track("action:hints.explain"); closeToolbarMenu(); setExplainMode(true); }}><HelpCircle size={ICON} /> Help</Button>
     </div>
   );
 }

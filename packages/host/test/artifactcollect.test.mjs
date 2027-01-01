@@ -81,6 +81,24 @@ test("the same bytes under two names are offered once", () => {
   assert.ok(said.some((l) => l.includes("same file twice")), "a fold is a sentence, never a file quietly not appearing");
 });
 
+test("together: a finished build clears the repo's older builds whatever their label (R-storage-016)", () => {
+  const dir = repo({
+    "pubspec.yaml": "name: demo\nversion: 1.1.0+9\n",
+    "build/app-release.apk": "NEW",
+    ".claude/outbox/demo-debug-1.1.0+8.apk": "PREVIOUS",
+    ".claude/outbox/demo-1.1.0+3-tags.apk": "ONE-OFF",
+    ".claude/outbox/shot-456.png": "picture",
+  });
+  const old = Date.now() / 1000 - 3600;
+  utimesSync(join(dir, ".claude/outbox/demo-debug-1.1.0+8.apk"), old, old);
+  utimesSync(join(dir, ".claude/outbox/demo-1.1.0+3-tags.apk"), old - 60, old - 60);
+  saveArtifactPolicy(dir, { collect: true, prune: true, keep: 2, together: true });
+  collectArtifacts(dir, [art(dir, "build/app-release.apk")], artifactPolicy(dir), () => {}, when);
+  const left = outbox(dir);
+  assert.equal(left.length, 3, left.join(", "));
+  assert.ok(left.includes("demo-debug-1.1.0+8.apk") && left.includes("shot-456.png") && !left.includes("demo-1.1.0+3-tags.apk"));
+});
+
 test("a prune removes older builds of what was just produced, and nothing else", () => {
   const dir = repo({
     "app/build.gradle": 'android { defaultConfig { versionName "3.1" \n versionCode 12 } }',

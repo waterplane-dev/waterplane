@@ -5,6 +5,34 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.52
+
+### New
+
+- **The start page has a box that starts work.** Type or dictate what you want done. Repo and time are filled in from your own words, by a list you can edit in Settings, without a model call. You see where it goes before you tap Start.
+- **The start page has three views.** Sessions shows every open tab, Cockpit is the page of repos, and Agents shows who is working, what waits for you, how the desktop is doing and what starts next. Each view lets you choose which details a session shows.
+- **Waiting work is one list.** Activity, Queued, Scheduled and Backlog are now one Backlog with six groups, such as "Waits for your tap" and "Starts by itself". Every number opens exactly the items it counts. An item is edited in the same sheet you send from, with voice and pictures.
+- **The prompt pad is gone.** Its notes move to the backlogs of their repos, and the start page's box takes its place.
+- **Read aloud and podcasts go on in the background.** The lock screen shows what plays, and a headset's keys work it. This needs the new Android app.
+- **Listen to part of a conversation as a short podcast (experimental).** Long-press in the reader and pick "Podcast from here". It says who writes it and about what it costs first.
+- **The Android apps screen is one list with one page per app.** Installing an app once turns on its later updates, and a problem is shown with one sentence and one way to fix it.
+- **Charts show what happened, in one look.** A session's charts show dollars over time, what they went to and what each subagent used. Token usage, this desktop and your local models have new charts too, and you can zoom and pick in all of them.
+- **The desktop keeps a record of itself.** Processor, memory, disk, graphics cards and local models are noted once a minute and kept for 90 days.
+- **Token usage shows what waterplane's own AI features cost,** feature by feature.
+- **Halt shows what it would stop before you tap it,** with uncommitted files named.
+- **A calmer session header.** The name leads, the buttons are one row, and one line says how full the context is.
+- **A shut-down iPhone or Watch simulator can be erased with one tap** under Disk space.
+
+### Fixed
+
+- **A start tapped while offline no longer runs an item a second time.**
+- **After a usage limit, nothing is typed before a reset time that is known.**
+- **A session that waits to try again reads as working, not as done.**
+- **A wait of more than 24 days no longer ends at once.**
+- **The terminal shows signs that Android phones drew as empty boxes or emoji.**
+- **The same failing call in a loop is pointed out after 5 times, not 20.**
+- **The start page's box can still send pictures when the phone's storage is full.**
+
 ## 0.1.51
 
 A security release: 0.1.50 with the fixes below and nothing else. Please update, above all if other people can reach your desktop over a shared Wi-Fi or tailnet.

@@ -104,7 +104,7 @@ How this app is configured and what it is allowed to launch: the Settings screen
   stronger `auto` (a bar that hides for both can only report good news); auto LINGERS past an eviction;
   the row SAYS auto still polls. **Strip the provider prefix at the FIRST `/`** or the resident model
   looks absent and the pressure note lies. The pressure note is a SENTENCE, never a block.
-  **Tokens/sec absent, no placeholder.** `sysStat.ts` is the DESKTOP half of the sheet
+  **Tokens/sec is the runner's own (`LoadedModel.speed`) or absent.** `sysStat.ts` is the DESKTOP half of the sheet
   (`host/sysstat.ts` measures it): **the memory bar always adds up to the machine** — slices against
   the total, remainder as one explicit *available*, an overshoot CLAMPED; **a slice nobody measured is
   not drawn**; the caption **leads with AVAILABLE and still names FREE** with one wording per
@@ -112,6 +112,7 @@ How this app is configured and what it is allowed to launch: the Settings screen
   watch has no delta and falls back to load); **process rows are a FOLD** (`23 processes`, never a
   pid) with `rssSumText` saying the column overlaps; the slow readers **say their age** (`slowAgeSec`);
   an absent temperature is a SENTENCE naming the helper, never a blank. `sysStat.test.mjs`.
+- `features/tools/DeskHistory.tsx` + `deskHistoryLogic.ts`, `LocalModelsCharts.tsx` + `localModelsLogic.ts` — the desktop's own record as charts (`/api/host/machine`, R-desktop-034, R-local-models-008), drawn with kit `chart/time/` ([charts-architecture.md](../../../docs/notes/charts-architecture.md)). One `SpanBar` per screen: `LocalModelsCharts` takes the desktop screen's view and draws its own bar only in its cut and in VS Code. A desktop with no record (404) or with it switched off (503) gets the live readings and a sentence. `usedMax`/`cpuFullMs` are optional: absent = that clause is left out, never guessed from averages.
 - `features/appLock/` + `appLock.ts` — the optional app lock and its Settings › Connection row (`AppLockSettings.tsx`, native shell only). **It fails closed**: only `keyInvalidated`/`noKey`/`badInput`, or `noHardware`/`noneEnrolled` confirmed by a FRESH status read, open the app and switch it off; `failed` and anything unknown stay at any count (no counter). The pref is written only AFTER the sheet passes; a row that cannot turn on says why via `lockRowCant`, a lock that is on always shows its switch. README there lists the residuals.
 - `hostedAck.ts` + `HostedAckSheet.tsx` — **one acknowledgement before the FIRST hosted launch**, per
   device, resettable. **UNKNOWN IS NEVER FOLDED INTO HOSTED** — only an explicit `where === "hosted"`
@@ -121,7 +122,7 @@ How this app is configured and what it is allowed to launch: the Settings screen
   default slips it). Client-side — **the host never refuses a spawn over it**. Hangs off
   `askLaunchFirst`; `createOp.test.mjs` fails BY NAME on a start site that stops handing over its launch.
 - `ModelField.tsx` + `LaunchAskSheet.tsx` + `LaunchPicker.tsx` — **choosing a model, and choosing WHEN to be asked.**
-  (The live session's switch is `core/session/ModelWheel.tsx` and `core/launch/ModelSheet.tsx`: `planPick` types `/model` and `/effort` through the queue where the backend has them, `launch.relaunch` only where not; the sheet is chosen by backend caps.)
+  (The live session's switch is `core/session/ModelWheel.tsx`, a typed id included: `planPick` types `/model` and `/effort` through the queue where the backend has them, `launch.relaunch` only where not; the sheet is chosen by backend caps.)
   `LaunchPicker` is the backend/wheel/effort/version set, ONCE: the ask and the fan-out's sweep row
   both draw it; the caller owns the pick and what is remembered. `ModelField` is the one model
   control before a session exists (new-session defaults + the ask): ONE drop-down with *Aliases* and

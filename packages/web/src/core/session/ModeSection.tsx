@@ -98,7 +98,7 @@ export function ModeSection({ cur, backends, canSlash, submitInput, liveAsk, onC
 
   const send = (mode: PermissionMode) => {
     track(`action:mode.${mode}`);
-    if (liveAsk({ t: "session.mode", id: cur.id, mode }, "no connection — a mode switch is never queued; try again when the link is back")) {
+    if (liveAsk({ t: "session.mode", id: cur.id, mode }, "no connection — a mode switch is never kept; try again when the link is back")) {
       beginModeSwitch(cur.id, mode, words);
     }
   };

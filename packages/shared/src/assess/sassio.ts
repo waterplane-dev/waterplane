@@ -19,7 +19,7 @@ export interface AssessItem {
   /** The words, in FULL. Never clipped, here or anywhere downstream. */
   text: string;
   /**
-   * Lifecycle for an intent row; absent for a pad note.
+   * Lifecycle of the intent row.
    *
    * It is not only context for the CLI: it is **what tells a row that can be
    * RANKED from a row that has to be PUT BACK**. A `still wanted` verdict on a
@@ -51,7 +51,7 @@ export interface AssessItem {
    * merely has the same state. The wire op carries the same fact for the same
    * reason (`intent.requeue`'s `failedAt`).
    *
-   * Absent on every pad note, on every row that has not settled, and on every
+   * Absent on every row that has not settled, and on every
    * document written before this field — which is `expectPrompt`'s posture on
    * absence: a proposal that cannot say is applied on the state alone, exactly
    * as it was before, never refused for not carrying a fact its writer had no
@@ -68,13 +68,6 @@ export interface AssessItem {
    */
   context?: boolean;
   label?: string;
-  createdAt?: number;
-}
-
-/** A pad note carrying this repo's `cwd` — the other half of "everything left". */
-export interface AssessNote {
-  id: string;
-  text: string;
   createdAt?: number;
 }
 
@@ -196,22 +189,6 @@ export interface AssessNew {
    *  not standing in for anybody. */
   headline?: string;
   category?: ItemCategory;
-  /**
-   * **The pad note whose words this IS, verbatim.** Set only by
-   * `cleanAssessment` itself, never read off the CLI's `new` array.
-   *
-   * A `wanted` verdict on a pad note used to be the one verdict with nowhere to
-   * go: the note was read, judged and left, because the pad is synced client
-   * state the host does not own. The offer closes that, and the words on it are
-   * the note's own because this module COPIED them — not because the CLI was
-   * asked to and complied. That is the difference between a guarantee and a
-   * hope, and it is why the field is synthesised here rather than parsed.
-   *
-   * It travels so the phone can clear the note once the receipt says the row
-   * landed: without it the person ends up holding the same sentence in two
-   * places with no way to tell which one is going to run.
-   */
-  fromNote?: string;
 }
 
 /**

@@ -26,6 +26,8 @@ Narrative and incidents: [protocol-and-security.md](../../../docs/notes/protocol
   cannot strand the session busy, and `settleStop` is the one idempotent end-of-turn path (flag,
   `stopCount`, capture seal, ping, `turnEnded`). **Records no health observation** — the hook was
   answered, not broken. `e2e-stophook.mjs`.
+- **The CLI's wait between two tries is quiet and not finished**: `retryWaiting` (`shared/working.ts`, grid only, the row right above the
+  composer) keeps `checkIdle` from setting idle over `API error · retrying… · attempt 1/10`.
 - **An API error ends the turn with `StopFailure`, never `Stop`.** For `server_error`/`overloaded`
   and `authentication_failed` `backends/claude-sources.ts` routes it into the same `settleStop` path and `turn.ts` counts it as a
   turn hook (436ef33c). Drop it and a give-up turn never settles, so `sessions/apiretry.ts` never
@@ -190,7 +192,7 @@ Narrative and incidents: [protocol-and-security.md](../../../docs/notes/protocol
   `claude -p` ENVELOPE, `limitNote` is the one sentence every headless caller says, and `limited` is
   not `error`.
 - `limitretry.ts` — the retry cadence is pure (`nextLimitAttempt`, `LADDER_MS`): a DATED reset is
-  trusted, weekly or not; with no reset at all the delay WIDENS instead of a flat cadence. **A weekly
+  trusted, weekly or not, and **nothing is typed before a known reset** (`known`; owner, 12-31); with no reset at all the delay WIDENS instead of a flat cadence. **A weekly
   wall's bare clock time (screen, no date) is KEPT** as its next occurrence — the earliest possible
   reset (owner, 10-31) — and waited for `daily`: still blocked there ⇒ re-armed at the same time
   tomorrow, never a loop; a log-dated instant wins over it for the whole block (`limitResetKind`).

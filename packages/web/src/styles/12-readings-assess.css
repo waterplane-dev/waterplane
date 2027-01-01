@@ -299,28 +299,6 @@ svg.lucide[width="28"] { width: calc(28px * var(--ui-icon, 1)); height: calc(28p
 .assess-sheet .section-head > .key > svg,
 .assess-sheet .sheet-head > .key > svg { flex: none; }
 
-/* ── An OFFER: a pad note the run says is still wanted ──────────────────
-   Two cards can sit next to each other under *what it proposes to add*, and
-   the words on one were written by a model while the words on the other were
-   written by the person holding the phone. If those two read alike, the whole
-   point of copying the note verbatim (`cleanAssessment`) is lost: what a person
-   approves is a sentence, and "whose sentence is this" is the first thing they
-   have to be able to answer.
-
-   The head already differs — a `NotebookPen` and *from your pad*, not a `Plus`
-   and *a new item* — and the verbs differ (`file it` / `will be filed`). This
-   is the third mark, and it is the one that works at a glance while scrolling
-   past: a rail down the left edge and a wash, the shape `.q-card.resuming`
-   already uses on this app's other "this one is not like its neighbours" card.
-
-   Accent, not a kind colour: `--purple` and friends stand for KINDS of work on
-   the backlog, and an offer is not a kind — it is a provenance. Tokens only
-   (`theme.test.mjs` parses this file), so it re-picks itself in light. */
-.q-card.asr-offer {
-  box-shadow: var(--stripe);
-  background: var(--accent-wash);
-}
-
 /* The repo menu's one SENTENCE — `RepoHealthRegion.tsx`'s `RepoHealthMenuItem`,
    under `Unavailable.tsx`'s rule: a repo with no `tools/repohealth.mjs` gets
    words where the button would be, never a dimmed button with an invisible

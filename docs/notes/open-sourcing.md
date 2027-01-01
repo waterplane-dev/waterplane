@@ -127,9 +127,7 @@ opencode's own store and is therefore absent from a screen that presents itself 
 desktop has used*. Nothing is being wrongly merged today; the number is simply silent about a
 growing share of the work. Either read the second store or say on the screen what it does not cover.
 
-**F2. No measurement path for local tokens-per-second.** [open] — by design, throughput is omitted rather than estimated. Neither ollama's `/api/ps` nor opencode
-publishes a live throughput figure this host can read, so the runtime bar shows what it can measure
-(loaded model, resident size, CPU, memory) and omits throughput rather than estimating it.
+**F2. No measurement path for local tokens-per-second.** [done] 2026-12-31: ollama's own log carries it (`host/src/localspeed.ts`).
 
 **F3. Six failing host tests** [done] — historical; the suite is green. in `deliverecho`/`deliversubmit`, from in-flight uncommitted work on
 `deliver.ts`/`sessions.ts` (`sessions.turnFromHook` not yet exported). Green tests before publishing.

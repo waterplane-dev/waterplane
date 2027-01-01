@@ -8,6 +8,7 @@
 import { fmtUsd, type AgentRun } from "@waterplane/shared";
 import { fmtTokens, fmtAxisTime } from "../kit/chart/chartFmt.ts";
 import { f1 } from "../kit/chart/chartPath.ts";
+import { dearestAgent } from "./cplotAgentTop.ts";
 import { type Plot, fmtGap } from "./cplotAxis.ts";
 import { type ModelSlots, modelLabel } from "./cplotModels.ts";
 
@@ -57,15 +58,15 @@ const LANE_GAP = 2;
  * a compressed silence apart can be closer on screen than their times say — a
  * packing done in time would draw them over each other.
  */
-export function agentLanes(p: Plot, agents: AgentRun[], slots: ModelSlots | null): { bars: AgentLane[]; lanes: number } {
-  const dear = agents.reduce<AgentRun | null>((m, a) => (!m || a.tok > m.tok ? a : m), null);
+export function agentLanes(p: Plot, agents: AgentRun[], slots: ModelSlots | null, minW = LANE_MIN_W): { bars: AgentLane[]; lanes: number } {
+  const dear = dearestAgent(agents);
   const ends: number[] = [];
   const bars: AgentLane[] = [];
   for (const run of [...agents].sort((a, b) => a.at - b.at || a.endAt - b.endAt)) {
     // Clamped into the plot: an agent before the first reading still draws.
-    const x0 = Math.max(p.x, Math.min(p.x + p.w - LANE_MIN_W, p.px(run.at)));
+    const x0 = Math.max(p.x, Math.min(p.x + p.w - minW, p.px(run.at)));
     const x1 = run.running ? p.x + p.w // no end yet: the newest instant drawn
-      : Math.min(p.x + p.w, Math.max(x0 + LANE_MIN_W, p.px(Math.max(run.at, run.endAt))));
+      : Math.min(p.x + p.w, Math.max(x0 + minW, p.px(Math.max(run.at, run.endAt))));
     let lane = ends.findIndex((e) => e + LANE_GAP <= x0);
     if (lane < 0) { lane = ends.length; ends.push(x1); } else ends[lane] = x1;
     bars.push({ run, x: x0, w: x1 - x0, lane, slot: slots ? slots.slotOf(run.model) : 0, dearest: run === dear, open: !!run.running });
@@ -130,7 +131,7 @@ export function agentSummary(agents: AgentRun[], models: string[] | undefined): 
   const first = agents[0]; if (!first) return "No subagents — every turn here ran in this conversation.";
   // A running agent's span so far is not its length: finished ones only.
   const spans = agents.filter((a) => !a.running && a.endAt > a.at);
-  const busiest = agents.reduce((m, a) => (a.tok > m.tok ? a : m), first);
+  const busiest = dearestAgent(agents) ?? first;
   const parts = [`${agents.length} subagent${agents.length > 1 ? "s" : ""}`];
   const live = agents.filter((a) => a.running).length;
   if (live) parts.push(`${live === agents.length && live > 1 ? "all" : live} still running (fading out at the right)`);

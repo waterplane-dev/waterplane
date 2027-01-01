@@ -28,7 +28,6 @@ import { manifest as limits } from "./limits";
 import { manifest as weekburn } from "./weekburn";
 import { manifest as questions } from "./questions";
 import { manifest as search } from "./search";
-import { manifest as history } from "./history";
 import { manifest as scrollback } from "./scrollback";
 import { manifest as tools } from "./tools";
 import { manifest as context } from "./context";
@@ -37,14 +36,12 @@ import { manifest as snippets } from "./snippets";
 import { manifest as toolbarCfg } from "./toolbarCfg";
 import { manifest as schedule } from "./schedule";
 import { manifest as backlog } from "./backlog";
-import { manifest as activity } from "./activity";
-import { manifest as queue } from "./queue";
+import { manifest as waiting } from "./waiting";
 import { manifest as setup } from "./setup";
 import { manifest as setupCheck } from "./setupCheck";
 import { manifest as hostTools } from "./hostTools";
 import { manifest as hosts } from "./hosts";
 import { manifest as peers } from "./peers";
-import { manifest as pad } from "./pad";
 import { manifest as images } from "./images";
 import { manifest as share } from "./share";
 import { manifest as shells } from "./shells";
@@ -66,6 +63,7 @@ import { manifest as starAsk } from "./starAsk";
 import { manifest as skills } from "./skills";
 import { manifest as slowjobs } from "./slowjobs";
 import { manifest as workspaces } from "./workspaces";
+import { manifest as padleft } from "./padleft";
 
 // In-repo EXTENSIONS (packages/extensions/<id>/web): the same contract, globbed, listed after the core.
 const EXTENSION_MODULES = import.meta.glob<{ manifest: FeatureManifest }>("../../../extensions/*/web/index.ts", { eager: true });
@@ -85,7 +83,6 @@ export const FEATURES: readonly FeatureManifest[] = [
   weekburn,
   questions,
   search,
-  history,
   scrollback,
   tools,
   context,
@@ -94,14 +91,12 @@ export const FEATURES: readonly FeatureManifest[] = [
   toolbarCfg,
   schedule,
   backlog,
-  activity,
-  queue,
+  waiting,
   setup,
   setupCheck,
   hostTools,
   hosts,
   peers,
-  pad,
   images,
   share,
   shells,
@@ -123,6 +118,7 @@ export const FEATURES: readonly FeatureManifest[] = [
   skills,
   slowjobs,
   workspaces,
+  padleft,
   // extensions
   ...EXTENSIONS,
 ];

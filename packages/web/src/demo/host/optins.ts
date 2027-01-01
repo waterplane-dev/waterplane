@@ -13,18 +13,16 @@ const ROWS: Record<string, Omit<OptInRow, "id">> = {
   "npm-supply-chain": { relevant: true, state: "off", detail: "package.json is here and no .npmrc sets a release age." },
   "local-ci": { relevant: true, state: "on", detail: "The git hooks directory contains a pre-push hook." },
   "links": { relevant: true, state: "off", detail: "The links extension is off on this desktop, so no links are kept." },
-  "apk-download": { relevant: true, state: "on", detail: "This repo's download rule is on." },
-  "apk-install": { relevant: true, state: "off", detail: "Off for {pkg}: a new build waits until you tap install." },
+  "apk-download": { relevant: true, state: "on", detail: "New builds come to your phone, and the app updates by itself." },
   "android-tile": { relevant: true, state: "off", detail: "The android-emulator plugin is not on this desktop: add it under Settings › Plugins, then this card can show the Android emulator." },
 };
 
 export function demoOptIns(repoId: string, repoName: string, now: number): OptInReport {
-  const pkg = `app.${repoName.replace(/[^a-z0-9]/gi, "").toLowerCase()}`;
   return {
     repoId, repoName, checkedAt: now,
     rows: OPT_INS.map((d) => {
       const r = ROWS[d.id] ?? { relevant: false, state: "off" as const, detail: "Does not fit the demo's repo." };
-      return { id: d.id, ...r, detail: r.detail.replace("{pkg}", pkg) };
+      return { id: d.id, ...r };
     }),
   };
 }

@@ -1,10 +1,13 @@
 /** "Cost per limit week" — the weekly grid's figures as labelled bars (logic: `weekCosts.ts`). */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { fmtUsd } from "@waterplane/shared";
-import { ScopeTag } from "./TokenInsights.tsx";
+import { ChartCard } from "@waterplane/kit";
 import { type GridSeries, heatGrid, windowWhen } from "./usageCut.ts";
 import { weekCostRows, weekCostTakeaway } from "./weekCosts.ts";
 import type { WindowScope } from "./WindowHeats.tsx";
+
+/** Weeks listed before *show all*: two months of them. */
+const WEEKS_SHOWN = 8;
 
 /**
  * Always in MONEY, whatever the screen's tokens/cost switch says: the section is
@@ -17,14 +20,16 @@ export function WeekCosts({ grid, scope, onScope }: {
   onScope: (s: WindowScope) => void;
 }) {
   const rows = useMemo(() => weekCostRows(heatGrid(grid).cells), [grid]);
+  const [all, setAll] = useState(false);
   if (!rows.length) return null;
+  // The week the span is on is never the one row hidden.
+  const shown = rows.filter((r, i) => all || i < WEEKS_SHOWN || (scope?.id === "week" && scope.back === r.back));
   const takeaway = weekCostTakeaway(rows);
   return (
-    <>
-      <div className="section section-head" data-ev="weekcosts"><span>Cost per limit week <ScopeTag>list-price US dollars</ScopeTag></span></div>
-      {takeaway && <div className="empty ts-caveat">{takeaway}</div>}
+    <div data-ev="weekcosts">
+    <ChartCard title={takeaway ?? "What each limit week cost"} sub="One bar per limit week, newest first: dollars at list prices, shorter is cheaper. Pick a week to set the span to it.">
       <div className="ts-bars">
-        {rows.map((r) => {
+        {shown.map((r) => {
           const on = scope?.id === "week" && scope.back === r.back;
           return (
             <button key={r.back} type="button" className={`ts-barrow ts-barrow-btn${on ? " on" : ""}`}
@@ -40,16 +45,17 @@ export function WeekCosts({ grid, scope, onScope }: {
           );
         })}
       </div>
-      <div className="empty ts-caveat">Newest first. Tap a week to set the span to it.</div>
+      {rows.length > WEEKS_SHOWN && (
+        <button type="button" className="ts-perreq-more" onClick={() => setAll((x) => !x)}>{all ? `show the last ${WEEKS_SHOWN}` : `show all ${rows.length} weeks`}</button>
+      )}
       <details className="hint-more ctx-method">
         <summary>how to read the bars</summary>
         <p>
-          One row per weekly limit window the hour record covers. The bar and the figure are what
-          that week’s requests would cost at Anthropic’s list prices — the longest bar is the dearest
-          week, which is neither good nor bad. The running week counts only so far. Always in dollars,
-          whatever “count in” is set to above.
+          Every weekly limit window the hour record covers, priced at Anthropic’s list prices. The running week counts only
+          so far, and is left out of the median. Always in dollars, whatever “count in” is set to above.
         </p>
       </details>
-    </>
+    </ChartCard>
+    </div>
   );
 }

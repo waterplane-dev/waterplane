@@ -84,6 +84,18 @@ export function parseOutageLog(text: string, max = REACH_REPORT_MAX): ReachOutag
   return out.slice(0, max);
 }
 
+/** How long the guard's unloading of a local model stays worth saying where the models are shown. */
+export const GUARD_UNLOAD_SAID_MS = 12 * 3_600_000;
+
+/** The newest time the guard took a local model out of memory, off its own words ("unloaded <names>; …"); null when it did not lately. */
+export function guardUnloaded(d: Pick<ReachOutageReport, "ongoing" | "outages">, now: number): { names: string; at: number } | null {
+  for (const o of [...(d.ongoing ? [d.ongoing] : []), ...d.outages]) {
+    const names = /(?:^|; )unloaded ([^;]+)/.exec(o.action ?? "")?.[1]?.trim();
+    if (names && !/^nothing\b/.test(names)) return now - o.start < GUARD_UNLOAD_SAID_MS ? { names, at: o.start } : null;
+  }
+  return null;
+}
+
 /** The cause as a short phrase: "memory ran out". */
 export function reachCauseWords(c: ReachCause): string {
   switch (c) {

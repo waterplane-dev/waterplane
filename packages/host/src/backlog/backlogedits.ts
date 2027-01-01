@@ -21,14 +21,15 @@ import { backlogRows } from "./backlogstore.js";
  * taps sets it.
  */
 export function add(c: BacklogCore, text: string, repoDir: string, label?: string, targetSessionId?: string, autoFire?: boolean,
-  opts?: { steps?: readonly string[]; resume?: boolean; closeWhenDone?: boolean; flagWhenDone?: boolean; budget?: SessionBudget; launch?: LaunchOpts; holdForHost?: boolean; pastBudget?: BudgetWaiver; budgetPass?: BudgetPass; origin?: string; id?: string; manual?: boolean; estimate?: string; value?: ItemValue; rescued?: Rescued }): BacklogItem {
+  opts?: { steps?: readonly string[]; resume?: boolean; closeWhenDone?: boolean; flagWhenDone?: boolean; budget?: SessionBudget; launch?: LaunchOpts; holdForHost?: boolean; pastBudget?: BudgetWaiver; budgetPass?: BudgetPass; origin?: string; id?: string; manual?: boolean; last?: boolean; estimate?: string; value?: ItemValue; rescued?: Rescued }): BacklogItem {
   const now = Date.now();
   const orders = backlogRows(c).filter((i) => i.cwd === repoDir).map((i) => i.order ?? i.createdAt);
   // Newest on top (a smaller `order` than everything in this repo), EXCEPT an
   // item queued for a particular session: those build a run-in-order queue and
-  // append to the bottom, so they run in the order they were added.
+  // append to the bottom, so they run in the order they were added. `last` is
+  // the same for the old pad notes (`padmove.ts`): months old, never on top.
   const order = !orders.length ? now
-    : autoFire ? Math.max(...orders) + 1
+    : autoFire || opts?.last ? Math.max(...orders) + 1
       : Math.min(...orders) - 1;
   const draft = backlogDraft({
     // A caller-minted id (the agent route's `agent-<key>`) makes the add
@@ -183,7 +184,7 @@ export function update(c: BacklogCore, id: string, patch: BacklogUpdatePatch): {
   // It survived because `IntentPatch`'s own contract — *absent leaves the
   // row's own value alone* — is TRUE over the wire and false in process:
   // `JSON.stringify` drops an undefined-valued key, so `intent.update`
-  // (*drop the clock*, the schedule sheet) never carried one and never hit
+  // (*without a time*, the item editor) never carried one and never hit
   // c. The direct call is the seam. `update()` now strips them as well,
   // so the two callers cannot behave differently again.
   const out: IntentPatch = {

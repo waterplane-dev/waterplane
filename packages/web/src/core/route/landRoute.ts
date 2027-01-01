@@ -52,11 +52,12 @@ export function seedRouteStack(id: string | null, ov: Overlay, repo: string | nu
 /** The key of the entry the last pop landed on: `landRoute` reads it once, to tell a pop onto a live step from a tap. */
 let poppedOnto: string | null = null;
 
-/** The routing effect's body. `first` is true once per document. */
-export function landRoute(activeId: string | null, overlay: Overlay, focusRepo: string | null, first: boolean): void {
+/** The routing effect's body. `first` is true once per document; `home` when the top-left button's tap moved the route
+ *  (`home.ts`): it lands on the start page itself, past any sheet a close or the back arrow would stop at. */
+export function landRoute(activeId: string | null, overlay: Overlay, focusRepo: string | null, first: boolean, home = false): void {
   // A dead dialog entry is on its way out (`queueRetire`'s async history.go): a push or replace made
   // now would be done from that entry and then undone by the traversal. Wait for its pop, then land.
-  if (isRetiring()) { whenRetired(() => landRoute(activeId, overlay, focusRepo, first)); return; }
+  if (isRetiring()) { whenRetired(() => landRoute(activeId, overlay, focusRepo, first, home)); return; }
   const before = stackView();
   const key = routeKey(activeId, overlay, focusRepo);
   const st = history.state as { navRoute?: string; navDepth?: number } | null;
@@ -68,7 +69,7 @@ export function landRoute(activeId: string | null, overlay: Overlay, focusRepo: 
   const known = st?.navRoute === key || onStep ? (st!.navDepth || 0) : -1;
   // What happens, and what is filed with the entry landed on, is ONE pure decision
   // (`routeLanding`, node-tested); this applies its moves.
-  const plan = routeLanding(routeStack.keys, routeStack.depth, key, first, known, takeAdoption());
+  const plan = routeLanding(routeStack.keys, routeStack.depth, key, first, known, takeAdoption(), home);
   // Booting on a screen with nothing of ours under it — a fresh document on a
   // deep route, or a reloaded entry an older build adopted at depth 0 — is the
   // one case where the stack has to be INVENTED rather than adopted. The entry

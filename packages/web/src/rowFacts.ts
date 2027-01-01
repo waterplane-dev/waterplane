@@ -1,15 +1,16 @@
 /**
- * The extra facts a person may add to a session row — the open-tabs list
- * (`SessionTabsBar.tsx`) and the launcher's session card (`SessionRow.tsx`) —
- * picked per device in Settings (`tab-facts`, `home-facts`).
+ * What a person may choose to see on a session: on a row of the open tabs (`TabList.tsx`), on Cockpit's card
+ * (`SessionRow.tsx`) and on a card of the Agents view (`AgentsView.tsx`) — picked per device in Settings
+ * (`tab-facts`, `home-facts`, `agent-facts`), which the first and the last open from a key of their own.
  *
  * One list and one formatter for both, so a fact never reads two ways on two
  * screens. Pure, node-tested (`rowFacts.test.mjs`).
  *
- * **How it was opened** (`origin`, `shared/originwords.ts`) is not a pick: it
- * leads every row whose session did NOT open the default way (a tap on New
- * session, then and there), and is absent on every row that did — the
- * exception is what a person needs to see, the default is noise.
+ * Two kinds. A **fact** is a few words on the row's own line (`rowFactsOf`). A **part** (`ROW_PARTS`) is a
+ * block of its own that the row draws: the first and latest prompt, the flag's line, the two curves.
+ *
+ * **How it was opened** (`origin`, `shared/originwords.ts`) leads the facts, and is absent on every session that
+ * opened the default way (a tap on New session, then and there): the exception is what a person needs to see.
  *
  * Every fact degrades to ABSENT, never to a guess: "idle for" is read only off
  * `lastTurnAt` (the CLI's own log, which survives a host restart) and never off
@@ -20,24 +21,33 @@
 import { clockText, dateTimeText, dayTimeText, localDaysBetween, sessionOriginWords } from "@waterplane/shared";
 import type { SessionOrigin } from "@waterplane/shared";
 
-export type RowFact = "opened" | "openFor" | "idleFor" | "model" | "context";
+export type RowFact = "origin" | "opened" | "openFor" | "idleFor" | "model" | "context";
+export type RowPart = "prompts" | "flag" | "curves";
+export type RowPick = RowFact | RowPart;
 
-export const ROW_FACTS: readonly RowFact[] = ["opened", "openFor", "idleFor", "model", "context"];
+export const ROW_FACTS: readonly RowFact[] = ["origin", "opened", "openFor", "idleFor", "model", "context"];
+export const ROW_PARTS: readonly RowPart[] = ["prompts", "flag", "curves"];
+export const ROW_PICKS: readonly RowPick[] = [...ROW_FACTS, ...ROW_PARTS];
 
 // closed: a settings chip from this build's own list
-export const ROW_FACT_LABEL: Record<RowFact, string> = {
+export const ROW_PICK_LABEL: Record<RowPick, string> = {
+  origin: "how it was opened",
   opened: "when opened",
   openFor: "open for",
   idleFor: "idle for",
   model: "model",
   context: "context left",
+  prompts: "first and latest prompt",
+  flag: "why it is flagged",
+  curves: "context and cost curves",
 };
 
 /** The launcher card already prints the model (launch line) and the context (its own chip), so neither is offered there. */
-export const HOME_FACTS: readonly RowFact[] = ["opened", "openFor", "idleFor"];
-/** What the launcher card showed before this was a choice: the open-for clock. */
-export const HOME_FACTS_DEFAULT: readonly RowFact[] = ["openFor"];
-export const TAB_FACTS_DEFAULT: readonly RowFact[] = [];
+export const HOME_PICKS: readonly RowPick[] = ["origin", "opened", "openFor", "idleFor", ...ROW_PARTS];
+/** What each showed before this was a choice. */
+export const HOME_PICKS_DEFAULT: readonly RowPick[] = ["origin", "openFor", ...ROW_PARTS];
+export const TAB_PICKS_DEFAULT: readonly RowPick[] = ["origin"];
+export const AGENT_PICKS_DEFAULT: readonly RowPick[] = [];
 
 /** The session fields the facts are read from — a `SessionInfo` or a published tab. */
 export interface RowFactSource {
@@ -50,13 +60,19 @@ export interface RowFactSource {
   origin?: SessionOrigin;
 }
 
-/** `origin` is never a pick (see the header), so it is a key here and not a `RowFact`. */
-export interface RowFactOut { key: RowFact | "origin"; text: string; title: string }
+export interface RowFactOut { key: RowFact; text: string; title: string }
 
-/** A stored list read back: unknown words dropped, order fixed to `ROW_FACTS`'s, no duplicates. */
-export function parseRowFacts(v: unknown, allowed: readonly RowFact[] = ROW_FACTS): RowFact[] | null {
+/** A stored list read back: unknown words dropped, order fixed to `allowed`'s, no duplicates. */
+export function parseRowPicks(v: unknown, allowed: readonly RowPick[] = ROW_PICKS): RowPick[] | null {
   if (!Array.isArray(v)) return null;
   return allowed.filter((f) => v.includes(f));
+}
+
+/** The picks to start from. `old` is the list stored before parts and `origin` were a choice: it never named them, so
+ *  what was always drawn then (the default's) stays on, and only its own facts are the person's. */
+export function rowPicksFrom(now: unknown, old: unknown, allowed: readonly RowPick[], dflt: readonly RowPick[]): RowPick[] {
+  const always = dflt.filter((p) => p === "origin" || (ROW_PARTS as readonly RowPick[]).includes(p));
+  return parseRowPicks(now, allowed) ?? parseRowPicks(Array.isArray(old) ? [...old, ...always] : null, allowed) ?? [...dflt];
 }
 
 /** Compact elapsed time: "45s" / "12m" / "3h" / "2d". */
@@ -76,22 +92,19 @@ export function whenText(ts: number, now: number, pattern = ""): string {
   return dayTimeText(ts, pattern, now);
 }
 
-/** How the session was opened, unless it was the default; then the picked
- *  facts this session can actually answer, in `ROW_FACTS` order. `titleOf`
- *  names a fork's source while that session is still open. */
-export function rowFactsOf(s: RowFactSource, picks: readonly RowFact[], now: number, pattern = "", titleOf?: (id: string) => string | undefined): RowFactOut[] {
+/** The picked facts this session can actually answer, in `ROW_FACTS` order; a picked part is not one of them.
+ *  `titleOf` names a fork's source while that session is still open. */
+export function rowFactsOf(s: RowFactSource, picks: readonly RowPick[], now: number, pattern = "", titleOf?: (id: string) => string | undefined): RowFactOut[] {
   const out: RowFactOut[] = [];
-  const how = sessionOriginWords(s.origin, { titleOf });
-  if (how) out.push({ key: "origin", ...how });
   for (const key of ROW_FACTS) {
     if (!picks.includes(key)) continue;
-    const f = one(key, s, now, pattern);
+    const f = key === "origin" ? sessionOriginWords(s.origin, { titleOf }) : one(key, s, now, pattern);
     if (f) out.push({ key, ...f });
   }
   return out;
 }
 
-function one(key: RowFact, s: RowFactSource, now: number, pattern: string): { text: string; title: string } | null {
+function one(key: Exclude<RowFact, "origin">, s: RowFactSource, now: number, pattern: string): { text: string; title: string } | null {
   switch (key) {
     case "opened":
       if (!s.createdAt) return null;

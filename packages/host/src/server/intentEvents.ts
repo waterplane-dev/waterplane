@@ -1,6 +1,6 @@
 /**
  * The intent store as the phone sees it: the snapshots (schedule, launch,
- * intent, assess, backlog), the pad notes an assessment reads, and the four
+ * intent, assess, backlog), and the four
  * `intents.on(…)` blocks that turn a transition into a notification.
  *
  * Moved verbatim out of `main.ts` (M4 of the host split, see
@@ -17,8 +17,8 @@
  * `intents.migrateLegacy(…)` / `intents.start()`, which stay in `main.ts`.
  */
 import { basename } from "node:path";
-import type { AssessNote, HostMessage, Intent, IntentResult, ScheduleEntry } from "@waterplane/shared";
-import { CLOSE_WHEN_DONE_KEY, closeWhenDoneSetting, logTag, lsKey } from "@waterplane/shared";
+import type { HostMessage, Intent, IntentResult, ScheduleEntry } from "@waterplane/shared";
+import { CLOSE_WHEN_DONE_KEY, closeWhenDoneSetting, logTag } from "@waterplane/shared";
 import {
   describeSchedule,
   intentToBuildRun,
@@ -51,53 +51,13 @@ export function createSnapshots(ctx: ServerCtx) {
   }
 
   function intentSnapshot(): HostMessage {
-    return { t: "intent.list", intents: ctx.intents.list() };
+    return { t: "intent.list", intents: ctx.intents.list(), edits: true };
   }
 
   /** One repo's newest assessment run. `null` is a fact ("never assessed here"),
    *  which is a different sentence from "we could not ask". */
   function assessSnapshot(repoDir: string): HostMessage {
     return { t: "assess.state", repoDir, run: ctx.assess.latestFor(repoDir) ?? null };
-  }
-
-  /**
-   * The pad notes carrying one `cwd` — the other half of "everything left".
-   *
-   * The pad is a SYNCED SETTING, and `settings.ts` is deliberately blind: it
-   * stores the client's raw localStorage string, never parses it, and has no
-   * opinion about its shape, which is what lets the phone change these shapes
-   * without the daemon being upgraded in lockstep. This is the one place that
-   * looks inside one, and it is READ-ONLY on purpose. `shared/pad.ts` MERGES the
-   * two copies per note now, tombstones and all, so nothing is lost when two
-   * devices write — but that merge is the CLIENT's, run on adopt, and it is the
-   * merge that makes a write safe. A daemon writing this value back would be
-   * doing the thing the merge replaced: last-write-wins on the whole string, with
-   * no diff and nothing on the wire to distinguish it from a deliberate delete,
-   * on the store whose whole job is to be the last copy of words that never ran.
-   *
-   * So it is defensive rather than authoritative: an unparseable value, a value
-   * that is not an array, a note with no text — all of them mean "no notes",
-   * never a thrown assessment.
-   */
-  function padNotesFor(cwd: string): AssessNote[] {
-    const raw = ctx.settings.get(lsKey("pad"))?.value;
-    if (typeof raw !== "string" || !raw) return [];
-    try {
-      const list = JSON.parse(raw) as unknown;
-      if (!Array.isArray(list)) return [];
-      const out: AssessNote[] = [];
-      for (const n of list) {
-        if (!n || typeof n !== "object") continue;
-        const d = n as { id?: unknown; text?: unknown; ts?: unknown; cwd?: unknown };
-        if (typeof d.id !== "string" || !d.id) continue;
-        if (typeof d.text !== "string" || !d.text.trim()) continue;
-        // A note is target-less by design; only one that NAMES this worktree is
-        // part of this repo's "everything left".
-        if (d.cwd !== cwd) continue;
-        out.push({ id: d.id, text: d.text, createdAt: typeof d.ts === "number" ? d.ts : undefined });
-      }
-      return out;
-    } catch { return []; }
   }
 
   function backlogSnapshot(): HostMessage {
@@ -119,7 +79,7 @@ export function createSnapshots(ctx: ServerCtx) {
     };
   }
 
-  return { scheduleSnapshot, launchSnapshot, intentSnapshot, assessSnapshot, padNotesFor, backlogSnapshot };
+  return { scheduleSnapshot, launchSnapshot, intentSnapshot, assessSnapshot, backlogSnapshot };
 }
 
 export function wireIntentEvents(ctx: ServerCtx): void {
@@ -162,7 +122,7 @@ export function wireIntentEvents(ctx: ServerCtx): void {
     // `isScheduleRow`, not `trigger.kind === "at"` — the same correction
     // `onChange`'s broadcast above took, and for the same reason. A one-off aimed
     // at one repo is a BACKLOG row that happens to carry a clock, so it settled
-    // under the schedule sentence ("Scheduled: …" / "Schedule failed: …"), which
+    // under the schedule sentence ("Started by itself: …" / "Did not run: …"), which
     // is governed by the **`info`** notification preference and has no
     // tap-through to the row. Its outcome is now announced under **`backlog`**
     // like every other work item: the preference a person who turned the backlog
@@ -171,10 +131,10 @@ export function wireIntentEvents(ctx: ServerCtx): void {
     // that ran it. A standing rule and a one-off SWEEP keep the schedule wording,
     // which is the only thing either of them is.
     if (isScheduleRow(i)) {
-      const late = res.late ? " (late — the host was asleep at the scheduled time)" : "";
+      const late = res.late ? " (late — the host was asleep at the set time)" : "";
       console.log(`${logTag} schedule ${res.ok ? "fired" : "FAILED"} · ${describeSchedule(i)}${late}: ${res.detail}`);
       ctx.notify("info", {
-        title: `${res.ok ? "Scheduled" : "Schedule failed"}: ${i.title || i.id}`,
+        title: `${res.ok ? "Started by itself" : "Did not run"}: ${i.title || i.id}`,
         body: `${res.detail}${late}`,
         tag: `schedule-${i.id}`, outcome: res.ok ? "ok" : "failed",
         ...(res.ok ? {} : { key: `schedule:${i.id}` }),
@@ -196,7 +156,7 @@ export function wireIntentEvents(ctx: ServerCtx): void {
       return;
     }
     if (i.state === "failed") {
-      ctx.notify("backlog", { title: "Backlog item not delivered", body: i.label || textOf(i), sessionId: i.sessionId, backlog: { cwd: i.cwd, ids: [i.id] }, tag: "backlog", outcome: "failed" });
+      ctx.notify("backlog", { title: "Backlog item did not run", body: i.label || textOf(i), sessionId: i.sessionId, backlog: { cwd: i.cwd, ids: [i.id] }, tag: "backlog", outcome: "failed" });
     }
   });
 
@@ -238,7 +198,7 @@ export function wireIntentEvents(ctx: ServerCtx): void {
     console.log(`${logTag} schedule SKIPPED · ${describeSchedule(i)}: ${res.detail}`);
     ctx.notify("info", {
       title: `Skipped: ${i.title || i.label || i.id}`,
-      body: `${res.detail}. Nothing ran; the next occurrence is armed.`,
+      body: `${res.detail}. Nothing ran; it starts again next time.`,
       tag: `schedule-${i.id}`,
     });
   });
@@ -246,8 +206,8 @@ export function wireIntentEvents(ctx: ServerCtx): void {
   ctx.intents.on("missed", (i: Intent, res: IntentResult) => {
     console.log(`${logTag} schedule MISSED · ${describeSchedule(i)}: ${res.detail}`);
     ctx.notify("info", {
-      title: `Schedule missed: ${i.title || i.id}`,
-      body: `${res.detail}. It did not run; the next occurrence is armed.`,
+      title: `Missed its time: ${i.title || i.id}`,
+      body: `${res.detail}. It did not run; it starts again next time.`,
       tag: `schedule-${i.id}`,
     });
   });

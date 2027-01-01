@@ -6,24 +6,16 @@
  */
 export interface PromptPairParts {
   first?: string;
-  /** The latest prompt, or the pinned one (which replaces it). */
+  /** The latest prompt. */
   now?: string;
-  nowKind?: "latest" | "pinned";
 }
 
-export function promptPairParts(o: { firstPrompt?: string; lastPrompt?: string; pinnedPrompt?: string }): PromptPairParts {
+export function promptPairParts(o: { firstPrompt?: string; lastPrompt?: string }): PromptPairParts {
   const first = o.firstPrompt?.trim() || undefined;
-  const pinned = o.pinnedPrompt?.trim() || undefined;
-  const now = pinned ?? (o.lastPrompt?.trim() || undefined);
+  const now = o.lastPrompt?.trim() || undefined;
   const out: PromptPairParts = {};
   if (first) out.first = first;
-  if (now && now !== first) {
-    out.now = now;
-    out.nowKind = pinned ? "pinned" : "latest";
-  } else if (!first && now) {
-    // Only a latest prompt is known (history trimmed): say it as the latest.
-    out.now = now;
-    out.nowKind = pinned ? "pinned" : "latest";
-  }
+  // Also when only a latest prompt is known (history trimmed).
+  if (now && now !== first) out.now = now;
   return out;
 }

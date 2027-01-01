@@ -5,12 +5,11 @@
 import { useMemo } from "react";
 import { Sparkles, Wrench } from "lucide-react";
 import type { AssessStep, ItemCategory } from "@waterplane/shared";
-import { CATEGORY_ICON } from "../backlog/backlogLabels";
 import { AttachStrip } from "../AttachStrip";
 import { refsIn } from "../fileRefs";
 import type { OutboxEntry } from "../outbox";
 import { useInView } from "../useInView";
-import { STEP_ICON } from "./asxConst";
+import { CATEGORY_ICON, STEP_ICON } from "./asxConst";
 
 /**
  * **What the run actually did, step by step.**
@@ -71,9 +70,8 @@ export function RunLog({ steps }: { steps: readonly AssessStep[] }) {
  * scroll says so, and a chip that looked tappable would be offering a decision
  * that is taken somewhere else.
  *
- * No colour per kind, for `CATEGORY_ICON`'s reason one sheet along: a red `bug`
- * beside this screen's own red verdict pills is two different alarms wearing
- * one colour.
+ * No colour per kind: a red `bug` beside this screen's own red verdict pills is
+ * two different alarms wearing one colour.
  */
 export function NameHead({ headline, suggested, category }: {
   headline?: string;

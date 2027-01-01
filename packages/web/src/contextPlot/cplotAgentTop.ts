@@ -6,6 +6,12 @@
 import type { AgentRun } from "@waterplane/shared";
 import { modelLabel } from "./cplotModels.ts";
 
+/** The dearest: by dollars where every one of them has a price, else by tokens. One unit, never a mix. */
+export function dearestAgent(agents: readonly AgentRun[]): AgentRun | null {
+  const by = agents.every((a) => a.costUsd != null) ? (a: AgentRun) => a.costUsd! : (a: AgentRun) => a.tok;
+  return agents.reduce<AgentRun | null>((m, a) => (!m || by(a) > by(m) ? a : m), null);
+}
+
 /** One row of the most-expensive-agents list. Every figure ABSENT when unmeasured, never 0. */
 export interface AgentTopRow {
   run: AgentRun;

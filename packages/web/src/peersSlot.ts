@@ -6,8 +6,8 @@
  * feature) ⇒ the Hosts sheet draws no entry.
  */
 import type { ComponentType } from "react";
-import type { SessionInfo } from "@waterplane/shared";
 import { createStore, useStore } from "./sdk/store.ts";
+import type { WaitingPeerJob } from "./waiting/index.ts";
 
 export interface PeersSheetProps { onClose: () => void }
 
@@ -22,21 +22,15 @@ export function usePeersSheet(): ComponentType<PeersSheetProps> | null {
 }
 
 /**
- * Activity's "peer jobs" section, the same way: `features/peers` hands it over
- * at boot and `ActivitySheet.tsx` (outside every feature) draws whatever is
- * here. Empty ⇒ no section.
+ * Jobs this desktop sent to another one, as plain rows: `features/peers` reads the ledger and writes them here, the
+ * Backlog screen turns each into an item. Empty ⇒ no such items. A failed read keeps what was last read.
  */
-export interface PeerJobsSectionProps {
-  sessions: readonly SessionInfo[];
-  onOpenSession: (sessionId: string) => void;
-}
+export const peerJobs = createStore<readonly WaitingPeerJob[]>([]);
 
-const jobsSlot = createStore<{ Section: ComponentType<PeerJobsSectionProps> } | null>(null);
+/** What the feature can do with them. `open`: the job's session on the other desktop; false = nothing opened (it said why). */
+export interface PeerJobsDoor { refresh: () => void; open: (job: WaitingPeerJob) => boolean }
+const door = createStore<PeerJobsDoor | null>(null);
 
-export function setPeerJobsSection(Section: ComponentType<PeerJobsSectionProps> | null): void {
-  jobsSlot.set(Section ? { Section } : null);
-}
-
-export function usePeerJobsSection(): ComponentType<PeerJobsSectionProps> | null {
-  return useStore(jobsSlot)?.Section ?? null;
-}
+export function setPeerJobsDoor(d: PeerJobsDoor | null): void { door.set(d); }
+export const refreshPeerJobs = (): void => door.get()?.refresh();
+export const openPeerJob = (job: WaitingPeerJob): boolean => door.get()?.open(job) ?? false;

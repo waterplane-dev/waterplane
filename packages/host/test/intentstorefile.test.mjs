@@ -167,7 +167,7 @@ test("a post whose write fails is refused in words, and the row is not left in m
   const r = await quiet(() => store.post(draft("never-saved")));
   assert.equal(r.ok, false);
   assert.match(r.reason, /^could not save to disk: ENOSPC: no space left on device/);
-  assert.match(r.reason, /nothing was queued/);
+  assert.match(r.reason, /nothing was added/);
   assert.equal(store.get("never-saved"), undefined, "reverted: memory says what the disk says");
   assert.match(store.lastWriteError() ?? "", /ENOSPC/);
   // A second failure in the same streak is NOT told again.

@@ -48,7 +48,7 @@ function isStored(v: unknown, id: string): v is Stored {
     && Array.isArray(e.list) && e.list.length > 0 && e.list.every(isChapter) && v.sounds.length === e.list.length && v.sounds.every(isSound);
 }
 
-const headOf = ({ id, title, madeAt, from, to, projects, aspects, chapters, ms, bytes }: Episode): EpisodeHead => ({ id, title, madeAt, from, to, projects, aspects, chapters, ms, bytes });
+const headOf = ({ id, title, madeAt, from, to, projects, aspects, chapters, ms, bytes, here }: Episode): EpisodeHead => ({ id, title, madeAt, from, to, projects, aspects, chapters, ms, bytes, ...(here === true ? { here } : {}) });
 
 /** The head's sums, from the chapters and their files. */
 export function summed(s: Stored): Stored {

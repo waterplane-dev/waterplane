@@ -16,7 +16,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FEATURE_SHEET_RE, PERSISTED_OVERLAYS, WIDE_FULL, isWideFull, featureSheetId, isFeatureSheetId, VACANT, overlayFromKey, parseHash, routeFromPop, routeKey, routeStep, routeToHash, routeToUrl, screenOfKey, stepKey } from "./routing.ts";
+import { FEATURE_SHEET_RE, PERSISTED_OVERLAYS, WIDE_FULL, isWideFull, featureSheetId, isFeatureSheetId, VACANT, overlayFromKey, parseHash, routeFromPop, routeKey, routeStep, routeToHash, routeToUrl, screenOfKey, setWaitingCarrier, stepKey, waitingAlias } from "./routing.ts";
 
 test("a key names the overlay its own hash cannot", () => {
   for (const o of ["send", "pad", "image", "collage", "queue"]) {
@@ -40,7 +40,7 @@ test("a persisted overlay agrees with the hash it writes", (t) => {
   t.after(() => { if (hash === undefined) delete globalThis.location; else globalThis.location = hash; });
   for (const o of PERSISTED_OVERLAYS) {
     globalThis.location = { hash: routeToHash("s1", o), search: "" };
-    assert.equal(parseHash().overlay, o);
+    assert.equal(parseHash().overlay, waitingAlias(o) ? "waiting" : o, "an old id of the Backlog lands on it");
     assert.equal(overlayFromKey(routeKey("s1", o, null)), o);
   }
 });
@@ -136,7 +136,7 @@ test("closing a sheet opened from a sheet returns to that sheet, not the session
 });
 
 test("closing the only sheet lands on its session, as before", () => {
-  const stack = [K(null, null), K("s1", null), K("s1", "backlog")];
+  const stack = [K(null, null), K("s1", null), K("s1", "waiting")];
   assert.deepEqual(routeStep(stack, 2, K("s1", null)), { kind: "go", delta: -1 });
 });
 
@@ -148,21 +148,21 @@ test("a sheet over the LAUNCHER closes to the sheet below on the launcher", () =
 test("a close whose entry below is another session is not a Back into it", () => {
   // s2 was opened from s1's backlog: closing s2's sheet lands on s2, which is
   // in the stack — the one-step rule does not apply across sessions.
-  const stack = [K(null, null), K("s1", null), K("s1", "backlog"), K("s2", null), K("s2", "git")];
+  const stack = [K(null, null), K("s1", null), K("s1", "waiting"), K("s2", null), K("s2", "git")];
   assert.deepEqual(routeStep(stack, 4, K("s2", null)), { kind: "go", delta: -1 });
   // …and a close with nothing of this session below it is pushed.
-  const lone = [K(null, null), K("s1", "backlog"), K("s2", "git")];
+  const lone = [K(null, null), K("s1", "waiting"), K("s2", "git")];
   assert.deepEqual(routeStep(lone, 2, K("s2", null)), { kind: "push" });
 });
 
 test("leaving a session started from a launcher sheet returns to that sheet", () => {
-  // The reported bug: launcher → backlog → fire → the new session; the header
+  // The reported bug: launcher → Backlog → start → the new session; the header
   // arrow (setActiveId(null)) unwound to the bare launcher while the gesture
-  // popped one entry into the backlog. Both must land on the backlog.
-  const stack = [K(null, null), K(null, "backlog"), K("s1", null)];
+  // popped one entry into the Backlog. Both must land on the Backlog.
+  const stack = [K(null, null), K(null, "waiting"), K("s1", null)];
   assert.deepEqual(routeStep(stack, 2, K(null, null)), { kind: "go", delta: -1 });
   // …under a focused repo too, and past a dead step slot over the session
-  const focused = [K(null, null, "app"), K(null, "backlog", "app"), K("s1", null, "app"), VACANT];
+  const focused = [K(null, null, "app"), K(null, "waiting", "app"), K("s1", null, "app"), VACANT];
   assert.deepEqual(routeStep(focused, 3, K(null, null, "app")), { kind: "go", delta: -2 });
 });
 
@@ -180,19 +180,31 @@ test("leaving a session never lands on a transient launcher sheet under it (NAV-
   assert.deepEqual(routeStep([K(null, null), K(null, "git"), K("s1", null)], 2, K(null, null)), { kind: "go", delta: -1 });
 });
 
+test("R-tabs-023: the top-left button lands on the start page itself, past the sheets a close or the arrow stops at", () => {
+  const L = K(null, null);
+  // A plain session: exactly the header arrow's step, so Back afterwards is the same too.
+  const plain = [L, K("s1", null)];
+  assert.deepEqual(routeStep(plain, 1, L, true), routeStep(plain, 1, L));
+  assert.deepEqual(routeStep([L, K(null, "settings"), K(null, "apps")], 2, L, true), { kind: "go", delta: -2 });
+  assert.deepEqual(routeStep([L, K(null, "waiting"), K("s1", null)], 2, L, true), { kind: "go", delta: -2 });
+  assert.deepEqual(routeStep([L, K("s1", null), K("s1", "waiting"), K("s1", "git")], 3, L, true), { kind: "go", delta: -3 });
+  // Under a repo focus the start page is the focused one, and dead step slots go with the screen.
+  assert.deepEqual(routeStep([L, K(null, null, "app"), K("s1", null, "app"), VACANT], 3, K(null, null, "app"), true), { kind: "go", delta: -2 });
+});
+
 test("leaving a session opened from another session still goes to the launcher", () => {
   const stack = [K(null, null), K("s1", null), K("s2", null)];
   assert.deepEqual(routeStep(stack, 2, K(null, null)), { kind: "go", delta: -2 });
   // a launcher sheet on a DIFFERENT focus is not where this arrow goes
-  const other = [K(null, null), K(null, "backlog", "app"), K("s1", null)];
+  const other = [K(null, null), K(null, "waiting", "app"), K("s1", null)];
   assert.deepEqual(routeStep(other, 2, K(null, null)), { kind: "go", delta: -2 });
 });
 
 test("opening a new screen pushes; reaching one already in the stack unwinds to it", () => {
-  const stack = [K(null, null), K("s1", null), K("s1", "backlog")];
+  const stack = [K(null, null), K("s1", null), K("s1", "waiting")];
   assert.deepEqual(routeStep(stack, 2, K("s1", "git")), { kind: "push" });
   assert.deepEqual(routeStep(stack, 2, K(null, null)), { kind: "go", delta: -2 });
-  assert.deepEqual(routeStep(stack, 2, K("s1", "backlog")), { kind: "stay" });
+  assert.deepEqual(routeStep(stack, 2, K("s1", "waiting")), { kind: "stay" });
 });
 
 test("a sheet closed with a step open takes the step with it", () => {
@@ -251,7 +263,7 @@ test("a door onto a sheet lower in the stack pushes it again, so Back returns to
 
 test("a feature sheet over the backlog closes to the backlog in one Back", () => {
   const o = featureSheetId("requirements", "list");
-  const stack = [K(null, null), K("s1", null), K("s1", "backlog"), K("s1", o)];
+  const stack = [K(null, null), K("s1", null), K("s1", "waiting"), K("s1", o)];
   assert.deepEqual(routeStep(stack, 3, K("s1", null)), { kind: "go", delta: -1 }, "a close names the bare session: one Back onto the backlog");
   const back = routeFromPop({ navRoute: K("s1", o), navDepth: 3 }, { activeId: "s1", overlay: null }, stack, 2);
   assert.equal(back.overlay, o, "a pop inside our own stack restores the sheet");
@@ -316,4 +328,17 @@ test("the session's arrow lands on a sheet below that comes back WHOLE: persiste
   assert.equal(comesBackWhole("setupcheck"), true);
   assert.deepEqual(routeStep([L, sc, s], 2, L), { kind: "go", delta: -1 });
   assert.equal(comesBackWhole("send"), false, "Send reopens empty");
+});
+
+test("the Backlog's address carries its group and its repo, and a reload reads them back", (t) => {
+  const had = globalThis.location;
+  t.after(() => { setWaitingCarrier(() => ({})); if (had === undefined) delete globalThis.location; else globalThis.location = had; });
+  setWaitingCarrier(() => ({ page: "tap", repo: "/dev/my repo & more" }));
+  const hash = routeToHash("s1", "waiting");
+  globalThis.location = { hash, search: "" };
+  assert.deepEqual([parseHash().overlay, parseHash().waiting], ["waiting", { page: "tap", repo: "/dev/my repo & more" }]);
+  assert.ok(!/w[tr]=/.test(routeToHash("s1", "backlog")), "another screen's address has neither");
+  setWaitingCarrier(() => ({}));
+  globalThis.location = { hash: routeToHash("s1", "waiting"), search: "" };
+  assert.deepEqual(parseHash().waiting, { page: undefined, repo: undefined });
 });

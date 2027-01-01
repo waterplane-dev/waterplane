@@ -5,12 +5,14 @@ import { repoShown, attachBlockers, attachmentsReady, composeRule, describeRule,
 import { intentTitle } from "../activityRows";
 import { loadSheetDraft, saveSheetDraft } from "../outbox";
 import { track } from "../usage";
-import { DEVICE_TZ, chainCandidates, inboxRefs, onceIn, previewOf, resumeWhen, retimeBlocker, retimeWhenLabel, RETIME_NOW_SEG, sendBlocker, sendLabel, sequentialMeans, weeklyIfNoSession, whenWords, windowIn, type SendIntent, type SendNames, type SendTarget, type SendWhen } from "../sendIntent";
+import { DEVICE_TZ, chainCandidates, inboxRefs, openedOn, onceIn, previewOf, resumeWhen, retimeBlocker, retimeWhenLabel, RETIME_NOW_SEG, sequentialMeans, weeklyIfNoSession, whenWords, windowIn, type SendIntent, type SendNames, type SendTarget, type SendWhen } from "../sendIntent";
 import { usePref } from "../core/prefs";
 import type { SendSheetProps } from "./sendSheetTypes";
 import { defaultTarget } from "./sendTargets";
 import { useRuleFields } from "./useRuleFields";
+import { useEdit } from "./useEdit";
 import { resumeKept, type KeptCap } from "../budgetInput";
+import { dropParkedEdit, parkEdit } from "../core/send/parkedEdit.ts";
 
 export function useSendSheet(props: SendSheetProps) {
   const {
@@ -78,6 +80,7 @@ export function useSendSheet(props: SendSheetProps) {
   // A cap the start could not carry, SET ASIDE (`capOnStart`, drawn by ToSection). Sheet state, not
   // the target's: the target is what is sent. Held here so it rides the decision below (r4-2b M2).
   const [kept, setKept] = useState<KeptCap | null>(() => resumeKept(resume));
+  const [details, setDetails] = useState(() => resume?.details ?? ((seed.edit && openedOn(seed.edit).details) || undefined)); // the Details row: editing an item only
   // Same promise as the draft, for the half of the decision that is not words.
   // Reported on every change rather than on the way out, for the draft's reason:
   // handing images to the annotator unmounts this sheet, and a component that
@@ -92,12 +95,16 @@ export function useSendSheet(props: SendSheetProps) {
   // `parkedAt` is read off the ref rather than from state because `leaveAt` writes it in
   // the same breath as `setWhen`, so this effect already sees the fresh one.
   useEffect(
-    () => { decideRef.current?.({ target, when, sequential, parkedAt: atMemo.current ?? undefined, kept: kept ?? undefined }); },
-    [target, when, sequential, kept],
+    () => { decideRef.current?.({ target, when, sequential, parkedAt: atMemo.current ?? undefined, kept: kept ?? undefined, details }); },
+    [target, when, sequential, kept, details],
   );
+  // Open on something that waits, unsaved changes also go to disk: this component and its draft do not outlive much.
+  useEffect(() => {
+    if (seed.edit) parkEdit(seed.edit, { prompts, target, when, sequential, details, kept: kept ?? undefined, parkedAt: atMemo.current ?? undefined });
+  }, [seed.edit, prompts, target, when, sequential, kept, details]);
   /** Which summary row is expanded. One at a time — two open pickers on a phone
    *  is a scroll, and the point of a summary row is that it is one line. */
-  const [open, setOpen] = useState<null | "to" | "when">(retime ? "when" : null);
+  const [open, setOpen] = useState<null | "to" | "when" | "details" | "more">(retime || (seed.edit?.openWhen && !resume) ? "when" : null);
   /** The `budget…` row's field is open. The cap itself lives ON the target
    *  (`SendTarget.budget`), so closing the field keeps it and the button says so. */
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -132,11 +139,11 @@ export function useSendSheet(props: SendSheetProps) {
   const [shots, setShots] = useState<string[]>([]);
 
   const text = prompts[0] ?? "";
-  const intent: SendIntent = { prompts, target, when, sequential };
+  const intent: SendIntent = { prompts, target, when, sequential, details };
   const preview = previewOf(when, usage ?? undefined);
   /**
    * **The durable row this sheet was opened ON**, when it was opened on one —
-   * the backlog's *when* verb, an Activity row's *edit*, a schedule card.
+   * the backlog's *when* verb, an item of the Backlog's *edit*, a schedule card.
    *
    * Handed to `sendBlocker` so the two WHENs that cannot be re-decided on this
    * row say so on the button, before the tap. Without it, choosing *now* or
@@ -147,14 +154,15 @@ export function useSendSheet(props: SendSheetProps) {
     () => (seed.scheduleId ? intents.find((x) => x.id === seed.scheduleId) ?? null : null),
     [intents, seed.scheduleId],
   );
-  const blocker = retime ? retimeBlocker(when, preview, retime.ids.length) : sendBlocker(intent, preview, editing);
+  const edit = useEdit(props, intent, editing, preview, names, draftKey, busy), { leave, item, parts, verbs, resend, touched } = edit;
+  const blocker = retime ? retimeBlocker(when, preview, retime.ids.length) : edit.blocker;
   const label = retime
     ? retimeWhenLabel(retime.ids.length, when.kind === "at" ? describeRule(when.rule) : when.kind === "now" ? RETIME_NOW_SEG : whenWords(when, preview))
-    : sendLabel(intent, names, preview);
+    : edit.label;
   // Only where it can mean anything — and never under a wall-clock rule or a
   // chain: those fire ONE action, and how it spreads is the executor's
   // business, exactly as it is for a schedule.
-  const seqMeans = when.kind === "at" || when.kind === "after" ? null : sequentialMeans(target);
+  const seqMeans = seed.edit?.kind === "item" || when.kind === "at" || when.kind === "after" ? null : sequentialMeans(target); // an item saves no such answer
   /**
    * What *after another…* may point at. Frozen per mount rather than ticking:
    * this list decides what is OFFERABLE, and a row ageing out of the six-hour
@@ -267,9 +275,7 @@ export function useSendSheet(props: SendSheetProps) {
   /**
    * Leaving the clock for one of the three WHENs that is not a rule.
    *
-   * The rule is kept rather than dropped, and the row says so — see `atMemo`.
-   * Every exit from `at` goes through this one function, so there is no fourth
-   * door that quietly deletes it.
+   * The rule is kept, and the row says so (`atMemo`): every exit from `at` goes through here.
    */
   function leaveAt(next: SendWhen) {
     if (when.kind === "at") atMemo.current = when;
@@ -281,10 +287,11 @@ export function useSendSheet(props: SendSheetProps) {
     track("action:send.post");
     const final = promptsRef.current.map((p) => p.trim()).filter(Boolean);
     // This sheet's *model* row IS the launch question: never asked again on top.
-    const went = onSend({ prompts: final, target, when, sequential, launchChosen: true });
+    const went = onSend({ prompts: final, target, when, sequential, details, launchChosen: true });
     // false: refused, all of it stays; a keep: part was queued, only the rest stays (`sendCut.ts`).
     if (went !== true) { if (went) { updatePrompts(went.prompts); setTarget(went.target); setWhen(went.when); } return; }
     if (!retime) saveSheetDraft(draftKey, "");
+    if (seed.edit) dropParkedEdit(seed.edit);
     onClose();
   }
 
@@ -293,7 +300,7 @@ export function useSendSheet(props: SendSheetProps) {
 
   return {
     ...props,
-    live, draftKey, retime, promptsRef, names, resumed, seededTarget, closeGlobal, decideRef, ruleMemo, atMemo, focusStep, text, intent, preview, editing, blocker, label, seqMeans, openedAt, chainRows, attachCwd, attachRepo, repoId, waitsForFiles, ready, blockers, rule, days, anchor, recurs, anchorW, guardW, prompts, setPrompts, target, setTarget, when, setWhen, sequential, setSequential, kept, setKept, open, setOpen, more, setMore, budgetOpen, setBudgetOpen, launchOpen, setLaunchOpen, quickKey, setQuickKey, pctOpen, setPctOpen, savedPct, setSavedPct, pctRaw, setPctRaw, leadOpen, setLeadOpen, savedLead, setSavedLead, leadRaw, setLeadRaw, states, setStates, nonce, setNonce, busy, setBusy, shots, setShots, updatePrompts, guard, pick, patchRule, replaceRule, switchAnchor, setAnchor, setAfter, leaveAt, go,
+    live, draftKey, retime, promptsRef, names, resumed, seededTarget, closeGlobal, decideRef, ruleMemo, atMemo, focusStep, text, intent, preview, editing, blocker, label, seqMeans, openedAt, chainRows, attachCwd, attachRepo, repoId, waitsForFiles, ready, blockers, rule, days, anchor, recurs, anchorW, guardW, prompts, setPrompts, target, setTarget, when, setWhen, sequential, setSequential, kept, setKept, open, setOpen, more, setMore, budgetOpen, setBudgetOpen, launchOpen, setLaunchOpen, quickKey, setQuickKey, pctOpen, setPctOpen, savedPct, setSavedPct, pctRaw, setPctRaw, leadOpen, setLeadOpen, savedLead, setSavedLead, leadRaw, setLeadRaw, states, setStates, nonce, setNonce, busy, setBusy, shots, setShots, updatePrompts, guard, pick, patchRule, replaceRule, switchAnchor, setAnchor, setAfter, leaveAt, go, leave, item, parts, verbs, resend, touched, details, setDetails,
   };
 }
 

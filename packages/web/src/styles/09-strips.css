@@ -1,13 +1,33 @@
-/* 09-strips.css: NetPulse, LocalRt, session tabs (.stab), repo colours, sys stat, attach strip. */
+/* 09-strips.css: the top-left button, NetPulse, LocalRt, session tabs (.stab), repo colours, sys stat, attach strip. */
+/* ── The top-left button (HomeButton) ──────────────────────────────────
+   The logo with the number of open tabs, at one place on every phone-layout screen. Its bar is the
+   ground under the two strips, which start at `--ui-home-w`: what they do not fill (one of them off,
+   or both) is this bar, never a hole. Below the demo line, above every sheet, as the strips are. */
+.home-bar {
+  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px)); left: 0; right: 0; z-index: 60;
+  height: var(--ui-bars-h);
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+/* The picture is the button: sky and water to its edges, no tile and no frame, and the count is written on the water. */
+.home-btn {
+  position: relative; display: block; width: var(--ui-home-w); height: 100%; padding: 0; overflow: hidden;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.home-btn:active .logo-scene { opacity: .75; }
+.logo-scene { display: block; width: 100%; height: 100%; object-fit: cover; object-position: bottom; }
+.home-n { position: absolute; left: env(safe-area-inset-left); right: 0; bottom: 0; color: var(--fg); text-align: center;
+  font-size: calc(var(--fs-12) * var(--ui-font, 1)); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; line-height: 15px; }
+
 /* ── Permanent connection strip (NetPulse) ─────────────────────────────
    Fixed to the top of the viewport, above every sheet and overlay, and NOT
    pointer-events:none — unlike `.net-activity` this one is tappable (it opens
    connection health), so it sits above it in the stack and every screen pads
    itself down by `--ui-pulse-h` instead of being covered. */
 .net-pulse {
-  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px)); left: 0; right: 0; z-index: 62;
-  height: 22px; display: flex; align-items: center; gap: var(--sp-8);
-  padding-left: calc(10px + env(safe-area-inset-left));
+  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px)); left: var(--ui-home-w, 0px); right: 0; z-index: 62;
+  height: calc(var(--ui-bars-h) - var(--ui-localrt-h, 0px)); /* 22px, or the button's height while it is the only strip */
+  display: flex; align-items: center; gap: var(--sp-8);
+  padding-left: calc(10px + max(0px, env(safe-area-inset-left) - var(--ui-home-w, 0px)));
   padding-right: calc(10px + env(safe-area-inset-right));
   background: var(--panel); border-bottom: 1px solid var(--line);
   font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted);
@@ -29,7 +49,22 @@
    whole strip exists for, so the tint stays while those misses are on screen. */
 .net-pulse.np-lossy { border-bottom-color: var(--dead-edge-hi); }
 
-.net-pulse .np-spark { flex: 0 0 auto; display: block; overflow: visible; }
+/* The two strips' graphs stand under each other and are one width at every size: a width is set for both or for neither. */
+.net-pulse .np-spark, .localrt-bar .lrt-spark { flex: 0 0 auto; display: block; overflow: visible; }
+/* Beside the top-left button a phone has 56px less for this strip. The graph gives them, cut at its old (left) end,
+   and the words beside a check, a count, a volume or the delay, never the freshness label first. While bytes move, their
+   rate stands in for that direction's total (the health sheet has both): together they ran off the edge. */
+@media (max-width: 519px) { .net-pulse .np-spark, .localrt-bar .lrt-spark { width: 56px; overflow: hidden; } .net-pulse .np-traf .np-sv-t { display: none; } }
+@media (max-width: 430px) {
+  .net-pulse .np-spark, .localrt-bar .lrt-spark { width: 30px; }
+  .net-pulse .np-saved .np-sv-t, .net-pulse .np-tr.live .np-tot, .net-pulse:has(.np-unsaved) .np-ms .np-sv-t { display: none; }
+}
+@media (max-width: 420px) { .net-pulse .np-unsaved .np-sv-t { display: none; } }
+@media (max-width: 400px) { .net-pulse .np-spark, .localrt-bar .lrt-spark { width: 20px; } .net-pulse:has(.np-tr.live) .np-ms .np-sv-t { display: none; } }
+@media (max-width: 375px) {
+  .net-pulse, .net-pulse .np-right, .net-pulse .np-traf { gap: var(--sp-6); }
+  .net-pulse .np-ms .np-sv-t, .net-pulse:has(.np-unsaved) .np-spark { display: none; }
+}
 .net-pulse .np-line { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .net-pulse .np-dot { fill: var(--accent); }
 /* A miss is drawn full height on purpose — it is not a large latency, it is a
@@ -41,12 +76,6 @@
 .net-pulse.np-connecting .np-ms { color: var(--star); }
 .net-pulse .np-med { color: var(--muted); }
 .net-pulse .np-loss { color: var(--dead); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* "Did what I wrote get there?" — the one reading on this strip that is about
-   your words rather than the link. Green when the answer is yes and there is a
-   yes to give (NetPulseBar.tsx's `Saved` explains when it is withheld), the
-   app's "on its way" accent while a count is still outstanding. Never both. */
-/* The queue's empty state, when it is an all-clear rather than an absence. */
-.qs-clear { color: var(--ok); display: inline-flex; align-items: center; gap: var(--sp-6); }
 /* The same two facts, spelled out on the health sheet. One colour decision,
    made in one place, worn by both the strip and the section. */
 .nh-saved { color: var(--ok); }
@@ -57,7 +86,7 @@
    down, which is why the file already names it as the LAST thing to give way.
    The check itself never shrinks: a green mark whose sentence is in the title,
    the hint and the health sheet is still the whole answer. */
-.net-pulse .np-saved { color: var(--ok); flex: 0 1 auto; min-width: 0; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.net-pulse .np-saved { color: var(--ok); flex: 0 1 auto; min-width: 14px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
 /* The count does not clip. "3" with the word gone still reads; "unsav…" does
    not, and a number that might be truncated is worse than no number at all. */
 .net-pulse .np-unsaved { color: var(--accent); flex: 0 0 auto; display: flex; align-items: center; white-space: nowrap; }
@@ -110,9 +139,10 @@
    outranks a desktop's memory, because the first is why the second stopped
    moving — which is also why its z-index is one below. */
 .localrt-bar {
-  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px)); left: 0; right: 0; z-index: 61;
-  height: 22px; display: flex; align-items: center; gap: var(--sp-8);
-  padding-left: calc(10px + env(safe-area-inset-left));
+  position: fixed; top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px)); left: var(--ui-home-w, 0px); right: 0; z-index: 61;
+  height: calc(var(--ui-bars-h) - var(--ui-pulse-h, 0px)); /* as the one above */
+  display: flex; align-items: center; gap: var(--sp-8);
+  padding-left: calc(10px + max(0px, env(safe-area-inset-left) - var(--ui-home-w, 0px)));
   padding-right: calc(10px + env(safe-area-inset-right));
   background: var(--panel); border-bottom: 1px solid var(--line);
   font-size: calc(var(--fs-11) * var(--ui-font, 1)); color: var(--muted);
@@ -129,7 +159,6 @@
 /* A reading that is no longer current goes muted and carries its age, because
    a memory figure looks exactly as authoritative at two hours old. */
 .localrt-bar .lrt-models.stale, .localrt-bar .lrt-age { color: var(--muted); }
-.localrt-bar .lrt-spark { flex: 0 0 auto; display: block; overflow: visible; }
 .localrt-bar .lrt-line { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .localrt-bar .lrt-dot { fill: var(--accent); }
 /* A sample the runner did not answer, full height: it is not a small number,
@@ -137,6 +166,7 @@
    thing this graph is for. */
 .localrt-bar .lrt-miss { fill: var(--dead-edge); }
 .localrt-bar .lrt-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-10); flex: 0 0 auto; }
+.localrt-bar .lrt-right:empty { display: none; } /* a phone: the list button is not here */
 .localrt-bar .lrt-cpu, .localrt-bar .lrt-mem, .localrt-bar .lrt-gpu { display: flex; align-items: center; gap: var(--sp-4); white-space: nowrap; flex: 0 0 auto; }
 .localrt-bar .lrt-cpu svg, .localrt-bar .lrt-mem svg, .localrt-bar .lrt-gpu svg { opacity: .65; flex: 0 0 auto; }
 /* The lead slot: the machine's CPU when nothing is loaded, the model when one
@@ -148,6 +178,8 @@
 .localrt-bar .lrt-lead svg { flex: 0 0 auto; }
 /* The model's name is what gives way at phone width — never the memory on the right. */
 .localrt-bar .lrt-lead-size { flex: 0 0 auto; white-space: nowrap; font-weight: var(--fw-regular); }
+.localrt-bar .lrt-lead-speed { flex: 0 0 auto; white-space: nowrap; } /* live: the lead's colour; the last answer's: muted */
+.localrt-bar .lrt-lead-speed.last { color: var(--muted); font-weight: var(--fw-regular); }
 .localrt-bar .lrt-lead-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Memory tight: a word of colour, not a block — the title says why. */
 .localrt-bar .lrt-mem.lrt-tight { color: var(--warn); }
@@ -163,21 +195,28 @@
 .localrt-bar .lrt-disk { display: flex; align-items: center; gap: var(--sp-4); white-space: nowrap; flex: 0 0 auto; color: var(--warn); }
 .localrt-bar .lrt-disk.stale { color: var(--muted); }
 .localrt-bar .lrt-disk svg { flex: 0 0 auto; }
-/* On a narrow phone the word and some of the gaps give way to it; the hourglass and every number stay. */
-@media (max-width: 430px) {
+/* The widths are the phone's; the strip has 56px less, beside the top-left button. On a narrow one the word and some of the gaps give way to it; the hourglass and every number stay. */
+@media (max-width: 486px) {
   .localrt-bar:has(.lrt-disk) { gap: var(--sp-4); }
   .localrt-bar:has(.lrt-disk) .lrt-agents-word { display: none; }
 }
 /* No graph rather than a stub of one, and the model's bytes before its icon. */
-@media (max-width: 375px) {
+@media (max-width: 431px) {
   .localrt-bar:has(.lrt-disk) .lrt-graph, .localrt-bar:has(.lrt-disk) .lrt-models > svg { display: none; }
 }
 /* With a model leading there is no room for its graph too: the name still shortens, the bytes it holds never do. */
-@media (max-width: 519px) {
+@media (max-width: 575px) {
   .localrt-bar .lrt-disk-word { display: none; }
   .localrt-bar.lrt-has-model:has(.lrt-disk) .lrt-graph { display: none; }
 }
-/* The open-tabs button, here while the tab strip is off (the phone default):
+@media (max-width: 575px) { .localrt-bar:has(.lrt-lead-speed) .lrt-graph { display: none; } } /* the speed is worth more than the graph */
+@media (max-width: 431px) { .localrt-bar:has(.lrt-lead-speed) .lrt-gpu { display: none; } }
+/* The narrowest phones: the sides too, and a model by its size alone (no room was left for a letter of its name). */
+@media (max-width: 375px) {
+  .localrt-bar:has(.lrt-disk) { gap: var(--sp-2); padding-left: var(--sp-4); padding-right: var(--sp-4); }
+  .localrt-bar.lrt-has-model:has(.lrt-disk) .lrt-lead-text { display: none; }
+}
+/* The open-tabs button, here on a wide window while its tab strip is off:
    far right, the same Layers + count as the strip's own button. */
 .localrt-bar .lrt-tabs { display: flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto; white-space: nowrap;
   padding: var(--sp-4) var(--sp-6); margin: -4px -6px -4px 0; border: 0; border-radius: var(--r-4); background: none; color: inherit;
@@ -216,7 +255,7 @@
    with blocks in it, which is also what the shape below is doing. */
 .sess-tabs {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px));
+  top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px));
   left: 0; right: 0; z-index: 60;
   height: 34px; display: flex; align-items: flex-end; gap: var(--sp-4);
   padding-left: calc(env(safe-area-inset-left) + var(--stab-all-w) + 4px);
@@ -236,7 +275,7 @@
 :root { --stab-all-w: 45px; } /* fallback; SessionTabsBar sets it per count */
 .stab-all {
   position: fixed; z-index: 61;
-  top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-pulse-h, 0px) + var(--ui-localrt-h, 0px));
+  top: calc(env(safe-area-inset-top) + var(--ui-demo-h, 0px) + var(--ui-bars-h, 0px));
   left: env(safe-area-inset-left); width: var(--stab-all-w); height: 34px; padding: 0 0 0 6px;
   display: flex; align-items: flex-end;
   background: var(--bg); border: 0; border-bottom: 1px solid var(--line); color: var(--muted); cursor: pointer;
@@ -256,31 +295,34 @@
 /* The list itself: a full sheet under the strip (z below it, so the strip and
    its button stay on top and a second tap shuts the list). */
 .stab-list-layer { position: fixed; inset: 0; z-index: 59; background: var(--bg); display: flex; flex-direction: column; }
-.stab-list { list-style: none; margin: 0; padding: var(--sp-10) var(--gutter); overflow-y: auto; flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--sp-6); }
+.stab-list { list-style: none; margin: 0; padding: var(--sp-10) var(--gutter); overflow-y: auto; flex: 1 1 auto; display: flex; flex-direction: column; }
 .stab-row {
   /* `flex: none`: the list is a scrolling flex column, and a shrinkable row is
      squeezed to its min-height — a two-line label then spills over the border. */
   display: flex; flex: none; align-items: center; gap: var(--sp-12); min-height: 56px;
-  padding: var(--sp-10) var(--sp-8) var(--sp-10) var(--sp-16);
-  /* A register card: the repo's solid edge on the left of EVERY row, the card
-     itself near neutral — the edge says which repo, the fill only which one is open. */
-  border-radius: var(--r-10); background: var(--repo-fill);
-  box-shadow: inset 6px 0 0 var(--repo-stripe, var(--repo-accent, transparent)), inset 0 0 0 1px var(--repo-edge);
-  color: var(--fg); cursor: pointer;
+  padding: var(--sp-10) var(--sp-4) var(--sp-10) var(--gutter);
+  /* One surface with a line between rows, not a card per row: the slim bar says which repo, the fill which one is open. */
+  background: var(--repo-fill); color: var(--fg); cursor: pointer;
 }
-.stab-row.on { background: var(--repo-fill-on); box-shadow: inset 6px 0 0 var(--repo-stripe, var(--accent)), inset 0 0 0 1px var(--repo-stripe, var(--accent)); }
-.stab-row.stab-file { box-shadow: none; outline: 1px dashed var(--repo-edge); outline-offset: -1px; }
+.stab-row + .stab-row { border-top: 2px solid var(--row-edge); }
+.stab-row:first-child { border-radius: var(--r-12) var(--r-12) 0 0; } .stab-row:last-child { border-radius: 0 0 var(--r-12) var(--r-12); } .stab-row:only-child { border-radius: var(--r-12); }
+.stab-bar { flex: none; align-self: stretch; width: 4px; border-radius: var(--r-2); background: var(--repo-stripe, var(--repo-accent, transparent)); }
+.stab-row.on { background: var(--repo-fill-on); }
 /* The keyboard's highlight (↑/↓ in the filter box): an accent ring, never a
    fill — the fill already says which tab is the one on screen. */
-.stab-row.sel, .stab-row.stab-file.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+.stab-row.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
 .stab-list-find { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--gutter) 0; }
 .stab-list-find .search { margin: 0; } .stab-list-find + .filter-bar { margin-top: var(--sp-10); }
-.stab-list-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
 .stab-list-keys { font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
 .stab-list-none { padding: var(--sp-12); color: var(--muted); }
-.stab-row .stab-led { width: 10px; height: 10px; }
-.stab-row .stab-spin { margin: 0 -1px; } /* 16px in the dot's 14px slot: every row's text starts at one edge */
-.stab-row[data-state="done"] .stab-led { background: var(--dim); }
+/* Pulled to the side (`useRowPull.ts`): the gap says what letting go does, in the accent once it would. */
+.stab-row[data-repo] { position: relative; touch-action: pan-y; }
+.stab-row[data-pull]::before, .stab-row[data-pull]::after { position: absolute; top: 50%; translate: 0 -50%; width: calc(var(--pull, 0px) + var(--gutter) - var(--sp-12)); color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); overflow-wrap: anywhere; }
+.stab-row[data-pull]::before { content: attr(data-pull); right: calc(100% + var(--sp-8)); text-align: right; }
+.stab-row[data-pull-side="left"]::before { content: none; } .stab-row[data-pull-side="left"]::after { content: attr(data-pull); left: calc(100% + var(--sp-8)); }
+.stab-row[data-pull-ready]::before, .stab-row[data-pull-ready]::after { color: var(--accent); font-weight: var(--fw-semibold); }
+.stab-row .stab-led { display: inline-block; width: 8px; height: 8px; margin: 0 var(--sp-6) 0 0; vertical-align: 1px; }
+.stab-row :is(.stab-spin, .stab-fico) { margin-right: var(--sp-4); vertical-align: -2px; }
 .stab-row[data-state="wait"] .stab-led { background: var(--dead); }
 .stab-row[data-state="blocked"] .stab-led { background: var(--limit); }
 .stab-row[data-state="exited"] .stab-led { background: var(--dead); }
@@ -291,9 +333,9 @@
    ~2:1 on the open row. `--fg` is what theme.test.mjs proves readable on every
    hue's fill; size and weight carry the hierarchy instead of a greyer ink. */
 .stab-row-sub { font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--fg); overflow-wrap: anywhere; }
-/* The launcher row's figures, a column beside the words rather than a third
-   line: a long list is scanned, and the name still wraps whole. */
-.stab-row-nums { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--fg); font-variant-numeric: tabular-nums; }
+/* The launcher row's figures end the second line, so the name has the row's whole width. */
+.stab-row-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-12); } .stab-row-foot .stab-row-sub { flex: 1 1 11em; min-width: 0; }
+.stab-row-nums { flex: none; margin-left: auto; display: flex; gap: var(--sp-10); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--fg); font-variant-numeric: tabular-nums; }
 .stab-row-turns { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .stab-tag { display: inline-flex; margin-left: var(--sp-4); vertical-align: -2px; }
 .stab-tag.starred { color: var(--star); }
@@ -395,8 +437,8 @@
 /* A pinned FILE, not a session: the same repo tint, a DASHED edge where a
    session's is solid, and a file icon in the state-mark slot (11px, the
    spinner's) — a file has no state to report. */
-.stab-file { box-shadow: none; outline: 1px dashed var(--repo-edge); outline-offset: -1px; }
-.stab-file.on { box-shadow: inset 0 2px 0 var(--repo-accent, var(--accent)); }
+.stab.stab-file { box-shadow: none; outline: 1px dashed var(--repo-edge); outline-offset: -1px; }
+.stab.stab-file.on { box-shadow: inset 0 2px 0 var(--repo-accent, var(--accent)); }
 .stab-fico { flex: 0 0 auto; color: var(--muted); }
 .stab-file.on .stab-fico { color: var(--fg); }
 /* What "most tabs shown" cut, counted at the strip's end. Text, not a tab. */
@@ -467,6 +509,7 @@
 /* Who used a model stands under that model's own card. */
 .lrt-callers { margin-left: var(--sp-14); }
 .lrt-row .lrt-size { color: var(--fg); font-variant-numeric: tabular-nums; }
+.lrt-row .lrt-speed { flex: 1 0 100%; display: flex; align-items: center; gap: var(--sp-4); color: var(--fg); font-variant-numeric: tabular-nums; }
 .lrt-row .lrt-vram, .lrt-row .lrt-evict {
   color: var(--muted); font-size: calc(var(--fs-11) * var(--ui-font, 1));
   display: inline-flex; align-items: center; gap: var(--sp-4); flex-basis: 100%;
@@ -477,30 +520,6 @@
    normally would. */
 .lrt-row .lrt-eject { margin-left: auto; }
 
-/* The sheet's machine graphs (SysGraph.tsx): full width, the scale on the
-   right, the readings in words above. A gap is a thin dashed mark — still
-   drawn, never bridged, but no longer a wall as wide as a reading. */
-.sg { display: flex; flex-direction: column; gap: var(--sp-4); margin: var(--sp-2) 0 var(--sp-12); min-width: 0; }
-.sg-legend { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-14); font-size: calc(var(--fs-12) * var(--ui-font, 1)); color: var(--muted); }
-.sg-key { display: inline-flex; align-items: baseline; gap: var(--sp-6); }
-.sg-key .sys-dot { align-self: center; }
-.sg-now { color: var(--fg); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-.sg-range { font-variant-numeric: tabular-nums; }
-.sg-plot { width: 100%; min-width: 0; overflow: hidden; }
-.sg-plot svg { display: block; overflow: visible; }
-.sg-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
-.sg-base { stroke: var(--line); stroke-width: 1; }
-.sg-gap { stroke: var(--dead-edge); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.sg-tick { fill: var(--muted); font-size: var(--fs-10); font-variant-numeric: tabular-nums; }
-.sg-stroke { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.sg-area { stroke: none; opacity: .12; }
-.sg-app .sg-stroke { stroke: var(--accent); }
-.sg-app .sg-area, .sg-app .sg-dot { fill: var(--accent); }
-.sg-wired .sg-stroke { stroke: var(--sched); }
-.sg-wired .sg-area, .sg-wired .sg-dot { fill: var(--sched); }
-.sg-compressed .sg-stroke { stroke: var(--star); }
-.sg-compressed .sg-area, .sg-compressed .sg-dot { fill: var(--star); }
-.sg-time { display: flex; justify-content: space-between; color: var(--muted); font-size: calc(var(--fs-10) * var(--ui-font, 1)); font-variant-numeric: tabular-nums; }
 
 /* ── The machine itself (sysStat.ts) ──────────────────────────────────
    The memory bar adds up to the WHOLE machine, always: slices are drawn

@@ -19,7 +19,7 @@ import { Clock, Gauge } from "lucide-react";
 import { chipCut, usageReadingTitle, type ChipSegment, type UsageInfo } from "@waterplane/shared";
 import { hhmm, usageTitle } from "../../format";
 import { track } from "../../usage";
-import { claudeDoorBeside, claudeSegmentFigures, figuresHot, headerReadings, hiddenNote, infoFigures, launcherReadings, openTokensOn, tokensOpenSource, useUsage, useUsageReadings, type ClaudeFigures } from "../../features/tokens";
+import { claudeDoorBeside, claudeSegmentFigures, figuresHot, headerReadings, hiddenNote, infoFigures, launcherReadings, openTokensOn, tokensOpenSource, useUsage, useUsageReadings, weekFigures, type ClaudeFigures } from "../../features/tokens";
 import { Button } from "../../kit/Button";
 import { RowSub } from "../../kit/Row";
 
@@ -36,17 +36,19 @@ const hasScrape = (seg: ChipSegment): boolean => seg.source === "claude";
 /** Both windows: the 5-hour one paces the next hour, the weekly one is what
  *  actually strands you for days — showing only the former hid a 90% week behind
  *  a comfortable-looking 11%. The 5-hour reset rides right after THAT number,
- *  never after "wk", where it read as the week's. */
-function ClaudeFace({ f, size, gauge = true }: { f: ClaudeFigures; size: number; gauge?: boolean }) {
+ *  never after "wk", where it read as the week's. `weekFigures` (the start page's Sessions view) leaves
+ *  the 5-hour part out until it is nearly spent; there (`week`) the two stand on two small lines, each with its unit. */
+function ClaudeFace({ f, size, gauge = true, week }: { f: ClaudeFigures; size: number; gauge?: boolean; week?: boolean }) {
   return (
     <>
       {gauge && <Gauge size={size} />}
       {/* The host has not read `/usage` yet (`usageNotReadYet`): say so, never `?/? wk`. */}
-      {f.reading && <span className="usage-unit">reading…</span>}
+      {f.reading && <span className="usage-reading">reading…</span>}
       {!f.reading && <>
         {/* No 5-hour window on this plan: collapsed to the week, the long press says why (`usageTitle`). */}
         {!f.noSess && <>
           <span className={(f.sess ?? 0) >= 80 ? "usage-hot" : ""}>{f.sess != null ? `${f.sess}%` : "?"}</span>
+          {week && <span className="usage-unit">5h</span>}
           {f.sessResetAt != null && (
             <span className="usage-unit usage-reset"><Clock size={11} /> {hhmm(f.sessResetAt)}</span>
           )}
@@ -78,7 +80,7 @@ export function segmentTitle(seg: ChipSegment, usage: UsageInfo | null, now = Da
 }
 
 /** The launcher's chip. Another backend's quota only while one of its sessions runs (`launcherReadings`). */
-export function UsageChip({ sessions }: { sessions: readonly { backend?: string; running: boolean }[] }) {
+export function UsageChip({ sessions, week }: { sessions: readonly { backend?: string; running: boolean }[]; week?: boolean }) {
   const usage = useUsage();
   const readings = launcherReadings(useUsageReadings(), sessions);
   const { segments } = chipCut(readings, 3);
@@ -90,7 +92,7 @@ export function UsageChip({ sessions }: { sessions: readonly { backend?: string;
     return (
       <Button key="claude" className={`usage-key${figuresHot(f) ? " danger" : ""}`} title={`${usageTitle(usage)}${TAP}`}
         onClick={() => { track("overlay:tokens"); openTokensOn(null); }}>
-        <ClaudeFace f={f} size={ICON} />
+        <ClaudeFace week={week} f={week ? weekFigures(f) : f} size={ICON} />
       </Button>
     );
   };
@@ -105,7 +107,7 @@ export function UsageChip({ sessions }: { sessions: readonly { backend?: string;
     return (
       <Button key={seg.source} className={`usage-key${group ? " usage-seg" : ""}${(f ? figuresHot(f) : seg.hot) ? " danger" : ""}`}
         title={segmentTitle(seg, usage)} onClick={() => open(seg)}>
-        {f ? <ClaudeFace f={f} size={ICON} gauge={gauge} /> : <OtherFace seg={seg} size={ICON} gauge={gauge} />}
+        {f ? <ClaudeFace week={week} f={week ? weekFigures(f) : f} size={ICON} gauge={gauge} /> : <OtherFace seg={seg} size={ICON} gauge={gauge} />}
       </Button>
     );
   });

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PHASE_LABEL, failToast, nextConfirmBoundary, phaseNotes, isUnconfirmed, mayBeInSession, revivable, rowPhase } from "./phase.ts";
+import { carriesWords, failToast, isUnconfirmed, mayBeInSession, revivable, rowPhase } from "./phase.ts";
 import { queueRow } from "../../activity/activityQueueRow.ts";
 import { CONFIRM_WINDOW_MS } from "../../sendConfirm.ts";
 
@@ -30,13 +30,14 @@ test("revivable is exactly the rows whose re-send cannot run words twice and is 
   assert.equal(revivable(row({ status: "pending" })), false);
 });
 
-test("the bulk count and the bulk revive are the same predicate (a count is a filter)", () => {
+test("the bulk count and the bulk revive are the same predicate (a count is a filter)", async () => {
   const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-  const sheet = src("../../QueueSheet.tsx");
+  const { triable } = await import("../../features/waiting/logic.ts");
   const verbs = src("./verbs.ts");
-  const count = sheet.match(/const retryable = ([^;]+);/);
-  assert.ok(count, "QueueSheet names its retry count `retryable`");
-  assert.match(count[1], /entries\.filter\(revivable\)\.length/, "the count is `revivable`, not a hand-spelled failState set");
+  for (const failState of FAIL_STATES) {
+    const e = row({ failState }), deps = { isEditableEntry: () => true, isCreateOp: () => false, repoName: (cwd) => cwd };
+    assert.equal(triable({ row: queueRow(e, { now: NOW + CONFIRM_WINDOW_MS * 2, online: true, deps }) }), revivable(e), `the count, failState ${failState}`);
+  }
   const revive = verbs.slice(verbs.indexOf("function retryFailedQueued"));
   assert.match(revive.slice(0, 400), /outboxRef\.current\.filter\(revivable\)/, "the revive is `revivable` too");
 });
@@ -69,14 +70,13 @@ test("mayBeInSession: the two verdicts that say the words may already be in that
   }
 });
 
-test("Activity and the sheet's words agree with rowPhase on every row", () => {
+test("the row of the one list agrees with rowPhase on every entry", () => {
   const deps = {
     isEditableEntry: (e) => e.status === "queued",
     isCreateOp: () => false,
-    laneLabel: (e) => e.sessionId,
     repoName: (cwd) => cwd,
   };
-  const input = { now: NOW, online: true, hostSeenAt: NOW - 1000, deps };
+  const input = { now: NOW, online: true, deps };
   const rows = [
     row({ status: "queued" }), row({ status: "pending" }),
     ...FAIL_STATES.map((failState) => row({ failState })),
@@ -86,25 +86,17 @@ test("Activity and the sheet's words agree with rowPhase on every row", () => {
     const phase = rowPhase(e, NOW);
     const r = queueRow(e, input);
     const want = phase === "confirming" ? "running" : phase.startsWith("failed") ? "failed" : phase === "sending" ? "starting" : "queued";
-    assert.equal(r.state, want, `${e.status}/${e.failState}: activity ${r.state}, phase ${phase}`);
-    // The sheet never says "not delivered" over a row that may have run or is
-    // still being confirmed — the strip and Activity do not.
-    if (phase !== "failed-retryable") assert.notEqual(PHASE_LABEL[phase], "not delivered", phase);
-  }
-  for (const p of ["waiting", "retrying", "sending", "confirming", "failed-retryable", "failed-unknown", "failed-final"]) {
-    assert.equal(typeof PHASE_LABEL[p], "string", `${p} has a label`);
+    assert.equal(r.state, want, `${e.status}/${e.failState}: row ${r.state}, phase ${phase}`);
   }
 });
 
 test("the queue readers take the phase from rowPhase, never from status alone", () => {
   const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-  const sheet = src("../../QueueSheet.tsx");
   const bars = src("./QueueBars.tsx");
-  const act = src("../../activity/activityQueueRow.ts");
-  for (const [name, s] of [["QueueSheet.tsx", sheet], ["QueueBars.tsx", bars], ["activityQueueRow.ts", act]]) {
+  const act = src("../../activity/activityQueueRow.ts"), group = src("../../waiting/group.ts"), line = src("../../waiting/line.ts");
+  for (const [name, s] of [["QueueBars.tsx", bars], ["activityQueueRow.ts", act], ["waiting/group.ts", group], ["waiting/line.ts", line]]) {
     assert.match(s, /\browPhase\(/, `${name} calls rowPhase`);
   }
-  assert.doesNotMatch(sheet, /STATUS\[e\.status\]/, "the sheet's label is keyed by phase");
   assert.doesNotMatch(bars, /hostStillConfirming\(/, "the strip reads confirming off rowPhase");
 });
 
@@ -114,46 +106,20 @@ test("failToast: unsubmitted never promises the desktop will re-send it", () => 
   assert.doesNotMatch(t("unsubmitted"), /re-sends it itself|confirming it ran/);
   assert.match(t("unsubmitted"), /press Return/);
   assert.match(t("unsubmitted"), /won't send it again/);
-  assert.match(failToast("refused", "no", true), /^Not sent — no\. Your words are kept; the row is below\.$/);
+  assert.match(failToast("refused", "no", true), /^Not sent — no\. Your words are kept in this list\.$/);
   assert.match(failToast(undefined, "no", false), /restore or re-aim/);
+  assert.match(failToast("refused", "The desktop said no.", false), /^Not sent — The desktop said no\. Your words/, "one full stop, whoever wrote the sentence");
 });
 
-test("nextConfirmBoundary: the earliest confirming row's window end, else null", () => {
-  assert.equal(nextConfirmBoundary([], NOW), null);
-  assert.equal(nextConfirmBoundary([row({ failState: "stale" }), row({ status: "queued" })], NOW), null);
-  assert.equal(nextConfirmBoundary([row({ failState: "unconfirmed", hostSettled: true })], NOW), null, "settled: nothing to wait for");
-  const a = row({ failState: "unconfirmed", failedAt: NOW - 1000 });
-  const b = row({ ackId: "a2", failState: "unconfirmed", failedAt: NOW - 100_000 });
-  assert.equal(nextConfirmBoundary([a], NOW), CONFIRM_WINDOW_MS - 1000);
-  assert.equal(nextConfirmBoundary([a, b], NOW), CONFIRM_WINDOW_MS - 100_000, "the earliest wins");
-  assert.equal(rowPhase(b, NOW + CONFIRM_WINDOW_MS - 100_000), "failed-unknown", "at the boundary it has stopped confirming");
-  assert.equal(nextConfirmBoundary([b], NOW + CONFIRM_WINDOW_MS - 100_000), null);
+test("failToast: a button's op has no words, so none are promised to be kept", () => {
+  const op = (t) => ({ mode: "op", op: { t } });
+  assert.deepEqual(["build.run", "schedule.run", "signin.continue"].map((t) => carriesWords(op(t))), [false, false, false]);
+  assert.deepEqual([carriesWords(op("session.create")), carriesWords(op("fanout.run")), carriesWords({ mode: "input" })], [true, true, true]);
+  assert.equal(failToast("refused", "the repo is gone.", false, false), "Not sent — the repo is gone.");
 });
 
-test("phaseNotes: singular and plural each read as English", () => {
-  assert.deepEqual(phaseNotes(0, 0, 0), []);
-  const one = phaseNotes(1, 1, 1).join(" ");
-  assert.match(one, /open it and look, or rewrite it/);
-  assert.match(one, /The desktop refused 1 — rewrite it/);
-  const many = phaseNotes(3, 2, 4).join(" ");
-  assert.match(many, /3 were typed .* confirming that they ran — it types them again/);
-  assert.match(many, /2 may already be in their sessions — open each and look, or rewrite them/);
-  assert.match(many, /The desktop refused 4 — rewrite them/);
-  assert.doesNotMatch(many, /their session —|rewrite it/);
-});
-
-test("the sheet's phase words are wired, not just defined (revert-proof)", () => {
-  const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-  const sheet = src("../../QueueSheet.tsx");
-  const css = readFileSync(new URL("../../styles/03-compose.css", import.meta.url), "utf8");
-  assert.match(sheet, /const notQueued = PHASE_NOT_QUEUED\[phase\]/, "the 'not queued' reason is keyed by phase");
-  assert.match(sheet, /phase !== "failed-retryable" \? PHASE_NOT_QUEUED\[phase\]/, "the retry control's title says why it is not a retry");
-  assert.match(sheet, /phase === "confirming" \? "confirming"/, "a confirming row wears the confirming class");
-  assert.match(css, /\.queue-row\.confirming\s*\{[^}]*opacity/, "and that class has a rule");
-  assert.match(sheet, /phaseNotes\(/, "the above-list sentences come from phaseNotes");
-  assert.equal(isUnconfirmed(row({ failState: "unconfirmed" })), true);
-  assert.equal(isUnconfirmed(row({ failState: "unsubmitted" })), false);
-  assert.equal(isUnconfirmed(row({ status: "queued" })), false);
+test("isUnconfirmed is the one verdict a person at the terminal can settle", () => {
+  assert.deepEqual([row({ failState: "unconfirmed" }), row({ failState: "unsubmitted" }), row({ status: "queued" })].map(isUnconfirmed), [true, false, false]);
 });
 
 test("the ratchet's pattern catches a deliveryOf(...) comparison", () => {

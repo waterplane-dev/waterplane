@@ -11,6 +11,8 @@ import { noteSendConfirmed } from "../../link";
 import { dismissToastIf, showToast } from "../../toast";
 import { ACK_TIMEOUT_MS, answerSendingToast, claimWritten, pendingLaneId, requeue } from "./logic.ts";
 import { noteFireAck } from "./fireFate.ts";
+import { editAnswered } from "../send/editReceipt.ts";
+import { leftPending } from "./pendingId.ts";
 import { noteReceiptRemoval } from "../../relayedRow";
 import type { Msg, QueueCtx } from "./types.ts";
 
@@ -47,9 +49,9 @@ export function wireFns(c: QueueCtx): WireFns {
     const timer = ackTimers.current.get(msg.ackId);
     if (timer != null) { clearTimeout(timer); ackTimers.current.delete(msg.ackId); }
     // Before the row is retired, as `onOpAck` does (`fireFate.ts`).
-    noteFireAck(msg.ackId, msg.ok, undefined, msg.reason);
+    noteFireAck(msg.ackId, msg.ok, msg.itemId, msg.reason);
     if (msg.ok) { noteReceiptRemoval(msg.ackId); writeOutbox(outboxRef.current.filter((e) => e.ackId !== msg.ackId)); }
-    else failOutbox(msg.ackId, msg.reason || "could not queue");
+    else failOutbox(msg.ackId, msg.reason || "could not be kept");
     releaseLane();
   }
 
@@ -68,11 +70,16 @@ export function wireFns(c: QueueCtx): WireFns {
     // A tracked fire's receipt (`fireFate.ts`) is recorded BEFORE its row is
     // retired, so no render sees "row gone, no receipt" and calls it dropped.
     noteFireAck(msg.ackId, msg.ok, msg.runId, msg.reason);
+    // Read before the adoption below moves whoever still stands on that screen.
+    const left = leftPending(c.pendingKept.current.has(msg.ackId), c.activeIdRef.current, msg.ackId);
     // The person's continue after a sign-in has no row that changes under the
     // tap until the next session snapshot, so the host's own sentence IS the
     // receipt — ok or refused, and naming any id that was not waiting.
     if (entry?.op?.t === "signin.continue") showToast(msg.reason || (msg.ok ? "continuing after the sign-in" : "nothing was continued"));
-    if (msg.ok) {
+    if (entry?.op?.t === "intent.update" && editAnswered(entry, msg)) {
+      noteReceiptRemoval(msg.ackId);
+      writeOutbox(outboxRef.current.filter((e) => e.ackId !== msg.ackId));
+    } else if (msg.ok) {
       // PARKED create (see below): its chain is marked as held by the desktop BEFORE the create's
       // row is retired, or the write's orphan reconcile (`orphans.ts`) would fail the chain.
       if (entry && isCreateOp(entry) && !msg.sessionId && msg.launchId) holdForLaunch(entry.sessionId, entry.ackId);
@@ -124,8 +131,9 @@ export function wireFns(c: QueueCtx): WireFns {
       // The op created/named a session and the user was looking at the
       // tap that asked for it → open it. Not for an op that was queued
       // offline (no `focus`): that one may land minutes later, and
-      // yanking the view then is an ambush.
-      if (entry?.focus && msg.sessionId) deps.focusSession(msg.sessionId);
+      // yanking the view then is an ambush. Nor for somebody who left the
+      // pending screen while it opened (`leftPending`): the row is in the list.
+      if (entry?.focus && msg.sessionId && !left) deps.focusSession(msg.sessionId);
     } else {
       // `failOutbox` cascades to the prompts queued behind a create: they
       // were written to run in a session that now won't exist.
@@ -317,7 +325,7 @@ export function wireFns(c: QueueCtx): WireFns {
     // guessed: a plain re-send keeps its ackId and is joined or re-acked by the host (never typed
     // twice). Re-aiming, rewriting or putting a row back mints a new message, which may run it
     // twice — so the toast says that, not "never twice".
-    if (claim.lost === true) showToast("the background link lost track of what it sent — check the queue. Waiting rows are safe to send as they are; re-aiming or rewriting one could run it twice");
+    if (claim.lost === true) showToast("the background link lost track of what it sent — look under Not sent yet. What waits there is safe to send as they are; re-aiming or rewriting one could run it twice");
     const known = new Set(outboxRef.current.map((e) => e.ackId));
     const touched = new Set([...claim.written.map((w) => w.ackId), ...claim.receipts.map((r) => r?.ackId)]
       .filter((id): id is string => typeof id === "string" && known.has(id)));

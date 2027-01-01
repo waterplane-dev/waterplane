@@ -17,8 +17,7 @@
 //   5. the run is VISIBLE while it works (`assess.state`), because an assess row
 //      is neither `isBacklogRow` nor `isBuildRow` and would otherwise appear in
 //      no list at all until it finished
-//   6. the run carries the WORDS it judged (`AssessRun.input`), pad notes
-//      included — the sheet reads them from there rather than from state that
+//   6. the run carries the WORDS it judged (`AssessRun.input`) — the sheet reads them from there rather than from state that
 //      has moved on
 //   7. applying is idempotent under a replayed ackId: a merge posts ONE intent,
 //      never two
@@ -42,17 +41,8 @@
 //      titled whatever the answer was, with no `merge of N: <id> <id>` label —
 //      that string was machine bookkeeping in the field that means "the name a
 //      person gave this".
-//  12. a PAD NOTE the run says is still worth doing is OFFERED and can be FILED:
-//      the offer carries the note's own words byte for byte (the pure layer
-//      copies them — the CLI is never asked to), applying posts a backlog row
-//      running exactly those words with NO `from an assessment` label over
-//      them, and `<ls>pad` itself comes back from a fresh connection
-//      byte-identical to what was set. The host reads that document and never
-//      writes it; clearing the note is the phone's half, on the receipt — and
-//      that receipt NAMES the notes whose row landed (`op.ack`'s `filed`),
-//      because `intents.post` can refuse while the apply still answers `ok`,
-//      and this is the one pad delete taken on a remote answer rather than on a
-//      durable local copy. A replayed ackId answers the same list.
+//  12. a note still on the old prompt pad is NOT part of the run (R-queue-032):
+//      neither judged nor offered.
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { E, LS, SLUG, STATE, rootEnv } from "./lib-brand.mjs";
 import { spawn } from "node:child_process";
@@ -141,18 +131,11 @@ if (mode === "slow") {
       : it.text.startsWith("MERGEA:") ? { headline: "scroll position is lost", category: "bug" }
         : it.text.startsWith("MERGEB:") ? { headline: "focus is lost on rotate", category: "bug" }
           : it.text.startsWith("WANT:") ? { headline: "guide for moving to v2", category: "chore" }
-            : it.text.startsWith("NOTE:") ? { headline: "the thought from the train", category: "enhancement" }
               : { headline: "something nobody has judged", category: "enhancement" };
   for (const it of open) {
     if (it.text.startsWith("DONE:")) items.push({ id: it.id, verdict: "done", evidence: "src/app.ts:1 — the behaviour is there", ...titleFor(it) });
     else if (it.text.startsWith("MERGE")) mergeIds.push(it.id);
     else if (it.text.startsWith("WANT:")) items.push({ id: it.id, verdict: "wanted", rank: 1, ...titleFor(it) });
-    // A pad note judged like everything else, which is what the kickoff prompt
-    // now asks for. The stub deliberately does NOT restate it under "new": the
-    // offer is synthesised from the note's own text by \`cleanAssessment\`, and a
-    // stub that wrote the words itself would be testing the CLI's obedience
-    // instead of the guarantee.
-    else if (it.text.startsWith("NOTE:")) items.push({ id: it.id, verdict: "wanted", rank: 4, ...titleFor(it) });
     else items.push({ id: it.id, verdict: "unclear", evidence: "could not tell from the repo alone", ...titleFor(it) });
   }
   for (const id of mergeIds) items.push({ id, verdict: "merged", ...titleFor(open.find((o) => o.id === id)) });
@@ -244,9 +227,6 @@ async function connect() {
     // title the store holds and the phone's list does not is a title nobody
     // can see — `intentToBacklogItem` is where that gap would be.
     if (m.t === "backlog.list") s.backlog = m.items;
-    // §12: the pad, which this host may READ and must never write. The whole
-    // document arrives unprompted on hello, which is why the assertion is worth
-    // a reconnect rather than a trusted in-memory copy.
     if (m.t === "settings.all") s.settings = m.doc;
   });
   await new Promise((r) => ws.on("open", r));
@@ -277,10 +257,7 @@ await waitForHost(PORT);
 let c = await connect();
 
 // ── The list the run is about ────────────────────────────────────────────────
-// Four work items and one pad note. The pad is a synced SETTING the daemon
-// stores blind; the host parses it read-only for exactly this, which is the only
-// way "everything left" includes the thoughts that were written for this repo
-// without ever being aimed at a session.
+// Four work items, and one note on the old prompt pad that must stay out of it.
 const texts = [
   "DONE: add a health endpoint",
   "MERGEA: the picker forgets its scroll position",
@@ -288,11 +265,7 @@ const texts = [
   "WANT: write the migration guide",
 ];
 texts.forEach((t, i) => c.send({ t: "backlog.add", text: t, repoDir: REPO, ackId: `add-${i}` }));
-// Kept as constants: §12 asserts the note's words reach a posted row byte for
-// byte, and that this VALUE is still on the host unchanged afterwards.
-const NOTE_ID = "padnote1";
-const NOTE_TEXT = "NOTE: a thought written on a train";
-const PAD_VALUE = JSON.stringify([{ id: NOTE_ID, text: NOTE_TEXT, ts: Date.now(), cwd: REPO }]);
+const PAD_VALUE = JSON.stringify([{ id: "padnote1", text: "NOTE: a thought written on a train", ts: Date.now(), cwd: REPO }]);
 c.send({ t: "settings.set", key: `${LS}pad`, ts: Date.now(), value: PAD_VALUE });
 await sleep(900);
 await c.refresh();
@@ -366,8 +339,7 @@ check(!!run?.proposal, "…carrying a proposal");
 check(run?.planPath === `${STATE}/plan.md`, "…and naming the human document it wrote");
 const inputTexts = (run?.input?.items ?? []).map((i) => i.text);
 check(!!run?.input, "the run carries the INPUT it judged — the sheet reads the words from here, never from state that has moved on");
-check(inputTexts.some((t) => t.startsWith("NOTE:")), "…including the pad note carrying this cwd: a thought written for this repo and aimed at nothing");
-check((run?.input?.items ?? []).some((i) => i.source === "note"), "…marked as coming from the pad, not from the work list");
+check(!inputTexts.some((t) => t.startsWith("NOTE:")), "…and no note off the old prompt pad is in it (R-queue-032)");
 const wrote = JSON.parse(readFileSync(join(REPO, STATE, "assess-in.json"), "utf8"));
 check(wrote.cwd === REPO && wrote.version === 1, "the file the CLI reads is versioned and names its repo");
 
@@ -376,14 +348,7 @@ const verdictOf = (id) => rows.find((r) => r.id === id)?.verdict;
 check(verdictOf(doneId) === "done", `the cited "done" survives as done (got ${verdictOf(doneId)})`);
 check(verdictOf(mergeAId) === "merged" && verdictOf(mergeBId) === "merged", "both merge members are `merged`");
 check(run.proposal.merges.length === 1 && run.proposal.merges[0].ids.length === 2, "one merge group of two");
-check(run.proposal.news.filter((n) => !n.fromNote).length === 1, "one proposed new item");
-// …and the OFFER, which the CLI never wrote: a `wanted` pad note is copied into
-// the new list by `cleanAssessment`, from the note's own text.
-const noteOffer = run.proposal.news.find((n) => n.fromNote === NOTE_ID);
-check(!!noteOffer, "a pad note judged still wanted is OFFERED as a new item — the verdict that used to do nothing");
-check(noteOffer?.prompt === NOTE_TEXT,
-  `…carrying the note's own words, byte for byte (got ${JSON.stringify(noteOffer?.prompt)})`);
-
+check(run.proposal.news.length === 1, "one proposed new item, and nothing offered off the pad");
 // ── 6 — applying, twice, with the same ackId ─────────────────────────────────
 const before = c.intents.length;
 const choices = { rows: [doneId, wantId], merges: ["g1"], news: [0] };
@@ -647,77 +612,6 @@ check((c.runs.get(REPO)?.applied?.named ?? 0) > 0,
   `the run records how many rows it titled (got ${c.runs.get(REPO)?.applied?.named})`);
 check(c.toasts.some((t) => / \d+ titled/.test(t)),
   `…and the line a person reads says it: “${c.toasts.filter((t) => t.startsWith("applied")).slice(-1)[0]}”`);
-
-// ── 12 — a pad note that is still worth doing ────────────────────────────────
-//
-// The verdict that used to be read, judged, counted and left. It is an OFFER
-// now: a row in the run's `new` list carrying the note's own sentence, ticked
-// and applied like every other row on the sheet. Two things are load-bearing
-// and neither is visible in a diff — the words on the offer are COPIED by
-// `cleanAssessment` from the input item (so "in its own words" is true by
-// construction, not because a model complied), and the pad itself is untouched
-// by everything on this side.
-setMode("ok");
-c.send({ t: "assess.run", repoDir: REPO, ackId: "run-note" });
-check(await waitFor(() => c.run()?.status === "done" && c.run()?.runId !== runId3, 20000),
-  `a run over the pad note comes back done (got ${c.run()?.status})`);
-const runId4 = c.run()?.runId;
-const news = c.run()?.proposal?.news ?? [];
-const offerAt = news.findIndex((n) => n.fromNote === NOTE_ID);
-check(offerAt >= 0, "the note judged still wanted is offered as a new item, naming the note it came from");
-check(news[offerAt]?.prompt === NOTE_TEXT,
-  `…carrying the note's own words, byte for byte (got ${JSON.stringify(news[offerAt]?.prompt)})`);
-
-const beforeFiling = c.intents.length;
-c.send({ t: "assess.apply", runId: runId4, choices: { news: [offerAt] }, ackId: "apply-note" });
-check(await waitFor(() => ack(c, "apply-note")), "the filing apply is acked");
-check(ack(c, "apply-note")?.ok === true, "…and applied");
-await c.refresh();
-const filedRow = c.intents.find((i) => i.origin === `assess:${runId4}`);
-check(!!filedRow, "the ticked offer posted a backlog row");
-check(c.intents.length === beforeFiling + 1, "…exactly one — the offer is one row, not a row plus a copy");
-check(filedRow?.payload?.steps?.[0] === NOTE_TEXT,
-  `…which runs the note's own sentence (got ${JSON.stringify(filedRow?.payload?.steps?.[0])})`);
-check(!filedRow?.label,
-  `…with NO label over the person's own words: “from an assessment” would read as their title (got ${JSON.stringify(filedRow?.label)})`);
-check(filedRow?.headlineBy === "assess",
-  `…while the machine's half is still stamped as the machine's (got ${filedRow?.headlineBy})`);
-check(c.toasts.some((t) => /1 filed from the pad/.test(t)),
-  `…and the line a person reads says where it came from: “${c.toasts.filter((t) => t.startsWith("applied")).slice(-1)[0]}”`);
-
-// ── …and the RECEIPT, which is what a note is deleted on ────────────────────
-//
-// `ok` used to be the whole signal, and `intents.post` REFUSES on its own
-// (`PENDING_MAX`, an unrunnable draft) while `applyProposal` moves on — so an
-// apply that posted nothing still answered `ok`, and a phone clearing every
-// ticked offer on it tombstoned words with no row anywhere. The ids travel now,
-// and the phone clears `ticked ∩ filed`.
-check(Array.isArray(ack(c, "apply-note")?.filed),
-  `the receipt SAYS which pad notes were filed (got ${JSON.stringify(ack(c, "apply-note")?.filed)})`);
-check(JSON.stringify(ack(c, "apply-note")?.filed) === JSON.stringify([NOTE_ID]),
-  `…by id, and only the one whose row actually landed (got ${JSON.stringify(ack(c, "apply-note")?.filed)})`);
-
-// A replay of the same ackId is answered out of the ledger, and the list has to
-// survive that trip through disk: a receipt that LOST it leaves words on the pad
-// (one tap), one that WIDENED it deletes them (nothing).
-c.acks.length = 0;
-c.send({ t: "assess.apply", runId: runId4, choices: { news: [offerAt] }, ackId: "apply-note" });
-check(await waitFor(() => ack(c, "apply-note")), "a replay of that ackId is re-acked from the ledger");
-check(JSON.stringify(ack(c, "apply-note")?.filed) === JSON.stringify([NOTE_ID]),
-  `…carrying the SAME filed list, not a fresh empty one (got ${JSON.stringify(ack(c, "apply-note")?.filed)})`);
-await c.refresh();
-check(c.intents.length === beforeFiling + 1, "…and still exactly one row: the replay posted nothing");
-
-// THE thing this whole design rests on: the host posted a row and did not touch
-// the document the words came off. A fresh connection, because the assertion is
-// worthless against an in-memory copy this script never let go of — `<ls>pad`
-// is a synced setting the daemon stores BLIND, and the note is cleared by the
-// phone on the receipt for that post, which is the only half that owns it.
-c.close();
-const c2 = await connect();
-check(c2.settings?.[`${LS}pad`]?.value === PAD_VALUE,
-  `the pad is byte-identical to what was set — the host reads it and never writes it (got ${JSON.stringify(c2.settings?.[`${LS}pad`]?.value)})`);
-c2.close();
 
 await stop();
 rmSync(ROOT, { recursive: true, force: true });

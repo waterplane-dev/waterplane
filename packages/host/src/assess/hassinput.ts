@@ -1,5 +1,5 @@
 /** A slice of assess.ts — moved whole from assess.ts, see docs/notes/assess-architecture.md (host). */
-import type { AssessInput, AssessItem, AssessNote, AssessScope, Intent } from "@waterplane/shared";
+import type { AssessInput, AssessItem, AssessScope, Intent } from "@waterplane/shared";
 import { ASSESS_IN_FILE, ASSESS_OUT_FILE, ASSESS_PLAN_FILE, ITEM_CATEGORIES, MAX_CONFLICTS, MAX_CONFLICT_IDS, MAX_HEADLINE_CHARS, MAX_MERGE_SIZE, MAX_NEW, MAX_SPLITS, MIN_MERGE_SIZE, SPLIT_PARTS, parseSlotKey } from "@waterplane/shared";
 import { ASSESSABLE_STATES, ASSESS_CONTEXT_MAX, CONTEXT_STATES } from "./hassknobs.js";
 import { promptText } from "../prompts.js";
@@ -8,13 +8,6 @@ import { promptText } from "../prompts.js";
 
 /**
  * The `<state dir>/assess-in.json` document: everything addressable by this `cwd`.
- *
- * Two stores, because since the give-ups ledger was folded into Activity there
- * are two: the intents the host holds for this repo, and the pad notes carrying
- * this `cwd`. A note is not a send that gave up — `retireToPad` is gone and a
- * failed row keeps its own words — it is a thought written with no target that
- * named a repo anyway, and skipping those re-asks the question the whole rework
- * was about.
  *
  * The split between `assessable` and `context` is the load-bearing part.
  * Finished, running and cancelled rows go in so the CLI can see what already
@@ -30,7 +23,6 @@ import { promptText } from "../prompts.js";
 export function buildAssessInput(
   cwd: string,
   intents: readonly Intent[],
-  notes: readonly AssessNote[],
   now: number,
   /**
    * **The cut this run was asked about.** Absent (or empty) is the whole repo —
@@ -43,12 +35,6 @@ export function buildAssessInput(
    * narrowing it would make the scoped run a WORSE judge of the very rows it
    * was pointed at. "Assess these seven" is a question about seven rows, not an
    * instruction to forget what the repo has already done.
-   *
-   * Pad notes drop out of a scoped run for the opposite reason: they are
-   * candidates, they carry no id the caller could have named on that screen,
-   * and a count on a control has to equal the set the tap acts on. A scoped run
-   * that also judged three notes nobody could see would be a button saying 7
-   * and a proposal about 10.
    */
   ids?: readonly string[],
   /** What those ids ARE, when they are one slot (`AssessScope`). Only ever
@@ -95,17 +81,6 @@ export function buildAssessInput(
     else if (CONTEXT_STATES.has(i.state)) context.push({ ...row, context: true });
   }
 
-  // A note has no id the caller could have named on the backlog screen, so a
-  // scoped run leaves them out rather than judging rows its count did not
-  // include.
-  if (!scope) {
-    for (const n of notes) {
-      const text = typeof n?.text === "string" ? n.text.trim() : "";
-      if (!n?.id || !text) continue;
-      items.push({ id: n.id, source: "note", text, createdAt: n.createdAt });
-    }
-  }
-
   context.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   return {
     version: 1, at: now, cwd,
@@ -116,20 +91,12 @@ export function buildAssessInput(
 }
 
 /**
- * **The judging guidance** — the verdict vocabulary, the evidence rule and the
- * pad-note rule: the part of the kickoff a fork may reword, as
+ * **The judging guidance** — the verdict vocabulary and the evidence
+ * rule: the part of the kickoff a fork may reword, as
  * `<config dir>/prompts/assess-guidance.md` (`prompts.ts`). Everything else in
  * `assessPrompt` is contract — the file names, the interpolated caps, the JSON
  * shape `cleanAssessment` reads — and stays in code. An override must keep the
  * five verdict words and the evidence rule: the parser enforces both.
- *
- * On the pad-note paragraph:
- * **Said out loud, because the answer now has somewhere to GO.**
- * A `wanted` verdict on a note is offered back to the person as a backlog
- * item carrying the note's own words — copied by `cleanAssessment`, never
- * by the CLI — so a run that also writes the note out under "new" produces
- * the same sentence twice on one sheet. The pure layer drops the copy; the
- * prompt is where it stops being written in the first place.
  */
 export const ASSESS_GUIDANCE = [
   "Read that file, then work the repo — git log, the code each item names, the tests — and decide, per open item, exactly one of:",
@@ -138,8 +105,6 @@ export const ASSESS_GUIDANCE = [
   "  superseded  another item in the list already covers it (name that item's id in supersededBy)",
   "  wanted      still worth doing",
   "  unclear     you could not tell",
-  "",
-  'Items with "source": "note" are notes from the person\'s pad that name this repo. Judge them like the rest; "wanted" on one means the app offers it to the person as a backlog item in its own words — do not restate a note under "new".',
   "",
   "EVIDENCE IS REQUIRED for done, obsolete and superseded: a path:line, a commit, or one sentence saying exactly what changed.",
   "A verdict with no citation is REJECTED by the app and the item is left undecided, so do not guess —",

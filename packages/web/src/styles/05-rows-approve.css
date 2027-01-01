@@ -66,7 +66,7 @@
    `.row-acts` is `flex: 0 0 100%`, so in a non-wrapping wrapper it claimed the
    whole line and the `min-width: 0` text beside it shrank to nothing — the
    hosts, paired-devices and phone-setup rows drew their buttons over a tall
-   empty cell with no name in it. Download rows keep their own rules below. */
+   empty cell with no name in it. Download rows are not `.row-wrap`s. */
 .row-wrap:not(.pull-row):not([data-sid], .closed-card):has(> .row-acts) { flex-wrap: wrap; background: var(--panel); }
 .row-wrap:not(.pull-row):not([data-sid], .closed-card):has(> .row-acts) > .row.grow { flex: 1 0 100%; padding-top: var(--sp-6); padding-bottom: var(--sp-12); }
 /* ...and that strip sits ABOVE the text (`order: -1`, DOM order unchanged so the
@@ -98,7 +98,8 @@
    (not `--line`, which is barely a shade off `--panel` in the dark theme) makes
    each session its own card; drawn as the border so it works whatever the list
    behind it is painted. */
-.row-wrap:is([data-sid], .closed-card) { border-top: 1px solid var(--line); border-bottom: 8px solid var(--bg); }
+/* The gutter alone was still hard to see (owner's note): each card's top edge is a line of its own in `--row-edge`. */
+.row-wrap:is([data-sid], .closed-card) { border-top: 2px solid var(--row-edge); border-bottom: 8px solid var(--bg); }
 /* An agent's worktree row is part of the card that made it: the gutter moves
    from under the session to under its last worktree row. Left where it was, the
    row sat flush against the NEXT card and read as belonging to that one. */
@@ -170,23 +171,42 @@
 .row-acts .row-act { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: var(--r-8); background: none; }
 .row-acts .row-act:active { background: var(--raise); }
 
-/* Download rows take the same strip, with WORDS on the buttons.
-
-   The icons here are not a toolbar of familiar verbs — a package-with-a-plus
-   (install this build) beside a package-with-a-tick (install every future build
-   by itself) is two glyphs nobody can tell apart, and a phone has no hover to
-   ask with. So these are labelled `.key` buttons that wrap onto as many lines as
-   they need, BELOW the text rather than above it: a download row leads with a
-   filename and a status sentence, and putting five buttons over the top of that
-   would bury the one line the row exists to say.
-
-   `flex-wrap` on the wrapper is what stops `align-items: stretch` drawing them
-   as full-height columns beside a row that has grown to eight lines — the same
-   fix, for the same reason, as the session row above. */
-.row-wrap.pull-row { flex-wrap: wrap; background: var(--panel); }
-.row-wrap.pull-row > .row.grow { flex: 1 0 100%; padding-bottom: var(--sp-8); }
-.row-acts.pull-acts { order: 0; flex-wrap: wrap; gap: var(--sp-8); padding: 0 var(--sp-14) var(--sp-12); }
-.row-acts.pull-acts .key { min-height: 40px; }
+/* Downloads (`features/pull`): flat 52 px rows, a name, one muted line, one action. */
+.dl-page { padding-bottom: var(--sp-24); }
+.dl-item { flex: none; border-bottom: 1px solid var(--line); }
+.dl-line { display: flex; align-items: center; }
+.dl-line > .row { flex: 1; min-width: 0; min-height: 52px; gap: 0 var(--sp-8); padding: var(--sp-8) var(--gutter); background: none; border: 0; }
+.dl-line > .key { margin-right: var(--gutter); background: none; }
+.dl-item .row-title, .dl-rules .set-lbl { font-weight: var(--fw-regular); font-size: calc(var(--fs-15) * var(--ui-font, 1)); }
+.dl-item .row-sub { flex-basis: 100%; }
+/* The end of a build's name is what tells two apart: opened, the name is whole. */
+.dl-item.open .row-title { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+.dl-val { flex: none; max-width: 60%; color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-chev { flex: none; color: var(--muted); }
+.dl-open { padding: 0 var(--gutter) var(--sp-12); }
+.dl-note { margin: 0 0 var(--sp-4); font-size: calc(var(--fs-13) * var(--ui-font, 1)); color: var(--muted); overflow-wrap: anywhere; }
+.dl-note.warn { color: var(--warn); }
+.dl-acts { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-top: var(--sp-8); }
+.dl-fold { flex: none; border-bottom: 1px solid var(--line); }
+.dl-fold > summary { min-height: 44px; display: flex; align-items: center; padding: 0 var(--gutter); color: var(--muted); font-size: calc(var(--fs-13) * var(--ui-font, 1)); cursor: pointer; list-style: none; }
+.dl-fold > summary::-webkit-details-marker { display: none; }
+.dl-fold > summary::after { content: "+"; margin-left: auto; font-size: calc(var(--fs-16) * var(--ui-font, 1)); }
+.dl-fold[open] > summary::after { content: "−"; }
+.dl-fold-acts { display: flex; justify-content: flex-end; padding: 0 var(--gutter); }
+/* Its switches are rows, not boxes. */
+.dl-rules .set-item { flex: none; gap: 0; }
+.dl-rules .set-sw { min-height: 52px; padding: var(--sp-8) var(--gutter); background: none; border: 0; border-radius: 0; }
+.dl-rules > .set-item:first-child { border-bottom: 1px solid var(--line); padding-bottom: var(--sp-8); }
+.dl-rules .set-item > .set-note { padding: 0 var(--gutter); }
+.dl-rules .dl-fold .set-item, .dl-patterns { padding-bottom: var(--sp-6); }
+/* A chip choice inside a fold has no full-width row of its own: it takes the gutter as a block. */
+.dl-rules .dl-fold .set-item:not(:has(> .set-sw)) { padding: var(--sp-8) var(--gutter); gap: var(--sp-6); }
+.dl-repo { flex: none; border-bottom: 1px solid var(--line); }
+.dl-more { border-bottom: 0; }
+.dl-patterns { display: flex; flex-direction: column; gap: var(--sp-6); padding-inline: var(--gutter); }
+.dl-pattern { display: flex; align-items: center; gap: var(--sp-8); }
+.dl-pattern > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dl-pattern > .search { flex: 1; min-width: 0; margin: 0; }
 /* The counts are the SAME two facts the repo row above states as `.row-chip`
    pills (outbox artifacts, untracked files) — so they are drawn as that chip
    here too, rather than as a third rendering of one number. Accent tint, pill,
@@ -324,8 +344,6 @@
 
 .row-chip.bad { background: var(--dead-wash); color: var(--dead); border-color: var(--dead); }
 .repo-group-stat.bad { color: var(--dead); }
-/* A backlog row the app filed from rescued words: red, like its launcher chip (`.repo-group-stat.bad`). */
-.bl-rescued { color: var(--dead); }
 .row-chip.warn:active { background: var(--warn-tint-hi); }
 /* The overflow line: full width under its row, so opening it never reflows the
    columns above it. */
@@ -519,12 +537,11 @@
 .row-act.starred { color: var(--star); }
 .star-btn.starred { color: var(--star); }
 /* The follow-up flag (`core/sessions/followUp.tsx`): one colour per setter, on
-   the toggle, the line under a row and the count chip alike — two classes deep
+   the toggle, the line under a row and the count chip's icon alike — two classes deep
    so `.row-act`'s muted and `.repo-group-stat`'s inherit cannot win. */
-.fu-hand, .fu-btn.fu-hand, .repo-group-stat.fu-hand { color: var(--fu-hand); }
-.fu-launch, .fu-btn.fu-launch, .repo-group-stat.fu-launch { color: var(--fu-launch); }
-.fu-agent, .fu-btn.fu-agent, .repo-group-stat.fu-agent { color: var(--fu-agent); }
-.fu-host, .fu-btn.fu-host, .repo-group-stat.fu-host { color: var(--fu-host); }
+.fu-hand, .fu-btn.fu-hand, .repo-group-stat.fu-hand > svg { color: var(--fu-hand); }
+.fu-agent, .fu-btn.fu-agent, .repo-group-stat.fu-agent > svg { color: var(--fu-agent); }
+.fu-host, .fu-btn.fu-host, .repo-group-stat.fu-host > svg { color: var(--fu-host); }
 /* Flags from more than one setter in one count: none of the three colours
    would be true of all of them, so the chip says it in the text colour. */
 .repo-group-stat.fu-mixed { color: var(--fg); }
@@ -619,7 +636,3 @@
 /* A repo-health refusal is ~10 lines and ends in the remedy: never clipped. */
 .update-log.rh-refusal { max-height: none; overflow: visible; }
 .build-failed { white-space: pre-wrap; padding: 0 var(--sp-14); }
-/* A backlog/Activity row STALLED on the API (`NetStalled.tsx`): the note, the
-   CLI's error, retry now and the auto-retry switch — on the item itself. */
-.net-stalled { display: flex; flex-direction: column; gap: var(--sp-6); margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-10); border-radius: var(--r-8); border: 1px solid var(--line); }
-.net-stalled-verbs { display: flex; flex-wrap: wrap; gap: var(--sp-6); }

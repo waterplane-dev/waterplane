@@ -65,7 +65,7 @@ import type { track } from "../usage.ts";
 // into sessions STILL waiting in the sign-in episode when the frame lands (the
 // rest are named back in the receipt, never typed into), so a late delivery
 // finds the situation as the person left it or is refused.
-export type DurableOp = Extract<ClientMessage, { t: "session.create" | "fanout.run" | "fanout.followup" | "build.run" | "schedule.save" | "schedule.run" | "intent.run" | "intent.post" | "intent.requeue" | "backlog.name" | "signin.continue" }>;
+export type DurableOp = Extract<ClientMessage, { t: "session.create" | "fanout.run" | "fanout.followup" | "build.run" | "schedule.save" | "schedule.run" | "intent.run" | "intent.post" | "intent.update" | "intent.requeue" | "backlog.name" | "signin.continue" }>;
 
 /** A sheet id: every overlay a feature can own is already a member of `Overlay`
  *  in `routing.ts`, because the route stack and Back key on it. An in-repo
@@ -250,15 +250,9 @@ export interface CoreApi {
     verbs: {
       sendQueuedNow(ackId: string): void;
       toggleHoldQueued(ackId: string): void;
-      toggleSerialQueued(ackId: string): void;
       removeQueued(ackId: string, opts?: { mayHaveRun?: boolean }): boolean;
-      editQueued(ackId: string, text: string): boolean;
-      /** true = moved (false: gone, or refused in a toast). */
-      retargetQueued(ackId: string, to: { sessionId: string; cwd: string; mode?: "input" | "backlog"; targetSessionId?: string }): boolean;
-      restoreQueued(ackId: string): void;
       retryFailedQueued(): void;
       moveQueued(ackId: string, dir: -1 | 1): void;
-      addPromptToQueuedCreate(ackId: string, text: string): void;
       scheduleQueueRows(scheduleId: string): OutboxEntry[];
       dropScheduleQueue(rows: readonly OutboxEntry[]): void;
     };
@@ -310,20 +304,14 @@ export interface CoreApi {
     openSetup(repoId: string | null, aim?: { region?: "setup" | "series" | "optins" | "watch" | "agents"; focus?: "findings" | "context-weight" }): void;
     /** The context & cost sheet for ONE session by id (null = the attached one); never attaches. */
     openContext(sessionId: string | null): void;
-    /** Automation (the `schedule` sheet), cut to exactly these rules under `label`;
-     *  `repoDir` when the cut IS one repo's, so the sheet's foot speaks for that repo. */
+    /** The Backlog, cut to exactly these rules under `label`; `repoDir` when they are all one repo's. */
     openScheduleCut(ids: string[], label: string, repoDir?: string): void;
     /** A backlog row was fired by hand: jump to the session it lands in once
      *  the host says it is running (App's `wantNavRef` + fire-nav effect). */
     followFire(id: string): void;
-    /** The pad, scrolled to one note and flashing it. */
-    openPadAt(noteId: string): void;
     /** A Send seed is being composed — the sheet the annotator replaced is the
      *  Send sheet's, so closing it goes back there. */
     sendSeeded(): boolean;
-    /** Activity, cut to these queue rows (or these row keys) under `label` —
-     *  a count is a filter — or the whole list with no cut. */
-    openActivity(cut?: { entries: readonly OutboxEntry[]; label: string } | { keys: readonly string[]; label: string }): void;
     /** The git screen (working tree) of one repo. */
     openGit(repoId: string): void;
     /** The build sheet of one repo (`features/build`'s `openBuildFor`); with
@@ -401,17 +389,14 @@ export interface CoreApi {
     gridText(): string;
     /** Record a sent command in the compose history (↑ recalls it). */
     pushHistory(text: string): void;
-    /** `outbox.ts`'s `removePadNotes` — the ONE pad delete (a tombstone, so the
-     *  delete travels to the other device). A delete the store refuses is SAID by
-     *  this binding (`padRemoveRefusal`: the note is still on the pad), so a
-     *  caller's own receipt goes BEFORE the call, never after it. */
-    removePadNotes(ids: readonly string[]): void;
     /** `outbox.ts`'s sheet drafts — the annotator's and the gallery's round
-     *  trip into the Send sheet and the pad goes through the sheet's persisted
-     *  draft. `seed` rescues first (`seedSheetDraft`), `append` only adds. */
+     *  trip into the Send sheet goes through the sheet's persisted
+     *  draft. `seed` rescues first (`seedSheetDraft`), `append` only adds, `rewrite` changes words
+     *  where they stand and answers whether it found them. */
     loadSheetDraft(key: string): string;
     seedSheetDraft(key: string, text: string, cwd?: string | null): "seeded" | "kept" | "refused";
     appendSheetDraft(key: string, ref: string): void;
+    rewriteSheetDraft(key: string, edit: (draft: string) => string | null): boolean;
   };
   world: {
     readonly sessions: SessionInfo[];
@@ -437,16 +422,19 @@ export interface CoreApi {
     readonly usageReadings: UsageReading[];
     /** The source a tap on a usage-chip segment asked the token statistics to open on; null = unfiltered. */
     readonly tokensOpenOn: string | null;
+    /** What one percent of the account's week costs in dollars, measured off the desktop's last `/usage`
+     *  reading; null while it is not measured. Word it with shared's `weekShareText`. */
+    readonly weekUsdPerPct: number | null;
     /** The token statistics' `all` button and its close: forget `tokensOpenOn`. */
     clearTokensOn(): void;
     /** The launcher's current default launch options. */
     readonly launch: LaunchOpts;
     readonly update: UpdateInfo | null;
-    /** The rule list (`features/schedule`), for the backlog's schedule chips. */
+    /** The rule list (`features/schedule`). */
     readonly schedules: ScheduleEntry[];
-    /** The backlog's rows (`features/backlog`) — Activity reads their check verdicts. */
+    /** The backlog's rows (`features/backlog`). */
     readonly backlog: BacklogItem[];
-    /** The backlog's global auto switch (`backlog.list`'s `auto`, snapshotted) — the Automation foot reads it. */
+    /** The backlog's global auto switch (`backlog.list`'s `auto`, snapshotted). */
     readonly backlogAuto: boolean;
     repoForCwd(cwd: string): RepoTarget | null;
     /** Rescan the host root for repos (and their setup badges). */
@@ -477,12 +465,9 @@ export interface CoreApi {
      *  straight up, its path in the box. `facts`: per file, what it is in words; sent beside its path. */
     attachFiles(files: File[], repoId: string, opts?: { annotate?: boolean; facts?: readonly string[] }): void;
     /** Open the annotator; the result lands back in the send or pad sheet. `facts` as for `attachFiles`. */
-    annotate(repo: RepoTarget, files: File[], returnTo: "send" | "pad", facts?: readonly string[]): void;
+    annotate(repo: RepoTarget, files: File[], returnTo: "send", facts?: readonly string[]): void;
     /** The outbox/inbox sweep for one repo; its × comes back to `back`. */
     openSweep(repoId: string, scope: SweepScope, back: SheetId): void;
-    /** The annotator on an image a backlog row names; the marked copy swaps
-     *  the path in the row. */
-    editBacklogImage(it: BacklogItem, relPath: string): void;
     /** The repo tree opened straight into `file`, whose close returns to `back`. */
     browseTo(repoId: string, file: string, back: Overlay): void;
     /** Open a picture at a URL in the annotator (the session flow) — a
@@ -497,10 +482,11 @@ export interface CoreApi {
     /** The When editor for re-timing rows that exist (`SendSheet` in its
      *  re-time mode), drawn by the list that asked. */
     renderRetime: RenderRetime;
-    /** A rule, as a send waiting to be re-decided (upserts on its id). */
-    seedFromSchedule(e: ScheduleEntry): SendSeed;
-    /** The same seed off the durable row (a timed row's *when*, an Activity edit). */
-    seedFromIntent(i: Intent): SendSeed;
+    /** A durable row, as a send waiting to be re-decided. A backlog item that waits: the sheet opens ON it (`SendSeed.edit`), with the
+     *  When row unfolded for a door about its time. */
+    seedFromIntent(i: Intent, opts?: { openWhen?: boolean }): SendSeed;
+    /** A message still on this phone, opened as itself. `repair` checks the files it names. Null: it holds no words. */
+    seedFromUnsent(e: OutboxEntry, opts?: { repair?: boolean }): SendSeed | null;
     /** Where a message that already had a destination should be aimed NOW:
      *  its session while that is live, else the repo it was written in. */
     targetFor(sessionId: string | undefined, cwd: string | undefined): SendTarget | undefined;

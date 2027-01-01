@@ -11,14 +11,15 @@
  * The persisted ones load from and write to the same `localStorage` keys.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ExternalSession, Intent, RepoTarget, SessionInfo } from "@waterplane/shared";
-import { HORIZON_LABEL, horizonLead, horizonWords, isWorkspaceTarget, repoLabel, repoShown } from "@waterplane/shared";
+import type { ExternalSession, RepoTarget, SessionInfo } from "@waterplane/shared";
+import { isWorkspaceTarget, repoLabel, repoShown } from "@waterplane/shared";
 import { createStore, useStore, type Store } from "../../sdk";
 import { COLLAPSED_REPOS_KEY, SESSION_DRAG_MS, SESSION_ORDER_KEY, loadCollapsedRepos, loadSessionOrder } from "../../localState";
 import { matchesFilterKind, resumeIdOf, sessionStatus, type SessionFilter } from "../../sessionFacts";
 import { attentionCut } from "../../attention";
-import { anyScheduledReply, scheduledRepliesBySession } from "./scheduledReply";
-import { clocksByRepo } from "../../clockCuts";
+import { anyReply, openByRepo as openWorkByRepo, repliesBySession as repliesIn, rescuedByRepo as rescuedIn, timedChip } from "../waitingCounts";
+import { groupOf, openOf } from "../../waiting";
+import { useWaitingList } from "../../waitingWork";
 import { baseName } from "../../format";
 import { isNativeShell } from "../../hostUrl";
 import { openInVscode } from "../../vscodeShell";
@@ -26,8 +27,7 @@ import { api } from "../../api";
 import { track } from "../../usage";
 import { usePref } from "../prefs";
 import { LS, lsBool, lsDel, lsSetJson } from "../../storage";
-import { useClocks } from "../../features/schedule";
-import { useActivityConfirmedDone, useActivityFiled } from "../../features/activity";
+import { chooseStartView, cockpitAt } from "./startView";
 import { pullSummary, usePullRecords } from "../../features/pull";
 import { autoPull } from "../../pull";
 import { noApkHere } from "../../pull/pullConsts";
@@ -35,7 +35,7 @@ import { stripRows } from "../../downloadState";
 import type { LauncherProps } from "./types";
 import { installNavMenuKey } from "./navMenuKey";
 import {
-  type StatusFilter, dragOrder, filterSessions, matchesText, nextSessionOrder, openCountByRepo, queuedKeysByRepo, rescuedKeysByRepo, activityOpenKeys, repoGroupsOf,
+  type StatusFilter, dragOrder, filterSessions, matchesText, nextSessionOrder, openCountByRepo, repoGroupsOf,
   repoOfCwd, rollupByRepo, rollupTotal, sessionRepoLabelIn, sessionRepoNameIn, sessionRepoShownIn, sessionRowBranchIn, sessionRowTitleIn,
   sessionNumbersOf, sortSessions, starredByRepoOf,
 } from "./model";
@@ -89,13 +89,31 @@ const closeKeepStarStore = createStore<boolean>(lsBool(LS.closeKeepStar, true));
 export const launcherScroll = { top: 0 };
 
 
+/** Cockpit, at this session (null: at its repo), unfolded. A filter left on there would hide them, so it goes. */
+export function showInCockpit(repo: string, sid: string | null): void {
+  tabStore.set("home");
+  statusFilterStore.set(null);
+  textQueryStore.set("");
+  if (collapsedStore.get().has(repo)) {
+    const next = new Set(collapsedStore.get());
+    next.delete(repo);
+    collapsedStore.set(next);
+    lsSetJson(COLLAPSED_REPOS_KEY, [...next]);
+  }
+  cockpitAt.repo = repo;
+  cockpitAt.sid = sid;
+  chooseStartView("advanced");
+}
+
 /** `[value, set]` over a store — `useState`'s shape, so call sites read the same. */
 function useSlot<T>(s: Store<T>) {
   return [useStore(s), s.set] as const;
 }
 
 export function useLauncherModel(p: LauncherProps) {
-  const { sessions, recent, closed, repos, intents, outbox, nowTick } = p;
+  const { sessions, recent, closed, repos } = p;
+  /** The Backlog's one reading: every number about waiting work below is cut from it. */
+  const work = useWaitingList();
   const { hiddenRepoPaths, cwdInFocus, visibleRepos, hiddenRepos } = p.view;
   const { focusRepo, setFocusRepo } = p.route;
 
@@ -150,7 +168,7 @@ export function useLauncherModel(p: LauncherProps) {
   // and "garmin"), and "n of N" under it counts against the same unfiltered list.
   const shownSessions = useMemo(
     () => filterSessions(sortedSessions, statusFilter, (s, k) => k === "worktrees" ? repoForCwd(s.cwd)?.isPrimary === false : matchesFilterKind(s, k, p.backends), sessionRepoName)
-      .filter((s) => !textOn || matchesText(textQuery, [s.id, s.tabTitle, s.title, s.firstPrompt, s.lastPrompt, s.pinnedPrompt, sessionRepoName(s), sessionRepoShownIn(repos, s), sessionRowBranch(s)])),
+      .filter((s) => !textOn || matchesText(textQuery, [s.id, s.tabTitle, s.title, s.firstPrompt, s.lastPrompt, sessionRepoName(s), sessionRepoShownIn(repos, s), sessionRowBranch(s)])),
     [sortedSessions, statusFilter, repos, textQuery, p.backends], // eslint-disable-line react-hooks/exhaustive-deps -- `repoForCwd`/`sessionRepoName`/`sessionRowBranch` are per-render closures over `repos`
   );
 
@@ -177,10 +195,10 @@ export function useLauncherModel(p: LauncherProps) {
    * *the answer is already written and goes at 07:00* are two different
    * situations that looked identical on this screen, and the second one is the
    * reason somebody is not typing. One reading feeds the row chip and both
-   * pills (`scheduledReply.ts`), so the mark and the rows it opens cannot come
-   * from two different ideas of what is scheduled.
+   * pills (`core/waitingCounts.ts`), so the mark and the items it opens cannot come
+   * from two different ideas of what starts by itself.
    */
-  const repliesBySession = useMemo(() => scheduledRepliesBySession(intents), [intents]);
+  const repliesBySession = useMemo(() => repliesIn(work.items), [work]);
   /** Per repo, and host-wide: does any WAITING session there have one? A dot,
    *  never a number — the pill it sits on is already a count and already the
    *  filter for it. */
@@ -193,7 +211,7 @@ export function useLauncherModel(p: LauncherProps) {
     return m;
   }, [sortedSessions, repliesBySession, repos, p.backends]); // eslint-disable-line react-hooks/exhaustive-deps -- `sessionRepoName` is a per-render closure over `repos`
   const waitingRepliesTotal = useMemo(
-    () => anyScheduledReply(sortedSessions.filter((s) => sessionStatus(s, p.backends) === "wait").map((s) => s.id), repliesBySession),
+    () => anyReply(sortedSessions.filter((s) => sessionStatus(s, p.backends) === "wait").map((s) => s.id), repliesBySession),
     [sortedSessions, repliesBySession, p.backends],
   );
   // Sessions blocked outside themselves — signed out, out of credit, a usage
@@ -220,48 +238,16 @@ export function useLauncherModel(p: LauncherProps) {
   // `sessionStatus` (a session with only quiet shells reads `done`, one with a
   // working shell reads `coding`), so it cannot ride the status roll-up.
   const shellsTotal = useMemo(() => sortedSessions.filter((s) => s.shellList?.length).length, [sortedSessions]);
-  /**
-   * **Commands waiting to run in this repo** — the phone's and the desktop's,
-   * counted together because a person does not think of them as two lists.
-   *
-   * The launcher already showed queued session OPENS (`openingCwds`) and
-   * nothing else, so a repo with eleven prompts waiting on it looked exactly
-   * like a repo with none. Two sources, one number:
-   *   • the send queue — words still on this phone, not yet on the desktop;
-   *   • intents the host is holding that have not run (`queued`/`blocked`),
-   *     minus the ones armed on a clock, which the schedules chip counts and
-   *     which would otherwise be counted twice on the same row.
-   *
-   * Archived rows are excluded for the reason `activityRows` excludes them:
-   * archived is the store's own "I have seen this", and a badge that keeps
-   * counting them is a badge nobody can ever clear. A row FILED on this phone
-   * (`activityFiled`) is excluded for the same reason — it is the local half of
-   * that same word, and a badge counting what you have already dealt with can
-   * never reach zero either.
-   *
-   * Yes, a timed item is counted in two places on one screen — here and on
-   * the launcher's schedules chip — and that is not one list counted twice:
-   * one is *what this repo is waiting on*, the other *what fires on a clock,
-   * host-wide*. Each tap opens exactly what it counted.
-   *
-   * It is a list of Activity ROW KEYS and not a number, because the number is a
-   * filter: the chip's count and the cut its tap opens have to be the same
-   * `keys.length`, never two walks of these two lists that could disagree about
-   * one row.
-   */
-  const activityFiled = useActivityFiled();
-  const activityConfirmedDone = useActivityConfirmedDone();
-  const queuedByRepo = useMemo(
-    () => queuedKeysByRepo(outbox, intents, activityFiled, (cwd) => { const r = repoForCwd(cwd); return r ? repoLabel(r) : baseName(cwd); }),
-    [outbox, intents, repos, activityFiled], // eslint-disable-line react-hooks/exhaustive-deps -- `repoForCwd` is a per-render closure over `repos`
+  /** A repo's open items and its rescued words, by the name it is listed under (`core/waitingCounts.ts`). */
+  const workRepo = (cwd: string): string => { const r = repoForCwd(cwd); return r ? repoLabel(r) : baseName(cwd); };
+  const openPerRepo = useMemo(
+    () => openWorkByRepo(work.items, workRepo, Date.now()),
+    [work, repos], // eslint-disable-line react-hooks/exhaustive-deps -- `workRepo` is a per-render closure over `repos`
   );
-  /** Rescued words waiting in each repo (the red chip) — its own bucket, so a row is on ONE chip. */
-  const rescuedByRepo = useMemo(
-    () => rescuedKeysByRepo(outbox, intents, activityFiled, (cwd) => { const r = repoForCwd(cwd); return r ? repoLabel(r) : baseName(cwd); }),
-    [outbox, intents, repos, activityFiled], // eslint-disable-line react-hooks/exhaustive-deps -- `repoForCwd` is a per-render closure over `repos`
+  const rescuedPerRepo = useMemo(
+    () => rescuedIn(work, workRepo),
+    [work, repos], // eslint-disable-line react-hooks/exhaustive-deps -- as above
   );
-  /** The store by id — what `isBudgetHeld` reads a chain's predecessor off. */
-  const intentById = useMemo(() => new Map<string, Intent>(intents.map((i) => [i.id, i])), [intents]);
 
   function persistCollapsedRepos(next: Set<string>) {
     setCollapsedRepos(next);
@@ -436,105 +422,12 @@ export function useLauncherModel(p: LauncherProps) {
     setFocusRepo(null);
   }
 
-  /**
-   * **What the schedules button is holding, and how soon — ONE cut, shared with
-   * the sheet it opens.**
-   *
-   * This is `clockCuts`, the same call `ScheduleSheet` makes over the same two
-   * lists, so the number on the chip, the sentence in its title and the header
-   * of the sheet are one reading of one pool and cannot be three.
-   *
-   * They were three. Measured on this desktop, on one set of rows: the chip
-   * said **13** (`11 not armed`), its own title said **8**, and the sheet it
-   * opens said **2**. Two independent causes stacked — this call omitted
-   * `lastOccurrence`, so `isSpentOnce`'s `window`/`oneShot` branch could never
-   * say spent and five rows that had run were counted as waiting; and neither
-   * chip reading dropped rows that had already settled, so six `done`/`failed`
-   * one-offs were "standing" as well. A count on a control is a filter, and
-   * eleven of the thirteen were a tap that could reach nothing.
-   *
-   * The pool is the durable rows AND the rule list AND this phone's queued
-   * saves, because all three are drawn on the sheet; `isStandingClock` is the
-   * one predicate behind every one of them (`clockCuts.ts`).
-   */
-  const clocks = useClocks(intents, outbox, nowTick);
-  const scheduleHz = clocks.horizon;
-  const scheduleWords = horizonWords(scheduleHz);
-  /**
-   * **…and the same pool per repo, because that is the question a repo row is
-   * asked.** The header chip is host-wide: standing over fifteen repos it says
-   * how much is on a clock somewhere, never what is on a clock HERE, and the
-   * only way to find out was to open Schedules and read fifteen rows' worth of
-   * repo names off the cards.
-   *
-   * Grouped off the SAME `clocks` cut rather than re-walked (`clocksByRepo`) —
-   * a per-repo copy of the standing test would be one more chance to say 13
-   * where the sheet says 2, fifteen times over. The number is a filter: the tap
-   * carries exactly the ids it counted into the sheet's `focusIds`.
-   */
-  const clocksPerRepo = useMemo(
-    () => clocksByRepo({ cuts: clocks, repoOf: (d) => { const r = repoForCwd(d); return r ? repoLabel(r) : (baseName(d) || null); }, now: Date.now() }),
-    [clocks, repos, nowTick], // eslint-disable-line react-hooks/exhaustive-deps -- `repoForCwd` closes over `repos`; `nowTick` stands in for the `Date.now()` read
-  );
-  /**
-   * The bucket the chip's leading number counts — what a tap filters the list
-   * to.
-   *
-   * **A count on a control is a filter.** The chip said "2 within the hour" and
-   * opened all ten schedules, leaving the reader to re-derive which two from
-   * wall-clock dates. Tapping a number now shows exactly the rows it counted,
-   * and the sheet carries a bar saying so with a clear button — the same shape
-   * the session-status chips already had.
-   */
-  const scheduleLead = horizonLead(scheduleHz);
-  /**
-   * The chip's own sentence — and `total` is RULES, not armed ones.
-   *
-   * With nothing armed at all (paused weeklies, a `window` rule still waiting
-   * for its first usage reading) `horizonWords` IS the unarmed reading, so the
-   * old line appended it a second time and called the pool "armed" in the same
-   * breath: "3 armed rules — 3 not armed · 3 not armed". The suffix is only
-   * added where it is saying something the words do not already say.
-   */
-  const scheduleUnarmedOnly = scheduleHz.unarmed > 0 && scheduleHz.unarmed === scheduleHz.total;
-  /**
-   * …and WHAT the pool is made of, because it is two kinds of thing now.
-   *
-   * The chip counts every standing clock and its tap opens exactly those — one
-   * predicate, one edge, so "2 within the hour" opens those two whichever kind
-   * they turn out to be. What changed underneath it is that a one-off aimed at
-   * one place is no longer a schedule CARD but a backlog row with a clock, so
-   * calling the whole pool "rules" would name nine backlog rows as rules on
-   * this user's desktop. The sheet lists the first kind as cards and the second
-   * as a directory of doors, and this sentence says so before the tap.
-   *
-   * Split off the SAME cut as the number above it. It used to be a second walk
-   * over `intents` with its own copy of the standing test, and the two copies
-   * disagreed by five: the title said 8 under a chip saying 13.
-   */
-  const scheduleKinds = clocks.kinds;
-  const schedulePool = [
-    scheduleKinds.rules ? `${scheduleKinds.rules} rule${scheduleKinds.rules === 1 ? "" : "s"}` : "",
-    scheduleKinds.timed ? `${scheduleKinds.timed} on a clock in a backlog` : "",
-  ].filter(Boolean).join(" · ");
-  const scheduleTitle = scheduleWords
-    ? `scheduled · ${schedulePool} — ${scheduleWords}${scheduleHz.unarmed && !scheduleUnarmedOnly ? ` · ${scheduleHz.unarmed} waiting for the first usage reading` : ""} — tap to see the ${scheduleLead ? HORIZON_LABEL[scheduleLead] : ""} ones`
-    : `scheduled — run a prompt on its own at a time you pick (once, every week, or around a usage window)`;
-
-  /**
-   * The launcher's activity badge: what is still open — this phone's unsettled
-   * sends plus the desktop rows that wait on a person (`activityOpenKeys` says
-   * which and why). Failed sends count: a gravestone is the one thing on that
-   * screen somebody has to come back to. A row FILED or marked done here is not
-   * counted, so the badge answers "is there anything left to decide" rather
-   * than "has anything ever gone wrong". Keys, because the menu entry opens on
-   * exactly these.
-   */
-  const activityKeys = useMemo(
-    () => activityOpenKeys(outbox, intents, { has: (k) => activityFiled.has(k) || activityConfirmedDone.has(k) }),
-    [outbox, intents, activityFiled, activityConfirmedDone],
-  );
-  const activityBadge = activityKeys.length;
+  /** What starts at a set time, as the chip over the repos says it; its tap opens exactly the items its words count. */
+  const timedWork = useMemo(() => timedChip(work.items, Date.now()), [work]);
+  /** What the page's head and the ☰ say about the Backlog: each number is the length of what its tap opens. */
+  const workTotals = useMemo(() => ({
+    open: openOf(work.items).length, tap: groupOf(work.items, "tap").length, unsent: work.unsent.length,
+  }), [work]);
   /** The download queue at a glance, for the menu chip and the menu's own
    *  entry — bytes, not files (`features/pull`'s `pullSummary`). */
   const pullRecords = usePullRecords();
@@ -575,10 +468,10 @@ export function useLauncherModel(p: LauncherProps) {
     // the list
     visibleSessions, hiddenSessions, sortedSessions, shownSessions, repoGroups, repoGroupNames, allReposCollapsed, noRepoCollapsed, primaryRepo, worktreesOf, shownOf,
     attentionByRepo, waitingTotal, repliesBySession, waitingRepliesByRepo, waitingRepliesTotal, blockedTotal, codingTotal,
-    starredByRepo, starredTotal, flaggedByRepo, flaggedTotal, sessionNumbers, shellsTotal, queuedByRepo, rescuedByRepo, intentById,
+    starredByRepo, starredTotal, flaggedByRepo, flaggedTotal, sessionNumbers, shellsTotal, openPerRepo, rescuedPerRepo,
     visibleExternal, openFocusWindow, clearFocus,
     // chips
-    scheduleWords, scheduleLead, scheduleTitle, clocksPerRepo, activityBadge, activityKeys, dl,
+    work, workTotals, timedWork, dl,
     // the other lists
     visibleRecent, hiddenRecent, reopenable, hiddenCount,
   };

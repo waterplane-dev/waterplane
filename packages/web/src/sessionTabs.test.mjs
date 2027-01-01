@@ -202,10 +202,11 @@ test("the strip is off by default at phone width, on at wide, and each width kee
   assert.notEqual(tabsSwitchKey("phone"), tabsSwitchKey("wide"), "a phone that once stored 'on' still gets the new default");
 });
 
-test("the open-tabs button lives in exactly one place: the strip while it is on, the desktop strip while it is off", () => {
-  assert.equal(tabsListInBar(false, true), true);
-  assert.equal(tabsListInBar(true, true), false, "strip on: the button stays on the strip, where it was");
-  assert.equal(tabsListInBar(false, false), false, "nothing open: no button anywhere");
+test("wide: the open-tabs button is on the strip while it is on, in the desktop strip while it is off; R-tabs-023: never there on a phone", () => {
+  assert.equal(tabsListInBar(true, false, true), true);
+  assert.equal(tabsListInBar(true, true, true), false, "strip on: the button stays on the strip, where it was");
+  assert.equal(tabsListInBar(true, false, false), false, "nothing open: no button anywhere");
+  for (const on of [true, false]) assert.equal(tabsListInBar(false, on, true), false, "a phone has the count on the top-left button");
 });
 
 test("a pinned file is keyed by repo AND path, appended on pin, removed on unpin", () => {
@@ -354,7 +355,7 @@ test("the tabs list carries the launcher row's marks and figures, and nothing it
   assert.deepEqual(tabFacts({}, null), {}, "no reading is absent, never a zero");
   assert.deepEqual(
     tabFacts({ starred: true, followUp: { by: "agent", at: 1 }, contextSpark: { costUsd: 4.21, usageTok: 38e6 } }, 12),
-    { starred: true, flagBy: "agent", turns: 12, spent: "$4.21" });
+    { starred: true, flagBy: "agent", turns: 12, spent: "$4.21", followUp: { by: "agent", at: 1 }, contextSpark: { costUsd: 4.21, usageTok: 38e6 } });
   assert.match(tabFacts({ contextSpark: { usageTok: 38e6 } }, null).spent, /38/, "an unpriced session falls back to tokens");
 });
 
@@ -375,4 +376,7 @@ test("a fan-out's session is labelled, says what the run was asked, and is found
   const ids = (q) => filterStrip(all, q, (s) => s).map((x) => x.tab.id);
   assert.deepEqual(ids("fan-out"), ["a"]);
   assert.deepEqual(ids("changelog"), ["a"]);
+  const said = [tab("a", { firstPrompt: "Fix the login", lastPrompt: "Now the logout" }), tab("b", {})];
+  const found = (q, shown) => filterStrip(said, q, (s) => s, shown).map((x) => x.tab.id);
+  assert.deepEqual([found("logout", true), found("logout", false)], [["a"], []], "the prompts are searched only while the rows show them (R-tabs-032)");
 });

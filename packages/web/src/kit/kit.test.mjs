@@ -127,14 +127,7 @@ test("ConfirmButton renders a `key…` class through Button, anything else raw",
   assert.match(src, /<button\b[^>]*\{\.\.\.props\}/); // the raw branch exists too
 });
 
-import { showNewRow } from "./chips.ts";
 import { showReceipt, dismissReceipt, currentReceipt, onReceipt, openLabel, RECEIPT_MS } from "./receiptStore.ts";
-
-test("a filter that hides the new row is cleared, and the line says so", () => {
-  assert.deepEqual(showNewRow("done", "schedule", () => false), { cut: null, line: "Filter cleared to show your new schedule." });
-  assert.deepEqual(showNewRow("open", "backlog item", (c) => c === "open"), { cut: "open", line: null });
-  assert.deepEqual(showNewRow(null, "schedule"), { cut: null, line: null });
-});
 
 test("a receipt carries Open and Undo, is replaced by the next, and goes after its clock", () => {
   assert.equal(RECEIPT_MS, 6000);

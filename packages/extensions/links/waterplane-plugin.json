@@ -7,7 +7,6 @@
   "summary": "Lists your projects' web addresses (dev servers, Cloud Run, Firebase) and checks whether each pinned one is up.",
   "places": [
     "Home menu: the list of pinned and found links, with up or down for each pin",
-    "Session menu: the same list, from inside a session",
     "Repo row: how many links this repo has; a tap lists only those"
   ],
   "maturity": "preview",

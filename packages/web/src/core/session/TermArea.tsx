@@ -32,6 +32,7 @@ import { TranscriptView } from "../../TranscriptView";
 import { CliPeek } from "./CliPeek";
 import { PromptAnswer } from "../../PromptAnswer";
 import { termAnswersBox } from "./termAnswers";
+import { readerFacts } from "./statusFacts.ts";
 import { cliSuggestionShown, queuedAnswersFor, replyBarShown, setupHoldStep, termOverlayKind, turnBusy } from "./termAreaView.ts";
 import { KeysPop } from "./KeysPop";
 import { KeyRow } from "./KeyRow";
@@ -55,7 +56,7 @@ import { useWeekIncl, useWeekRefused, useWeekUsdPerPct } from "../../features/to
 import { lineToShell, openShellsFor } from "../../features/shells";
 import { openLogins } from "../../features/shellLogins";
 import { DemoHookCard, DemoHookHint } from "../../features/demoTour";
-import { PendingPrompts } from "../../features/activity";
+import { PendingPrompts } from "../../features/waiting";
 import type { SessionChrome } from "./useSessionChrome";
 import { useTermPick } from "./useTermPick";
 import { useReaderPick } from "./useReaderPick";
@@ -190,7 +191,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
           <Hourglass size={16} />
           <span>The session starts only once this backlog item runs.</span>
           <span className="term-overlay-hint">
-            Send queues it for when this repo is free; the arrow beside Send has <em>elsewhere or later…</em> for a clock.
+            Send keeps it for when this repo is free; the arrow beside Send has <em>elsewhere or later…</em> for a time.
             Write, chain and attach here — nothing is queued until you send.
           </span>
         </div>
@@ -258,24 +259,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
             sessionId={active.id}
             refreshKey={transcriptNonce}
             status={{
-              running: active.running,
-              // Hooked sessions report the turn exactly; without hooks `turnActive`
-              // is the same silence guess `idle` makes, so fall back to it.
-              busy: turnBusy(active),
-              exact: !!active.hooked,
-              waiting: !!active.prompt,
-              prompt: active.prompt,
-              suggestion: active.suggestion,
-              awaitingInput: !!active.awaitingInput,
-              asking: active.asking,
-              // Work that outlives the main loop's turn: two background agents
-              // keep going after Stop, and the reader has no footer to see them
-              // in (host `agents.ts`).
-              agents: active.agents,
-              shells: active.shells,
-              shellList: active.shellList,
-              blocked: !!active.limit?.blocked,
-              turnStartedAt: active.turnStartedAt,
+              ...readerFacts(active),
               lastOutputAt: lastPtyAt.current.get(active.id),
               tail: ptyTail.current.get(active.id),
               // With no socket every field above is last-known, not current —
@@ -364,7 +348,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
           <div className="term-stage">
             {/* First in the column, so the empty grid under it gives up the height (`.term-pending`). */}
             {kind === "pending" && pendingLine()}
-            {/* The words this open carries, editable here — not only behind Waiting work. */}
+            {/* The words this open carries, editable here — not only in the Backlog. */}
             {kind === "pending" && pendingEntry && <PendingPrompts createAck={pendingEntry.ackId} />}
             {/* Dimming is a CSS filter on the container, never injected ANSI: a
                 replayed TUI re-sets its own SGR attributes within bytes and would
@@ -428,7 +412,7 @@ export function TermArea(p: TermAreaProps): ReactNode {
                           ? <>output as of {seenAt ? ago(seenAt) : "the last connection"}</>
                           : <>nothing cached for this session yet</>}
                       </span>
-                      {card && <span className="term-overlay-hint">It reappears the moment the tunnel is back. Anything you send is queued, not lost.</span>}
+                      {card && <span className="term-overlay-hint">It reappears the moment the tunnel is back. Anything you send is kept, not lost.</span>}
                       {/* Scrolling the TUI needs the socket; this doesn't. Only
                           offered once there is history to show — a button that
                           opens an empty view is worse than no button. */}

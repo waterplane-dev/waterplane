@@ -10,13 +10,13 @@
  * time; the pager ends the list (the one control allowed after the rows).
  */
 import { useState } from "react";
-import { reachCauseWords, reachSpanWords } from "@waterplane/shared";
+import { guardUnloaded, reachCauseWords, reachSpanWords } from "@waterplane/shared";
 import { api } from "../../api";
 import { Button } from "../../kit";
 import { SetNote, SetWarn } from "../../SettingsKit";
 import { useRemoteResource } from "../../useRemoteResource";
-import { dur, hhmm } from "../../format";
-import { outageWhen, readingsLine } from "./logic";
+import { dur } from "../../format";
+import { outageWhen, readingsLine, sinceWhen } from "./logic";
 
 const PAGE = 8;
 /** The guard runs every 30 s; a heartbeat older than this means launchd stopped running it. */
@@ -24,8 +24,19 @@ const BEAT_STALE_MS = 3 * 60_000;
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const useOutages = () => useRemoteResource("reach:outages", (signal) => api.hostOutages(signal), { cache: { shape: 1 } });
+
+/** Beside the local models: the guard took one away, which a session only sees as an error from its model. */
+export function GuardUnloadedNote({ loaded }: { loaded: readonly string[] }) {
+  const d = useOutages().data;
+  const now = Date.now();
+  const u = d ? guardUnloaded(d, now) : null;
+  if (!u || loaded.some((m) => u.names.includes(m))) return null; // it is back: old news
+  return <SetWarn>The desktop's memory ran out ({sinceWhen(u.at, now)}), so its guard unloaded {u.names}. Any answer it was writing then ended in an error.</SetWarn>;
+}
+
 export function ReachOutages() {
-  const res = useRemoteResource("reach:outages", (signal) => api.hostOutages(signal), { cache: { shape: 1 } });
+  const res = useOutages();
   const [shown, setShown] = useState(PAGE);
   const d = res.data;
   if (!d || !d.supported) return null;
@@ -42,7 +53,7 @@ export function ReachOutages() {
       ) : null}
       {d.ongoing && (
         <SetWarn>
-          Out of reach since {hhmm(d.ongoing.start)}: {reachCauseWords(d.ongoing.cause)}.
+          Out of reach since {sinceWhen(d.ongoing.start, now)}: {reachCauseWords(d.ongoing.cause)}.
           {d.ongoing.action ? ` ${sentence(d.ongoing.action)}.` : ""}
         </SetWarn>
       )}

@@ -621,14 +621,14 @@ export type Landing =
   | { kind: "push"; how: "push"; vacate?: number }
   | { kind: "rename"; how: "stay"; under?: number }
   | { kind: "replace"; how: "push" };
-export function routeLanding(keys: readonly (string | undefined)[], depth: number, key: string, first: boolean, known: number, adopt: Adoption | null = null): Landing {
+export function routeLanding(keys: readonly (string | undefined)[], depth: number, key: string, first: boolean, known: number, adopt: Adoption | null = null, home = false): Landing {
   if (first && known <= 0) return { kind: "seed", how: "push" };
   if (known >= 0) return { kind: "known", depth: known, how: "stay" };
   // The pending screen BECOMING its session is one screen, not two: its entry is renamed in place.
   // Pushed, Back from the new session landed on the dead pending entry, and the next Back on
   // whatever was under it — two presses to get back to the Setup check a prompt was started from.
   if (adopt && isAdoption(keys[depth], key, adopt)) return { kind: "rename", how: "stay" };
-  const step = routeStep(keys, depth, key);
+  const step = routeStep(keys, depth, key, home);
   if (step.kind === "stay") return { kind: "stay", how: "stay" };
   if (step.kind === "go") {
     const fresh = (keys[depth + step.delta] ?? "") === key;

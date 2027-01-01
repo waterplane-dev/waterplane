@@ -106,7 +106,8 @@ export function AlwaysOnStrip({ files, scopes, configDir, pick: pickIn, onPick }
         <>
           {/* The carried strip's frame (`.carried-bar`/`.carried-seg`), so this and a session's
               "what every turn carries" are one bar; the hue is the threshold band, not ink. */}
-          <div className="carried-bar" role="group" aria-label="where the every-turn characters go; the line under it reads the picked file"
+          {/* One file is all of it: no bar and no "drag to read" for it. */}
+          {p.segs.length > 1 && <><div className="carried-bar" role="group" aria-label="where the every-turn characters go; the line under it reads the picked file"
             onPointerDown={(e) => { const k = at(e); const clear = k != null && k === pick; setPick(clear ? null : k); if (e.pointerType === "mouse") setHover(null); }}
             onPointerMove={(e) => {
               if (e.buttons) { const k = at(e); if (k != null) setPick(k); if (e.pointerType === "mouse") setHover(null); }
@@ -118,7 +119,7 @@ export function AlwaysOnStrip({ files, scopes, configDir, pick: pickIn, onPick }
                 style={{ left: `${s.x}%`, width: `${s.w}%`, background: SLOT[AO_SLOT[s.band]] }} />
             ))}
           </div>
-          <div className="ctx-readout carried-readout">{picked ? aoSegWords(picked, p.total, pathWords, fmtCount) : <ScrubHint />}</div>
+          <div className="ctx-readout carried-readout">{picked ? aoSegWords(picked, p.total, pathWords, fmtCount) : <ScrubHint />}</div></>}
           <div className="ts-legend">
             {p.bands.map((b) => (
               <span key={b.band} className="ts-leg">

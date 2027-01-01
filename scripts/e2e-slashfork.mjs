@@ -1,25 +1,24 @@
 import { watchdog } from "./lib-watchdog.mjs";
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
+import { argvStub, flagOf } from "./lib-argvstub.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 import { waitForHost } from "./lib-e2e.mjs";
 // A phone's bare `/fork [title]` is answered by the HOST, never typed: from CLI
 // 2.1.291 the CLI's own `/fork` hands the branch to its background daemon, in
 // no tmux this host owns, so the phone never sees it. Over a real daemon and a
-// stub `claude` that prints its argv: the fork is a new TAB spawned with
+// stub `claude` that records its argv: the fork is a new TAB spawned with
 // `--resume <source conversation> --fork-session`, the asking socket is focused
 // on it and the receipt says `forked`. The route's own contract (receipt wording,
 // title, retried ackId, gone/remote-off refusals) is packages/host/test/slashfork.test.mjs.
 const PORT = 8812;
 const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-sf-`));
-const STUB = join(ROOT, "echoargs.sh");
-writeFileSync(STUB, "#!/bin/bash\necho \"ARGS:$@\"\nread x\n");
-chmodSync(STUB, 0o755);
-const env = { ...process.env, [E.PREFLIGHT]: "0", [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: STUB };
+const stub = argvStub(ROOT);
+const env = { ...process.env, [E.PREFLIGHT]: "0", [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT), [E.CLAUDE_BIN]: stub.bin };
 const host = spawn("node", ["packages/host/dist/main.js"], { env, stdio: ["ignore", "pipe", "pipe"] });
 host.stderr.on("data", (d) => process.stderr.write("[host] " + d));
 const base = `http://127.0.0.1:${PORT}`;
@@ -27,7 +26,6 @@ let failed = false;
 const check = (c, l) => { console.log(`${c ? "PASS" : "FAIL"}: ${l}`); if (!c) failed = true; };
 const b64 = (s) => Buffer.from(s, "base64").toString("utf8");
 const finish = () => { host.kill(); setTimeout(() => process.exit(failed ? 1 : 0), 100); };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 waitForHost(PORT).then(async () => {
   const repo = await fetch(`${base}/api/repo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "sf" }) }).then((r) => r.json());
@@ -63,12 +61,8 @@ waitForHost(PORT).then(async () => {
     check(a.ok === true && a.state === "forked", `the receipt says forked: ${JSON.stringify(a)}`);
     check(fork.cwd === repo.path && fork.model === "opus", "same cwd, same launch flags");
     check((await focus).id === fork.id, "the asking socket is focused on the new tab");
-    // The fork's own CLI (tmux, then the stub) prints its argv once it is up: a 4 s wait missed it
-    // under a loaded parallel suite, so wait to a deadline instead.
-    for (let i = 0; i < 150 && !(pty.get(fork.id) ?? "").includes("ARGS:"); i++) await sleep(100);
-    const line = (pty.get(fork.id) ?? "").split("\n").find((l) => l.includes("ARGS:")) ?? "";
-    check(line.includes(`--resume ${src.claudeSessionId} --fork-session`), "the fork resumes exactly the source conversation (--resume <its id> --fork-session)"
-      + (line ? "" : " — no ARGS line was printed"));
+    const line = await stub.started("--fork-session");
+    check(line.includes(`--resume ${src.claudeSessionId} --fork-session`), `the fork resumes exactly the source conversation (--resume <its id> --fork-session): ${flagOf(line, "--resume")}`);
     const srcLine = (pty.get(src.id) ?? "");
     check(!srcLine.includes("/fork"), "/fork was never typed into the source session");
   } catch (e) {

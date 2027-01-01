@@ -7,7 +7,7 @@ import type { OutboxEntry } from "../../outbox";   // type-only: erased before n
 import { isRelayedLive } from "../../relayedRow.ts";
 
 /**
- * May this queued entry's text be rewritten in the queue sheet?
+ * May this queued entry's text be rewritten in the Backlog?
  *
  * Text entries and work items: always. An OP is a payload, not prose — a
  * `build.run` names a saved command by id, so "tap to rewrite" there could only
@@ -43,14 +43,18 @@ export function isCreateOp(e: OutboxEntry): boolean {
 }
 
 /**
- * Would running this entry start WORK in a repo — i.e. is it a candidate for
- * "one at a time in this repo"?
- *
- * A create that carries a first prompt, and nothing else. A bare open is an
- * empty terminal (no tokens, no edits); a fan-out is parallel across repos by
- * definition and has its own concurrency cap host-side; a build runs no agent;
- * ordinary text is already serialized by the lane rule of the session it names.
+ * Can the Send sheet open this entry as itself: its words AND where they go? A file, an answer and a saved command have
+ * no words; a follow-up to a sweep goes to sessions the sheet cannot name, and a sweep without its repos to none.
  */
-export function isSerializable(e: OutboxEntry): boolean {
-  return isCreateOp(e) && !!(e.op as { prompt?: string } | undefined)?.prompt && !!e.cwd;
+export function opensInSheet(e: OutboxEntry): boolean {
+  if (e.mode === "upload" || e.answer) return false;
+  if (e.mode !== "op") return true;
+  const op = e.op;
+  switch (op?.t) {
+    case "session.create": return true;
+    case "fanout.run": return "dirs" in op && Array.isArray(op.dirs) && op.dirs.length > 0;
+    case "intent.post": return op.intent.payload.kind === "prompt";
+    case "schedule.save": return op.entry.action.kind !== "build";
+    default: return false;
+  }
 }

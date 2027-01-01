@@ -282,3 +282,24 @@ export function clearToastLog(): void {
   lsSetJson(LS.toastLog, log);
   emitLog();
 }
+
+// ── How high it sits ──────────────────────────────────────────────────────
+//
+// 80px off the bottom is clear of the message box and was the middle of a sheet's footer: a sentence
+// asking somebody to decide lay across the Apply button it was about (owner, 2026-12-30). So it
+// stands on top of a footer that is on screen; everywhere else nothing changes. The layer measures.
+
+export interface FooterBox { top: number; bottom: number; height: number }
+
+/** The gap between the toast and the footer's edge. */
+export const TOAST_GAP = 10;
+
+/**
+ * Pixels from the bottom of the screen to stand on, or null for the usual place.
+ * Only a footer in the lower half counts (a bar further up is part of the page, and a toast
+ * lifted to the top of the screen is off the thumb and off the eye), and only when it is drawn.
+ */
+export function toastLift(footers: readonly FooterBox[], viewport: number): number | null {
+  const tops = footers.filter((f) => f.height > 0 && f.top < viewport && f.top > viewport / 2).map((f) => f.top);
+  return tops.length ? Math.round(viewport - Math.min(...tops) + TOAST_GAP) : null;
+}

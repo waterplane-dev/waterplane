@@ -78,7 +78,7 @@ test("firedRun: the run the receipt names, by identity — never the first unkno
 
 test("droppedWords says not sent, never that it ran", () => {
   assert.equal(droppedWords("sweep", "queue full"), "The sweep was not sent — queue full. Run it again when you want it.");
-  assert.match(droppedWords("build"), /not sent — its queue row is gone/);
+  assert.match(droppedWords("build"), /not sent — it is no longer on this phone/);
   assert.doesNotMatch(droppedWords("build"), /\b(started|running|ran)\b/i);
 });
 

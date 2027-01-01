@@ -161,6 +161,10 @@ test("existingReposLine: repos listed below are pointed at in words, with their 
   assert.equal(existingReposLine(0), null);
   assert.equal(existingReposLine(1), "Or tap New session on one of your 1 repo below to open a session in it.");
   assert.match(existingReposLine(34), /34 repos below/);
+  // R-tabs-027: on the Sessions view the repos are not on the page, the box is.
+  assert.equal(existingReposLine(0, true), null);
+  assert.equal(existingReposLine(1, true), "Or write in the box below what should be done in your repo.");
+  assert.equal(existingReposLine(4, true), "Or write in the box below what should be done in one of your 4 repos.");
 });
 test("R-onboarding-037: firstRunWays: no repos offers the ways to get one, in order; repos listed keep the two ways in", () => {
   assert.deepEqual(firstRunWays(0), ["build", "project", "clone", "folder", "demo"]);

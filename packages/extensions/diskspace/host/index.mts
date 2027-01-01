@@ -2,7 +2,7 @@
  * The disk-space extension's host half: the methods the phone's sheet calls (`shared/wire.mts`) over
  * the engine (`engine.mts`). Contributed through the same `HostPluginApi` an external plugin gets.
  *
- * Spends nothing: `du`, `find`, `git check-ignore`, `ollama list|rm` and `docker system df` / `docker image|builder prune`, each by `execFile`/`spawn`
+ * Spends nothing: `du`, `find`, `git check-ignore`, `ollama list|rm` and `docker system df` / `docker image|builder prune`, `simctl list|erase`, each by `execFile`/`spawn`
  * with no shell and a time bound. Nothing runs until the phone asks — no poller.
  */
 import { access, readFile, stat } from "node:fs/promises";
@@ -133,6 +133,7 @@ export async function defaultRoots(): Promise<Roots> {
     mdfindBin: profile === "mac" ? "/usr/bin/mdfind" : null,
     ollamaBin: await findOllama(profile),
     dockerBin: await firstOf(dockerPlaces(profile, home)),
+    xcrunBin: profile === "mac" ? "/usr/bin/xcrun" : null,
     duTimeoutMs: 120_000,
     concurrency: 4,
     walkDepth: 8,

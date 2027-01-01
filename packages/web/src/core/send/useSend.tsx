@@ -22,20 +22,21 @@
  */
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
-  budgetReasonText, ruleRecurs, DRAFT_KEPT_TOAST, DRAFT_REFUSED_TOAST, repoBranchLabel, repoShown,
+  budgetReasonText, ruleRecurs, repoBranchLabel, repoShown,
 } from "@waterplane/shared";
 import type {
   ClientMessage, Intent, LaunchOpts, RepoTarget, SessionBudget, SessionInfo, UsageInfo,
 } from "@waterplane/shared";
 import {
+  EDIT_OLD_DESKTOP,
   WHEN_PATCH_OFFLINE, budgetHeldIds, flagWhenDoneOf, pastBudgetToast, previewOf, repoItemOpts, scheduleEntryOf,
-  seedAfterRescue, SEND_DRAFT, whenPatchToast, whenRoute, type SendIntent, type SendResume, type SendSeed, type SendTarget, type SendWhen,
+  seedAfterRescue, whenPatchToast, whenRoute, type SendIntent, type SendResume, type SendSeed, type SendTarget, type SendWhen,
 } from "../../sendIntent";
 import { SendSheet } from "../../SendSheet";
 import type { RenderRetime } from "../../RetimeBar";
 import { BL_OFFLINE } from "../../backlogFilter";
 import { rememberSend, type SendMemory } from "../../sendMemory";
-import { clearDeadUpload, removePadNotes, rescueFiledToast, seedSheetDraftDetailed, newAckId } from "../../outbox";
+import { clearDeadUpload, newAckId } from "../../outbox";
 import { keptBytes, dropKept } from "../../attachments";
 import { idbGet, idbSet } from "../../idb";
 import { effectiveMaxWidth, scaleForUpload } from "../../uploadScale";
@@ -44,8 +45,7 @@ import { LS, lsJson, lsSetJson } from "../../storage";
 import { showToast } from "../../toast";
 import { seedRewriteRefusal } from "../../relayedRow";
 import { showReceipt } from "../../receipt";
-import { showNewSchedule } from "../../features/schedule";
-import { openBacklogIn } from "../../features/backlog";
+import { openWaiting } from "../../waitingWork";
 import { expectSlotAsk } from "../../slotAskStore";
 import { track } from "../../usage";
 import type { Overlay } from "../../routing";
@@ -56,10 +56,15 @@ import { randId } from "../../randId";
 import { noteAsk } from "../../lastAsk";
 import { retimePlan } from "./retimePlan.ts";
 import { chainCut, sweepCut, type DispatchResult } from "./sendCut.ts";
-import { retimeSeedWhen, seedFromIntent, seedFromSchedule, sendTargetFor as sendTargetIn } from "./sendSeeds.ts";
+import { editDoors } from "./settleEdit.ts";
+import { withRowAside } from "./aside.ts";
+import { retimeSeedWhen, seedFromIntent, sendTargetFor as sendTargetIn } from "./sendSeeds.ts";
+import { saveItemEdit } from "./editItem.ts";
+import { seedSendDraft } from "./seedSendDraft.ts";
+import { itemEdits } from "./editReceipt.ts";
 import {
-  PATCH_BUDGET_REFUSAL, budgetChangedOnPatch, chainDraftOf, chainToast, clockSessionDraft, clockSessionToast, editPatchOf, kindOf,
-  repoIdleToast, scheduleCleared, scheduleNote, sendSteps, sessionSendToast, sweepChainRefusal, sweepNowToast, sweepQueuedToast,
+  budgetFrames, chainDraftOf, chainToast, clockSessionDraft, clockSessionToast, editPatchOf, kindOf,
+  repoIdleToast, scheduleCleared, scheduleNote, sendSteps, sessionSendToast, sweepChainRefusal, sweepNowToast, sweepOp, sweepQueuedToast,
 } from "./dispatchPlan.ts";
 
 type Ref<T> = { readonly current: T };
@@ -69,7 +74,6 @@ export type QueueApi = ReturnType<typeof useQueue>;
 
 export interface SendDeps {
   connRef: Ref<HostConnection>;
-  liveSend(frame: ClientMessage, done: string, blocked?: string): boolean;
   liveSendAll(frames: ClientMessage[], done: string, blocked?: string): boolean;
   /** The one send path — and its pending session (a queued create's screen,
    *  a legitimate target) and the host's usage budget, both the queue's. */
@@ -86,7 +90,7 @@ export interface SendDeps {
   startSessionWithPrompt(cwd: string, title: string, prompts: string[], sequential?: boolean,
     launchOverride?: LaunchOpts, resume?: boolean, onCancel?: () => void, budget?: SessionBudget,
     /** Told the create's ackId once it is minted (after any launch ask) — what `lastAsk.ts` remembers. */
-    onCreated?: (createAck: string) => void): void;
+    onCreated?: (createAck: string) => void, stay?: boolean): void;
   setOverlay(o: Overlay): void;
   attach(s: SessionInfo): void;
 }
@@ -95,7 +99,7 @@ export type SendApi = ReturnType<typeof useSend>;
 
 export function useSend(deps: SendDeps) {
   const {
-    connRef, liveSend, liveSendAll, queue, sessions, getVisibleRepos, intents, usage,
+    connRef, liveSendAll, queue, sessions, getVisibleRepos, intents, usage,
     launch, wireLaunch, geomRef, repoForCwd, startSessionWithPrompt, setOverlay, attach,
   } = deps;
   const { pendingSession, budget } = queue;
@@ -158,6 +162,8 @@ export function useSend(deps: SendDeps) {
    * about a moment that may have gone.
    */
   function retimeMany(ids: string[], w: SendWhen): boolean {
+    // An older desktop would keep the hold of an item this lets go, under a receipt that says when it starts.
+    if (!itemEdits.get() && ids.some((id) => intents.find((x) => x.id === id)?.manual)) { showToast(EDIT_OLD_DESKTOP); return false; }
     const { frames, toast, slotAsk } = retimePlan(ids, w, { intents, usage, budget, repoForCwd });
     if (slotAsk) expectSlotAsk(slotAsk.id, slotAsk.cwd);
     return liveSendAll(frames, toast, BL_OFFLINE);
@@ -226,16 +232,14 @@ export function useSend(deps: SendDeps) {
    */
   function openSend(seed: SendSeed) {
     // Never a bare `saveSheetDraft`: this is the one writer that replaces words
-    // somebody typed with words nobody did. Anything left in the slot becomes a
-    // pad note first (`local/no-draft-clobber`) — and where the pad REFUSED it,
+    // somebody typed with words nobody did. Anything left in the slot becomes a held
+    // backlog row first (`local/no-draft-clobber`) — and where nothing took it,
     // the draft is left exactly where it is and the sheet opens on it. A rescue
     // that could not happen must not also be a delete.
-    const { result: kept, filed } = seedSheetDraftDetailed(SEND_DRAFT, (seed.prompts?.length ? seed.prompts : [""]).join("\f"), seed.cwdHint);
-    if (kept === "kept") showToast(filed ? rescueFiledToast(filed.cwd, filed.offline) : DRAFT_KEPT_TOAST);
-    else if (kept === "refused") showToast(DRAFT_REFUSED_TOAST);
-    sendResumeRef.current = null;
+    const { kept, resume } = seedSendDraft(seed);
+    sendResumeRef.current = resume;
     // On a refusal the slot still holds the OLD draft and the sheet will open on
-    // it, so this seed's `padId`/`ackId` name a note and a queue row that have
+    // it, so this seed's `ackId` and `onPosted` are about a queue row or a box that has
     // nothing to do with the words about to be sent (`seedAfterRescue`).
     setSendSeed(seedAfterRescue(seed, kept));
     setOverlay("send");
@@ -251,12 +255,16 @@ export function useSend(deps: SendDeps) {
    * words in it; refused PART-way, the `SendKeep` of what was not queued.
    */
   function dispatchIntent(i: SendIntent, seed: SendSeed): DispatchResult {
+    return withRowAside(seed.ackId, { outboxRef, writeOutbox }, () => queueIntent(i, seed), (went) => went === false);
+  }
+
+  function queueIntent(i: SendIntent, seed: SendSeed): DispatchResult {
     // The row this send replaces may have been written by the background link while the sheet was
     // open, or confirmed and gone (the relay's receipt, the page's own re-send): posting again would
     // run its words twice under a new ackId. The words stay in the sheet.
     const refusal = seedRewriteRefusal(seed.ackId, outboxRef.current);
     if (refusal) { showToast(refusal); return false; }
-    const { steps, first, label } = sendSteps(i.prompts);
+    const { steps, first, label } = sendSteps(i.prompts), said = seed.stay?.said ?? showToast;
 
     /**
      * The upload guard runs over the WHOLE chain here, before any arm below has
@@ -278,18 +286,14 @@ export function useSend(deps: SendDeps) {
      * refusal is a second line of defence: `sendBlocker` draws it on the button.
      */
     const editing = seed.scheduleId ? intents.find((x) => x.id === seed.scheduleId) ?? null : null;
+    // A backlog item: only what was changed is sent, whatever its time is (`editPlan.ts`).
+    if (seed.edit?.kind === "item") return saveItemEdit(i, seed.edit, editing, { usage, online: connRef.current.status === "open", wireLaunch, queueOp });
     const route = whenRoute(i, editing);
     if (route.kind === "refuse") { showToast(route.why); return false; }
     if (route.kind === "patch" && editing) {
-      // A changed budget would be dropped silently by `IntentPatch` — said, with
-      // nothing sent (`budgetChangedOnPatch`).
-      if (budgetChangedOnPatch(i, editing)) {
-        showToast(PATCH_BUDGET_REFUSAL);
-        return false;
-      }
-      const patch = editPatchOf(i, steps, label, wireLaunch);
+      const patch = editPatchOf(i, steps, editing, wireLaunch);
       track("action:send.retime");
-      if (!liveSend({ t: "intent.update", id: editing.id, patch }, whenPatchToast(i.when), WHEN_PATCH_OFFLINE)) return false;
+      if (!liveSendAll([...budgetFrames(i, editing), { t: "intent.update", id: editing.id, patch }], whenPatchToast(i.when), WHEN_PATCH_OFFLINE)) return false;
       if (i.when.kind === "at" && editing.cwd) expectSlotAsk(editing.id, editing.cwd);
       return true;
     }
@@ -310,7 +314,7 @@ export function useSend(deps: SendDeps) {
       if (!guardUploadRefs(steps.join("\n"), t.sessionId)) return false;
       const offline = queueOp({ t: "intent.post", intent: draft }, t.sessionId, first, { cwd: t.cwd });
       expectSlotAsk(draft.id, t.cwd);
-      showToast(clockSessionToast(offline, steps.length, previewOf(i.when, usage ?? undefined)));
+      said(clockSessionToast(offline, steps.length, previewOf(i.when, usage ?? undefined)));
       return true;
     }
 
@@ -328,19 +332,20 @@ export function useSend(deps: SendDeps) {
       const offline = queueOp({ t: "schedule.save", entry }, `sched:${entry.id}`, entry.name);
       // Where it actually lands, said at the moment of saving (`scheduleNote`):
       // a one-off aimed at ONE repo is a row in that repo's backlog wearing a clock.
-      const timed = i.target.kind === "repo" && !ruleRecurs(i.when.rule);
+      const repeats = ruleRecurs(i.when.rule);
+      const timed = i.target.kind === "repo" && !repeats;
       const at = repoForCwd(i.target.kind === "repo" ? i.target.cwd : "");
       const where = timed ? ` in ${at ? repoShown(at) : "that repo"}` : "";
       // A timed one-off is a backlog row under the entry's own id: once the list
       // holds it, the slot check may ask about the rows it runs beside.
       if (timed && i.target.kind === "repo") expectSlotAsk(entry.id, i.target.cwd);
       const note = scheduleNote({ sweep: i.target.kind === "repos", steps: steps.length, timed, offline, where, nextAt: entry.nextAt });
-      if (note.kind === "toast") showToast(note.text);
+      if (note.kind === "toast" || seed.stay) said(note.text);
       else showReceipt({
         text: note.text,
         open: note.open === "backlog"
-          ? { run: () => openBacklogIn(i.target.kind === "repo" ? i.target.cwd : null) }
-          : { run: showNewSchedule },
+          ? { run: () => openWaiting({ group: "self", ...(i.target.kind === "repo" ? { repo: i.target.cwd } : {}) }) }
+          : { run: () => openWaiting({ group: repeats ? "repeats" : "self" }) },
       });
       return true;
     }
@@ -388,14 +393,14 @@ export function useSend(deps: SendDeps) {
             sent++;
             continue;
           }
-          const q = queueBacklog({ text: t, repoDir: cwd, label: t.slice(0, 40), targetSessionId: sid, autoFire: true });
+          const q = queueBacklog({ text: t, repoDir: cwd, label: t.slice(0, 40), targetSessionId: sid, autoFire: true, track: !!seed.stay });
           // Refused part-way: the box keeps only the steps NOT queued (`sendCut.ts`).
           if (q === null) { const cut = chainCut(i, steps, sent); showToast(cut.said); return cut.result; }
           offline = offline || q;
           sent++;
         }
         if (!sent) return false;
-        showToast(sessionSendToast(offline || connRef.current.status !== "open", idle, steps.length));
+        said(sessionSendToast(offline || connRef.current.status !== "open", idle, steps.length));
         return true;
       }
       /**
@@ -412,7 +417,7 @@ export function useSend(deps: SendDeps) {
            * `startSessionWithPrompt` may DEFER the tap (model ask, hosted
            * notice); by then this sheet has cleared its draft and closed, so the
            * rescue re-opens it on exactly these steps — without the seed's
-           * `ackId`/`padId`, which `retireSendSource` has already retired.
+           * `ackId`, which `retireSendSource` has already retired.
            */
           // **The sheet's *model* row replaces the launch ask.** A launch handed
           // over as an override is never asked about again (`shouldAskLaunch`);
@@ -421,43 +426,39 @@ export function useSend(deps: SendDeps) {
           // did not come from the sheet passes nothing and keeps the switch.
           const chosen = i.target.launch ?? (i.launchChosen ? launch : undefined);
           startSessionWithPrompt(cwd, repo ? repoBranchLabel(repo) : baseName(cwd), steps, i.sequential, chosen, i.target.resume,
-            () => {
+            seed.stay?.canceled ?? (() => {
               openSend({ prompts: steps, target: i.target, cwdHint: cwd, repoId: seed.repoId, origin: seed.origin });
               showToast("nothing was started — your words are back in the send sheet");
-            }, i.target.budget,
+            }), i.target.budget,
             // The button this came from remembers the session it started (`lastAsk.ts`).
-            seed.askKey ? (ack) => noteAsk(seed.askKey!, { ack, cwd }) : undefined);
+            seed.askKey ? (ack) => noteAsk(seed.askKey!, { ack, cwd }) : seed.stay?.created, !!seed.stay);
           return true;
         }
-        const q = queueBacklog({ ...repoItemOpts(i.target, i.when, steps, wireLaunch), autoFire: true });
+        const q = queueBacklog({ ...repoItemOpts(i.target, i.when, steps, wireLaunch), autoFire: true, track: !!seed.stay });
         if (q === null) return false;
-        showToast(repoIdleToast(q, steps.length));
+        said(repoIdleToast(q, steps.length));
         return true;
       }
       // A sweep. `all at once` is the fan-out (a fresh session in each);
       // `one at a time` is a work item in each repo. Both are existing paths.
       case "repos": {
         if (!i.sequential) {
-          const offline = queueOp(
-            // Gated like every create (`createOp`): a sweep is N spawns, so an
-            // ungated stale `backend` here is the wrong binary N times.
-            { t: "fanout.run", dirs: i.target.dirs, text: first, launch: wireLaunch(i.target.launch ?? launch), ...(i.target.budget ? { budget: i.target.budget } : {}), ...(flagWhenDoneOf(i.target, i.when) ? { flagWhenDone: true } : {}), cols: geomRef.current.cols, rows: geomRef.current.rows },
-            "fanout", first,
-          );
-          showToast(sweepNowToast(offline, steps.length, i.target.dirs.length));
+          // Gated like every create (`createOp`): a sweep is N spawns, so an ungated stale `backend` is the wrong binary N times.
+          const offline = queueOp(sweepOp(i.target, i.when, first, wireLaunch(i.target.launch ?? launch), geomRef.current), "fanout", first);
+          said(sweepNowToast(offline, steps.length, i.target.dirs.length));
           return true;
         }
         // One item per REPO, each carrying the whole chain — not one per step.
         let added = 0, offline = false;
         for (const dir of i.target.dirs) {
           const q = queueBacklog({ text: first, steps, repoDir: dir, label, autoFire: true, budget: i.target.budget, flagWhenDone: flagWhenDoneOf(i.target, i.when),
-            ...(i.target.launch ? { launch: wireLaunch(i.target.launch) } : {}) });
+            ...(i.target.launch ? { launch: wireLaunch(i.target.launch) } : {}), track: !!seed.stay });
           if (q === null) { const cut = sweepCut(i, steps, i.target.dirs, added); showToast(cut.said); return cut.result; }
           offline = offline || q;
           added++;
         }
         if (!added) return false;
-        showToast(sweepQueuedToast(offline, added, steps.length));
+        said(sweepQueuedToast(offline, added, steps.length));
         return true;
       }
       // A build: a shell in the repo, no agent. Durable, lane per repo.
@@ -465,7 +466,7 @@ export function useSend(deps: SendDeps) {
         const name = buildNameOf(i.target.cwd, i.target.buildId);
         const offline = queueOp({ t: "build.run", repoDir: i.target.cwd, buildId: i.target.buildId },
           buildLane(i.target.cwd), buildQueueTitle(name), { cwd: i.target.cwd });
-        showToast(buildQueuedToast(offline, name));
+        said(buildQueuedToast(offline, name));
         return true;
       }
     }
@@ -478,9 +479,6 @@ export function useSend(deps: SendDeps) {
    */
   function retireSendSource(seed: SendSeed) {
     if (seed.ackId) writeOutbox(outboxRef.current.filter((e) => e.ackId !== seed.ackId));
-    // Through `removePadNotes`, which writes the tombstone — without one the
-    // other device unions the note straight back in and sends it a second time.
-    if (seed.padId) { const no = removePadNotes([seed.padId]); if (no) showToast(`sent — but ${no}`); } // this toast replaces the send's receipt, so it says the send went
   }
 
   /**
@@ -558,7 +556,8 @@ export function useSend(deps: SendDeps) {
 
   return {
     sendSeed, setSendSeed, sendSeedRef, sendResumeRef, sendMemRef, noteSendAim,
-    openSend, openSent, dispatchIntent, retireSendSource, seedFromIntent, seedFromSchedule, sendTargetFor,
+    openSend, openSent, dispatchIntent, retireSendSource, seedFromIntent, sendTargetFor,
+    ...editDoors(queue, { sessions, wireLaunch, online: () => connRef.current.status === "open" }),
     retimeMany, renderRetime, reattachKept, pickReplacement, onPickReplacement, replacePick, buildNames,
   };
 }

@@ -23,14 +23,13 @@ const ALLOWED = {
   "packages/web/src/RepoHealthCards.tsx": [2, "MODE: weeks vs commits axis of the same chart"],
   "packages/web/src/RepoHealthRegion.tsx": [3, "MODE: which scope's series the same chart draws, plus the scope picker"],
   "packages/web/src/RepoHealthMags.tsx": [1, "FILTER: file types toggled in the same chart"],
-  "packages/web/src/activity/ActivityHead.tsx": [1, "FILTER: kinds of activity rows"],
-  "packages/web/src/backlog/BacklogSortBar.tsx": [1, "MODE: sort order of the same backlog"],
   "packages/web/src/features/sentLog/SentLogSheet.tsx": [1, "FILTER: all / automatic / yours"],
   "packages/web/src/features/plugins/DecisionLogSheet.tsx": [1, "FILTER: all · N vs one source"],
   "packages/web/src/features/whatsnew/WhatsNewSheet.tsx": [1, "MODE: which release's notes the same reader shows"],
   "packages/web/src/features/skills/SkillsSheet.tsx": [1, "MODE: sort order of the same skill rows"],
   "packages/vscode/webview/HealthView.tsx": [1, "MODE: which scope's series the same chart draws"],
-  "packages/web/src/AgentsSection.tsx": [1, "MODE: how much time the same agent-count graph shows"],
+  "packages/web/src/kit/chart/time/SpanBar.tsx": [1, "MODE: how much time the same charts of the desktop's history show"],
+  "packages/web/src/features/waiting/GroupPage.tsx": [2, "FILTER: by value, or by what became of it, over the same rows"],
   "packages/web/src/kit/ViewTabs.tsx": [1, "the doc comment naming the pill it replaces"],
 };
 

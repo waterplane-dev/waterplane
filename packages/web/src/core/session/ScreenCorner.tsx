@@ -1,12 +1,12 @@
 /** The surface's own corner group on the session screen (zoom, full screen, model wheel); lifted out of TermArea unchanged. */
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, GripVertical, List, Maximize2, Minimize2, Rabbit, Radar, Sparkles, Terminal as TerminalIcon } from "lucide-react";
+import { ALargeSmall, BookOpen, GripVertical, List, Maximize2, Minimize2, Rabbit, Radar, Sparkles, Terminal as TerminalIcon } from "lucide-react";
 import type { BackendInfo, SessionInfo } from "@waterplane/shared";
 import { backendInfo, isShellBackend } from "../../backendCaps";
-import { ZoomPair } from "../../ZoomPair";
 import { showToast } from "../../toast";
 import { ModelWheel } from "./ModelWheel";
+import { ZoomPop } from "./ZoomPop";
 import { StowCorner } from "../../Stowable";
 import { ModeGlyph } from "./ModeSection";
 import { badgeMode, modeTitle, ultraState } from "./modePick";
@@ -27,9 +27,11 @@ import { Button } from "../../kit/Button";
 const ICON = 16;
 
 /**
- * The surface's own controls, drawn ON it in the top-right corner: full
- * screen, then the zoom pair. The terminal and the reader both get them —
- * "I want to see more of this" is the same question about either.
+ * The surface's own controls, drawn ON it in the top-right corner as one
+ * joined row: outline, view switch, model wheel, text size, full screen. The
+ * terminal and the reader both get them. At home over the reader it sits in
+ * the reader's own first strip (`laneFor`), so it covers no text; dragged to
+ * within a finger of home it snaps back there (`cornerPlace.ts`).
  *
  * It was a toolbar item first, and that was wrong twice over. The toolbar is
  * collapsed behind a burger by default on a phone, so the control for "I
@@ -46,16 +48,11 @@ const ICON = 16;
  * It is a SIBLING of `.term-canvas`, not a child, so a tap here is not also
  * the canvas's "let me type here" tap in CLI mode.
  *
- * NO SIZE ON IT. A "10px" pill sat between the buttons for a build, and it
- * was answering a question nobody standing in front of a terminal has: the
- * text got smaller, which you can see, and the number it got smaller TO is
- * not something to act on. Over live output it is one more thing in the way.
- * The pixel figure is still on the Appearance row, where a setting is being
- * read rather than used.
- *
- * What survives is the END of the ladder, as a word — because there the
- * button itself is gone (`Unavailable.tsx`: never a dimmed one) and a control
- * that disappears without saying so is the thing that rule exists to stop.
+ * ONE button for the text size ("Aa"), and smaller/bigger behind it
+ * (`ZoomPop.tsx`): the pair was the width of two buttons for something set
+ * once in a while. NO SIZE IN PX on it: over live output the number the text
+ * got smaller TO is nothing to act on. It is on the Appearance row, where a
+ * setting is being read rather than used.
  */
 export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerShown, readMode, setView, sessionCan, chrome, wheel, openOutline }: {
   zoom?: boolean;
@@ -69,7 +66,7 @@ export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerSho
   setView(read: boolean): void;
   sessionCan: Launch["sessionCan"];
   chrome: SessionChrome;
-  /** What the model wheel needs to land a pick — `ModelSheet`'s two paths. */
+  /** What the model wheel needs to land a pick. */
   wheel: Pick<Launch, "relaunch"> & Pick<QueueApi, "submitInput"> & Pick<Connection, "liveAsk">
     & { backends: BackendInfo[] | null };
 }): ReactNode {
@@ -78,6 +75,8 @@ export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerSho
     ? "buttons back in the corner"
     : "drag the grip to move these buttons; double-tap it to put them back"));
   const wheelBtn = useRef<HTMLButtonElement>(null);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const zoomBtn = useRef<HTMLButtonElement>(null);
   const { chromeHidden: shut, toggleFullScreen } = chrome;
   const keyHint = useHasKeyboard() ? ` (${fullScreenKeyLabel(detectMac(navigator as never))})` : "";
   const txtScale = usePref("txtScale");
@@ -107,7 +106,7 @@ export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerSho
   // the anchor left here is where it lives until it is.
   return (<>
     <i ref={corner.anchor} className="term-zoom-anchor" aria-hidden />
-    {corner.host && createPortal(<div ref={corner.ref} className="term-zoom" data-hint="term.zoom" style={corner.style}>
+    {corner.host && createPortal(<div ref={corner.ref} className="term-zoom" data-fold={corner.folded ? "" : undefined} data-hint="term.zoom" style={corner.style}>
       {/* The grip, FIRST so it sits at the far end from the fixed full-screen
           button: drag it to move the whole group off a line it is hiding,
           double-tap to put it back (`useCornerDrag`). No `active` highlight
@@ -197,14 +196,16 @@ export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerSho
         );
       })()}
       {withZoom && (
-        <ZoomPair smaller={smaller} bigger={bigger} onZoom={apply} what={what} subject={`the ${what}`}
-          smallerHint={wider} biggerHint={narrower} endClassName="term-zoom-px muted" iconSize={ICON} />
+        <Button ref={zoomBtn} className={zoomOpen ? "active" : undefined} data-hint="term.zoom" onPointerDown={keepFocus}
+          aria-label="text size" aria-expanded={zoomOpen} title={`text size — smaller or bigger ${what} text`}
+          onClick={() => { track("action:zoom.open"); setZoomOpen((o) => !o); }}>
+          <ALargeSmall size={18} />
+        </Button>
       )}
       {/* LAST in the group, so it never moves. The group is anchored to the
           RIGHT edge of the surface, so it grows leftward: the right-most
           button is the one at a fixed place on screen, and everything before
-          it slides when a zoom button drops out at the end of its ladder or
-          the reader switch is absent. It was first here for the opposite
+          it slides when the reader switch or the text size is absent. It was first here for the opposite
           reason, which was simply the wrong end.
 
           It speaks for what is ON SCREEN (`chromeHidden`), never for either
@@ -227,6 +228,10 @@ export function ScreenCorner({ zoom: zoomOn, covered, active, pending, readerSho
           : `full screen${keyHint} — hide the header, status and toolbar and give the rows to the ${readerShown ? "conversation" : "output"}. No keyboard${readerShown ? "" : ": the Esc/arrow row stays"}.`}
         onClick={toggleFullScreen}>{shut ? <Minimize2 size={ICON} /> : <Maximize2 size={ICON} />}</Button>
     </div>, corner.host)}
+    {zoomOpen && withZoom && (
+      <ZoomPop smaller={smaller} bigger={bigger} onZoom={apply} what={what} smallerHint={wider} biggerHint={narrower}
+        anchor={zoomBtn} onClose={() => setZoomOpen(false)} />
+    )}
     {wheelOpen && !pending && !isShellBackend(wheel.backends, active.backend) && (
       <ModelWheel cur={active} backends={wheel.backends} canSlash={sessionCan(active, "slash")}
         submitInput={wheel.submitInput} relaunch={wheel.relaunch} liveAsk={wheel.liveAsk}

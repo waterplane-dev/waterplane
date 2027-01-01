@@ -158,6 +158,18 @@
             android:foregroundServiceType="dataSync" />
 
         <!--
+            What is read aloud or played as a podcast goes on in the background,
+            and a headset's keys work it (ShellMediaService). It runs only while
+            something is on. Swiped out of Recents the page is gone, and its
+            sound with it, so this one does stop with the task.
+        -->
+        <service
+            android:name=".ShellMediaService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!--
             The two recovery paths for a service an OEM killer, a low-memory
             kill or a reboot took down. Both are no-ops until the user switches
             the link on: `startIfEnabled` reads the stored flag first.
@@ -228,6 +240,8 @@
         apply to a transfer that finishes.
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- ShellMediaService: sound that goes on with the app in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The background link's retry: a dial woken by its alarm stays awake until the socket

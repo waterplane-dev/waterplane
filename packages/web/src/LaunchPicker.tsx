@@ -45,11 +45,13 @@ interface Props {
   defaults: LaunchOpts;
   /** The line above the wheel, e.g. "Starts on" — the model and effort follow. */
   nowLead: string;
+  /** In a small dialog whose button names the pick: no line that repeats it, and no chips that set up the wheel. */
+  brief?: boolean;
   /** Drawn under the backend/model row, before the wheel. */
   children?: ReactNode;
 }
 
-export function LaunchPicker({ backends, value, onChange, defaults, nowLead, children }: Props) {
+export function LaunchPicker({ backends, value, onChange, defaults, nowLead, brief = false, children }: Props) {
   const { backend, model, effort } = value;
   const wheel = pickHasWheel(backend);
   const [versionOpen, setVersionOpen] = useState(false);
@@ -99,7 +101,7 @@ export function LaunchPicker({ backends, value, onChange, defaults, nowLead, chi
     {wheel && spokes.length > 0 && <div className="launch-wheel">
       {/* The same picker the live session's popover draws (`WheelPicker`):
           one look everywhere a model is chosen. */}
-      <WheelPicker cat={cat} efforts={efforts} value={model ? { model, effort: effort ?? null } : null}
+      <WheelPicker brief={brief} cat={cat} efforts={efforts} value={model ? { model, effort: effort ?? null } : null}
         onPick={(p) => onChange({ ...value, model: p.model, ...(p.effort ? { effort: p.effort } : {}) })}
         now={<>{nowLead} {model || "the default model"}{efforts.length > 0 ? ` · ${effort || "default effort"}` : ""}</>}
         says={`Tap or drag to a point${efforts.length > 0 ? " — centre is low effort, the rim is max" : ""}.`} />

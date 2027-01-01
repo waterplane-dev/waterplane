@@ -1979,7 +1979,7 @@ test("a restart mid-delivery whose log proves nothing was typed re-arms the inst
   });
   await store.reconcile();
   assert.equal(back.state, "queued");
-  assert.match(back.result.detail, /nothing ran, so it is queued again/);
+  assert.match(back.result.detail, /nothing ran, so it waits its turn again/);
   assert.equal(back.nextAt, due, "and there is an instant to be queued FOR");
   assert.equal(back.lastOccurrence, undefined);
   await settle();
@@ -2478,12 +2478,20 @@ test("a session-targeted row snapshots the conversation it is aimed at", async (
  *  kick, before a test can take the session away. */
 async function dueAfterSessionGoes(store, state, id, convId) {
   state.sessions = [{ id: "live-1", cwd: REPO, running: true }];
-  store.post(clockAtSession(id, Date.now() + 40));
+  store.post(clockAtSession(id, Date.now() + HOUR));
   if (convId !== undefined) assert.equal(store.get(id).target.resumeConvId, convId);
   state.sessions = [];
-  await new Promise((r) => setTimeout(r, 80));
-  store.kick();
-  await settle();
+  await settle(); // the pass `post` itself started
+  // The clock is moved, never waited for: `post` fsyncs, and on a busy disk that alone took longer than
+  // the 40 ms this used to leave, so the row came due while its session was still there.
+  const real = Date.now;
+  Date.now = () => real() + HOUR + 1000;
+  try {
+    await store.pass();
+    await settle();
+  } finally {
+    Date.now = real;
+  }
 }
 
 test("when its session has gone, the row opens one on that conversation instead of waiting for ever", async () => {

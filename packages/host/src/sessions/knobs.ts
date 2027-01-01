@@ -299,7 +299,11 @@ export const AGENT_POLL_MS = Number(env("AGENT_POLL_MS") || 5000);
 /** A tool loop is told (`sessions/loopwatch.ts`) once this many completed tool calls
  *  in a row share name, input and result. Default 20 (real logs top out at 2);
  *  `0` = off. Ridden on the agent poll, so it is read at that cadence. */
-export const TOOL_LOOP_AT = ((v) => (v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.floor(Number(v)) : 20))(env("TOOL_LOOP_AT") ?? "");
+const loopKnob = (raw: string, d: number): number => (raw !== "" && Number.isFinite(Number(raw)) && Number(raw) >= 0 ? Math.floor(Number(raw)) : d);
+export const TOOL_LOOP_AT = loopKnob(env("TOOL_LOOP_AT") ?? "", 20);
+/** The same for calls that all FAILED alike: default 5, `0` = no earlier mark. A local model
+ *  repeated one failing command 45 times (2026-12-31) and was told only at 20. */
+export const TOOL_LOOP_FAIL_AT = loopKnob(env("TOOL_LOOP_FAIL_AT") ?? "", 5);
 /** How many submitted prompts a session remembers. A delivery asks about the
  *  seconds it has just been waiting through, and a turn takes minutes — this is
  *  a short queue against a race, not a history (the transcript is that). */

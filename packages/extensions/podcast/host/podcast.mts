@@ -2,7 +2,7 @@
  * The host half put together: every method of `shared/wire.mts` over the parts beside this file.
  *
  * An episode is gathered, written by one model call, saved as words, and then spoken chapter by chapter; a voice that
- * fails leaves an episode to read. Paid calls happen for a tap (`make`, `deeper`, `ask`) or for the daily time a person
+ * fails leaves an episode to read. Paid calls happen for a tap (`make`, `fromHere`, `deeper`, `ask`) or for the daily time a person
  * switched on. What was asked, answered and written is in no log line.
  */
 import { rmSync } from "node:fs";
@@ -10,9 +10,10 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { HostPluginApi, PluginCaller, PluginRepoWork, PluginWorkApi } from "@waterplane/shared";
 import { budgetFor } from "../shared/material.mjs";
+import { fromHereRequest, readFromHere } from "../shared/fromHere.mjs";
 import { announced, leadMs } from "../shared/next.mjs";
 import { deeperRequest, episodeRequest, forbidden, openLines, readDeeper, readScript, repairRequest, sourcesOf, when, type Reading } from "../shared/script.mjs";
-import { ASPECTS, DEEPER_DEFAULT, keyOf, QUESTION_MAX, SPANS, STATUS_PUSH, type Chapter, type Choices, type Episode, type PodcastMethods, type SpanId, type Status, type WriterChoice } from "../shared/wire.mjs";
+import { ASPECTS, DEEPER_DEFAULT, keyOf, QUESTION_MAX, SPANS, STATUS_PUSH, type Chapter, type Choices, type Episode, type FromHere, type PodcastMethods, type SpanId, type Status, type WriterChoice } from "../shared/wire.mjs";
 import { dayOf, spanFrom, todayAt } from "./clock.mjs";
 import { checkChoices, checkDaily, createConfig } from "./config.mjs";
 import { numberOf, placed, sounded, SPEAKING } from "./chapters.mjs";
@@ -83,7 +84,8 @@ export function createPodcast(api: Api, o: Options = {}): Podcast {
   const talks = createTalks({ api, store, now, wait, changed });
 
   // ── the work ──
-  const newestTo = (): number | null => store.heads()[0]?.to ?? null;
+  /** One about a single conversation told nothing of the rest, so the next one still begins where the last whole one ended. */
+  const newestTo = (): number | null => store.heads().find((h) => !h.here)?.to ?? null;
   const any = (w: PluginRepoWork): boolean => w.turns.length + w.commits.length + w.notes.length > 0;
 
   const writerFor = (choice: WriterChoice): void => { const who = api.writerInfo(choice); if ("why" in who) throw new Refusal(who.why); };
@@ -91,10 +93,11 @@ export function createPodcast(api: Api, o: Options = {}): Podcast {
   /** A chapter's sessions, or nothing at all: a chapter that names none has no empty list to show. */
   const sourced = (from: readonly string[], w: PluginRepoWork | undefined): Pick<Chapter, "sources"> => { const sources = sourcesOf(from, w); return sources.length ? { sources } : {}; };
 
-  /** One paid call, read; when it is no JSON, one small one that repairs it. */
-  async function written<T>(run: Run, writer: WriterChoice, request: { system: string; prompt: string }, read: (text: string) => Reading<T>): Promise<{ value: T; by: string }> {
+  /** One paid call, read; when it is no JSON, one small one that repairs it. `waited`: a short one somebody waits for, which the core counts
+   *  apart, so that a few of them do not use up the hour's episodes. */
+  async function written<T>(run: Run, writer: WriterChoice, request: { system: string; prompt: string }, read: (text: string) => Reading<T>, waited = false): Promise<{ value: T; by: string }> {
     const ask = async (r: { system: string; prompt: string }) => {
-      const answer = await api.write({ system: r.system, prompt: r.prompt, writer, signal: run.signal });
+      const answer = await api.write({ system: r.system, prompt: r.prompt, writer, signal: run.signal, ...(waited ? { onText: () => undefined } : {}) });
       run.live();
       if (!answer.ok) throw new Refusal(answer.why);
       api.log(`${modelName(answer.model)} wrote for ${Math.round(answer.ms / 1000)} s${answer.usd === null ? "" : `, $${answer.usd.toFixed(2)} at list price`}`);
@@ -184,6 +187,24 @@ export function createPodcast(api: Api, o: Options = {}): Podcast {
     return id;
   }
 
+  async function fromHere(run: Run, h: FromHere, { voices, writer }: Choices): Promise<void> {
+    run.step("writing");
+    const pair = voicesFor(run, voices === "two", true), request = fromHereRequest(h, voices);
+    const { value: script, by } = await written(run, writer, request, (text) => readScript(text, { projects: [h.project], aspects: ASPECTS.map((a) => a.id), voices }), true);
+    const c = h.conversation, last = script.chapters.length - 1, at = h.turns.at(-1)!.at, to = now(), id = newId(to);
+    const list = script.chapters.map(({ from: _told, ...ch }, i): Chapter => ({
+      ...ch, lines: i === last ? [...ch.lines, ...openLines(script.open)] : ch.lines, ms: null, ...(c ? { sources: [{ ...c, at }] } : {}),
+    }));
+    const made: Episode = {
+      id, title: script.title, madeAt: to, from: Math.min(h.turns[0]!.at, to), to, projects: [h.project],
+      aspects: ASPECTS.map((a) => a.id).filter((a) => list.some((x) => x.aspect === a)), chapters: list.length, ms: null, bytes: 0, here: true,
+      list, open: script.open, writtenBy: by, soundWhy: SPEAKING, leftOut: request.leftOut,
+    };
+    const saved = store.save({ v: 1, episode: made, sounds: list.map(() => null), repos: h.repoId ? [{ name: h.project, id: h.repoId }] : [], speaking: true });
+    run.writes(id, () => silenced(id));
+    await spoken(run, saved, list.map(keyOf), pair);
+  }
+
   async function deeper(run: Run, before: Stored, at: number, question: string, repoId: string, writer: WriterChoice): Promise<void> {
     const { id, from, to, list } = before.episode, chapter = list[at]!;
     // Claimed before the first wait, so that it cannot be deleted meanwhile. Until the chapter is saved there is nothing to take back.
@@ -270,6 +291,14 @@ export function createPodcast(api: Api, o: Options = {}): Podcast {
       (mine as Run | null)?.tellsItself(false);
       return status();
     },
+    async fromHere(args) {
+      const h = readFromHere(fields(args).from), { last } = config.get();
+      if (!h) throw new Refusal("There is no answer in these words to make a podcast of.");
+      jobs.refuse();
+      writerFor(last.writer);
+      void jobs.start("episode", (run) => fromHere(run, h, last));
+      return status();
+    },
     async cancel() { jobs.cancel(); return status(); },
     async episode(args) { return store.read(fields(args).id).episode; },
     async remove(args) {
@@ -345,7 +374,7 @@ export function createPodcast(api: Api, o: Options = {}): Podcast {
   let clock: NodeJS.Timeout | null = null;
   return {
     methods: {
-      status: guarded("status"), projects: guarded("projects"), make: guarded("make"), cancel: guarded("cancel"), episode: guarded("episode"),
+      status: guarded("status"), projects: guarded("projects"), make: guarded("make"), fromHere: guarded("fromHere"), cancel: guarded("cancel"), episode: guarded("episode"),
       remove: guarded("remove"), sound: guarded("sound"), deeper: guarded("deeper"), ready: guarded("ready"), ask: guarded("ask"), clip: guarded("clip"), speak: guarded("speak"), daily: guarded("daily"),
     },
     begin() {

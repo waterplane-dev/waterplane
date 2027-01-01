@@ -220,8 +220,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
 - `pad.ts` — **the pad's per-note merge**: one JSON array of notes AND tombstones, discriminated by
   fields so an older bundle drops the tombs and keeps a working pad; `serializePad` is CANONICAL, the
   tie-break is lexical never *prefer mine*, an EDIT after a delete keeps the note and drops the
-  tombstone, and a merge **never** sheds for size — the caps bind on a local add, which REFUSES in
-  words. **THERE IS NO CLOCK IN `mergePad`**: the tombstone TTL is cut against the newest stamp in
+  tombstone, and a merge **never** sheds for size. Nothing writes a note any more; the notes move to the backlogs (`padmove.ts`). **THERE IS NO CLOCK IN `mergePad`**: the tombstone TTL is cut against the newest stamp in
   the UNION of the two docs, never `Date.now()`; the cap is applied AFTER the resurrection rule.
 - `repohealth.ts` + `repohealthread.ts` — the zero-token repo-health series: DTOs and one sentence
   per state with nothing to draw, then every parser of a run's stdout. **A parser there rebuilds its result from the fields it NAMES**,
@@ -235,7 +234,7 @@ barrel, for `sessionWall` (`queuelane`), `cacheLikelyCold` (`costtypes`), `hours
   `DEFAULT_CONTEXT_LIMITS.maxChars`, or `WATERPLANE_CONTEXT_WARN_CHARS`) — not a hardcoded number.
   **Lockstep:** `HEALTH_INDEX_DEFAULT_WARN_CHARS` restates `DEFAULT_CONTEXT_LIMITS.maxChars` (an import
   cycle) and a test pins them equal — change both together. **Wire fields added after the score (`mean`, `cappedBy`, `alert`,
-  `alertText`) are optional: absent = that host did not say.** `healthIndexCommits` is the same formula PER ROW, thinned (every week's last row kept, then min/max per run), and calls no move; `commits` absent = an older host (`healthCommitsAvailability`). **The whole route answer is `healthIndexResponseOf`** (`healthindexresponse.ts`, with `parseHealthRows`): the host's `respond()` and the VS Code extension's `packages/vscode/src/health/healthindexdoc.ts` both call it — never re-derive it beside one. Why absolute and why capped: [host.md](../../../docs/notes/host/machine.md#the-health-score-kept-current-by-healthwatchts).
+  `alertText`) are optional: absent = that host did not say.** `healthIndexCommits` is the same formula PER ROW, thinned (every week's last row kept, then min/max per run), and calls no move; `commits` absent = an older host (`healthCommitsAvailability`). **The whole route answer is `healthIndexResponseOf`** (`healthindexresponse.ts`, with `parseHealthRows`; a series past 256 MB holds its path lists as differences, `healthpack.ts`, so never `JSON.parse` a line of it yourself): the host's `respond()` and the VS Code extension's `packages/vscode/src/health/healthindexdoc.ts` both call it — never re-derive it beside one. Why absolute and why capped: [host.md](../../../docs/notes/host/machine.md#the-health-score-kept-current-by-healthwatchts).
 - `hosts.ts` — the multi-host DTO and pure rules (`planHostMigration` idempotent, `planHostSwitch`:
   every copy lands before the bare key it came from is removed).
 - `lanroute.ts` — `decideLanRoute`: the three ANDed gates (saved SSID, a fresh `/api/health`

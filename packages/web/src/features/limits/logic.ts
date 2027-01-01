@@ -139,5 +139,5 @@ export function continueQueueLabel(n: number): string {
 
 /** The receipt for a tap made with the link down; online the host's own sentence is the receipt. */
 export function continueQueuedToast(n: number): string {
-  return `queued — continues ${sessionsOf(n)} when the link is back`;
+  return `not sent yet — continues ${sessionsOf(n)} when the link is back`;
 }

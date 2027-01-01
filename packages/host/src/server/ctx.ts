@@ -18,7 +18,7 @@
  * Types only — `hostshape` refuses any runtime token in this file.
  */
 import type { WebSocket } from "ws";
-import type { AssessNote, BuildRun, ClientMessage, Intent, NewImage } from "@waterplane/shared";
+import type { BuildRun, ClientMessage, Intent, NewImage } from "@waterplane/shared";
 import type { HostCtx } from "../routes/types.js";
 import type { DeliveryResult } from "../deliver.js";
 import type { PushManager } from "../webpush.js";
@@ -108,9 +108,6 @@ export interface ServerCtx extends HostCtx {
   fmtSize(b: number): string;
 
   // ── intentEvents (server/intentEvents.ts) ──────────────────────────────────
-  /** Read by main's `makeAssessExecutor({ notes })`, built BEFORE the snapshots:
-   *  main must pass a late-bound arrow, not the member's value. */
-  padNotesFor(cwd: string): AssessNote[];
 
   // ── stays in main.ts ───────────────────────────────────────────────────────
   /** `dispatch(ctx, ws, msg)`. Read by wsops (`attachWs`'s message handler). */

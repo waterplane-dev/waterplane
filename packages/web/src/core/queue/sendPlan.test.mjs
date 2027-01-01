@@ -96,8 +96,8 @@ test("armLaneRows: arms every queued row in THAT lane only, counts the parked on
 });
 
 test("armLaneToast: singular and plural", () => {
-  assert.equal(armLaneToast(1), "sending 1 earlier queued message first");
-  assert.equal(armLaneToast(3), "sending 3 earlier queued messages first");
+  assert.equal(armLaneToast(1), "sending 1 earlier message first");
+  assert.equal(armLaneToast(3), "sending 3 earlier messages first");
 });
 
 test("flushIdleSentence: silent when something went out, or nothing is queued", () => {

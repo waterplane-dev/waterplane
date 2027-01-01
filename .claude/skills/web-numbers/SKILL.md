@@ -14,27 +14,26 @@ Context, tokens, money and repo health as things a person reads: the context win
   its source (default / set on this host / set for this repo); **nothing is greyed out** — a refusal
   is a sentence, and the host refuses too (this validates for speed, never as the gate). The host
   answers with the RE-RUN report, so the row restates itself.
-- `ContextSheet.tsx` (+ `CarriedSection.tsx`, "What every turn carries", AFTER the skills section, measured on this log's first request, remainder a named row, absent on an older host with its sentence; a truncated log keeps the carried kinds and reads "later" as changed kinds; the section and its two doors in `.ctx-doors` stay reachable without samples and when unmeasured) + `ContextGraph.tsx` + `contextPlot.ts` — the context window as a SHAPE, geometry
-  and sentences pure and node-tested (code: `contextPlot/cplot*.ts`; [charts-architecture.md](../../../docs/notes/charts-architecture.md)).
-  **One y axis for every graph: 0 to 100% of the model's window**, never re-fitted to the data,
-  falling back to tokens **while saying so**. Row spark: top = `autoCompactSetTok`. The TIME axis is
+- `ContextSheet.tsx` (+ `CarriedSection.tsx`, "What every turn carries", AFTER the skills section, measured on this log's first request, remainder a named row, absent on an older host with its sentence; a truncated log keeps the carried kinds and reads "later" as changed kinds; the section and its two doors in `.ctx-doors` stay reachable without samples and when unmeasured) + `SessionCharts.tsx` + `sessionCharts/` (the cards, shared with VS Code's session view: put a change THERE, never in one shell) + `ContextGraph.tsx` (the row miniatures) + `contextPlot.ts` — the context window as a SHAPE, geometry
+  and sentences pure and node-tested (code: `contextPlot/cplot*.ts`; the cards' own are `cplotSession.ts` and `cplotSessionWords.ts`; [charts-architecture.md](../../../docs/notes/charts-architecture.md)).
+  **The window's axis has FIXED steps, 25, 50 or 100% of the model's window** (`windowTop`), every one labelled and the top said in the line under the headline, never fitted to the data,
+  falling back to tokens **while saying so**. Row spark: 0 to 100%, top = `autoCompactSetTok`. The TIME axis is
   piecewise and the break is DRAWN. Colours are VALIDATED, not chosen; there is a table twin.
   **ONE CONTROL GRAMMAR, shared with the all-sessions screen and written above both returns**: the
   head holds chrome only (back, re-read) · a body-changing choice is a `.ts-filter` row of LABELLED
   `.key` chips lit `.key.active`, directly above the first thing it changes · a section-scoped choice
   is `.ts-seg-chips` in that `.section-head` · a running verb says so in its own glyph, never
-  `disabled`. **The context sheet has NO `show as` / `stack by` rows**: areas ALWAYS stacked by token
-  kind (flat only where the host sends no kinds); the by-model stack lives on the all-sessions screen.
+  `disabled`. **The context sheet has NO `show as` / `stack by` rows**: one bright line over a fade; what a window was made of is the picked moment's sentence (`windowSplit`);
+  the by-model stack lives on the all-sessions screen.
   **Long method prose FOLDS into `details.hint-more`; an ABSENCE never does** — a mean that is not
   drawn, a chip that is not offered, an outlined box standing for *nobody measured this*:
   `Unavailable.tsx`'s rule applied to prose. `axisNote` is the caption, one per `windowFrom`:
   **`"config"` is ATTRIBUTED, never presented as a measurement** (what the backend's configuration
   STATES; a local runner may hold less); **`"source"` is the CLI's own statement over its channel**, attributed to the backend label, its own sentence. The sheet is gated on derived `contextSeries`, not the live gauge.
-  **CHARTS TOGETHER, then panels, then captions** — name → spend chart → context chart + summary +
-  legends → agent lanes + readout + legend → composition strip → cost panel (one door) → expired
-  cache → compactions → captions. The three charts share one `makePlot` x axis; charts are NAMED
-  (`.ctx-chart-title`); every prose `.empty` also carries `.ctx-note`.
-  **`/compact` is ONE door, on the context chart's name**, drawn ONLY where
+  **CHARTS TOGETHER, then panels, then captions** — name → cost → what it went to → context window → subagents → skills → carried →
+  cost panel (one door) → expired cache → compactions → captions. They share ONE axis, zoom and picked moment (`SessionCharts`, `ChartCtl`): a drag on one zooms all, across the axis breaks.
+  **The cost line is DOLLARS where the host priced the session** (`cplotSessionSpend.ts`: each step at its own model's list price, ending exactly on the priced total; `off` bounds how wrong the subagents' part can be on the way, `guess` is where that is large: drawn DASHED and said in one sentence, never hidden; a half that cannot be placed is not told), tokens otherwise, and it says which.
+  **`/compact` is ONE door, on the context window's card**, drawn ONLY where
   `sessionCan(subject, "slash")`, absent with its reason in TEXT, and **`costDoorsText(false)` is
   NULL** (a sentence naming a door that is not there is the same lie in prose); sent through
   `submitInput` with an ackId, aimed at the SUBJECT, never the attached session. **TWO doors, one
@@ -57,15 +56,11 @@ Context, tokens, money and repo health as things a person reads: the context win
   fmtTokensFine(end)`, every rung ABSENT rather than zero (rules: shared `sessioncost/`, skill
   `shared`); tokens move into the title with `costText`; the curve stays in tokens.
   **The two big charts draw `heldSamples` (`cplotHold.ts`), never the readings raw**: a window moves only at a request, so it holds and steps, a compaction drops at its own instant, and the last reading stands to `agentsEnd`; the scrub and every total keep the real readings.
-  **`stackBands` geometry, four rules**: the LINE stays and the stack's top edge IS it · the context
-  chart stacks only the three kinds that ARE context · the spend chart stacks `cum`, never a cumsum
-  of `kinds` over THINNED samples · bands in palette order, bottom first, accumulated in VALUE space.
   **A model's hue is FIXED app-wide by family** (`modelHue.ts`; the tail is ONE grey band), never a
   volume rank. **A band with nothing in it is dropped, and so is its legend entry.** **Subagents are
-  SWIM LANES on the same axis** (`agentLanes`): first-fit packed in PIXELS, coloured by `modelSlots`,
-  dearest outlined in ink, the PICKED bar ringed in `--accent`, a tap answering in a TEXT line
-  (`agentReadout`). A `running` agent runs to the right edge and FADES, is out of the median. Their
-  SPEND is the grey band on the spend chart (`agentSpendBand` over `agentCum`); an undated agent is
+  BARS on the same axis** (`cplotSessionAgents.ts`): the `NAMED_AGENTS` dearest a named row each, the others packed (`agentLanes`) in one row a tap opens, coloured by `modelSlots`,
+  the PICKED one ringed in `--accent`, read in a TEXT line (`agentReadout`), and the only one whose own window is drawn above; the table folds under them. A `running` agent runs to the right edge and FADES, is out of the median. Their
+  SPEND is the second line of the cost chart (over `agentCum`); an undated agent is
   in the totals, off the chart, and `agentUndatedText` SAYS so. **Prose splits `{lead, more}`**
   (`spendNote`, `splitNote`): the lead is only absences and where-the-agents-are; method folds.
   **The `Expired cache` panel is what the GAPS cost**, from shared `sessioncost/`, drawn only when
@@ -210,6 +205,7 @@ Context, tokens, money and repo health as things a person reads: the context win
   identity), **square-rooted** with the caption saying so. **Both ends of the stepper are SENTENCES**,
   never a dimmed arrow. A past window is the SAME `WindowCut`; **`hours` is OPTIONAL** (absent = the
   host folded it) and `isCut` keys on `openedAt`.
+- `OwnSpendCard.tsx` + `ownSpendWords.ts` — the host's own AI calls by feature, cut to the screen's span by shared `ownSpendCut` (one cut feeds title, rows and shares); `HostSpendLine` stays for a host without `own`.
 - `hostSpendWords.ts` + `HostSpendLine.tsx` + `FindingsLine.tsx` — the host's own metered calls (split: priced vs no price, never summed into the dollars) and the one line "N findings about this spend" into the Setup check; the charts stay as evidence.
 - `WeekCard.tsx` + `weekBands.ts` — (chart: `charts/RepoHourChart.tsx`) **"Where the week went"**; the cost
   view opens on the week since the reset and “By repo” follows ANY window. A tapped hour is a FILTER

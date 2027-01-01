@@ -7,7 +7,7 @@
  * receipt), and claiming otherwise sends a person hunting for a fault.
  */
 export function queuedAnswerNote(queued: readonly { label: string }[], online: boolean): string {
-  const state = online ? "sending" : "queued";
+  const state = online ? "sending" : "not sent yet";
   const what = queued.length > 1
     ? `You chose: ${queued.map((e) => e.label).join(", ")} (${queued.length} answers ${state})`
     : `You chose: “${queued[0]?.label}” — ${state}`;

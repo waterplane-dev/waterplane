@@ -31,7 +31,8 @@ const settingsOf = (args) => JSON.parse(args[args.indexOf("--settings") + 1]);
 
 // The blob every claude launch carried BEFORE ask rules existed, written out by hand so a
 // change to `hookSettingsArg` itself cannot move both sides of the comparison at once.
-const HOOK_CMD = "curl -sS -m 2 --noproxy '*' -X POST http://127.0.0.1:8770/api/hook -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true";
+// (JSON-escaped, as it stands inside the blob; the pane header since 2026-12-31, `HOOK_PANE_HEADER`.)
+const HOOK_CMD = `curl -sS -m 2 --noproxy '*' -X POST http://127.0.0.1:8770/api/hook -H 'content-type: application/json' -H \\"x-host-session: $WATERPLANE_SESSION_ID\\" --data-binary @- >/dev/null 2>&1 || true`;
 const HOOK_ENTRY = `[{"hooks":[{"type":"command","command":"${HOOK_CMD}","timeout":5}]}]`;
 // Plus, since 2026-10-20, the `AskUserQuestion`-matched `PreToolUse` (claude.ts says why).
 const PRE_ENTRY = `[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"${HOOK_CMD}","timeout":5}]}]`;

@@ -113,6 +113,6 @@ test("the sign-in controls act on the sessions still signed out, not on the ones
 
 test("a continue queued with the link down says it was kept; its queue row names the count", async () => {
   const { continueQueuedToast, continueQueueLabel } = await import("./logic.ts");
-  assert.equal(continueQueuedToast(3), "queued — continues 3 sessions when the link is back");
+  assert.equal(continueQueuedToast(3), "not sent yet — continues 3 sessions when the link is back");
   assert.equal(continueQueueLabel(1), "continue 1 session after the sign-in");
 });

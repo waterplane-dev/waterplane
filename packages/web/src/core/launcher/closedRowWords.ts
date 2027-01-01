@@ -35,7 +35,7 @@ const KIND_WORDS: Record<SessionOriginKind, string> = {
   hand: "by hand",
   fork: "fork",
   backlog: "backlog",
-  schedule: "scheduled",
+  schedule: "started by itself",
   agent: "agent",
   fanout: "fan-out",
   resurrect: "reopened after limit",

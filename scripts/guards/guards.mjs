@@ -61,6 +61,7 @@ export const GUARDS = [
   { test: "hostshape", tier: "edit", paths: [...HOST, ...SKILLS, "eslint.config.js", "tools/skillmap.mjs"] },
   { test: "hostsingletons", tier: "edit", paths: [...HOST, "tools/hostsingletons.test.mjs"] },
   { test: "webstores", tier: "edit", paths: [...WEB, ...EXT, "tools/webstores.test.mjs"] },
+  { test: "waitingcounts", tier: "edit", paths: [...WEB, ...EXT, "tools/waitingcounts.test.mjs"] },
   { test: "viewtabs", tier: "edit", paths: [...WEB, ...EXT, "packages/vscode/webview/**", "tools/viewtabs.test.mjs"] },
   { test: "hostpins", tier: "edit", paths: HOST },
   { test: "hostsyncpins", tier: "edit", paths: HOST },
@@ -147,6 +148,7 @@ export const GUARDS = [
   { test: "repohealth", tier: "push", paths: [], why: "git history, and shared's dist" },
   { test: "repohealth-own", tier: "push", paths: [], why: "git repos and child processes, and shared's dist" },
   { test: "repohealth-central", tier: "push", paths: [], why: "git repos and child processes, and shared's dist" },
+  { test: "repohealth-pack", tier: "push", paths: [], why: "shared's dist, and files in a temp dir" },
   { test: "repohealth-ownbackfill", tier: "push", paths: [], why: "git repos, worktrees and child processes, and shared's dist" },
   { test: "rune2e", tier: "push", paths: ["scripts/run-e2e.mjs"], why: "spawns run-e2e.mjs, whose lib-brand imports shared/dist" },
 ];

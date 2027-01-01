@@ -9,8 +9,9 @@
  */
 import { describeRule, repoShown, type BudgetVerdict, type ClientMessage, type Intent, type IntentPatch, type RepoTarget, type UsageInfo } from "@waterplane/shared";
 import { RETIME_NOW_SEG, budgetHeldIds, fmtWhen, previewOf, whenWords, type SendWhen } from "../../sendIntent.ts";
-import { retimeQueuedToast, retimeToast } from "../../backlogFilter/retimeMany.ts";
+import { retimeQueuedToast, retimeToast } from "../../backlogFilter.ts";
 import { baseName } from "../../format.ts";
+import { holdPatch } from "./editPlan.ts";
 
 export interface RetimeCtx {
   intents: readonly Intent[];
@@ -26,13 +27,13 @@ export interface RetimePlan {
   slotAsk: { id: string; cwd: string } | null;
 }
 
-/** The trigger every re-timed row gets — only the trigger moves. */
+/** The trigger every re-timed row gets. `held` is the edit sheet's answer alone; the bulk editor does not draw it. */
 export function retimeTrigger(w: SendWhen): IntentPatch["trigger"] {
   return w.kind === "at"
     ? { kind: "at", rule: w.rule, graceMin: w.graceMin }
     : w.kind === "after"
       ? { kind: "after", id: w.id, onlyIfOk: w.onlyIfOk, title: w.title }
-      : { kind: w.kind };
+      : { kind: w.kind === "now" ? "now" : "idle" };
 }
 
 export function retimePlan(ids: string[], w: SendWhen, ctx: RetimeCtx): RetimePlan {
@@ -60,7 +61,11 @@ export function retimePlan(ids: string[], w: SendWhen, ctx: RetimeCtx): RetimePl
   const slotAsk = firstCwd && firstId ? { id: firstId, cwd: firstCwd } : null;
   const frames: ClientMessage[] = ids.map((id) => ({
     t: "intent.update", id,
-    patch: { trigger, ...(w.kind === "at" ? { holdForHost: !!w.waitUntilFree } : {}) },
+    patch: {
+      trigger, ...(w.kind === "at" ? holdPatch(w) : {}),
+      // A held item given a time is let go, or it would keep waiting for a tap under a receipt that says when it starts.
+      ...(intents.find((x) => x.id === id)?.manual ? { manual: false, pinned: true } : {}),
+    },
   }));
   return { frames, toast, slotAsk };
 }

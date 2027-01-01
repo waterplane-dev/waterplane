@@ -165,7 +165,7 @@ export function statusPill(s: SessionInfo, backends: BackendList = null): Pill {
     // Wording dodges the limit.ts detection regexes (this file printed inside
     // a session must not trip them).
     const title = lim.autoContinue
-      ? `at the usage limit${lim.resetAt ? ` — reset ~${hhmm(lim.resetAt)}` : ""}${lim.nextAttemptAt ? `; "continue" is scheduled for ${hhmm(lim.nextAttemptAt)}` : ""}${lim.attempts ? ` · attempt ${lim.attempts}` : ""}`
+      ? `at the usage limit${lim.resetAt ? ` — reset ~${hhmm(lim.resetAt)}` : ""}${lim.nextAttemptAt ? `; "continue" is sent at ${hhmm(lim.nextAttemptAt)}` : ""}${lim.attempts ? ` · attempt ${lim.attempts}` : ""}`
       : "at the usage limit — auto-continue is off for this session, resume manually";
     // The QUEUE PLACE belongs on the row, not only in the sheet: several rows
     // reading "limit · auto 12:02" is what made a group block look like five
@@ -178,7 +178,7 @@ export function statusPill(s: SessionInfo, backends: BackendList = null): Pill {
     // touch looked exactly like one that was blocking on an answer.
     return {
       cls: lim.autoContinue ? "limit-auto" : "limit-manual",
-      title: title + (lim.queuePos ? ` · #${lim.queuePos} in the resume queue (they resume one at a time)` : ""),
+      title: title + (lim.queuePos ? ` · #${lim.queuePos} to resume (one at a time)` : ""),
       body: <><Hourglass size={12} /> {BLOCK_WORD.limit}{lim.autoContinue ? (lim.nextAttemptAt ? ` · auto ${hhmm(lim.nextAttemptAt)}` : " · auto") : " · manual"}{place}</>,
     };
   }
@@ -375,7 +375,7 @@ export function SessionFacts({ s, repoLabel, backendLabel, backends }: {
         {repoLabel && <RowSub>{repoLabel}</RowSub>}
       </span>
       {jobs.map((j) => <RowSub key={j.key} className={`peer-job-line${j.bad ? " warn" : ""}`}>{j.text}</RowSub>)}
-      <PromptPair firstPrompt={s.firstPrompt} lastPrompt={s.lastPrompt} pinnedPrompt={s.pinnedPrompt} />
+      <PromptPair firstPrompt={s.firstPrompt} lastPrompt={s.lastPrompt} />
     </span>
   );
 }

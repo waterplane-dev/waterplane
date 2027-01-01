@@ -22,7 +22,10 @@ export function useAgentCountBridge(ctx: UseAgentCountBridgeCtx) {
   const { sessions, backends, sessionRepoName } = ctx;
   const cfg = usePref("agentWarn");
   const level = useRef<AgentLevel>("ok");
+  // The empty list the app starts with, before the desktop has sent one: not a count of zero.
+  const unsent = useRef(sessions);
   useEffect(() => {
+    if (!sessions.length && sessions === unsent.current) return;
     // The rule is shared with the desktop's own record (`agentRowOf`): a main
     // loop mid-turn by the row badge's call, and the subagents under it minus
     // backgrounded MCP calls — so the strip and the recorded line agree.

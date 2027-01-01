@@ -218,23 +218,20 @@ test("a retry carries the half-written words on the refused screen to the new on
 
 // ── stranded drafts (2026-11-12: words written offline after + now, gone) ─────
 
-test("with no filer bound, a draft on a pending screen nothing can reach any more falls back to a pad note, with its repo", () => {
+test("with nothing to file them, stranded drafts stay where they are and no pad note is made (R-queue-031)", () => {
   bindRescue(null, () => null);
   saveDraft("pending:gone", "words\fand then this");
   saveDraft("pending:live", "still on screen");
   saveDraft("pending:later:/repo", "the later screen finds its own draft");
   saveDraft("s1", "a real session's draft");
   const r = rescueStrandedPendingDrafts((id) => id === "pending:live", (id) => (id === "pending:gone" ? "/repo" : undefined));
-  assert.deepEqual(r, { moved: 1, refused: 0, adopted: [], filed: [] });
-  const [note, ...rest] = loadPadDoc().notes;
-  assert.equal(rest.length, 0);
-  assert.equal(note.text, "words");
-  assert.deepEqual(note.steps, ["and then this"]);
-  assert.equal(note.cwd, "/repo");
-  assert.equal(loadDraft("pending:gone"), "", "cleared once the pad holds it");
+  assert.deepEqual(r, { refused: 1, adopted: [], filed: [] });
+  assert.equal(loadPadDoc().notes.length, 0);
+  assert.equal(loadDraft("pending:gone"), "words\fand then this", "chain and all, for the next try");
   assert.equal(loadDraft("pending:live"), "still on screen");
   assert.equal(loadDraft("pending:later:/repo"), "the later screen finds its own draft");
   assert.equal(loadDraft("s1"), "a real session's draft");
+  saveDraft("pending:gone", "");
 });
 
 test("a stranded draft is filed on its repo's backlog as a held, marked row — never on the pad — and cleared only once queued", () => {
@@ -245,18 +242,18 @@ test("a stranded draft is filed on its repo's backlog as a held, marked row — 
   const before = loadPadDoc().notes.length;
   const r = rescueStrandedPendingDrafts(() => false, (id) => (id === "pending:gone2" ? "/repo" : undefined));
   assert.deepEqual(r.filed.sort((a, b) => a.cwd.localeCompare(b.cwd)), [{ cwd: "/last", n: 1, offline: true }, { cwd: "/repo", n: 1, offline: true }]);
-  assert.equal(r.moved, 0);
   assert.equal(loadPadDoc().notes.length, before, "nothing landed on the pad");
   assert.deepEqual(filed.map((f) => [f.repoDir, f.hold, f.steps]), [["/repo", true, ["words", "next"]], ["/last", true, undefined]]);
   assert.match(filed[0].rescued.why, /never opened/);
   assert.equal(loadDraft("pending:gone2"), "");
-  // a refused filing falls back to the pad, and the draft is cleared only because the pad holds it
+  // a refused filing leaves the draft exactly where it is
   bindRescue(() => null, () => null);
   saveDraft("pending:gone3", "refused words");
   const r2 = rescueStrandedPendingDrafts(() => false, () => "/repo");
-  assert.equal(r2.moved, 1);
-  assert.equal(loadPadDoc().notes.at(-1).text, "refused words");
-  assert.equal(loadDraft("pending:gone3"), "");
+  assert.equal(r2.refused, 1);
+  assert.equal(loadPadDoc().notes.length, before);
+  assert.equal(loadDraft("pending:gone3"), "refused words");
+  saveDraft("pending:gone3", "");
   bindRescue(null, () => null);
 });
 

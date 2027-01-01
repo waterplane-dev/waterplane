@@ -725,6 +725,15 @@ desktop does not answer, nothing is sent. A server that is not Ollama cannot say
 chose on one is taken to run on the desktop. A local choice that fails, or a saved choice of the writer that cannot be
 read, is an error, never a call to another model. The answer is handed to the model marked as data, with no tools. Neither the words nor the sound are written to a log or kept on the desktop.
 
+### Where typed words should go
+
+The phone can ask the desktop which repo typed words belong to (`POST /api/promptroute`), also without a tap, after a
+pause in typing. That is a model call by the desktop, to the same place that names the tabs: Claude through the desktop's
+login, unless `WATERPLANE_SIDECAR_SUMMARY` names another server. Along with the words, and a picture where the answer comes
+from Claude, go the names of the repos on the desktop, the first sentence of each README, the names of the open sessions
+and how earlier requests began (90 characters each). The answer only fills in a choice; nothing starts by it. The words are
+never logged, and the CLI keeps no transcript of them. A kids' phone cannot ask.
+
 ### Podcast
 
 (`packages/extensions/podcast`; experimental, off by default.) **An episode sends your work to Claude.** For the projects

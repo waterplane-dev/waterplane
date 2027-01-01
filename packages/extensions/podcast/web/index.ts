@@ -1,5 +1,5 @@
 /**
- * Podcast's web half: one screen from the home ☰ menu, and a strip on every other screen while an episode plays. The desktop writes and
+ * Podcast's web half: one screen from the home ☰ menu, a line for words picked in the reader (`fromHere.ts`), and a strip on every other screen while an episode plays. The desktop writes and
  * speaks the episodes (`../host`); what is picked, what plays and where it was left is decided here. Contract: `../shared/wire.mts`.
  *
  * Imports only `@waterplane/sdk`, `@waterplane/kit`, `@waterplane/shared`, react, lucide-react and its own folder
@@ -12,6 +12,7 @@ import { PODCAST_ID, STATUS_PUSH } from "../shared/wire.mts";
 import { demoFixture } from "./demofixture.ts";
 import { PlayerBar, useBarShown } from "./PlayerBar.tsx";
 import { PodcastSheet } from "./PodcastSheet.tsx";
+import { podcastFrom, watchHere } from "./fromHere.ts";
 import { watchWorld } from "./player.ts";
 import { formOpen, leaveScreen, notePush, opened, openPodcast, unfolded } from "./state.ts";
 
@@ -24,7 +25,11 @@ export const manifest: FeatureManifest = {
   sheets: [{ id: featureSheetId("podcast", "home"), persisted: false, render: () => createElement(PodcastSheet), onLeave: (why) => { if (why === "close") leaveScreen(); }, keep: keepStores(opened, formOpen, unfolded) }],
   docks: [{ id: "player", useShown: useBarShown, render: () => createElement(PlayerBar) }],
   launcherItems: [{ id: "podcast", label: "Podcast", icon: Podcast, order: 2, open: () => openPodcast(), title: "Podcast: hear what your agents built, why, and what was hard" }],
+  readerActions: [{
+    id: "from-here", icon: Podcast, menuLabel: "Podcast from here", barLabel: "podcast of these",
+    run: (_core, { sessionId, picks, from }) => void podcastFrom(sessionId, picks, from),
+  }],
   pushes: { [STATUS_PUSH]: notePush },
   hideWhen: () => !isExtensionEnabled(PODCAST_ID),
-  boot: watchWorld,
+  boot: () => { const offs = [watchWorld(), watchHere()]; return () => { for (const off of offs) off(); }; },
 };

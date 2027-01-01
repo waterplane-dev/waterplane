@@ -50,7 +50,7 @@ test("past the seven days a fire is listed, not drawn; paused rules are neither;
   assert.deepEqual(b.later.map((l) => l.id), ["far"]);
   assert.deepEqual(b.fires.map((f) => [f.id, f.n, f.lane]), [["a", 1, 0], ["c", 2, 1]]);
   assert.equal(b.lanes, 2);
-  assert.equal(anchorWords(b.fires[0], b), "on the clock");
+  assert.equal(anchorWords(b.fires[0], b), "at its time");
 });
 
 test("no 5-hour window on the plan: a session-anchored rule is 'never', not 'unread'", () => {

@@ -48,7 +48,7 @@ import { TERM_COLORS, type TermColors, type TermThemeName } from "./termpalette.
  * stylesheet and holds this list to it, both ways.
  */
 export const THEME_TOKENS: readonly string[] = [
-  "--bg", "--panel", "--sub", "--raise", "--well", "--line", "--pipe-bg",
+  "--bg", "--panel", "--sub", "--raise", "--well", "--line", "--row-edge", "--pipe-bg",
   "--fg", "--muted", "--dim", "--ring",
   "--accent", "--ok", "--dead", "--warn", "--star", "--limit", "--ask", "--pair",
   "--purple", "--sched", "--defer", "--ctx-low", "--fu-hand", "--fu-launch", "--fu-agent", "--fu-host",
@@ -65,7 +65,7 @@ export const THEME_TOKENS: readonly string[] = [
   "--panel-veil", "--panel-veil-hi", "--bg-veil", "--float-edge",
   "--scrim", "--scrim-media", "--scrim-label", "--shadow", "--shadow-soft",
   "--media-bg", "--paper",
-  "--chart-1", "--chart-2", "--chart-3", "--chart-4",
+  "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5",
   "--ctx-series", "--ctx-compact", "--ctx-limit",
   "--repo-veil", "--repo-veil-on", "--repo-card", "--repo-card-on", "--repo-hair",
 ];

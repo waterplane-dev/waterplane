@@ -155,7 +155,7 @@ export function savePendingMarks(key: string, p: PendingMarks): void {
  * hatch for when Claude is rate-limited or the link is bad, and "what is armed
  * to run tonight" is a question you ask from a train. Offline they rendered as
  * EMPTY — the build sheet said "no build commands yet" for a repo with five and
- * offered to spend tokens working them out again, and the schedule sheet said
+ * offered to spend tokens working them out again, and the Backlog said
  * there was nothing scheduled. An empty list is a claim, and it was a false one.
  *
  * What is cached is only the READING. Running a build and arming a schedule

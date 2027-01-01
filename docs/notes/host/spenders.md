@@ -45,11 +45,9 @@ Three things that are easy to get wrong:
   changes"; this one's entire deliverable is two files. Hence `--permission-mode acceptEdits`, and
   hence the prompt saying "change nothing else" in the same breath.
 
-The input document is everything addressable by this `cwd`, from two stores — the intents the host
-holds for the repo, and the pad notes carrying that `cwd`. A note is not a send that gave up:
-`retireToPad` is deleted and a failed queue row now keeps its own row and its full words for as long
-as it takes. A note is a thought written with no target that named a repo anyway — when it attached a
-file, or was written for one — and skipping those re-asks the question the whole rework was about. The split between `assessable`
+The input document is the intents the host holds for this `cwd`. It reads nothing from the prompt pad
+(R-queue-032): the pad's notes are backlog rows now, and a run stored before that is loaded without its
+note rows and offers (`withoutPadNotes`; offers were appended last, so no `news` index moves). The split between `assessable`
 and `context` is the load-bearing part: finished, running and cancelled rows go in so the CLI can see
 what already ran — that is how it tells the item next to them was quietly implemented — but
 `cleanAssessment` drops any verdict naming one, and a row that is mid-flight is not a candidate for
@@ -125,48 +123,6 @@ with it: the ids are on `AssessRun.proposal.merges[].ids` and every retired memb
 `merged into <id>` in its own result. Rows already wearing the old label KEEP it; there is no
 migration, deliberately, because rewriting `label` on rows in somebody's store to tidy a string is
 exactly the *words nobody typed* write this app refuses.
-
-#### A pad note the run says is still worth doing
-
-`wanted` was the one verdict on a note with nowhere to go. A retiring verdict on one is
-informational by design — the pad is a synced document the host does not own, and the per-note merge
-that makes writing one safe is the CLIENT's (`pad.ts`, run on adopt), so all the host could do to it
-is replace the whole opaque string, last-write-wins, with no diff — and that is still true. But *still worth
-doing* was informational too: the note was read, judged, counted, and left, with no route into the
-backlog at all, which is a button that reads a person's own words and then asks them to retype one.
-
-So a `wanted` note is now OFFERED, as an ordinary row on the sheet's "new" list, ticked and applied
-like every other verdict. The load-bearing part is WHERE the offer's words come from:
-`cleanAssessment` synthesises it from the input item's own `text` (`AssessNew.fromNote`), so "it
-carries the note's words" is true by construction rather than because the CLI was asked to copy them
-and complied. The prompt tells the CLI not to restate a note under `new`, and a run that does it
-anyway has its copy dropped with a note naming the pad note it repeated — the sheet must not offer
-one sentence twice under two authors. The offer is deliberately NOT counted against `MAX_NEW`: that
-cap guards a run that INVENTS things, and these are sentences the person already wrote.
-
-The apply side is two small asymmetries. The posted row carries **no `label`** — `from an assessment`
-is true of a merge and of a genuinely new item, and a lie over words a person typed, and
-`itemHeadline` lets a non-derived label beat the headline, so it would sit above their own sentence
-as a title claiming a machine wrote it. And the detail says `N filed from the pad` beside the
-existing `N pad note(s) judged and left on the pad`, `requeued`'s rule for `requeued`'s reason. The
-host still never reads or writes `waterplane.pad`: `AssessPost.fromNote` travels so the PHONE can clear the
-note on the receipt, which is the half that owns that document — without it the person holds the same
-sentence in two places with nothing saying which one is going to run.
-
-**And the receipt names which notes were filed, one by one.** This is the only pad delete in the app
-taken on a REMOTE receipt instead of on a durable local copy, which is exactly why it is the only one
-that can lose words. `intents.post` refuses on its own — `PENDING_MAX`, a draft that could never run
-— and `applyProposal`'s loop does `if (!r.ok) continue`, so an apply where NOT ONE row landed still
-answers `{ok: true}` with counts and no ids. Tick three offers at a host sitting on `PENDING_MAX` and
-the phone cleared three notes with no row anywhere to show for them. So `AssessApplyOutcome.filed`
-collects the `fromNote` ids that actually posted, `op.ack` carries `filed?: string[]` (additive —
-`PROTOCOL_VERSION` stays 1, and the field is remembered in `acks.ts` so a replayed receipt says the
-same thing), and the phone clears exactly `ticked ∩ filed`. The contract is in the wire type's own
-doc comment because that is where the client reads it: **absent means this host cannot tell you, so
-assume nothing was filed** — an older daemon, or a guard that refused before the posts ran — while an
-EMPTY ARRAY is the stronger, opposite claim that this host filed nothing. A phone holding an absent
-field clears nothing and says the notes were left on the pad, which costs one tap; the alternative
-cost the words. `assessapply.test.mjs` pins the refused-post case.
 
 The sixth method is `requeueFailed`, and it is the one that widened the slice after the fact — see
 [putting a failed row back in the queue](work.md#putting-a-failed-row-back-in-the-queue) for the transition
@@ -466,6 +422,26 @@ answers for it), so a plugin can tell a person where
 their words go also on a desktop whose `WATERPLANE_SIDECAR_SUMMARY` names a server. Pinned by
 `packages/host/test/sidecarlocal.test.mjs`.
 
+### `routewords.ts` — words for the start page's list (`routewords/`, `POST /api/routewords`)
+
+The start page picks repo, time and model by a list of words on the phone (`shared/routewords.ts`), with no model. This is the
+one call beside it: on a tap in Settings, one completion on the summary route and model says what the person calls each
+repo. **It suggests and nothing else**: the phone shows the words, and the person adds them or not.
+
+**What it is told** (`routecontext.ts`): each repo's shown name and folder, the first sentence of its README, its open
+sessions' names (20), and how ten earlier requests to it began (90 characters each; forty for the three repos used last). The source for the requests is memory:
+the first prompts of the open sessions and of the closed rows (120 kept). Never the sent log: it holds every line typed into
+a shell tab, a token or a password among them, and once the tab is closed a row does not say it was a shell. What an agent, a
+schedule or a fan-out posted is left out. README heads are kept for an hour; one that is a link is not followed.
+
+**A word must earn its line** (`goodWords`). Every word is tried with the matcher that will read it: one that also fits what
+is known of other repos (unless it stands at its own four times as often), one given to two repos, one in the repo's own name and one the list has already are dropped, and so
+is any regex (a person has to be able to read what they add). A repo the desktop does not have, or has twice, gets nothing.
+
+**Limits and privacy.** 120 s (`quick`; measured at 40 to 55 s and about $0.05 for 53 repos), one at a time, 12 an hour. All of it goes on stdin to the engine the tab names already
+use and to no other, the CLI keeps no transcript, and a failure is logged by the error's name alone. Pinned by
+`packages/host/test/routewords.test.mjs` and `packages/shared/test/routewords.test.mjs`.
+
 ### Smart pick — removed 2026-10-16
 
 An opt-in, per-repo, unattended `claude -p` pass used to run right before a backlog item fired and
@@ -752,12 +728,11 @@ A fork that wants its own wording for the daemon's unattended model calls drops 
 or `<PREFIX>CONFIG_DIR`). `promptText(name, fallback)` returns the file when it holds anything, else the
 pinned default, which stays byte for byte what ships. Names: `commit-message` (`commitmsg.ts` system
 prompt), `change-brief` (`changebrief.ts` system prompt — the Review sheet's Explain), `tab-name` (`naming.ts`, the backlog-row headline pass — the name predates the session tab's),
-`review-check`, `review-check-diff`, `review-validate`,
+`routewords` (`routewords/routewords.ts`: which words to suggest for a repo), `review-check`, `review-check-diff`, `review-validate`,
 `review-validate-diff` (`review.ts`: the instruction paragraph above the task), `session-title-system`,
 `session-title`, `session-rename` (`sessions/record.ts`: the session tab title's system prompt, its
 wording, and the hand-asked rename's wording — the opening/recent-prompt blocks after it are code) and
-`assess-guidance` (`assess/hassinput.ts`'s `ASSESS_GUIDANCE`: the verdict vocabulary, the evidence rule
-and the pad-note rule; the file names, the interpolated caps and the out-file JSON shape stay in code).
+`assess-guidance` (`assess/hassinput.ts`'s `ASSESS_GUIDANCE`: the verdict vocabulary, the evidence rule; the file names, the interpolated caps and the out-file JSON shape stay in code).
 Every one of these routes through `sidecar.ts`, and **an override changes words only**: the engine
 route, the model, `--setting-sources user`, `--tools ""`, `--thinking disabled`, the timeouts and the
 trust refusal are set by the callers and the sidecar and no file can reach them (CLAUDE.md's
@@ -818,20 +793,7 @@ _Verbatim from the skill as of 2026-10-17; the skill is the rule — where this 
   `counts.named` is what was WRITTEN, not offered. A POSTED row is titled whatever the answer was
   (its prompt is the run's own words) and no longer wears a `merge of N: …` label — that was machine
   bookkeeping in `label`, which means "the name a person gave this"; existing rows keep theirs, no
-  migration. **A `wanted` PAD NOTE is now OFFERED as a post carrying its own words** — synthesised by
-  `cleanAssessment` from the item's own `text` (`AssessNew.fromNote`), never read off the CLI's `new`
-  (a `new` repeating a note verbatim is DROPPED), exempt from `MAX_NEW`, and posted with **NO
-  `label`** (`from an assessment` over a person's own sentence is a lie `itemHeadline` would show
-  above it). Detail says `N filed from the pad` beside `N pad note(s) judged and left on the pad`.
-  **The host still never reads or writes `waterplane.pad`** — `fromNote` travels so the PHONE clears the
-  note on the receipt, and **the receipt NAMES which ones landed** (`AssessApplyOutcome.filed` →
-  `op.ack`'s `filed?: string[]`, remembered in `acks.ts` so a replay says the same). `intents.post`
-  refuses on its own (`PENDING_MAX`, an unrunnable draft) and the loop `continue`s, so `ok:true` was
-  true of an apply that posted NOTHING — three ticked offers, three notes tombstoned, no row
-  anywhere. This is the one pad delete taken on a REMOTE receipt instead of a durable local copy,
-  which is why it is the one that loses words. The phone clears `ticked ∩ filed`; **absent means
-  this host cannot tell you, so assume nothing was filed**, while `[]` is the opposite claim (it
-  can, and nothing was). **Slot check** ([host.md](../host/work.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit)):
+  migration. **Slot check** ([host.md](../host/work.md#the-slot-check--sharedintentslotts-and-the-assessments-conflictsplit)):
   a slot run judges ONLY the caller's ids, each confirmed in `findSlot`'s LIVE slot (else, or <2,
   refused, nothing bought). A split posts both halves (ids hashed from run+sid) on the
   original's trigger, THEN ARCHIVES it, never cancels — refused if a row chains `after` it; any stop

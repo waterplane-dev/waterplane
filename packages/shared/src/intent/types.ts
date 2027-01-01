@@ -22,7 +22,7 @@ import type { AssessScope } from "../assess.js";
  * `blocked` is deliberately a state and not a flag on `queued`: a row that is
  * waiting for a reason the user could act on looks different on screen from one
  * that is simply next in line, and the difference is the whole point of the
- * Activity sheet. It is also the only state recomputed every tick and never
+ * Backlog screen. It is also the only state recomputed every tick and never
  * trusted from disk — see `IntentVerdict`.
  */
 export type Lifecycle = "queued" | "blocked" | "starting" | "running" | "done" | "failed" | "canceled";

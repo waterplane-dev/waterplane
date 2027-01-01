@@ -10,15 +10,23 @@
  * ring (`link.ts`'s pulse split, for its reason: a ring buffer on the host is a
  * second copy of a series the phone is already drawing).
  *
- * **Tokens per second is deliberately absent and must stay absent** until there
- * is a real measurement path. Neither ollama's `/api/ps` nor opencode publishes
- * live throughput, and the available estimate — PTY bytes over wall clock — is
- * wrong in both directions that matter: a TUI repaints (screen bytes are not
- * output tokens) and a model thinking emits nothing while doing the expensive
- * part. A throughput figure nobody can act on is worse than a blank space.
+ * **Tokens per second is the RUNNER's own figure or absent** (`RunnerSpeed`, read off its log by
+ * `host/localspeed.ts`), never PTY bytes over wall clock: a TUI repaints, and a model thinking
+ * prints nothing while doing the expensive part.
  */
 
 import type { SysStat } from "./sysstat.js";
+
+/** How fast a model is going, as the runner measured it. */
+export interface RunnerSpeed {
+  /** `reading` the prompt, `writing` the answer, or `done`: the last answer's average. */
+  phase: "reading" | "writing" | "done";
+  tokPerSec: number;
+  /** `reading` only: how much of the prompt is through, 0-100. */
+  pct?: number;
+  /** `done` only: when that answer ended, ms epoch. */
+  at?: number;
+}
 
 /** One resident model, as the runner describes it. */
 export interface LoadedModel {
@@ -38,6 +46,8 @@ export interface LoadedModel {
    *  when the host never wired the join (an old build, or a unit test with no
    *  `SessionManager`); a real `0` is a measured "nobody", never a guess. */
   sessionsUsing?: number;
+  /** Absent when it cannot be measured or cannot be tied to THIS model (two resident at once). */
+  speed?: RunnerSpeed;
 }
 
 /** One sample. The client keeps the history; this keeps none — see `link.ts`'s

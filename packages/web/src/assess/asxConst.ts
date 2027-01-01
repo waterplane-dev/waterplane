@@ -2,8 +2,8 @@
  * The pills and step icons the sheet draws with.
  * Part of `AssessSheet.tsx`, the facade every caller imports; map and rules: docs/notes/assess-architecture.md.
  */
-import { BookOpen, Bot, Globe, MessageSquare, Pencil, Search, Terminal, Wrench } from "lucide-react";
-import type { AssessRun, AssessStepKind, AssessVerdict } from "@waterplane/shared";
+import { BookOpen, Bot, Bug, Globe, Lightbulb, MessageSquare, Pencil, Search, Terminal, TrendingUp, Wrench, type LucideIcon } from "lucide-react";
+import type { AssessRun, AssessStepKind, AssessVerdict, ItemCategory } from "@waterplane/shared";
 
 export const ICON = 16;
 
@@ -47,4 +47,12 @@ export const STEP_ICON: Record<AssessStepKind, typeof BookOpen> = {
   web: Globe,
   say: MessageSquare,
   tool: Wrench,
+};
+
+/** What kind of thing an item is. By word and icon only: the colours here say what happened to it. */
+export const CATEGORY_ICON: Record<ItemCategory, LucideIcon> = {
+  bug: Bug,
+  feature: Lightbulb,
+  enhancement: TrendingUp,
+  chore: Wrench,
 };

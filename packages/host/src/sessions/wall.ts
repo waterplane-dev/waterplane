@@ -446,6 +446,7 @@ export class WallSlice {
     // A spend wall lifts at the dollar period's reset if one is configured -
     // never at a time anybody invented. No period: resetAt stays null.
     if (spend && resetAt == null) resetAt = spendRetry(this.clock.now()).resetAt;
+    const newInstant = dated && resetAt != null && resetAt !== lim.resetAt;
     if (resetAt != null && resetAt !== lim.resetAt) { lim.resetAt = resetAt; if (was) this.core.emit("updated", s.info); }
     this.refreshLimit(s);
     if (!was) {
@@ -460,8 +461,10 @@ export class WallSlice {
       // queue doesn't spend an attempt each rediscovering the same wall.
       this.core.releaseResume(s.info.id, "blocked");
       this.scheduleLimitAttempt(s);
-    } else if (!pending(s, "wall")) {
-      // An attempt just failed (or auto was off): line up the next one.
+    } else if (newInstant || !pending(s, "wall")) {
+      // An attempt just failed (or auto was off): line up the next one. Or the log has
+      // just DATED a wall the screen could only guess at (the CLI writes the row a moment
+      // after the notice): the timer armed on the guess would fire before the known reset.
       this.scheduleLimitAttempt(s);
     }
   }
@@ -499,16 +502,16 @@ export class WallSlice {
    *
    * `resetAt` is whatever this session was told: an instant when the CLI's own
    * log recorded one, and for a weekly notice read off a SCREEN the next
-   * occurrence of its bare clock time — a lower bound, waited for with `daily`
+   * occurrence of its bare clock time — a lower bound, `daily`
    * (`markLimitBlocked` records which in `limitResetKind`). A caller passing its
-   * own `resetAt` says whether it is daily; otherwise the block's own kind does.
+   * own `resetAt` says how it is known; otherwise the block's own kind does.
    */
-  limitRetry(s: Session, now: number, resetAt?: number | null, daily?: boolean) {
+  limitRetry(s: Session, now: number, resetAt?: number | null, known?: "dated" | "daily") {
     const lim = s.info.limit;
     return nextLimitAttempt({
       attempts: lim?.attempts ?? 0,
       resetAt: resetAt !== undefined ? resetAt : lim?.resetAt ?? null,
-      daily: resetAt !== undefined ? !!daily : s.limitResetKind === "daily",
+      known: resetAt !== undefined ? known : s.limitResetKind,
       blockedSince: lim?.blockedSince ?? 0,
       now,
       holdUntil: this.core.resumeHoldUntil(),
@@ -566,8 +569,8 @@ export class WallSlice {
     if (atOverride != null && !lim.spend) {
       at = Math.max(atOverride, this.core.resumeHoldUntil());
     } else {
-      // One rule for every window, weekly included (`limitretry.ts`): one early
-      // probe, then a reset anybody DATED, then a widening backoff — and a
+      // One rule for every window, weekly included (`limitretry.ts`): a reset
+      // anybody KNOWS and nothing before it, else a widening backoff — and a
       // give-up on the clock rather than on the attempt count, which is what
       // used to end every weekly wait hours into a wall that lasts days.
       //

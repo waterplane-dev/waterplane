@@ -26,3 +26,8 @@ export function parseLaterId(id: string | null | undefined): string | null {
   if (!id || !id.startsWith(LATER_PREFIX)) return null;
   return id.slice(LATER_PREFIX.length) || null;
 }
+
+/** The person stood on this create's pending screen and has left it since. The session it opens is then a row in the
+ *  list, never a screen that takes theirs. `entered`: that screen was shown in this page life. */
+export const leftPending = (entered: boolean, activeId: string | null | undefined, createAck: string): boolean =>
+  entered && activeId !== makePendingId(createAck);

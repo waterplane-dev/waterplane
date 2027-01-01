@@ -44,23 +44,6 @@
  * understand, and a label that says the work is done is that failure written
  * out.
  *
- * ── A pad note is judged and left — and, when it is still WANTED, offered ──
- *
- * The other half of that rule, which used to be the whole of it. This app never
- * edits the pad, so no verdict on a note is applicable and `assessAcceptBlocker`
- * refuses every one of them. That left `still wanted` on a note saying nothing
- * could be done about the one verdict that means the words are worth doing.
- *
- * `cleanAssessment` closes it on the shared side: a `wanted` note becomes an
- * OFFER in `proposal.news`, carrying the note's own text verbatim (copied there
- * by the module, not by the CLI — that is why "verbatim" is a guarantee and not
- * a hope) and its id in `AssessNew.fromNote`. So the note's refusal on the row
- * is no longer "nothing to do here": it says where the offer is, in
- * `assessAcceptBlocker`'s `wanted` branch. The offer is ticked like any other
- * new item, `NOTE_ITEM_WORDS` words it as the person's own words rather than
- * the run's, and `assessNoteItemNote` promises the half only the PHONE can
- * keep — the note comes off the pad, on the receipt, never on the tick.
- *
  * ── The one rule that is not negotiable ────────────────────────────────────
  *
  * `AssessDisplayRow.text` and `AssessMergeCard.prompt`/`originals[].text` are
@@ -87,7 +70,7 @@
  *   arowsBulk.ts      the unclear tally, bulk and merge confirmation words
  *   arowsApply.ts     the guide, ticks counted, `assessApplySummary`/`Label`/`Note`
  *   arowsAfter.ts     after an apply: the backlog route, the receipt, new-item
- *                     and pad-note words, the filed split
+ *                     words
  *   arowsRun.ts       why apply or run cannot be pressed, and `assessWatch`
  *
  * `arowsAccept.ts` is exported by NAME: its `UNPICK_TITLE` is shared with
@@ -96,7 +79,7 @@
  */
 export * from "./assess/arowsDisplay.ts";
 export {
-  assessMissingWords, ASSESS_MISSING_BLOCKED, ASSESS_NOTE_OFFERED, assessAcceptBlocker, assessRowPosition,
+  assessMissingWords, ASSESS_MISSING_BLOCKED, assessAcceptBlocker, assessRowPosition,
   requeueWhereWords, assessAcceptWords,
   type AssessAcceptWords,
 } from "./assess/arowsAccept.ts";

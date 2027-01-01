@@ -9,7 +9,7 @@
  * moment an upload lands, and a render-cycle copy would be the stale one.
  */
 import type { Overlay } from "../../routing";
-import type { AnnSource } from "../../ImageAnnotator";
+import type { AnnDispatch, AnnSource } from "../../ImageAnnotator";
 import type { RepoTarget } from "@waterplane/shared";
 import { createStore, useStore } from "../../sdk";
 import { LS, lsJson } from "../../storage";
@@ -43,7 +43,7 @@ export function useBoxReturn(): number { return useStore(boxReturn); }
 /** More than one image was picked, and the combine-or-not question is on
  *  screen. `separate` is the flow that WOULD have run — held as a closure so
  *  each pick site keeps its own answer (a batch through the annotator for the
- *  session/start/pad flows, a plain multi-upload for the backlog one) instead
+ *  session/start flows, a plain multi-upload for the backlog one) instead
  *  of this sheet re-deriving it from a ref and getting one of them wrong. */
 export type CollageAsk = { files: File[]; repoId: string; separate: (files: File[]) => void };
 export const collage = createStore<CollageAsk | null>(null);
@@ -87,14 +87,36 @@ export const flow: {
   /** Repo the next file pick targets. */
   pickRepo: string | null;
   /** The repo the open sheet attached into, read when the annotator comes back:
-   *  neither a Send seed nor a pad note necessarily names one until a file is
+   *  a Send seed does not necessarily name one until a file is
    *  picked, and by then the sheet that knew has been unmounted. */
   sendRepo: RepoTarget | null;
-  padRepo: RepoTarget | null;
-  /** Editing an image a backlog item references: the item + the path being
-   *  marked, so the marked result can be swapped back into the item's text. */
-  backlogEdit: { id: string; oldPath: string; text: string } | null;
-} = { ret: "session", pickRepo: null, sendRepo: null, padRepo: null, backlogEdit: null };
+  /** The path a picture already in the Send sheet's words has, while it is being marked: the marked one takes its place. */
+  sendSwap: string | null;
+  /** The start page's held picture that is being marked again: the result takes its place. */
+  startId: string | null;
+  /** The pictures of this batch on their way into that box: "Add & start" waits for all of them. */
+  startHolds: (Promise<boolean> | undefined)[];
+  /** The start page's box itself (`bindStartSink`). */
+  startSink: StartSink | null;
+} = { ret: "session", pickRepo: null, sendRepo: null, sendSwap: null, startId: null, startHolds: [], startSink: null };
+
+/** The start page's box, for a flow that ends in it (`flow.ret` "start"): it knows no repo yet, so what comes back is
+ *  HELD there and uploaded at the start (`core/start/heldFiles.ts`). Core hands it in; a feature never imports core. */
+export interface StartSink {
+  /** False: its bytes could not be read, and that was said. */
+  hold(f: AnnDispatch, replaces?: string): Promise<boolean>;
+  text(block: string, replaces?: string): void;
+  /** What `startNext` names was tapped. What it returns starts it, called once every picture is in the box. */
+  go(mode: "run" | "free"): () => void;
+}
+/** What the box could go on to right after "Add", in its button's words; null: nothing. A store, since on a wide window
+ *  the box is beside the picture and may change meanwhile. */
+export const startNext = createStore<{ label: string; free: boolean } | null>(null);
+export function noteStartNext(n: { label: string; free: boolean } | null): void {
+  const was = startNext.get();
+  if (was?.label !== n?.label || was?.free !== n?.free) startNext.set(n);
+}
+export function bindStartSink(s: StartSink): void { flow.startSink = s; }
 
 /** This session's new images, [] when none. */
 export function useNewImagesOf(sessionId: string): NewImg[] {

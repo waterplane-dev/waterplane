@@ -3,7 +3,7 @@
 import type { ArtifactPolicy } from "../../artifacts.js";
 import type { AssessChoices, AssessScope } from "../../assess.js";
 import type { IntentTarget } from "../../intent.js";
-import type { IntentDraft, IntentPatch } from "../intent.js";
+import type { IntentDraft, IntentPatch, ItemDetailsPatch } from "../intent.js";
 import type { SessionBudget } from "../../sessionbudget.js";
 import type { SendStamp } from "../../sendstamp.js";
 import type { ScheduleEntry } from "../../schedule.js";
@@ -222,8 +222,13 @@ export type ClientWorkMsg =
   /** Run it now, whatever its trigger says. Durable: "run it now" delivered
    *  twice is the sweep running twice. A recurring `at` intent does NOT spend
    *  its occurrence here — testing Thursday's sweep on Tuesday must not eat
-   *  Thursday. */
-  | ({ t: "intent.run"; id: string; ackId?: string } & SendStamp)
+   *  Thursday.
+   *
+   *  `settledAt` is what the tapper saw: when the item had finished, or `null`
+   *  for "not finished". It may be delivered hours late, so the host refuses,
+   *  in words, an item that has finished since (as `failedAt` below). Absent =
+   *  an older client, run as before; an older host ignores the field. */
+  | ({ t: "intent.run"; id: string; settledAt?: number | null; ackId?: string } & SendStamp)
   /**
    * Put a FAILED row back in the queue, keeping its words, its place and the
    * failure it had.
@@ -294,8 +299,9 @@ export type ClientWorkMsg =
   | ({ t: "intent.waive"; id: string; rung: "budget"; on: boolean; ackId?: string } & SendStamp)
   /** Change the words, the timing, or the flags of an intent that has not
    *  started. Durable for the receipt; idempotent by construction, since the
-   *  patch carries absolute values. Refused on a row that is running or done. */
-  | ({ t: "intent.update"; id: string; patch: IntentPatch; ackId?: string } & SendStamp)
+   *  patch carries absolute values. Refused on a row that is running or done.
+   *  `details` only to a host that says `intent.list`'s `edits`: an older one ignores it. */
+  | ({ t: "intent.update"; id: string; patch: IntentPatch; details?: ItemDetailsPatch; ackId?: string } & SendStamp)
   /** Aim it somewhere else — the "send it to this repo's work items instead"
    *  move, for a row whose session is gone. Same rules as `intent.update`. */
   //  `cwd` rides along because a re-aim across REPOS is one decision, not two:

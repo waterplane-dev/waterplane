@@ -35,7 +35,7 @@ export function isRelayedStuck(e: RelayedFacts): boolean {
 export const RELAYED_REMOVE_LABEL = "remove from the list";
 
 /** Why a LIVE relayed row's buttons say no (pending or queued: a receipt is still coming). */
-export const RELAYED_WHY = "the background link already sent it — the desktop may be running it; it leaves the queue when it confirms";
+export const RELAYED_WHY = "the background link already sent it — the desktop may be running it; it is done here when it confirms";
 
 /** Why a STUCK relayed row's buttons say no: no receipt is coming, so "it leaves when…" would be false. */
 export const RELAYED_STUCK_WHY = `the background link sent it and the desktop never said whether it ran — it may have, so its words stay as they are; “${RELAYED_REMOVE_LABEL}” clears it`;
@@ -50,7 +50,7 @@ export function relayedWhy(e: RelayedFacts): string {
 export function relayedRefusal(what: string, e?: RelayedFacts): string {
   return e && isRelayedStuck(e)
     ? `the background link sent it and the desktop never said whether it ran — it can't be ${what}; “${RELAYED_REMOVE_LABEL}” on its row clears it`
-    : `the background link already sent it — it can't be ${what}; it leaves the queue when the desktop confirms`;
+    : `the background link already sent it — it can't be ${what}; it is done here when the desktop confirms`;
 }
 
 /** The question before the way out (`Confirm.tsx`'s `askConfirm`). Says the words may have run, that
@@ -116,7 +116,7 @@ export function seedRowGone(seedAckId: string | undefined, outbox: readonly Pick
 export const SEED_ROW_GONE_WHY = "the message this came from was already confirmed by the desktop — it has it, so sending these words again would run them twice; close this sheet";
 
 /** Discard on such a sheet: the words are cleared, but the prompt was not canceled — it ran. */
-export const SEED_ROW_GONE_DISCARD = "the message this came from had already left the queue — the desktop has it; nothing was canceled";
+export const SEED_ROW_GONE_DISCARD = "the message this came from was already sent — the desktop has it; nothing was canceled";
 
 /**
  * Why a Send sheet opened on a queue row (`seedAckId`) must NOT post its words under a new ackId, or

@@ -140,7 +140,7 @@ export function HostNotifySettings() {
           state={shellLink.enabled ? (shellLink.running ? linkStateWord(shellLink.state) : "starting…") : "off"}
           tone={shellLink.error ? "danger" : undefined}
           onChange={toggleShellLink}
-          note="Keeps the connection alive with the app closed, and drains queued sends in the background."
+          note="Keeps the connection alive with the app closed, and sends what is not sent yet in the background."
         >
           {linkErrorWord(shellLink.error) && <SetWarn>{linkErrorWord(shellLink.error)}</SetWarn>}
           {/* Several desktops: one link each, each state said apart (`linksStateText`). */}

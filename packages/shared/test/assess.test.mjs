@@ -28,6 +28,7 @@ import {
   ASSESS_NAME_SKIP,
   ASSESS_NAME_WRITE,
   applyAssessment,
+withoutPadNotes,
   assessNameCount,
   assessNameNote,
   assessNameQuestion,
@@ -416,7 +417,6 @@ test("an accepted retiring verdict dismisses the row with its verdict and citati
   assert.equal(m.dismiss.length, 1);
   assert.deepEqual(m.dismiss[0], {
     id: "a",
-    source: "intent",
     verdict: "done",
     reason: "already done — src/a.ts:41",
     evidence: "src/a.ts:41",
@@ -538,12 +538,6 @@ test("the failure the run judged travels on the item, and applying is not the th
   assert.deepEqual(applyAssessment(p, { rows: ["a"] }, ctx(old)).requeue, ["a"]);
 });
 
-test("a wanted PAD NOTE is never put back — it was never in a queue to leave", () => {
-  const items = [item("n1", { source: "note", state: "failed" })];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "wanted", rank: 1 }] }, items);
-  assert.deepEqual(applyAssessment(p, { rows: ["n1"] }, ctx(items)).requeue, []);
-});
-
 test("a failed CONTEXT row is not put back — it was given to be read, not decided about", () => {
   const items = [item("a", { state: "failed", context: true }), item("b", { state: "failed" })];
   const p = cleanAssessment({ items: [{ id: "a", verdict: "wanted", rank: 1 }] }, items);
@@ -586,19 +580,6 @@ test("no verdict but `wanted` ever puts a row back — the others retire it or d
   const mm = applyAssessment(pm, { merges: ["g1"], rows: ["a", "b"] }, ctx(merged));
   assert.deepEqual(mm.requeue, []);
   assert.equal(mm.post.length, 1);
-});
-
-test("a wanted PAD NOTE is not ranked into an order it does not have", () => {
-  const items = [item("n1", { source: "note" })];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "wanted", rank: 2 }] }, items);
-  assert.deepEqual(applyAssessment(p, { rows: ["n1"] }, ctx(items)), { dismiss: [], rank: [], post: [], split: [], requeue: [], pinRanks: false, name: [] });
-});
-
-test("a dismissed pad note says which store its words are in", () => {
-  const items = [item("n1", { source: "note" })];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "obsolete", evidence: "that file is gone" }] }, items);
-  const m = applyAssessment(p, { rows: ["n1"] }, ctx(items));
-  assert.equal(m.dismiss[0].source, "note");
 });
 
 test("an accepted `unclear` does nothing — a tap cannot supply a decision nobody reached", () => {
@@ -791,21 +772,6 @@ test("a name is written whether or not the verdict on that row was accepted", ()
   assert.deepEqual(m.name, [{ id: "a", headline: "Uploader drops big files" }]);
 });
 
-test("a PAD NOTE is never titled — the pad is somebody's typing and this app does not write into it", () => {
-  const items = [item("a"), item("n1", { source: "note" })];
-  const p = cleanAssessment(
-    {
-      items: [
-        { id: "a", verdict: "wanted", headline: "Uploader drops big files" },
-        { id: "n1", verdict: "wanted", headline: "A thought about the uploader" },
-      ],
-    },
-    items,
-  );
-  const m = applyAssessment(p, { rows: ["a", "n1"], writeNames: true }, ctx(items));
-  assert.deepEqual(m.name, [{ id: "a", headline: "Uploader drops big files" }]);
-});
-
 test("a posted row carries its name whatever the answer was — it is machine text already", () => {
   // The one asymmetry: `writeNames` asks whether a machine may title words a
   // PERSON wrote. A merged or new row has no such words, so the question does
@@ -845,118 +811,34 @@ test("the naming question and its two answers say what they do, and neither is t
   assert.equal(assessNameNote(false), "Nothing is titled. The suggestions stay on this sheet only.");
 });
 
-// ── A pad note the run says is still worth doing ─────────────────────────────
-//
-// `wanted` on a note used to be the one verdict with nowhere to go: the note was
-// read, judged, counted and left, because the pad is synced client state the
-// host does not own. The offer closes that, and the whole of its safety is WHERE
-// the words come from — this module copies the input item's own `text`, so
-// "it carries the note's words" is true by construction rather than because the
-// CLI was asked to copy them and did.
+// ── Pad notes are gone (R-queue-032) ─────────────────────────────────────────
 
-const note = (id, text) => ({ id, source: "note", text });
-
-test("a wanted pad note is offered as a new item carrying its own words, verbatim", () => {
-  const words = "  a thought written on a train, with its own\n\nragged spacing  ";
-  const items = [note("n1", words)];
-  const p = cleanAssessment(
-    { items: [{ id: "n1", verdict: "wanted", rank: 3, headline: "the train thought", category: "feature" }] },
-    items,
-  );
-  assert.equal(p.news.length, 1);
-  assert.equal(p.news[0].prompt, words, "the note's OWN text, not a trimmed or re-worded copy of it");
-  assert.equal(p.news[0].fromNote, "n1", "…saying which note it is, so the phone can clear that note on the receipt");
-  assert.equal(p.news[0].rank, 3, "…at the place the run gave the row");
-  // The naming rides along: a title is a reading of the words, and these are
-  // the same words the run read.
-  assert.equal(p.news[0].headline, "the train thought");
-  assert.equal(p.news[0].category, "feature");
-  // And the row itself is untouched — the offer is an addition, not a verdict
-  // rewrite.
-  assert.equal(rowOf(p, "n1").verdict, "wanted");
+test("an item from the old pad is neither judged nor offered as a new item", () => {
+  const items = [item("n1", { source: "note", state: "failed" }), item("a")];
+  const p = cleanAssessment({ items: [{ id: "a", verdict: "wanted", rank: 1 }], new: [{ prompt: "one more" }] }, items);
+  assert.deepEqual(p.rows.map((r) => r.id), ["a"], "not even as `unclear`");
+  assert.deepEqual(p.news.map((n) => n.prompt), ["one more"]);
 });
 
-test("only `wanted` offers anything — every other verdict on a note offers nothing", () => {
-  for (const [verdict, extra] of [
-    ["done", { evidence: "src/a.ts:41" }],
-    ["obsolete", { evidence: "that file is gone" }],
-    ["unclear", { evidence: "could not tell" }],
-  ]) {
-    const items = [note("n1", "a thought written on a train")];
-    const p = cleanAssessment({ items: [{ id: "n1", verdict, ...extra }] }, items);
-    assert.deepEqual(p.news, [], `${verdict} on a note offers nothing`);
-  }
-  // A downgrade is not a `wanted` either: a `done` with no citation lands on
-  // `unclear`, which reached no decision, and an offer would be this module
-  // inventing one.
-  const items = [note("n1", "a thought written on a train")];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "done" }] }, items);
-  assert.equal(rowOf(p, "n1").verdict, "unclear");
-  assert.deepEqual(p.news, []);
-});
-
-test("a note given as CONTEXT is offered nothing — it was given to be read", () => {
-  const items = [{ id: "n1", source: "note", text: "a thought", context: true }, item("a")];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "wanted", rank: 1 }] }, items);
-  assert.deepEqual(p.news, []);
-  assert.ok(p.notes.some((n) => /context only/.test(n)));
-});
-
-test("an intent row that is still wanted is never offered — its words already have a row", () => {
-  // The other half of the same rule, and the one that would run a prompt twice.
-  const items = input("a");
-  const p = cleanAssessment({ items: [{ id: "a", verdict: "wanted", rank: 1 }] }, items);
-  assert.deepEqual(p.news, []);
-});
-
-test("the offers are exempt from MAX_NEW — the cap guards a run that INVENTS", () => {
-  const notes = Array.from({ length: 4 }, (_, i) => note(`n${i}`, `a thought numbered ${i}`));
-  const news = Array.from({ length: MAX_NEW + 2 }, (_, i) => ({ prompt: `new thing ${i}` }));
-  const p = cleanAssessment(
-    { items: notes.map((n) => ({ id: n.id, verdict: "wanted" })), new: news },
-    notes,
-  );
-  assert.equal(p.news.filter((n) => !n.fromNote).length, MAX_NEW, "the CLI's own list is still capped");
-  assert.equal(p.news.filter((n) => n.fromNote).length, 4, "…and every note the person wrote is still offered");
-  // Appended, never prepended: `AssessChoices.news` names INDICES, and a client
-  // that built them off the CLI's list must keep meaning what it meant.
-  assert.deepEqual(p.news.slice(0, MAX_NEW).map((n) => n.fromNote), Array(MAX_NEW).fill(undefined));
-});
-
-test("a proposed new item repeating a note word for word is dropped, and the note is offered instead", () => {
-  const words = "a thought written on a train";
-  const items = [note("n1", words)];
-  const p = cleanAssessment(
-    { items: [{ id: "n1", verdict: "wanted" }], new: [{ prompt: words }, { prompt: "something else" }] },
-    items,
-  );
-  assert.deepEqual(p.news.map((n) => n.prompt), ["something else", words]);
-  assert.equal(p.news[1].fromNote, "n1", "the surviving copy is the note's — the one that can clear the note");
-  assert.ok(p.notes.some((n) => /repeated pad note “n1” word for word/.test(n)),
-    `the drop is said out loud, naming the note: ${JSON.stringify(p.notes)}`);
-});
-
-test("a ticked offer posts the note's words with `fromNote`, and dismisses nothing about the note", () => {
-  const words = "a thought written on a train";
-  const items = [note("n1", words)];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "wanted", rank: 2 }] }, items);
-  const m = applyAssessment(p, { news: [0] }, ctx(items, "run7"));
-  assert.deepEqual(m.post, [{ prompt: words, rank: 2, origin: "assess:run7", fromNote: "n1" }]);
-  // Nothing else moves. The note is not retired, not ranked, not named — the
-  // host does not own the document it lives in, and the clearing is the phone's
-  // on the receipt for that post.
-  assert.deepEqual(m.dismiss, []);
-  assert.deepEqual(m.rank, []);
-  assert.deepEqual(m.requeue, []);
+test("a proposal stored with note rows and offers decides nothing about them, and no index moves", () => {
+  const items = [item("a"), item("b"), item("n1", { source: "note" })];
+  const stored = {
+    rows: [{ id: "n1", verdict: "obsolete", evidence: "gone", headline: "A note" }],
+    merges: [{ gid: "g1", ids: ["a", "n1"], prompt: "both", rank: 1 }, { gid: "g2", ids: ["n1"], prompt: "only the note", rank: 2 }],
+    news: [{ prompt: "the run's own", rank: 3 }, { prompt: "the note's words", rank: 4, fromNote: "n1" }],
+    notes: [],
+  };
+  const m = applyAssessment(stored, { rows: ["n1"], merges: ["g1", "g2"], news: [0, 1], writeNames: true }, ctx(items, "run7"));
+  assert.deepEqual(m.post.map((x) => x.prompt), ["both", "the run's own"]);
+  assert.deepEqual(m.dismiss.map((x) => x.id), ["a"]);
   assert.deepEqual(m.name, []);
+  const clean = withoutPadNotes({ runId: "r", input: { items }, assessableCount: 3, proposal: stored });
+  assert.deepEqual(clean.input.items.map((i) => i.id), ["a", "b"]);
+  assert.deepEqual(clean.proposal.rows, []);
+  assert.deepEqual(clean.proposal.merges.map((g) => [g.gid, g.ids]), [["g1", ["a"]]]);
+  assert.deepEqual(clean.proposal.news.map((n) => n.prompt), ["the run's own"]);
+  assert.equal(clean.assessableCount, 2);
+  const plain = { runId: "r", input: { items: [item("a")] }, proposal: { rows: [], merges: [], news: [], notes: [] } };
+  assert.equal(withoutPadNotes(plain), plain, "a run with no notes is returned as it is");
 });
 
-test("an un-ticked offer posts nothing, however confidently the run said `wanted`", () => {
-  // Nothing applies itself: the offer is a row on a sheet, and the tap is the
-  // whole of what turns it into work.
-  const items = [note("n1", "a thought written on a train")];
-  const p = cleanAssessment({ items: [{ id: "n1", verdict: "wanted", rank: 1 }] }, items);
-  assert.deepEqual(applyAssessment(p, {}, ctx(items)).post, []);
-  assert.deepEqual(applyAssessment(p, { rows: ["n1"] }, ctx(items)).post, [],
-    "…and ticking the ROW is not ticking the offer: the words are in `news`, where every post is approved");
-});

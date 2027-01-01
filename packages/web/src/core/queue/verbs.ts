@@ -1,37 +1,35 @@
 /**
- * What a person does to a queued row — the queue sheet's and Activity's verbs,
+ * What a person does to a queued row — the Backlog's verbs,
  * the recovery bar's Restore and Dismiss. Lifted verbatim from App; every one
  * writes through `writeOutbox` and nothing else.
  */
-import { canRetarget, isLocalCommand, moveInLane, retargetEntry, serialGroup, type Rescued } from "@waterplane/shared";
+import { canRetarget, isLocalCommand, moveInLane, retargetEntry, type Rescued } from "@waterplane/shared";
 import {
-  clearDeadUpload, isCreateOp, isSerializable, loadDraft, newAckId, noteDeadUpload, saveDraft, type OutboxEntry,
+  clearDeadUpload, isCreateOp, newAckId, noteDeadUpload, type OutboxEntry,
 } from "../../outbox";
 import { isRelayedLive, isRelayedStuck, relayedRefusal } from "../../relayedRow";
 import { dropKept } from "../../attachments";
-import { idbDel } from "../../idb";
+import { uploadBytes } from "./uploadBytes.ts";
 import { showToast } from "../../toast";
 import { track } from "../../usage";
-import { entryProse, onlyUploadsFailed, restorableFailed } from "../../activityRows";
+import { onlyUploadsFailed, restorableFailed } from "../../activityRows";
 import { sendModeToast } from "../../composeSend";
 import { pendingLaneId, relayReaimRefusal, unpark } from "./logic.ts";
 import { relayHeld } from "./relayOwner.ts";
 import { mayBeInSession, revivable } from "./phase.ts";
+import { seedFromUnsent } from "../send/unsentEdit.ts";
 import type { QueueCtx, VerbFns } from "./types.ts";
 
 export function verbFns(c: QueueCtx): VerbFns {
-  const { outboxRef, outbox, pendingKept, activeIdRef, connRef, sessions, activeId } = c;
+  const { outboxRef, outbox, pendingKept, activeIdRef, connRef, sessions } = c;
   const writeOutbox = (list: OutboxEntry[]) => c.writeOutbox(list);
   const flushOutbox = (armAll?: boolean) => c.flushOutbox(armAll);
   const idleReason = (fallback?: string) => c.idleReason(fallback);
   const holdWall = (sessionId: string) => c.holdWall(sessionId);
   const retainUploadBytes = (e: OutboxEntry, drop?: boolean) => c.retainUploadBytes(e, drop);
   const failPendingCreates = (lane: string, reason: string, createAck?: string) => c.failPendingCreates(lane, reason, createAck);
-  const queueSessionPrompt = (cwd: string, text: string, createAck: string) => c.queueSessionPrompt(cwd, text, createAck);
   const openSend = c.openSend;
-  const sendTargetFor = c.sendTargetFor;
   const setActiveId = c.setActiveId;
-  const setCompose = c.setCompose;
 
   /**
    * Put the newest not-delivered message somewhere it can actually be seen.
@@ -56,22 +54,23 @@ export function verbFns(c: QueueCtx): VerbFns {
     // tapping the thing again; a failed upload is recovered by re-attaching its
     // bytes, which is the strip's button and not this one. `restorableFailed`
     // is that rule, tested.
-    const e = restorableFailed(outbox);
+    // Only what the bar counts: words the person said had run are never offered again.
+    const open = c.notDeliveredNow();
+    const e = restorableFailed(outbox.filter((x) => open.includes(x.ackId)));
     if (!e) {
       showToast(onlyUploadsFailed(outbox)
         ? "those are files, not text — open the message that names one and re-attach it there"
         : "nothing to put back — the failed items are actions, not text");
       return;
     }
-    const rest = outbox.filter((x) => x.status === "failed" && x.mode !== "op").length - 1;
+    const rest = open.length - 1, seed = seedFromUnsent(e, sessions, sessions.length > 0 || connRef.current.status === "open", { repair: true });
+    if (!seed) { showToast("nothing to put back — the failed items are actions, not text"); return; }
     openSend({
-      prompts: [entryProse(e)],
-      target: sendTargetFor(e.sessionId, e.cwd),
-      cwdHint: e.cwd, repoId: repoIdOfEntry(e), ackId: e.ackId, repair: true,
-      openAfter: true,
+      ...seed,
+      repoId: repoIdOfEntry(e),
       // One tap restores one message. Say how many are still behind it and
       // where they are, or the bar dropping from 2 to 1 is the only hint.
-      origin: rest > 0 ? `This one never went — ${rest} more under Manage` : "This one never went",
+      origin: rest > 0 ? `This one never went — ${rest} more in the Backlog` : "This one never went",
     });
   }
   /** Discard all not-delivered messages. */
@@ -84,7 +83,7 @@ export function verbFns(c: QueueCtx): VerbFns {
    *  back the agent may have done half of it — so editing in place beats
    *  discard-and-retype. Only `queued` entries: a `pending` one may already be
    *  on a live PTY, where an edit would change nothing but the record. */
-  function editQueued(ackId: string, text: string): boolean {
+  function editQueued(ackId: string, text: string, chain?: string[]): boolean {
     // A row the background link already put on the wire keeps its words: the
     // desktop has the old text, so an edit here would only change the record.
     // Returns false when refused, so no caller goes on to say "edited".
@@ -109,7 +108,10 @@ export function verbFns(c: QueueCtx): VerbFns {
         if (!op || (op.t !== "fanout.run" && op.t !== "fanout.followup")) return e;
         return { ...e, text, op: { ...op, text } };
       }
-      return { ...e, text, label: e.mode === "backlog" ? text.slice(0, 40) : e.label };
+      if (e.mode !== "backlog") return { ...e, text };
+      // `steps[0]` repeats `text` and is what runs, so it is rewritten with it.
+      const steps = chain ?? (e.steps ? [text, ...e.steps.slice(1)] : []);
+      return { ...e, text, label: text.slice(0, 40), steps: steps.length > 1 ? steps : undefined };
     }));
     return true;
   }
@@ -153,7 +155,7 @@ export function verbFns(c: QueueCtx): VerbFns {
    * two taps from the same strip it was removed from.
    *
    * So the entry is RE-AIMED into the desktop's own queue instead: the same
-   * `retargetEntry` the queue sheet uses, into `backlog` mode aimed back at the
+   * `retargetEntry` the Backlog uses, into `backlog` mode aimed back at the
    * session it was already for, with the auto-fire flag that makes it a pinned
    * item rather than one waiting on the global switch (`retargetEntry` does not
    * set that — it knows nothing about what *when it's free* means). A fresh
@@ -209,27 +211,12 @@ export function verbFns(c: QueueCtx): VerbFns {
     flushOutbox();
   }
   /**
-   * Flip "wait for this repo's other sessions" on one queued open.
-   *
-   * The per-entry counterpart to the `serialSessions` switch: that one decides
-   * the default for what gets queued NEXT, this one decides about a message
-   * already sitting in the queue. Only meaningful for an open that carries a
-   * prompt (`isSerializable`) — nothing else starts an agent.
-   */
-  function toggleSerialQueued(ackId: string) {
-    track("action:queue.serial");
-    writeOutbox(outboxRef.current.map((e) => e.ackId === ackId && e.status === "queued" && isSerializable(e)
-      ? { ...e, serial: e.serial ? undefined : serialGroup(e.cwd) }
-      : e));
-    flushOutbox();
-  }
-  /**
    * Deleting a schedule takes its own queue rows with it.
    *
    * A `schedule.run` / `schedule.save` op names a schedule by id and carries no
    * words of its own — the prompt lives in the schedule, which the user has
    * just deleted (host-side it is archived, so nothing of theirs is lost). Left
-   * behind, such a row keeps the schedule's NAME on the Activity screen with a
+   * behind, such a row keeps the schedule's NAME in the Backlog with a
    * "try again" that can now only ever be refused, which is what made a delete
    * that worked perfectly read as a button that does nothing.
    *
@@ -275,7 +262,7 @@ export function verbFns(c: QueueCtx): VerbFns {
     // screen was showing, so it cannot go on claiming the desktop has it.
     pendingKept.current.delete(ackId);
     if (activeIdRef.current === pendingLaneId(ackId)) setActiveId(null);
-    if (gone) void retainUploadBytes(gone); else void idbDel("uploads", ackId);
+    if (gone) void retainUploadBytes(gone); else void uploadBytes.drop(ackId);
     // Discarding an upload does not discard the path it left in a compose draft
     // or a backlog item — remember that it is dead so sending that text later
     // is refused rather than pointing the agent at a file nobody is sending.
@@ -285,25 +272,8 @@ export function verbFns(c: QueueCtx): VerbFns {
     // prompts written to run in it: nothing will ever bind them, and a
     // `pendingCreate` entry holds its lane rather than being delivered. Surface
     // them as failed (text kept, re-aimable) instead of leaving a silent park.
-    if (gone && isCreateOp(gone)) failPendingCreates(gone.sessionId, "the session it was queued for was discarded", gone.ackId);
+    if (gone && isCreateOp(gone)) failPendingCreates(gone.sessionId, "the session it was for was discarded", gone.ackId);
     return true;
-  }
-  /**
-   * "…and then do this" on a queued open: append one more prompt to the chain
-   * behind a `session.create`.
-   *
-   * A queued create on its own opens an EMPTY terminal, which is not what
-   * anyone queues on a dead tunnel — the prompts are the point. The first one
-   * lives in the op itself; this adds another to the same lane, held until the
-   * previous turn ends. Only offered for a create that is still queued: once it
-   * has been accepted the session exists and the ordinary compose path applies.
-   */
-  function addPromptToQueuedCreate(ackId: string, text: string) {
-    const e = outboxRef.current.find((x) => x.ackId === ackId);
-    if (!e || !isCreateOp(e) || e.status !== "queued") { showToast("that session is already on its way"); return; }
-    track("action:queue.addprompt");
-    queueSessionPrompt(e.cwd, text, e.ackId);
-    showToast("queued — it runs after the one before it finishes");
   }
   /** Reorder within the session's own lane — the flat queue is global, but the
    *  order that matters is per session (see shared/queue.ts). */
@@ -408,7 +378,7 @@ export function verbFns(c: QueueCtx): VerbFns {
    * way out is a rewrite, one at a time (see `sendQueuedNow`).
    */
   function retryFailedQueued() {
-    const revive = outboxRef.current.filter(revivable);
+    const away = c.putAwayNow(), revive = outboxRef.current.filter(revivable).filter((e) => !away.has(e.ackId));
     if (!revive.length) { showToast("nothing to try again"); return; }
     // The dead mark AND the copy kept against it: this row is going to upload
     // from its own ackId again, so a second copy under the path would outlive
@@ -422,48 +392,8 @@ export function verbFns(c: QueueCtx): VerbFns {
       ? { ...e, status: "queued" as const, attempts: 0, tries: 0, round: undefined, retryAt: undefined, waitReason: undefined, ts: Date.now(), reason: undefined, failState: undefined, failedAt: undefined, armed: true }
       : e));
     const sent = flushOutbox();
-    showToast(sent ? `${revive.length} back in the queue — sending…` : `${revive.length} back in the queue — ${idleReason("waiting")}`);
-  }
-
-  /** Take one message back out of the queue and into a compose box — the one
-   *  belonging to ITS session, not whichever session happens to be open. The
-   *  queue sheet is reachable from anywhere, so pasting into the visible box
-   *  would hand session A's prompt to session B. Falls back to the current box
-   *  when the entry has no live session left (a work item, or one that died). */
-  function restoreQueued(ackId: string) {
-    const e = outboxRef.current.find((x) => x.ackId === ackId);
-    if (!e) return;
-    if (e.mode === "op") { showToast("that's an action — discard it instead"); return; }
-    // The row would stay (the desktop may be typing it) while its words sat in a box to be sent
-    // again: refuse BEFORE any copy is made.
-    if (isRelayedLive(e)) { showToast(relayedRefusal("put back in the message box", e)); return; }
-    // A prompt still waiting for its session has no live target to hand the
-    // text back to, so it always lands in the compose box below.
-    if (e.pendingCreate) {
-      if (!removeQueued(ackId)) return;
-      setCompose((c) => (c ? `${c}\n${e.text}` : e.text));
-      showToast("moved into the message box");
-      return;
-    }
-    const target = sessions.find((s) => s.id === e.sessionId);
-    if (!target) {
-      if (!removeQueued(ackId)) return;
-      setCompose((c) => (c ? `${c}\n${e.text}` : e.text));
-      showToast("moved into the message box");
-      return;
-    }
-    const existing = loadDraft(target.id);
-    const merged = existing ? `${existing}\n${e.text}` : e.text;
-    // The queue row is the last copy until the draft holds the words: a refused
-    // draft write on a box that is not on screen leaves the row where it is.
-    const saved = saveDraft(target.id, merged);
-    if (!saved && activeId !== target.id) {
-      showToast(`couldn't save to ${target.title}'s message box — it stays in the queue`);
-      return;
-    }
-    if (!removeQueued(ackId)) return;
-    if (activeId === target.id) setCompose(merged);
-    showToast(`moved into ${target.title}'s message box`);
+    // No number: some of these the page does not list, and it would contradict the button.
+    showToast(sent ? "Sending them again." : idleReason("waiting"));
   }
 
   /** Which repo an entry's `.claude/inbox/…` paths belong to. */
@@ -472,8 +402,8 @@ export function verbFns(c: QueueCtx): VerbFns {
   }
 
   return {
-    restoreOutbox, dismissOutbox, editQueued, retargetQueued, handToDesktop, toggleHoldQueued, toggleSerialQueued,
-    scheduleQueueRows, dropScheduleQueue, removeQueued, addPromptToQueuedCreate, moveQueued, sendQueuedNow,
-    retryFailedQueued, restoreQueued, repoIdOfEntry,
+    restoreOutbox, dismissOutbox, editQueued, retargetQueued, handToDesktop, toggleHoldQueued,
+    scheduleQueueRows, dropScheduleQueue, removeQueued, moveQueued, sendQueuedNow,
+    retryFailedQueued, repoIdOfEntry,
   };
 }

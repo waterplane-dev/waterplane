@@ -77,23 +77,23 @@ export function linkVerdict(me: LinkLog, host: HostLinkStats | null, named: numb
     // a give-up from before it existed (or after the list was cleared) is
     // counted here and named nowhere.
     const listed = named <= 0
-      ? "Their words are kept — on their queue rows, for as long as it takes; nothing retires one."
+      ? "Their words are kept in the Backlog, for as long as it takes."
       : named >= n
         ? "Each one is listed below with its words and what stopped it."
         : `The newest ${named} are listed below with their words and what stopped them.`;
     return { tone: "bad", text: `${n} send${n > 1 ? "s" : ""} stopped trying in the last ${fmtSince(me.since)} — nothing was typed into a session, so nothing ran. ${listed}` };
   }
   if (me.reloads > 0) {
-    return { tone: "warn", text: `The watchdog hard-reloaded the app ${me.reloads}×. That means the socket stayed dead long enough to look wedged — queued text survives (localStorage), but it is the clearest sign the tunnel is unhealthy.` };
+    return { tone: "warn", text: `The watchdog hard-reloaded the app ${me.reloads}×. That means the socket stayed dead long enough to look wedged — what is not sent yet survives, but it is the clearest sign the tunnel is unhealthy.` };
   }
   if ((host?.ackReplays ?? 0) > 2) {
     return { tone: "warn", text: `${host!.ackReplays} receipts never made it back to a phone, so sends were retried against work the host had already done. Delivery is safe (the ack ledger de-dupes), but the link is dropping return traffic.` };
   }
   if (me.offlineShare > 0.15) {
-    return { tone: "warn", text: `No socket for ${Math.round(me.offlineShare * 100)}% of the window. Sends queue and go out on reconnect, but nothing is live in the meantime.` };
+    return { tone: "warn", text: `No socket for ${Math.round(me.offlineShare * 100)}% of the window. Messages wait on this phone and go out on reconnect, but nothing is live in the meantime.` };
   }
   if ((me.rttP95 ?? 0) > 1500) {
     return { tone: "warn", text: `Round trip is ${fmtMs(me.rttP95)} at the 95th percentile — likely a DERP-relayed Tailscale path rather than a direct one. Run the speed test for the direct/relay verdict.` };
   }
-  return { tone: "ok", text: "Nothing queued has been lost or left unconfirmed in this window." };
+  return { tone: "ok", text: "Nothing you sent has been lost or left unconfirmed in this window." };
 }

@@ -4,7 +4,7 @@
  * (host `netretrycfg.ts` + `sessions/apiretry.ts`, R-connection-025).
  *
  * The switch itself is the top-level `NetRetrySwitch.tsx` — the same one a
- * stalled backlog/Activity row draws beside Retry now. Absent until the host
+ * stalled Backlog item draws beside Retry now. Absent until the host
  * has said; an environment-forced off is a sentence, never a greyed switch.
  */
 import { NetRetrySwitch } from "../../NetRetrySwitch";

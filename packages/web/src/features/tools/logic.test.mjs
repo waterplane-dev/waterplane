@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  ACTION_IDS, NOTE_DELAY_MS, OVERLAY_IDS, archiveBackendHint, bootReachNote, outageWhen, readingsLine, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds,
+  ACTION_IDS, NOTE_DELAY_MS, OVERLAY_IDS, archiveBackendHint, bootReachNote, outageWhen, sinceWhen, readingsLine, archiveBackends, archiveStartRepo, knownFeatureIds, liveConversationIds,
   callerName, callerWhen, callerWhere, callersAsRead, callersLine, placeOf,
 } from "./logic.ts";
 
@@ -148,7 +148,7 @@ test("a row says when and how; connected is never worded as used", () => {
   assert.equal(callerWhen({ ...session, models: {}, now: { model: "a" } }, "a", 0), "connected now");
   assert.equal(callerWhen({ ...session, models: {}, runsOn: "a" }, "a", 0), "runs on it");
   assert.equal(callerWhen(session, undefined, 240_000), "a · last used it 3m ago");
-  assert.equal(callerWhen({ ...session, models: {}, unknownAt: 60_000 }, undefined, 240_000), "last used one 3m ago, which one is not known");
+  assert.equal(callerWhen({ ...session, models: {}, unknownAt: 60_000 }, undefined, 240_000), "used a local model 3m ago, not known which");
 });
 
 test("the second line says where, and that a program belongs to no session", () => {
@@ -172,4 +172,10 @@ test("a kept copy never says connected now, and drops who was only connected", (
   const kept = callersAsRead(rows, false);
   assert.deepEqual(kept.map((c) => c.key), ["s", "runs"]);
   assert.ok(kept.every((c) => c.now === undefined));
+});
+
+test("R-connection-050 an outage still going names its day when that was not today", () => {
+  const now = new Date(2026, 11, 29, 15, 0).getTime();
+  assert.doesNotMatch(sinceWhen(new Date(2026, 11, 29, 14, 21).getTime(), now), /Dec|yesterday|today/);
+  assert.match(sinceWhen(new Date(2026, 11, 25, 14, 21).getTime(), now), /Dec/);
 });

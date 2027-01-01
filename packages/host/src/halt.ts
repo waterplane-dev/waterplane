@@ -77,6 +77,9 @@ export function trackRun(kill: (sig: NodeJS.Signals) => void): () => void {
   return () => { liveRuns.delete(kill); };
 }
 
+/** How many headless runs a halt would stop right now. */
+export function runCount(): number { return liveRuns.size; }
+
 /** SIGTERM every live headless run, SIGKILL after the grace. Returns how many. */
 export function stopRuns(): number {
   const runs = [...liveRuns];
@@ -103,11 +106,11 @@ export function readProcs(): Proc[] {
 }
 
 /** Each root and every descendant of it, deepest-last order not guaranteed. */
-export function treeOf(roots: readonly number[], procs: readonly Proc[]): Proc[] {
-  const kids = new Map<number, Proc[]>();
+export function treeOf<P extends { pid: number; ppid: number }>(roots: readonly number[], procs: readonly P[]): P[] {
+  const kids = new Map<number, P[]>();
   for (const p of procs) { const l = kids.get(p.ppid); if (l) l.push(p); else kids.set(p.ppid, [p]); }
   const byPid = new Map(procs.map((p) => [p.pid, p]));
-  const seen = new Set<number>(); const out: Proc[] = [];
+  const seen = new Set<number>(); const out: P[] = [];
   const stack = roots.filter((r) => r > 1 && byPid.has(r)).map((r) => byPid.get(r)!);
   while (stack.length) {
     const p = stack.pop()!;

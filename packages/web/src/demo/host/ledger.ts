@@ -42,7 +42,7 @@ import {
   PRICES_AS_OF, addCost, addTotals, costOf, dayToMs, hourFloor, hourKey, hourKeyMs, isPriced, normalizeModel, tokenTotal, zeroCost, zeroTotals,
   type CostBreakdown, type CostConvo, type CostConvoHour, type CostHour, type CostWindowDoc, type ModelSlice,
   type TokenConvo, type TokenDay, type TokenGroup, type TokenHour, type TokenHourSlot,
-  type TokenStatsDoc, type TokenTotals, type TokenWindow, type TokenWindowSeries, type TokenWindowsDoc, type UsageHistoryDoc,
+  addLocalDays, type OwnSpendDoc, type OwnSpendRow, type TokenStatsDoc, type TokenTotals, type TokenWindow, type TokenWindowSeries, type TokenWindowsDoc, type UsageHistoryDoc,
   type UsageSample, windowStartHour,
 } from "@waterplane/shared";
 
@@ -496,7 +496,24 @@ export function demoTopConvos(now: number): { convo: TokenConvo; title: string }
 
 /** The demo's `/api/tokenstats`: 14 days, ~300 conversations, all fictional. */
 export function demoTokenStats(now: number): TokenStatsDoc {
-  return ledgerAt(now).doc;
+  return { ...ledgerAt(now).doc, own: demoOwnSpend(now) };
+}
+
+/** What the app's own features cost in the demo: a podcast each morning, tab names through the day, an assessment now and then. */
+function demoOwnSpend(now: number): OwnSpendDoc {
+  const rows: OwnSpendRow[] = [];
+  const top = hourFloor(now);
+  const add = (t: number, f: string, m: string, calls: number, outTok: number, cacheWrite: number, usd: number): void => {
+    rows.push({ t, f, m, calls, inTok: calls * 2, outTok, cacheRead: 0, cacheWrite, usd });
+  };
+  for (let d = 13; d >= 0; d--) {
+    const t = addLocalDays(top, -d);
+    add(t, "plugin:podcast", "claude-opus-5-6", 1, 6_100, 49_800, 0.52);
+    add(t, "tabname", "claude-haiku-5-5", 9 + (d % 4), 1_100, 74_000, 0.0154);
+    if (d % 3 === 0) add(t, "commit", "claude-haiku-5-5", 2, 420, 31_000, 0.0064);
+    if (d % 6 === 1) add(t, "assess", "claude-opus-5-6", 1, 7_400, 85_000, 0.91);
+  }
+  return { rows, since: addLocalDays(top, -14) };
 }
 
 /** The host's `windowCells`, verbatim: which cells of a grid an hour bucket belongs to. */

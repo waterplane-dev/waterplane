@@ -32,7 +32,6 @@ export interface DemoVerdict {
   runId?: string;
   launchId?: string;
   intentId?: string;
-  filed?: string[];
   /** `input.ack` */
   state?: "ok" | "notready" | "unconfirmed" | "unsubmitted" | "stale" | "rescued" | "forked";
   /** `backlog.ack` */
@@ -84,7 +83,7 @@ type ReceiptTable = { [K in ClientMessage["t"]]?: Receipt<K> };
 
 const opAck = (m: { ackId?: string }, v: DemoVerdict): HostMessage | null =>
   m.ackId
-    ? { t: "op.ack", ackId: m.ackId, ok: v.ok, reason: v.reason, sessionId: v.sessionId, runId: v.runId, launchId: v.launchId, intentId: v.intentId, filed: v.filed }
+    ? { t: "op.ack", ackId: m.ackId, ok: v.ok, reason: v.reason, sessionId: v.sessionId, runId: v.runId, launchId: v.launchId, intentId: v.intentId }
     : null;
 
 const durableReceipts = Object.fromEntries(DURABLE_OPS.map((t) => [t, opAck])) as unknown as { [K in DurableOp]: Receipt<K> };

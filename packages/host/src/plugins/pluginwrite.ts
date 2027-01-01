@@ -79,7 +79,7 @@ export async function writeFor(pluginId: string, deps: Pick<AskModelDeps, "compl
       });
       if (!run.ok) return { ok: false, why: run.why };
       const u = run.usage;
-      if (u) deps.meter({ service: "claude", model, kind: `plugin:${pluginId}`, inTok: u.inTok + u.cacheRead + u.cacheWrite, outTok: u.outTok, ts: Date.now() });
+      if (u) deps.meter({ service: "claude", model, kind: `plugin:${pluginId}`, inTok: u.inTok + u.cacheRead + u.cacheWrite, outTok: u.outTok, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, ...(run.usd != null ? { usd: run.usd } : {}), ts: Date.now() });
       return { ok: true, text: run.text, ms: Date.now() - t0, model, usd: run.usd ?? null };
     } finally { writing.delete(lane); }
   } catch (e) {

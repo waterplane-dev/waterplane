@@ -137,7 +137,7 @@ If I say yes, do it with gh or give me the link. If I say no, leave it.</code></
 <h2>What Claude made, on your phone</h2>
 <p>What Claude leaves in <code>.claude/outbox/</code> appears on the phone as a picture or a file, with a badge on the repo and a notification. Open it full size, draw a circle or a box on it, type what to change, and the marked-up image goes back into the prompt (it lands in <code>.claude/inbox/</code>). Highlight a line of text to point Claude at it.</p>
   </div>
-  <figure class="phone"><img src="assets/gallery-and-files.png" width="896" height="1338" loading="lazy" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></figure>
+  <figure class="phone"><img src="assets/gallery-and-files.png" width="896" height="1386" loading="lazy" alt="The gallery lists what Claude left in the outbox: a markdown file, a live HTML page and a screenshot open on the phone"></figure>
 </section>
 <!-- /readme:outbox -->
 
@@ -155,9 +155,9 @@ If I say yes, do it with gh or give me the link. If I say no, leave it.</code></
 <section class="row" id="queue-it-now-or-schedule-it-against-the-usage-windows">
   <div class="text">
 <h2>Queue it now, or schedule it against the usage windows</h2>
-<p>A prompt sent while you are offline or while the session is busy waits in a queue and is typed in exactly once. Or post a prompt for later: at a time, when the session goes quiet, after another one finishes, or anchored to a usage-limit reset ("right after the weekly window comes back", "two hours before the reset, spend what is left"). The Backlog holds a repo's work that nobody has started.</p>
+<p>Everything that waits is on one screen, the <strong>Backlog</strong>: what did not run, what waits for your tap, what is running, what starts by itself, what repeats and what is finished. A prompt written while you are offline shows there as <strong>not sent yet</strong> and is typed in exactly once. A prompt can also wait for a busy session to be free, for a time, for another one to finish, or for a usage-limit reset ("right after the weekly window comes back", "two hours before the reset, spend what is left").</p>
   </div>
-  <figure class="phone"><img src="assets/queue-and-schedule.gif" width="540" height="1280" loading="lazy" alt="A prompt queued behind a running turn starts by itself when the turn ends; schedules wait for a time or for the weekly window"></figure>
+  <figure class="phone"><img src="assets/queue-and-schedule.gif" width="540" height="1280" loading="lazy" alt="The Backlog lists a repo's open work; a prompt waiting behind a running turn starts by itself and finishes; three more wait for a set time, two of them for the weekly reset"></figure>
 </section>
 <!-- /readme:queue -->
 
@@ -195,7 +195,7 @@ If I say yes, do it with gh or give me the link. If I say no, leave it.</code></
   <div class="text">
 <h2>Build an APK, and other phones install it by themselves</h2>
 <p><em>Android app developers only (optional).</em></p>
-<p>Save a build command per repo and run it from the phone without a Claude session, so it spends no tokens; it is the way out when you are rate limited and still need a build. Produced files are detected and downloadable. With the developer build of the Android app, a phone you opt in installs each new APK of your app by itself.</p>
+<p>Save a build command per repo and run it from the phone without a Claude session, so it spends no tokens; it is the way out when you are rate limited and still need a build. Produced files are detected and downloadable. With the developer build of the Android app, you install your app once from waterplane, and that phone then installs each new version by itself.</p>
   </div>
   <figure class="phone"><img src="assets/apk-install.png" width="768" height="1002" loading="lazy" alt="Your phone circles a spot on a screenshot of the app, Claude Code adds a logo there, the build runs, the notification on the phone with the app (a second one here, or the same one) says the update is ready to install, one tap on Install updates it, and it opens with the logo in the circled spot"></figure>
 </section>
@@ -235,7 +235,7 @@ npm start</code></pre>
 <p>Or use the Android app, which needs no HTTPS: get it on <a href="https://play.google.com/store/apps/details?id=dev.waterplane.app">Google Play</a>, or download the APK from the <a href="https://github.com/waterplane-dev/waterplane/releases/latest">latest release</a>.</p>
 <p>Windows, Docker, agent install, notifications, a second phone or desktop, the background service, updating and every environment variable: <a href="https://github.com/waterplane-dev/waterplane/blob/main/docs/install.md">docs/install.md</a>.</p>
   </div>
-  <figure class="phone"><img src="assets/setup.gif" width="540" height="1280" loading="lazy" alt="The desktop builds and starts the host; on the phone the app lists the repo, + now starts claude in it, and its trust question is answered with a tap"></figure>
+  <figure class="phone"><img src="assets/setup.gif" width="540" height="1280" loading="lazy" alt="The desktop builds and starts the host; on the phone the app opens on its start page, Cockpit lists the repo, New session starts claude in it, and its trust question is answered with a tap"></figure>
 </section>
 <!-- /readme:install -->
 

@@ -1,7 +1,7 @@
 /** The opt-in row facts (`rowFacts.ts`): each degrades to absent, never to a guess. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HOME_FACTS, parseRowFacts, ROW_FACTS, rowFactsOf, span, whenText } from "./rowFacts.ts";
+import { HOME_PICKS, HOME_PICKS_DEFAULT, parseRowPicks, ROW_FACTS, ROW_PICKS, rowPicksFrom, TAB_PICKS_DEFAULT, rowFactsOf, span, whenText } from "./rowFacts.ts";
 
 const NOW = new Date(2026, 10, 26, 16, 40).getTime();
 const H = 3600e3;
@@ -30,8 +30,24 @@ test("an instant reads as a clock today, else the person's date pattern and the 
 });
 
 test("a stored pick: junk dropped, a list outside the offered set trimmed, not-a-list is null", () => {
-  assert.equal(parseRowFacts("openFor"), null);
-  assert.deepEqual(parseRowFacts(["idleFor", "bogus", "opened"]), ["opened", "idleFor"]);
-  assert.deepEqual(parseRowFacts(["model", "idleFor"], HOME_FACTS), ["idleFor"]);
-  assert.deepEqual(parseRowFacts([]), []);
+  assert.equal(parseRowPicks("openFor"), null);
+  assert.deepEqual(parseRowPicks(["idleFor", "bogus", "opened"]), ["opened", "idleFor"]);
+  assert.deepEqual(parseRowPicks(["model", "idleFor"], HOME_PICKS), ["idleFor"]);
+  assert.deepEqual(parseRowPicks([]), []);
+});
+
+test("how it was opened and the parts are picks like any other (R-tabs-032)", () => {
+  const s = { origin: { kind: "backlog" }, createdAt: NOW - 3 * H, running: true };
+  assert.deepEqual(rowFactsOf(s, [], NOW), [], "switched off it is not said");
+  assert.deepEqual(rowFactsOf(s, ["curves", "openFor", "origin", "prompts"], NOW).map((f) => f.key), ["origin", "openFor"], "a part is no fact on the line");
+  assert.deepEqual(rowFactsOf({ createdAt: NOW }, ["origin"], NOW), [], "the default way is never said");
+});
+
+test("a list from before the parts were a choice keeps what was always drawn (R-tabs-032)", () => {
+  const home = (now, old) => rowPicksFrom(now, old, HOME_PICKS, HOME_PICKS_DEFAULT);
+  assert.deepEqual(home(null, null), [...HOME_PICKS_DEFAULT]);
+  assert.deepEqual(home(null, ["idleFor"]), ["origin", "idleFor", "prompts", "flag", "curves"], "their facts, not the default's clock");
+  assert.deepEqual(home(null, []), ["origin", "prompts", "flag", "curves"]);
+  assert.deepEqual(home([], ["idleFor"]), [], "a new list wins, also an empty one");
+  assert.deepEqual(rowPicksFrom(null, ["model"], ROW_PICKS, TAB_PICKS_DEFAULT), ["origin", "model"]);
 });

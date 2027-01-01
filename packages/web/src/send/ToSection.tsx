@@ -9,7 +9,7 @@ import { budgetChipWords, capOnStart, keptNoteAt, keptOnEdit, launchSpendUnit, l
 import { SetWarn } from "../SettingsKit";
 import { RepoPicker, RepoSelect, sweepDirs, targetNoun } from "../RepoPicker";
 import { Unavailable } from "../Unavailable";
-import { clockSessionNote, budgetOfTarget, launchOfTarget, targetWords, withBudget, withLaunch } from "../sendIntent";
+import { EDIT_SESSION_CLOSED, clockSessionNote, budgetOfTarget, launchOfTarget, targetWords, withBudget, withLaunch } from "../sendIntent";
 import { Empty } from "../Empty";
 import { SessionName } from "../SessionName";
 import { CLOSE_CHOICES, type CloseChoice, closeChoiceDraft, closeChoiceLabel, closeChoiceOf, closeEffectWords } from "../autoSessions";
@@ -115,6 +115,7 @@ export function ToSection({ m }: { m: SendSheetModel }) {
           {clockSessionNote(target, when, target.kind === "session" ? names.sessionTitle(target.sessionId) : "")}
         </Hint>
       )}
+      {seed.edit?.kind === "item" && target.kind === "session" && !live.some((s) => s.id === target.sessionId) && <Hint>{EDIT_SESSION_CLOSED}</Hint>}
       {/* Where the person is: set aside from a *When* tap, the To row is collapsed (`keptNoteAt`). */}
       {kept && keptNoteAt(open) === "summary" && <SetWarn>{kept.said}</SetWarn>}
       {open === "to" && (
@@ -134,7 +135,8 @@ export function ToSection({ m }: { m: SendSheetModel }) {
             options={[
               ...(live.length ? [{ key: "session" as const, label: <><SendHorizontal size={13} /> this session</>, title: "type it into a session that is open right now" }] : []),
               { key: "repo" as const, label: <><Play size={13} /> a new session</>, title: "open a session for these words and run them there" },
-              { key: "repos" as const, label: <><Split size={13} /> several repos</>, title: "one prompt, several repos" },
+              // An item runs in one repo (`EDIT_SWEEP`).
+              ...(seed.edit?.kind === "item" ? [] : [{ key: "repos" as const, label: <><Split size={13} /> several repos</>, title: "one prompt, several repos" }]),
             ]}
             onChange={(k) => setTarget(k === "session"
               ? firstSession(live, seed.cwdHint)

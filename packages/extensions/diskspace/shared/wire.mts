@@ -51,6 +51,8 @@ export interface DiskEntry {
   note?: string;
   /** Rows with the same value are ONE copy on disk (ollama tags sharing an ID): a total counts it once. */
   copy?: string;
+  /** Deleted only by its own button, never by `cleanTemp`: it can hold data nothing rebuilds (a simulator's apps). */
+  alone?: true;
   /** wsl only: which disk this row is on. */
   side?: DiskSide;
   /** mac/linux: the `DiskScan.volumes` key of the disk this row's bytes are on; absent when not known. */
@@ -172,7 +174,7 @@ export const LARGE_TOP = 50;
 export const PUSH_CHANGED = "changed";
 
 /** What `remove` accepts, before anything else is looked at: a category and 16 hex, nothing path-shaped. */
-export const CANDIDATE_ID_RE = /^(cache|build|tmp|hf|ollama|docker|wcache|wtemp):[0-9a-f]{16}$/;
+export const CANDIDATE_ID_RE = /^(cache|build|tmp|hf|ollama|docker|sim|wcache|wtemp):[0-9a-f]{16}$/;
 
 // A type alias, not an interface: it must satisfy PluginMethods' index signature.
 export type DiskMethods = {
@@ -185,7 +187,7 @@ export type DiskMethods = {
   scanLarge: { args: Record<string, never>; result: DiskState };
   /** Queue one candidate's delete. Answers once it is ACCEPTED; the outcome arrives in `results`. */
   remove: { args: { id: string }; result: { accepted: true; label: string } };
-  /** Queue every temporary candidate of the last scan. */
+  /** Queue every temporary candidate of the last scan, except the `alone` ones. */
   /** `vol`: only the temporary rows on that disk (the sheet's disk cut); absent = every temporary row. */
   cleanTemp: { args: { vol?: string }; result: { accepted: number } };
 };

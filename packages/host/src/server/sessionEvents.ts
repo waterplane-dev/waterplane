@@ -30,6 +30,7 @@ import { AGENT_WINDOW_WARN_KEY, followUpPushText, runningWords } from "@waterpla
 import { createAgentWatch } from "../agentwatch.js";
 import { isMarkdownPath, readsInline } from "../files.js";
 import { stripFresh } from "./scan.js";
+import { ruleScope } from "../autopull.js";
 import { forgetRules } from "../answergate.js";
 import { shownTitleForCwd } from "../reponames.js";
 import { stripAnsi } from "../prompt.js";
@@ -45,6 +46,7 @@ import { peerJobOriginAt } from "../peers/serve.js";
 import { createBudgetCalibrator } from "../sessionbudget.js";
 import { backendInfos, onBackendsChanged, primeNewBackendModels, resolveBackend } from "../backends/index.js";
 import { agentCountSlot, createAgentCountLog } from "../agentcountlog.js";
+import { startMachineLog } from "../machinelog.js";
 import { hostStateDir } from "../branddirs.js";
 import { noteOptInSends } from "../optins.js";
 import { fmtClock, signInWords, wallEventWords, SIGNIN_KEY, type SignInEvent, type WallPhase } from "../recover/blockpush.js";
@@ -158,9 +160,9 @@ export function wireSessionEvents(ctx: ServerCtx) {
     // first session opened as already seen, and swallow the notification for a
     // file nobody has been told about.
     if (!ctx.outSeen.has(info.cwd)) ctx.outSeen.set(info.cwd, new Set(ctx.scanOutboxDocs(info.cwd).map((f) => f.relPath)));
-    const pullCfg = ctx.autopull.config(fileRef(info.cwd, "").repoDir); // the rule's owner: a topic session reads its WORKSPACE's, as `pullNewFiles` does
-    void ctx.scanPullCandidates(info.cwd, pullCfg.scope).then((found) => {
-      if (live() && !ctx.pullSeen.has(info.id)) ctx.pullSeen.set(info.id, { scope: pullCfg.scope, paths: new Set(found.map((f) => f.relPath)) });
+    const pullScope = ruleScope(ctx.autopull.config(fileRef(info.cwd, "").repoDir)); // the rule's owner: a topic session reads its WORKSPACE's, as `pullNewFiles` does
+    void ctx.scanPullCandidates(info.cwd, pullScope).then((found) => {
+      if (live() && !ctx.pullSeen.has(info.id)) ctx.pullSeen.set(info.id, { scope: pullScope, paths: new Set(found.map((f) => f.relPath)) });
     }, () => {});
     // Opening a session is the moment a repo starts being driven from the phone —
     // and the moment its wiring starts to matter. Re-check it here as well as on
@@ -467,6 +469,8 @@ export function wireSessionEvents(ctx: ServerCtx) {
     agentCountSlot.set(agentCount);
     for (const ev of ["created", "updated", "exit", "superseded"] as const) ctx.sessions.on(ev, () => agentCount.note());
     agentCount.start();
+    // …and of the machine itself, a line a minute (`machinelog.ts`).
+    startMachineLog(ctx.ROOT);
   }
   // A backend arriving or leaving (a plugin's `api.backend`, or its switch-off):
   // re-send the list, adopt any pane `rediscover()` parked for it

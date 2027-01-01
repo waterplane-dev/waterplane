@@ -583,6 +583,7 @@ async function main() {
     const n = 12, words = "hello through the pinned link";
     const person = personInput({ sh, ev: evSafe, until, sleep, raw, stubLog: () => join(H.root, "stub.log") });
     const t = Date.now();
+    await person.tap('button[title^="advanced "]'); // the start page's view with the repos; kept once tapped
     await person.tap('button[title^="new session in e2erepo" i]');
     await until(async () => (await evSafe(`return !!document.querySelector(${JSON.stringify(COMPOSER)})`)) === true, 20_000, 400);
     await until(() => /[\u276f>]/.test(tmuxPanes()), 20_000, 500);
@@ -935,6 +936,7 @@ async function main() {
     { let d = null; await until(async () => { d = dialogButtons(); return d.yes && d.no; }, 12_000, 1500); if (d?.yes) { raw("update-key dialog on reload: accepted"); await sayYes(d); await sleep(1500); } }
     await connected();
     const person = personInput({ sh, ev: evSafe, until, sleep, raw, stubLog: () => join(H.root, "stub.log") });
+    await person.tap('button[title^="advanced "]'); // the start page's view with the repos; kept once tapped
     await person.tap('button[title^="new session in e2erepo" i]');
     await until(async () => (await evSafe(`return !!document.querySelector(${JSON.stringify(COMPOSER)})`)) === true, 20_000, 400);
     await until(() => /[\u276f>]/.test(tmuxPanes()), 20_000, 500);

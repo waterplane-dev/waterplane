@@ -23,6 +23,7 @@ import {
   cleanBudget,
   leftoverCeiling,
 } from "../dist/budget.js";
+import { clockText } from "../dist/datefmt.js";
 
 const NOW = 1_700_000_000_000;
 const CFG = { ...DEFAULT_USAGE_BUDGET };
@@ -163,7 +164,7 @@ test("budgetVerdict's over branch is budgetCeilings' first entry", () => {
 
 // Local noon, so "an hour later" is the same local day in any zone the test runs in.
 const NOON = new Date(2026, 8, 24, 12, 0).getTime();
-const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const hhmm = clockText;
 
 test("budgetResumesText: nothing when unknown, a time today, a weekday otherwise", () => {
   assert.equal(budgetResumesText(null, NOON), "");

@@ -11,7 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  PATCH_BUDGET_REFUSAL, budgetChangedOnPatch, chainDraftOf, chainToast, clockSessionDraft, clockSessionToast, editPatchOf, kindOf,
+  budgetFrames, chainDraftOf, chainToast, clockSessionDraft, clockSessionToast, editPatchOf, kindOf,
   repoIdleToast, scheduleCleared, scheduleNote, sendSteps, sessionSendToast, sweepChainRefusal, sweepNowToast, sweepQueuedToast,
 } from "./dispatchPlan.ts";
 
@@ -29,19 +29,18 @@ test("sendSteps: trimmed, blanks dropped, head and 40-char label", () => {
   assert.equal(kindOf("fix /tmp"), "prompt");
 });
 
-test("budgetChangedOnPatch: only a real change refuses; a session target asks for none", () => {
+test("budgetFrames: only a real change is sent, by the one frame that has a budget; a session target asks for none", () => {
   const editing = { id: "i_1", budget: { maxUsd: 2 } };
-  assert.equal(budgetChangedOnPatch({ target: { kind: "repo", cwd: "/a", budget: { maxUsd: 2 } }, when: AT }, editing), false);
-  assert.equal(budgetChangedOnPatch({ target: { kind: "repo", cwd: "/a", budget: { maxUsd: 3 } }, when: AT }, editing), true);
-  assert.equal(budgetChangedOnPatch({ target: { kind: "repo", cwd: "/a" }, when: AT }, editing), true, "a cleared cap is a change too");
-  assert.equal(budgetChangedOnPatch({ target: { kind: "session", sessionId: "s", cwd: "/a" }, when: AT }, { id: "i" }), false);
-  assert.match(PATCH_BUDGET_REFUSAL, /^a budget can't be changed/);
+  assert.deepEqual(budgetFrames({ target: { kind: "repo", cwd: "/a", budget: { maxUsd: 2 } }, when: AT }, editing), []);
+  assert.deepEqual(budgetFrames({ target: { kind: "repo", cwd: "/a", budget: { maxUsd: 3 } }, when: AT }, editing), [{ t: "backlog.update", id: "i_1", budget: { maxUsd: 3 } }]);
+  assert.deepEqual(budgetFrames({ target: { kind: "repo", cwd: "/a" }, when: AT }, editing), [{ t: "backlog.update", id: "i_1", budget: null }], "a cleared cap is a change too");
+  assert.deepEqual(budgetFrames({ target: { kind: "session", sessionId: "s", cwd: "/a" }, when: AT }, { id: "i" }), []);
 });
 
 test("editPatchOf: the whole decision, every field absolute, launch through the gate or null", () => {
   wired.length = 0;
-  const launch = { model: "opus" };
-  const p = editPatchOf({ target: { kind: "repo", cwd: "/a", resume: false, launch }, when: AFTER }, ["one", "two"], "one", wire);
+  const launch = { model: "opus" }, row = { id: "i", label: "one", payload: { kind: "prompt", steps: ["one"] } };
+  const p = editPatchOf({ target: { kind: "repo", cwd: "/a", resume: false, launch }, when: AFTER }, ["one", "two"], row, wire);
   assert.deepEqual(p, {
     payload: { kind: "prompt", steps: ["one", "two"] },
     trigger: AFTER,
@@ -50,15 +49,17 @@ test("editPatchOf: the whole decision, every field absolute, launch through the 
     holdForHost: undefined, label: "one",
   });
   assert.deepEqual(wired, [launch]);
-  const untouched = editPatchOf({ target: { kind: "repo", cwd: "/a" }, when: { kind: "idle" } }, ["x"], "x", wire);
+  const untouched = editPatchOf({ target: { kind: "repo", cwd: "/a" }, when: { kind: "idle" } }, ["x"], row, wire);
   assert.equal(untouched.launch, null, "null is back on the defaults — absent would keep the old one");
   assert.deepEqual(untouched.trigger, { kind: "idle" });
-  const sess = editPatchOf({ target: { kind: "session", sessionId: "s1", cwd: "/a" }, when: { ...AT, waitUntilFree: true } }, ["x"], "x", wire);
+  const sess = editPatchOf({ target: { kind: "session", sessionId: "s1", cwd: "/a" }, when: { ...AT, waitUntilFree: true } }, ["x"], row, wire);
   assert.deepEqual(sess.target, { kind: "session", sessionId: "s1" });
   assert.deepEqual(sess.trigger, { kind: "at", rule: weekly, graceMin: 30 });
   assert.equal(sess.holdForHost, true);
   assert.equal(sess.launch, undefined);
-  assert.equal(editPatchOf({ target: { kind: "session", sessionId: "s1", cwd: "/a" }, when: { kind: "now" } }, ["x"], "x", wire).trigger.kind, "now");
+  assert.equal(editPatchOf({ target: { kind: "session", sessionId: "s1", cwd: "/a" }, when: { kind: "now" } }, ["x"], row, wire).trigger.kind, "now");
+  assert.equal(untouched.label, "x", "the app's own slice of the old words is cut again");
+  assert.equal("label" in editPatchOf({ target: { kind: "repo", cwd: "/a" }, when: AFTER }, ["x"], { ...row, label: "Nightly" }, wire), false, "a given name stays");
 });
 
 test("clockSessionDraft: the minted id, the whole chain, pinned and auto", () => {
@@ -69,8 +70,8 @@ test("clockSessionDraft: the minted id, the whole chain, pinned and auto", () =>
     holdForHost: undefined, auto: true, pinned: true, label: "one",
   });
   assert.equal(clockSessionDraft({ kind: "session", sessionId: "s1", cwd: "/a" }, { ...AT, waitUntilFree: true }, ["x"], "x", "i").holdForHost, true);
-  assert.match(clockSessionToast(true, 2, null), /^Queued offline · 2 turns — it reaches the desktop when the link is back, then waits for when its window opens$/);
-  assert.match(clockSessionToast(false, 1, null), /^Queued for when its window opens — it goes to that session/);
+  assert.match(clockSessionToast(true, 2, null), /^Not sent yet · 2 turns — it reaches the desktop when the link is back, then waits for when its window opens$/);
+  assert.match(clockSessionToast(false, 1, null), /^It starts by itself: when its window opens — it goes to that session/);
 });
 
 test("scheduleCleared: only a row that HAD a cap and lost it sends null", () => {
@@ -83,17 +84,17 @@ test("scheduleCleared: only a row that HAD a cap and lost it sends null", () => 
 test("scheduleNote: a chained sweep says what was dropped, a timed one-off is a backlog receipt, else the schedule's", () => {
   const base = { sweep: false, steps: 1, timed: false, offline: false, where: "", nextAt: null };
   assert.deepEqual(scheduleNote({ ...base, sweep: true, steps: 3, timed: true }),
-    { kind: "toast", text: "scheduled the first step — a sweep is ONE prompt, so the other 2 were dropped" });
+    { kind: "toast", text: "the first step starts at its time — a sweep is ONE prompt, so the other 2 were dropped" });
   assert.deepEqual(scheduleNote({ ...base, timed: true, offline: true, steps: 2 }),
-    { kind: "receipt", text: "Queued · 2 turns. It is saved to the backlog when the link is back.", open: "backlog" });
+    { kind: "receipt", text: "Not sent yet · 2 turns. It is saved to the backlog when the link is back.", open: "backlog" });
   assert.deepEqual(scheduleNote({ ...base, timed: true, where: " in app" }),
-    { kind: "receipt", text: "Queued in app for when its window opens. It is in the backlog.", open: "backlog" });
-  assert.deepEqual(scheduleNote({ ...base, offline: true }), { kind: "toast", text: "queued — the schedule is saved when the link is back" });
+    { kind: "receipt", text: "It starts by itself in app: when its window opens. It is in the backlog.", open: "backlog" });
+  assert.deepEqual(scheduleNote({ ...base, offline: true }), { kind: "toast", text: "not sent yet — the schedule is saved when the link is back" });
   assert.deepEqual(scheduleNote(base),
-    { kind: "receipt", text: "Scheduled. It waits for the first usage reading (about a minute).", open: "schedules" });
+    { kind: "receipt", text: "It starts by itself, once the first usage reading is in (about a minute).", open: "schedules" });
   const r = scheduleNote({ ...base, nextAt: Date.now() + 3600e3 });
   assert.equal(r.open, "schedules");
-  assert.match(r.text, /^Scheduled for .+\.$/);
+  assert.match(r.text, /^It starts by itself: .+\.$/);
 });
 
 test("chainDraftOf: minted id, the whole chain, lane by target, launch through the gate", () => {
@@ -125,16 +126,16 @@ test("chainDraftOf: minted id, the whole chain, lane by target, launch through t
 test("the arms' receipts, word for word", () => {
   assert.equal(sweepChainRefusal(2), "a sweep is ONE prompt — the other 1 step would be dropped, so nothing was sent");
   assert.equal(sweepChainRefusal(4), "a sweep is ONE prompt — the other 3 steps would be dropped, so nothing was sent");
-  assert.equal(chainToast(false, 1, "migrate"), "Queued — it goes in after “migrate” finishes");
-  assert.equal(chainToast(true, 3, undefined), "Queued offline · 3 turns — it reaches the desktop when the link is back, then waits for the item before it");
+  assert.equal(chainToast(false, 1, "migrate"), "It starts by itself — after “migrate” finishes");
+  assert.equal(chainToast(true, 3, undefined), "Not sent yet · 3 turns — it reaches the desktop when the link is back, then waits for the item before it");
   assert.equal(sessionSendToast(false, false, 1), "sent");
-  assert.equal(sessionSendToast(false, true, 3), "queued on the desktop — it goes in when this session is free · 2 more behind it");
-  assert.equal(sessionSendToast(true, true, 2), "queued — it reaches the desktop when the link is back · 1 more behind it", "offline wins over idle");
-  assert.equal(repoIdleToast(false, 2), "Queued · 2 turns · a new session when this repo is free");
-  assert.equal(repoIdleToast(true, 1), "Queued offline · it reaches the desktop when the link is back");
+  assert.equal(sessionSendToast(false, true, 3), "on the desktop — it starts by itself when this session is free · 2 more after it");
+  assert.equal(sessionSendToast(true, true, 2), "not sent yet — it reaches the desktop when the link is back · 1 more after it", "offline wins over idle");
+  assert.equal(repoIdleToast(false, 2), "It starts by itself · 2 turns · a new session when this repo is free");
+  assert.equal(repoIdleToast(true, 1), "Not sent yet · it reaches the desktop when the link is back");
   assert.equal(sweepNowToast(false, 3, 2), "a sweep is ONE prompt — the other 2 steps were dropped", "dropped steps are said even online");
-  assert.equal(sweepNowToast(true, 1, 2), "queued — the sweep runs when the link is back");
+  assert.equal(sweepNowToast(true, 1, 2), "not sent yet — the sweep runs when the link is back");
   assert.equal(sweepNowToast(false, 1, 1), "fanning out to 1 repo");
-  assert.equal(sweepQueuedToast(false, 2, 2), "Queued for 2 repos · 2 turns each — one at a time in each");
-  assert.equal(sweepQueuedToast(true, 1, 1), "Queued offline · 1 repo when the link is back");
+  assert.equal(sweepQueuedToast(false, 2, 2), "In the backlog of 2 repos · 2 turns each — one at a time in each");
+  assert.equal(sweepQueuedToast(true, 1, 1), "Not sent yet · 1 repo when the link is back");
 });

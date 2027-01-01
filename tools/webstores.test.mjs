@@ -98,9 +98,12 @@ const MAX_LETS = {
   "newSheetTab.ts": 1,
   "offlineCache.ts": 2,
   "outbox.ts": 3,
-  "packages/extensions/android-apps/web/appsPane.ts": 1,
-  "packages/extensions/android-apps/web/installLog.ts": 2,
+  "packages/extensions/android-apps/web/appRun.ts": 3, // memo and timer: the last records and installer facts the boot half was told (nobody watches them), the one-second look while something is under way
+  "packages/extensions/android-apps/web/facts.ts": 1, // latch: the read under way
+  "packages/extensions/android-apps/web/installLog.ts": 3, // + latch: the log read under way
+  "packages/extensions/android-apps/web/installedNow.ts": 1, // timer: many records change at once, the phone is asked once
   "packages/extensions/android-apps/web/state.ts": 1,
+  "packages/extensions/android-apps/web/view.ts": 1, // latch: the page's one Back step
   "packages/extensions/desktop/web/player.ts": 1,
   "packages/extensions/desktop/web/state.ts": 2,
   "packages/extensions/links/web/state.ts": 2,
@@ -111,6 +114,7 @@ const MAX_LETS = {
   "repoColors.ts": 1,
   "routing.ts": 1,
   "scrollKeep.ts": 2,
+  "sdk/appPairs.ts": 1, // one link and its timer, held until a feature has registered; nobody watches them
   "sdk/demoPlugin.ts": 1,
   "sdk/extensions.ts": 2,
   "sdk/install.ts": 2,
@@ -179,7 +183,6 @@ const MAX_OWN_USES = {
   "MdTable.tsx": 1,
   "NetPulseBar.tsx": 2,
   "Stowable.tsx": 2,
-  "backlog/useBacklogCuts.ts": 1,
   "core/prefStore.ts": 1,
   "core/route/useRoute.ts": 1,
   "core/session/modeSwitch.ts": 1,

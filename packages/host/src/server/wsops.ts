@@ -98,7 +98,7 @@ export function createWsOps(ctx: ServerCtx) {
   const inputsInFlight = new Map<string, Promise<InputVerdict>>();
 
   function sendOpAck(ws: WebSocket, ackId: string, v: OpVerdict): void {
-    ctx.send(ws, { t: "op.ack", ackId, ok: v.ok, reason: v.reason, sessionId: v.sessionId, runId: v.runId, launchId: v.launchId, intentId: v.intentId, filed: v.filed });
+    ctx.send(ws, { t: "op.ack", ackId, ok: v.ok, reason: v.reason, sessionId: v.sessionId, runId: v.runId, launchId: v.launchId, intentId: v.intentId });
   }
 
   /**
@@ -120,7 +120,7 @@ export function createWsOps(ctx: ServerCtx) {
   function durableOp(ws: WebSocket, ackId: string | undefined, exec: () => OpVerdict | Promise<OpVerdict>, stamp?: SendStamp): void {
     if (!ackId) { void Promise.resolve(exec()); return; }
     const seen = ctx.acks.get(ackId);
-    if (seen) { ctx.netstats.noteAckReplay(); sendOpAck(ws, ackId, { ok: seen.ok, reason: seen.reason, sessionId: seen.sessionId, runId: seen.runId, launchId: seen.launchId, intentId: seen.intentId, filed: seen.filed }); return; }
+    if (seen) { ctx.netstats.noteAckReplay(); sendOpAck(ws, ackId, { ok: seen.ok, reason: seen.reason, sessionId: seen.sessionId, runId: seen.runId, launchId: seen.launchId, intentId: seen.intentId }); return; }
     const already = opsInFlight.get(ackId);
     if (already) { ctx.netstats.noteAckReplay(); void already.then((v) => sendOpAck(ws, ackId, v)); return; }
     // The ledger was lost at boot and this unknown ackId says it was first sent

@@ -285,35 +285,22 @@ test("local-ci-status: relevant only for unpinned required local-ci with a hook"
   assert.equal((await row(wt, "local-ci-status", d(R()))).state, "on");
 });
 
-test("apk offers: no app is unfit; the download rule and the install list decide, unread is unknown", async () => {
+test("the Android offer: no app is unfit, an unread rule unknown, and on means the rule takes the app", async () => {
   const bare = repo("noapk");
   assert.equal((await row(bare, "apk-download")).relevant, false);
-  assert.equal((await row(bare, "apk-install")).relevant, false);
 
   const wt = repo("apk");
-  put(wt, "android/app/build.gradle", 'apply plugin: "com.android.application"\nandroid { defaultConfig { applicationId "a.b.c" } }');
-  put(wt, ".claude/outbox/app.apk", "12345");
-  const rule = (o) => deps({ pullRule: () => ({ ...DEFAULT_AUTOPULL, ...o }) });
-  assert.equal((await row(wt, "apk-download")).state, "unknown");
-  assert.equal((await row(wt, "apk-download", rule({}))).state, "off");
-  assert.equal((await row(wt, "apk-download", rule({ enabled: true }))).state, "on");
-  const left = await row(wt, "apk-download", rule({ enabled: true, match: ["*.zip"] }));
-  assert.deepEqual([left.state, left.partial], ["off", true]);
-  assert.match(left.detail, /app\.apk.*patterns/);
-  assert.match((await row(wt, "apk-download", rule({ enabled: true, maxBytes: 2 }))).detail, /size cap/);
-
-  const allow = (l) => deps({ installAllow: () => l });
-  assert.equal((await row(wt, "apk-install", allow(null))).state, "unknown");
-  assert.equal((await row(wt, "apk-install", allow([]))).state, "off");
-  assert.equal((await row(wt, "apk-install", allow(["a.b.c"]))).state, "on");
-});
-
-test("apk-install: a build variant on the list counts, a package behind a variable is unknown", async () => {
-  const wt = repo("apkv");
   put(wt, "android/app/build.gradle", 'android { defaultConfig { applicationId "a.b.c" } buildTypes { debug { applicationIdSuffix ".debug" } } }');
-  assert.equal((await row(wt, "apk-install", deps({ installAllow: () => ["a.b.c.debug"] }))).state, "on");
-  put(wt, "android/app/build.gradle", "android { defaultConfig { applicationId = appId } }");
-  assert.equal((await row(wt, "apk-install", deps({ installAllow: () => [] }))).state, "unknown");
+  put(wt, ".claude/outbox/app.apk", "12345");
+  const rule = (o, allow = null) => deps({ pullRule: () => ({ ...DEFAULT_AUTOPULL, ...o }), installAllow: () => allow });
+  const state = async (o) => (await row(wt, "apk-download", rule(o))).state;
+  assert.equal((await row(wt, "apk-download")).state, "unknown");
+  assert.equal(await state({}), "off");
+  assert.equal(await state({ enabled: true }), "on");
+  assert.equal(await state({ enabled: true, match: ["*.zip"] }), "off", "files only: the app is left out");
+  assert.equal(await state({ match: ["*.zip"], maxBytes: 2, apps: true }), "on", "the apps' own switch needs none of the rest");
+  assert.match((await row(wt, "apk-download", rule({ apps: true }, []))).detail, /Install the app .* once/);
+  assert.match((await row(wt, "apk-download", rule({ apps: true }, ["a.b.c.debug"]))).detail, /updates by itself/, "a build variant counts");
 });
 
 test("setup seen: unseen until marked, chosen or sent; the first mark stands, by realpath, across a restart", () => {

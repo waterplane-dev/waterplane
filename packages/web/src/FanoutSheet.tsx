@@ -329,7 +329,7 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
           </button>
         </div>
         {chosen.length < 2 ? !noLead && <Hint>A lead session starts when you pick two repos or more.</Hint> : <Hint>{noLead
-          ? "No lead for this run: each repo's session reports to you itself. A run on a clock always opens one."
+          ? "No lead for this run: each repo's session reports to you itself. A run at a set time always opens one."
           : "One more session follows all of them. It answers what it can, asks you the rest, and sums up at the end."}</Hint>}
         {flagWhenDone && <Hint>Each session this run opens gets the follow-up flag once it is done — not if it failed or stopped on a usage limit. Not carried to “later”.</Hint>}
       </div>
@@ -459,7 +459,7 @@ export function FanoutSheet({ repos, runs, backends, launch, onRun, onFollowUp, 
         ><CalendarClock size={16} /> later</Button>}
         {blocked ? <CantInline>{blocked}</CantInline> : gate ? null : (
         <button className="send" data-hint="fanout.run" onClick={go}
-          title={online ? undefined : "no connection — the sweep is queued and runs when the link is back"}>
+          title={online ? undefined : "no connection — the sweep stays on this phone and runs when the link is back"}>
           <Play size={16} /> {online ? "Run" : "Queue"} in {chosen.length} repo{chosen.length === 1 ? "" : "s"}
         </button>
         )}

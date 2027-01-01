@@ -79,7 +79,7 @@ web/index.ts  TokensSheet.tsx  TokenStatsSheet.tsx (root: the header note and th
 web/LimitWindows.tsx  WindowHeats.tsx  UsageSpark.tsx  TokenStatsBody.tsx (the ledger-tab, metric and span state, the skeleton)
 web/{useAccountReads,useSpanSeries,useSpanCost,useSpanWords}.ts  SourcePicker.tsx  TokenStatsBodyProps.ts  (B5, 2026-12-03: the body's reads and derivations as four hooks called in the same places; the body's hook order is the flattened sequence pinned in tools/tokenstatspins.test.mjs)
 web/TotalsCard.tsx  OverTimeCard.tsx  Readouts.tsx  TableView.tsx  guests.ts (contributed tabs)  SourceWindows.tsx + sourceWords.ts (a usage SOURCE with a quota and no ledger: one chip per reading, "opened on X · 1 of N sources" + all; history via ledgers.sourceHistory, absent on 404)
-web/charts/{DayChart,MixChart,Bars}.tsx
+web/charts/{DayFrame,DayChart,StackChart,MixChart,RunningChart,Bars}.tsx  web/chartWords.ts + test
 web/WeekCard.tsx  web/charts/RepoHourChart.tsx  web/weekBands.ts + test  (2026-10-09: the week by repo and launch)
 web/{TokenInsights,PerRequestSection}.tsx  web/{usageCut,perRequest,statsInsights}.ts + tests
 ```
@@ -174,7 +174,14 @@ id, off the per-model buckets the store already keeps (`TokenGroup` per model, `
   (backend ids are `^[a-z]`), so it costs no hook; the split costs one `useState` + one `useMemo`
   at the top of `TokenStatsBody`, pinned in `tools/tokenstatspins.test.mjs`.
 
-**The Local runner tab** (`web/LocalRunnerView.tsx` + `web/localRunner.ts`, host `localusage.ts`,
+**One look (2026-12-31).** Every chart is a `ChartCard` (kit `chart/time/`): a headline computed from the data
+(`chartWords.ts`, the only place these are worded), one line saying what is across and what is up, then the plot.
+Calendar days stay COLUMNS in `charts/DayFrame.tsx` (kit `columnFrame`: labels on the lines, a tap reads a bucket and
+the legend takes its values); parts that add up go through `StackChart.tsx`. Only continuous lines zoom (`TimeChart`:
+the limit curves, the running total, cost per request), so a tap that filters never competes with a drag. The groups
+have no frame: `section.ts-scope` in `11-token-stats.css` is a heading over a hairline.
+
+**The Local runner tab** (`web/LocalRunnerView.tsx` + `web/localRunner.ts`, its per-day charts `web/runnerCharts.ts`, host `localusage.ts`,
 `GET /api/localusage`, wire `shared/wire/localusage.ts` + folds in `shared/localusage.ts`). Not a
 backend's ledger: what the RUNNER (ollama) did per model, whichever backend asked — so it is never
 summed with, and never shares a scale with, the token cards; its All-backends card says it overlaps

@@ -10,7 +10,8 @@
  * a history you cannot trust is worse than no history, because it still
  * produces confident sentences. So rows are appended, never edited, and the
  * only thing that legitimately rewrites the past is a `PREREG_VERSION` bump,
- * which is loud by construction. `missingShas` is what makes a re-run a no-op
+ * which is loud by construction. (`packSeries` rewrites how a grown file is
+ * STORED and checks that every row still says the same.) `missingShas` is what makes a re-run a no-op
  * rather than a second copy of every row.
  *
  * ── The two ways an append-only file stops meaning one thing ────────────────
@@ -86,7 +87,8 @@
  * first when you mean the second is the exact failure this repo's rule about
  * heuristics degrading to null, never to a wrong number, exists to prevent.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { healthRowPacker, healthRowUnpacker, linesOfBytes } from "@waterplane/shared";
 import { dirname } from "node:path";
 
 /**
@@ -152,19 +154,84 @@ export function stringifyRow(row) {
 
 /** @returns {import("./types.mjs").Row[]} in file order, i.e. first-parent order. */
 export function load(path) {
-  let text;
+  let bytes;
   try {
-    text = readFileSync(path, "utf8");
+    bytes = readFileSync(path);
   } catch (err) {
     if (err.code === "ENOENT") return [];
     throw err;
   }
-  const rows = [];
-  for (const line of text.split("\n")) {
+  const rows = [], unpack = healthRowUnpacker();
+  for (const line of linesOfBytes(bytes)) {
     if (!line.trim()) continue;
-    rows.push(JSON.parse(line));
+    rows.push(unpack(JSON.parse(line)));
   }
   return rows;
+}
+
+/**
+ * The series' bytes, in pieces, with the LAST line of each sha in `edits` (sha → row → new row) replaced. Every other
+ * line, stale rows included, stays byte for byte. Pieces and never one string: see `linesOfBytes`. Pure.
+ */
+export function spliceRows(bytes, edits) {
+  const todo = new Map(edits), tail = [];
+  let end = bytes.length, kept = bytes.length;
+  while (end >= 0 && todo.size) {
+    const from = end === 0 ? 0 : bytes.lastIndexOf(10, end - 1) + 1;
+    let row = null;
+    try { row = JSON.parse(bytes.subarray(from, end).toString("utf8")); } catch { /* a blank or torn line */ }
+    const edit = todo.get(row?.sha);
+    if (edit) {
+      tail.push(bytes.subarray(end, kept), Buffer.from(stringifyRow(edit(row))));
+      kept = from;
+      todo.delete(row.sha);
+    }
+    end = from - 1;
+  }
+  return [bytes.subarray(0, kept), ...tail.reverse()];
+}
+
+/** `spliceRows` over the file, swapped in whole. */
+export function rewriteRows(path, edits) {
+  const pieces = spliceRows(readFileSync(path), edits), tmp = `${path}.tmp-${process.pid}`, fd = openSync(tmp, "w");
+  try { for (const p of pieces) writeFileSync(fd, p); } finally { closeSync(fd); }
+  renameSync(tmp, path);
+}
+
+/** Past this size a series is packed. Under it the file stays plain rows, which every older reader knows. */
+export const PACK_AT_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Pack a grown file's path lists (shared's `healthpack.ts`), swapped in whole. The one rewrite that changes no
+ * measurement: every line is unpacked again and compared with the row it came from before the file is swapped, and a
+ * line that does not come back the same, or does not parse, leaves the file as it was.
+ * @returns {{before: number, after: number} | null} null = not needed, or not done
+ */
+export function packSeries(path, at = PACK_AT_BYTES) {
+  const before = statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+  if (before <= at) return null;
+  const unpack = healthRowUnpacker(), pack = healthRowPacker(), check = healthRowUnpacker();
+  const tmp = `${path}.tmp-${process.pid}`, fd = openSync(tmp, "w");
+  let whole = false;
+  try {
+    for (const line of linesOfBytes(readFileSync(path))) {
+      if (!line.trim()) continue;
+      const row = unpack(JSON.parse(line)), text = stringifyRow(pack(row));
+      if (stringifyRow(check(JSON.parse(text))) !== stringifyRow(row)) return null;
+      writeFileSync(fd, text + "\n");
+    }
+    // A row appended meanwhile is only in the old file: leave it, the next run packs.
+    whole = statSync(path).size === before;
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+  } finally {
+    closeSync(fd);
+    if (!whole) rmSync(tmp, { force: true });
+  }
+  if (!whole) return null;
+  const after = statSync(tmp).size;
+  renameSync(tmp, path);
+  return { before, after };
 }
 
 /** Append rows, creating the state dir if it is not there. It is gitignored. */

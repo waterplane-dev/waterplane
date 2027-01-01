@@ -29,7 +29,7 @@
  * off (`retryDelay`, 2 s doubling to a minute) and keeps going. What is bounded
  * instead is how much can be WAITING — `HOLD_CAP` clips, `HOLD_MAX_BYTES` of
  * them — and the cap REFUSES a new recording rather than shedding an old one,
- * for `addPadNote`'s reason: an old clip is old exactly because nobody has had
+ * because an old clip is old exactly because nobody has had
  * their words back yet.
  */
 import { appendDictation, retryDelay } from "@waterplane/shared";
@@ -157,7 +157,7 @@ export function armedHiddenWords(o: { repo: string; offline: boolean; draftKept:
 }
 
 function armedWhere(o: { repo: string; offline: boolean; draftKept: boolean; fresh?: boolean }): string {
-  const where = o.offline ? `queued for ${o.repo}, sent when the link is back` : `sent to ${o.repo}`;
+  const where = o.offline ? `not sent yet for ${o.repo}, it goes when the link is back` : `sent to ${o.repo}`;
   const runs = o.fresh ? "it opens a session of its own when the repo is free" : "it runs in that session as soon as it is free";
   return `${where}; ${runs}.` + (o.draftKept ? " The box there changed since, so what it holds was left." : "");
 }
@@ -181,7 +181,7 @@ export const HOLD_MAX_BYTES = 48 * 1024 * 1024;
 /**
  * May one more recording be parked? The REASON when it may not.
  *
- * Refuses rather than sheds (`addPadNote`'s rule). The sentence names the
+ * Refuses rather than sheds (an old clip is one nobody has had back yet). The sentence names the
  * condition and what to do about it, because the alternative reading — "the
  * microphone is broken" — is the one a person reaches for otherwise.
  */
@@ -278,15 +278,8 @@ export function holdNews(clip: HeldClip): string {
   return `${saidFor(clip.seconds)} of what you said is held — the desktop could not be reached. It is read as soon as it can be, and the words come back to the box.`;
 }
 
-/** Said when the words come back and the box that asked for them is gone — a
- *  closed sheet, a reloaded app, a phone that was put away. They go to the pad,
- *  which is this app's home for words with no target yet. */
-export function landedAwayWords(seconds: number): string {
-  return `${saidFor(seconds)} of dictation came back after the box it was said into had gone — the words are on the pad.`;
-}
-
-/** Said when even the pad refused them (it is capped, and refusing is how it
- *  protects what is already written). The clip is KEPT; nothing is destroyed. */
+/** Said when the words come back, the box that asked for them is gone, and nothing
+ *  could take them (`rescueFile.ts`). The clip is KEPT; nothing is destroyed. */
 export function landRefusedWords(reason: string): string {
-  return `your words came back but could not be parked: ${reason}`;
+  return `your dictated words came back but could not be filed: ${reason}. The recording is kept and tried again.`;
 }

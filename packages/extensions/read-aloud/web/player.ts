@@ -3,17 +3,17 @@
  * tap somewhere else in the app calls (`listen`, `listenToLast`).
  */
 import {
-  core, createStore, extDeviceStorage, extStorage, micOpen, readTurns, setReaderMark, watchConnStatus, watchExtensionEnabled, watchMic,
+  core, createStore, extDeviceStorage, extStorage, micOpen, readTurns, setReaderMark, showNowPlaying, watchConnStatus, watchExtensionEnabled, watchMic,
 } from "@waterplane/sdk";
 import { ago } from "@waterplane/kit";
 import type { SessionInfo } from "@waterplane/shared";
 import { READ_ALOUD_ID } from "../shared/wire.mts";
 import { createPlayer } from "./engine.ts";
-import { lastAnswer, type Ask, type Reading } from "./playerLogic.ts";
+import { isGoing, lastAnswer, type Ask, type Reading } from "./playerLogic.ts";
 import { clipBlob, sound } from "./sound.ts";
 import { closeVoice, heldAsk, openVoice, openWriter, readAloud, refreshVoice, voiceStatus } from "./voice/state.ts";
 import { openPlayer } from "./state.ts";
-import { savedWords, speedOf } from "./words.ts";
+import { MODE_WORDS, moves, savedWords, speedOf } from "./words.ts";
 
 const kept = extDeviceStorage(READ_ALOUD_ID);
 /** Per desktop: "this desktop's Claude login" and an address on it are another account and another machine on the next. */
@@ -113,6 +113,17 @@ export const listenToLast = (session: SessionInfo): void => player.listenOnce(se
   return { ask: { sessionId: session.id, turn }, ...(got.savedAt === null ? {} : { note: savedWords(ago(got.savedAt)) }) };
 });
 
+/** The phone's own controls (lock screen, headset, car): they name the session and work the strip's keys. */
+function phoneKeys(r: Reading | null): void {
+  if (!r || r.status === "ended") { showNowPlaying(READ_ALOUD_ID, null); return; }
+  const { back, next } = moves(r), { sessions, sessionRowTitle } = core().world, session = sessions.find((s) => s.id === r.sessionId);
+  showNowPlaying(READ_ALOUD_ID, {
+    title: (session && sessionRowTitle(session)) || "Read aloud", artist: MODE_WORDS[r.mode], playing: isGoing(r), rate: speed.get(),
+    // No length is known, so no position is shown: the words are spoken one sentence at a time.
+    keys: { play: () => player.tell({ t: "play" }), pause: () => player.tell({ t: "pause" }), ...(back ? { previous: () => player.back() } : {}), ...(next ? { next: () => player.tell({ t: "next" }) } : {}) },
+  });
+}
+
 /** Which voice speaks, whatever else the status says. */
 const voiceNow = (): string => { const s = voiceStatus.get(); return s ? JSON.stringify([s.engine, s.engine === "pocket" ? s.voice : s.server]) : ""; };
 
@@ -120,6 +131,7 @@ const voiceNow = (): string => { const s = voiceStatus.get(); return s ? JSON.st
 export function watchWorld(): () => void {
   let voice = voiceNow();
   const offs = [
+    reading.subscribe(() => phoneKeys(reading.get())),
     watchMic((open) => {
       if (open) sound.stopOnce(); // A voice's sample would be recorded just as a reading would.
       player.tell({ t: "mic", open });

@@ -35,7 +35,7 @@ import { createLinkLog } from "./linklog.js";
 import { DecisionLog } from "./decisionlog.js";
 import { createPlugins } from "./server/plugins.js";
 import { hostSecretDir } from "./secrets.js"; import { createPeerStore } from "./peers/store.js"; import { startPeerJobs } from "./peers/agentpeer.js"; import { setPeerServe } from "./peers/routes.js"; import { createPeerServe } from "./peers/serve.js";
-import { Meter } from "./meter.js";
+import { Meter } from "./meter.js"; import { startOwnSpend } from "./ownspend.js";
 import { UiStats } from "./uistats.js";
 import { UsageChecker } from "./usage.js"; import { createUsageSources } from "./usagesources.js";
 import { UsageLog } from "./usagelog.js";
@@ -99,9 +99,9 @@ ctx.ROOT = ROOT; ctx.BOOT_ID = BOOT_ID; ctx.PORT = PORT; ctx.DOCTOR = DOCTOR;
 // The intent store as the phone sees it — `server/intentEvents.ts`. Nothing is
 // read until a snapshot is CALLED, so the construction callbacks below may hold
 // them long before `intents`, `backlog` or `naming` exist.
-const { scheduleSnapshot, launchSnapshot, intentSnapshot, assessSnapshot, backlogSnapshot, ...snap } = createSnapshots(ctx);
+const { scheduleSnapshot, launchSnapshot, intentSnapshot, assessSnapshot, backlogSnapshot } = createSnapshots(ctx);
 ctx.scheduleSnapshot = scheduleSnapshot; ctx.launchSnapshot = launchSnapshot; ctx.intentSnapshot = intentSnapshot;
-ctx.assessSnapshot = assessSnapshot; ctx.backlogSnapshot = backlogSnapshot; ctx.padNotesFor = snap.padNotesFor;
+ctx.assessSnapshot = assessSnapshot; ctx.backlogSnapshot = backlogSnapshot;
 
 setAskRulesStore(new AskRulesStore(ROOT)); const sessions = new SessionManager(ROOT, PORT); // ask rules first: `create` reads them per launch
 setSessionPanes(() => sessions.ourPanes()); // CPU per session in the desktop sheet (`sysstat.ts`)
@@ -271,7 +271,6 @@ const assess = new AssessStore(ROOT, (repoDir) => broadcast(assessSnapshot(repoD
 const assessExecutor = makeAssessExecutor({
   store: assess,
   intents: () => intents.list(),
-  notes: (cwd) => ctx.padNotesFor(cwd),
   notify: (k, p) => ctx.notify(k, p),
 });
 ctx.assess = assess; ctx.assessExecutor = assessExecutor;
@@ -369,7 +368,7 @@ ctx.sentLogStore = sentLogStore;
  */
 const settings = new SettingsStore(ROOT);
 const meter = new Meter(ROOT, (s) => broadcast({ t: "meter.status", summary: s }));
-ctx.settings = settings; ctx.meter = meter;
+ctx.settings = settings; ctx.meter = meter; startOwnSpend(meter.own);
 // Which UI features actually get used — persisted to <STATE_DIR>/ui-usage.json
 // so an agent can read it and prune what never fires. Local only.
 const uiStats = new UiStats(ROOT);

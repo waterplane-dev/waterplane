@@ -63,7 +63,7 @@ test("fork names itself, reset keeps the title; labels and toasts follow the mod
   assert.equal(forkQueueLabel({ mode: "reset", n: 2 }, "T"), "reset T to before #2");
   assert.equal(forkToast({ mode: "fork", n: 2 }, false), "forking before #2 — a new session opens here");
   assert.equal(forkToast({ mode: "reset", n: 2 }, false), "resetting to before #2…");
-  assert.match(forkToast({ mode: "reset", n: 2 }, true), /^queued/);
+  assert.match(forkToast({ mode: "reset", n: 2 }, true), /^not sent yet/);
 });
 
 test("a relaunch resumes the same conversation by id, or starts clean — never --continue blind", () => {
@@ -80,7 +80,7 @@ test("a chain drops blanks, the first rides in the create and the rest queue beh
 });
 test("chain toast wording", () => {
   assert.equal(chainToast(false, 1, 0), "starting…");
-  assert.equal(chainToast(false, 3, 2), "starting… 2 more queued behind it");
+  assert.equal(chainToast(false, 3, 2), "starting… 2 more after it");
   assert.match(chainToast(true, 3, 2), /runs 3 prompts/);
   assert.match(chainToast(true, 1, 0), /runs this/);
 });

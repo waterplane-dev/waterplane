@@ -430,18 +430,18 @@ export class ResumeSlice {
     // to its next occurrence: the EARLIEST the window can lift (owner,
     // 2026-10-31), so it is waited for as a DAILY lower bound — a reopen there
     // that dies on the same wall is re-armed at that time tomorrow
-    // (`limitretry.ts`'s `daily`), never in a loop. The same rule the in-place
+    // (`limitretry.ts`'s `known`), never in a loop. The same rule the in-place
     // path follows (`markLimitBlocked`'s `limitResetKind`).
     const weekly = log.rejectedAt != null ? log.weekly : det.weekly;
     const resetAt = log.resetAt ?? s.info.limit?.resetAt ?? det.resetAt;
-    const daily = log.resetAt == null && resetAt != null
-      && (s.limitResetKind ? s.limitResetKind === "daily" : weekly);
+    const known = log.resetAt != null ? "dated" as const
+      : s.limitResetKind ?? (weekly && resetAt != null ? "daily" as const : undefined);
     // A SPEND wall has no ladder: one attempt at a reset somebody can name (the
     // message's own, or a configured dollar period's), else the person is told.
     const spend = log.rejectedAt != null ? log.spend : det.spend;
     const next = spend
       ? spendRetry(now, resetAt ?? spendRetry(now).resetAt, s.info.limit?.attempts ?? 0, LIMIT_RESET_BUFFER_MS)
-      : this.core.limitRetry(s, now, resetAt, daily);
+      : this.core.limitRetry(s, now, resetAt, known);
     if (next.kind === "giveup") {
       this.core.noteGaveUp(s, next.why);
       return;
@@ -467,7 +467,7 @@ export class ResumeSlice {
     const exit = this.sourceWallExit(s);
     if (!exit || !this.core.limitAuto(s)) return;
     const now = this.clock.now();
-    const next = this.core.limitRetry(s, now, exit.resetAt);
+    const next = this.core.limitRetry(s, now, exit.resetAt, "dated");
     if (next.kind === "giveup") { this.core.noteGaveUp(s, next.why); return; }
     this.armResurrect(s, next.at, now);
   }

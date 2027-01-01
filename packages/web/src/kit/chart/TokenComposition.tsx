@@ -30,7 +30,7 @@
 import type { ReactNode } from "react";
 import {
   TOKEN_KINDS, cacheReading, fmtCount, fmtExact,
-  type CacheScope, type TokenTotals,
+  type CacheScope, type TokenKind, type TokenTotals,
 } from "@waterplane/shared";
 import { compose } from "./statsPlot";
 
@@ -74,7 +74,7 @@ export const SERIES = SLOT[0] ?? "var(--chart-1)";
  * kind the four-slot palette has no hue for, and the shares have to be against
  * everything counted rather than against everything painted.
  */
-export function KindBar({ bag, whole, fmt = fmtCount, exact = fmtExact, children }: {
+export function KindBar({ bag, whole, fmt = fmtCount, exact = fmtExact, beside, label = "what the tokens were", children }: {
   /**
    * The values to paint, keyed by kind id. A `TokenTotals` because that is
    * what `compose` measures its segment widths against — the money view
@@ -88,14 +88,19 @@ export function KindBar({ bag, whole, fmt = fmtCount, exact = fmtExact, children
   fmt?: (n: number) => string;
   /** The tooltip's full-precision form. */
   exact?: (n: number) => string;
+  /** A second reading of each kind, in the share's place (its tokens, where the bar is money). The legend is then
+   *  a row per kind, so both columns can be read down. */
+  beside?: (id: TokenKind) => ReactNode;
+  /** What the bar is of, for a screen reader: dollars are not tokens. */
+  label?: string;
   /** Extra legend entries — a kind this palette has no colour for. Rendered
    *  after the four, deliberately with no swatch of their own. */
   children?: ReactNode;
 }) {
   const segs = compose(bag, TOKEN_KINDS.map((k) => ({ id: k.id, slot: k.slot, name: k.name })));
   return (
-    <div className="ts-comp">
-      <div className="ts-bar" role="img" aria-label="what the tokens were">
+    <div className={beside ? "ts-comp ts-comp-rows" : "ts-comp"}>
+      <div className="ts-bar" role="img" aria-label={label}>
         {segs.map((s) => (
           <span key={s.kind} className="ts-seg" title={`${s.kind}: ${exact(s.value)} (${s.pct < 0.1 ? "<0.1" : s.pct.toFixed(1)}%)`}
             style={{ left: `${s.x}%`, width: `${s.w}%`, background: SLOT[s.slot] }} />
@@ -111,8 +116,8 @@ export function KindBar({ bag, whole, fmt = fmtCount, exact = fmtExact, children
           return (
             <span key={k.id} className="ts-leg" title={`${k.name} — ${k.what}`}>
               <i style={{ background: SLOT[k.slot] }} />
-              <b>{k.name}</b> {fmt(v)}
-              <em>{pct < 0.1 ? "<0.1%" : `${pct.toFixed(pct < 10 ? 1 : 0)}%`}</em>
+              <b>{k.name}</b> {beside ? <span>{fmt(v)}</span> : fmt(v)}
+              <em>{beside ? beside(k.id) : pct < 0.1 ? "<0.1%" : `${pct.toFixed(pct < 10 ? 1 : 0)}%`}</em>
             </span>
           );
         })}

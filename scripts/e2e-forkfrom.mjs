@@ -16,11 +16,12 @@
 import "./lib-tmuxiso.mjs"; // tmux in a socket dir of its own, killed on exit
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { bootWait } from "./lib-e2e.mjs";
+import { argvStub, flagOf } from "./lib-argvstub.mjs";
 import { E, SLUG, rootEnv } from "./lib-brand.mjs";
 
 const PORT = 8834;
@@ -28,17 +29,13 @@ const ROOT = mkdtempSync(join(tmpdir(), `${SLUG}-ff-`));
 const HOME = mkdtempSync(join(tmpdir(), `${SLUG}-ffhome-`));
 const SRC = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
 
-// Prints its args, then blocks — so the spawn flags are assertable and the
-// session stays "running" for the session list.
-const STUB = join(ROOT, "echoargs.sh");
-writeFileSync(STUB, "#!/bin/bash\necho \"ARGS:$@\"\nread x\n");
-chmodSync(STUB, 0o755);
+const stub = argvStub(ROOT);
 
 const env = {
   ...process.env,
   [E.PREFLIGHT]: "0",
   [E.PORT]: String(PORT), [E.HOST]: "127.0.0.1", ...rootEnv(ROOT),
-  [E.CLAUDE_BIN]: STUB, [E.CLAUDE_HOME]: HOME,
+  [E.CLAUDE_BIN]: stub.bin, [E.CLAUDE_HOME]: HOME,
 };
 const host = spawn("node", ["packages/host/dist/main.js"], { env, stdio: ["ignore", "pipe", "pipe"] });
 host.stderr.on("data", (d) => process.stderr.write("[host] " + d));
@@ -80,7 +77,6 @@ bootWait(PORT, 1400, async () => {
   const send = (m) => ws.send(JSON.stringify(m));
   const acks = new Map();
   const created = [];
-  let args = "";
   let newId = null;
 
   ws.on("message", (raw) => {
@@ -88,7 +84,6 @@ bootWait(PORT, 1400, async () => {
     if (m.t === "welcome") { step1(); return; }
     if (m.t === "op.ack") acks.set(m.ackId, m);
     if (m.t === "session.created") created.push(m.session);
-    if (m.t === "pty") args += Buffer.from(m.dataB64, "base64").toString("utf8");
   });
   ws.on("open", () => send({ t: "hello", protocol: 1 }));
 
@@ -102,7 +97,7 @@ bootWait(PORT, 1400, async () => {
     // ── 1. A fork at turn 1 ─────────────────────────────────────────
     send({ t: "session.create", cwd: repo.path, cols: 80, rows: 24, title: "src (from #1)",
       resumeMode: "fork", resumeSessionId: SRC, forkAtTurn: "u1", ackId: "ff-1" });
-    await until(() => acks.has("ff-1") && created.length >= 1 && args.includes("--resume "));
+    await until(() => acks.has("ff-1") && created.length >= 1 && stub.starts().length > 0);
     const ack = acks.get("ff-1");
     check(ack?.ok === true, `fork op acked ok (${JSON.stringify(ack)})`);
     const after = logs(repo.path);
@@ -119,7 +114,8 @@ bootWait(PORT, 1400, async () => {
     check(forked.every((r) => r.sessionId === newId), "every copied record names the new conversation");
 
     // ── 2. It is RESUMED, not re-forked ─────────────────────────────
-    check(args.includes(`--resume ${newId}`), `spawned with --resume <newId> (args: ${args.split("\n")[0]})`);
+    const args = stub.starts().join(" ");
+    check(args.includes(`--resume ${newId}`), `spawned with --resume <newId> (${flagOf(args, "--resume")})`);
     check(!args.includes("--fork-session"), "no --fork-session on top: the copy is already its own conversation");
     check(created.length === 1 && created[0].claudeSessionId === newId, "the session reports the forked conversation id");
 

@@ -60,13 +60,13 @@ export type OptInAction =
   /** Run the host's own setup fix with this id (`POST …/compliance/fix`). */
   | { kind: "fix"; fix: string }
   /** Open the screen that already does this job. */
-  | { kind: "open"; to: "series" | "install" | "links" }
+  | { kind: "open"; to: "series" | "links" }
   /** A plugin whose picture tile fits this repo, while it is missing or off here: the door is the plugin
    *  manager (that plugin's settings when it is installed). Once it runs, the offer is not drawn: the
    *  set-up page's Simulators switch is the one control. */
   | { kind: "open"; to: "tile"; plugin: string }
-  /** Turn this repo's download rule on, keeping the rest of it (`pull.save` — the same write the
-   *  Apps and Downloads screens make). */
+  /** Have this repo's apps come to the phone, keeping the rest of its download rule (`pull.save` —
+   *  the same write the Android apps screen makes). */
   | { kind: "download" }
   /** Seed the Send sheet: these words, a new session in this repo. */
   | { kind: "agent" }
@@ -354,25 +354,17 @@ Apply with \`--no-dry-run\` only after I agree. The size metric lags about 24h a
     action: { kind: "open", to: "links" },
   },
   {
+    // One offer since 2026-12-28 (it was two: download, and install). The id stays, so what a person
+    // answered or ticked for it still counts.
     id: "apk-download",
     group: "phone",
     preset: true,
-    title: "Android app: download by itself",
-    short: "New Android builds arrive on your phone by themselves.",
-    pitch: "Each new build of this repo's app comes to your phone as soon as the desktop has finished it, and continues where it stopped when the connection drops.",
-    cost: "Spends no tokens. It uses the phone's data: one APK per build, up to the size cap in this repo's download rule.",
+    title: "Android app on your phone",
+    short: "New versions come to your phone and update by themselves.",
+    pitch: "Each new build of this repo's app comes to your phone as soon as the desktop has finished it. You install it once from here; from then on it updates by itself.",
+    cost: "Spends no tokens. It uses the phone's data: one app file per build.",
     verb: "turn it on",
     action: { kind: "download" },
-  },
-  {
-    id: "apk-install",
-    group: "phone",
-    title: "Android app: install by itself",
-    short: "Downloaded builds install without a tap.",
-    pitch: "A downloaded build installs without a tap. Android asks once, the first time the app is installed from here; every update after that is quiet.",
-    cost: "Spends no tokens. The phone has to allow installs; the app's card checks that and asks for it. Turning it on there also turns the download on.",
-    verb: "open the app's card",
-    action: { kind: "open", to: "install" },
   },
   {
     id: "garmin-tile",

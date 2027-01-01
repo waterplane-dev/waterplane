@@ -131,7 +131,7 @@ test("confirm texts", () => {
   assert.match(rollbackConfirm({ desktop: "studio", current: "0.1.5", to: "0.1.4" }), /^Roll studio back from 0.1.5 to 0.1.4\?/);
   const dated = rollbackConfirm({ desktop: "studio", current: "0.1.5", to: "0.1.4", stateAt: Date.UTC(2026, 10, 20, 12) });
   assert.match(dated, /put back as they were then/);
-  assert.match(dated, /sign-ins, paired phones, keys, the halt and queued work stay as they are now/);
+  assert.match(dated, /sign-ins, paired phones, keys, the halt and the backlog stay as they are now/);
   assert.match(updatePluginConfirm({ name: "g", from: "v1", to: "v2", desktop: "d", fromOrg: true }), /^Update g from v1 to v2 from waterplane-dev on d\?/);
 });
 

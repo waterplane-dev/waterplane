@@ -55,6 +55,9 @@ export const NEVER_RESTORE: ReadonlySet<string> = new Set([
   // person set on purpose: the emergency halt (absent reads as OFF, so a restore
   // would lift one nobody lifted), the force-a-tap rules and the wait before new versions.
   "peers.json", "passive-pin.json", "push-subs.json", "apns-subs.json", "vapid.json", "followup-launched.json", "halt.json", "askrules.json", "update-wait.json",
+  // Which prompt pad notes were moved into the backlogs, and the notes as they came (`padmove.ts`): an old copy
+  // forgets moves whose rows are in the never-restored store above, and the raw words of the newest ones.
+  "pad-moves.json", "pad-archive.jsonl", "pad-archive.1.jsonl",
 ]);
 
 /**

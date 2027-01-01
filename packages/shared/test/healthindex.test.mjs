@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  linesOfBytes, parseHealthRows,
   DEFAULT_CONTEXT_LIMITS,
   HEALTH_GOOD,
   HEALTH_INDEX_DEFAULT_WARN_CHARS,
@@ -566,4 +567,10 @@ test("isoWeekOf refuses a day that does not exist (SS-1)", () => {
   assert.equal(isoWeekOf("2026-02-31"), null);
   assert.equal(isoWeekOf("2026-13-01"), null);
   assert.equal(isoWeekOf("2026-02-28"), "2026-02-23");
+});
+
+test("a series read as bytes gives the rows its text gives: torn, blank and non-ASCII lines, with and without a last newline", () => {
+  for (const text of ['{"sha":"a","p":"Größe/日本.ts"}\n\n{"sha":"b"\n{"sha":"c"}\n', '{"sha":"a"}', ""]) {
+    assert.deepEqual(parseHealthRows(linesOfBytes(new TextEncoder().encode(text))), parseHealthRows(text));
+  }
 });

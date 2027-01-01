@@ -282,7 +282,7 @@ Plus a fourth package that is deliberately **not** a workspace:
   literal `applicationIdSuffix` (the waterplane app installs as `….dev`), key kind, `targetSdk`, outbox
   APKs, which build commands read like APK builds (a label, never a filter), and whether the
   auto-download rule's patterns and size cap take the newest APK — and the PHONE words them
-  (the extension's `appReady.ts`, joined with its own half and drawn as three steps per app card by `appSteps.ts` + `AppsSheet.tsx`):
+  (the extension's `appList.ts`, joined with its own half into one state per app):
   the first `no` is the blocker, `unknown` blocks nothing, the last attempt is this phone's own.
   Primary checkouts only (an agent worktree is the same app twice), one repo at a time on the loop,
   and a package-less module beside a named one (a root `apply false` plugin line, a template) is

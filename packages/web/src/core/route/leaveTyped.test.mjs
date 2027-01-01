@@ -25,7 +25,7 @@ test("R-navigation-028: only writing that is new since the sheet was first touch
 });
 
 test("R-navigation-028: nothing written opens at once; else a yes opens and a no does not", async () => {
-  const a = box(""), went = []; globalThis.drafts = {}; globalThis.document = { querySelectorAll: () => [a] };
+  const a = box(""), went = []; globalThis.drafts = {}; globalThis.document = { querySelectorAll: () => [a], querySelector: () => null };
   globalThis.asked = () => assert.fail("asked for nothing");
   noteBoxes([a]); leaveTyped(() => went.push("at once")); assert.deepEqual(went, ["at once"]);
   a.value = "a long prompt";
@@ -34,6 +34,9 @@ test("R-navigation-028: nothing written opens at once; else a yes opens and a no
     leaveTyped(() => went.push(String(yes))); assert.equal(q, LEAVE_ASK); await null; await null;
   }
   assert.deepEqual(went, ["at once", "true"]);
-  globalThis.drafts = { "pad.editor": "a long prompt" }; globalThis.asked = () => assert.fail("the pad keeps it");
+  globalThis.drafts = { send: "a long prompt" }; globalThis.asked = () => assert.fail("the send sheet keeps it");
   leaveTyped(() => went.push("kept")); assert.equal(went.at(-1), "kept");
+  // The same words in an item's edit are asked about: there the draft would come back as a new message.
+  let asked = 0; globalThis.document.querySelector = (q) => (q === ".sheet[data-unsaved]" ? {} : null); globalThis.asked = async () => { asked++; return false; };
+  leaveTyped(() => went.push("dropped")); await null; await null; assert.equal(asked, 1); assert.equal(went.at(-1), "kept");
 });

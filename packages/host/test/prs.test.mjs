@@ -432,11 +432,11 @@ test("L4: gh killed after a real merge — the later MERGED reading is the perso
 test("an asked merge that never resolves ages out, and a later disappearance is news again", async () => {
   try {
     const { a, sent } = await watched("rm6");
-    prs.setPrTiming({ askedMs: 100 });
     writeFileSync(F("merge.sh"), "true");
     put("state.json", { state: "OPEN" });
     await prs.mergePr(a, { number: 7 });
     assert.deepEqual(prs.prMergesAsked(a), [7]);
+    prs.setPrTiming({ askedMs: 100 }); // only now: on a busy machine the merge itself takes longer than this
     assert.ok(await until(() => prs.prMergesAsked(a).length === 0), "aged out");
     put("state.json", { state: "MERGED" });
     put("list.json", []);

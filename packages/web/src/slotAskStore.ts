@@ -10,7 +10,7 @@
  * (`SlotAskLayer.tsx`, mounted beside the toast in `main.tsx`) draws `current`.
  *
  * *check* goes through an opener the backlog feature registers at boot — the
- * card cannot import a feature, and the feature owns the assessment sheet.
+ * card cannot import a feature, and the feature owns the page it opens.
  *
  * The switch is per repo and per HOST (`LS.slotAskOff`): *don't ask in this
  * repo* writes it, the toast says where it comes back (the backlog's
@@ -23,7 +23,7 @@ import { clockStamp, resolveSlotAsk, type SlotAsk, type SlotAskPending, type Slo
 let items: readonly BacklogItem[] = [];
 let pending: SlotAskPending[] = [];
 let current: SlotAsk | null = null;
-let opener: ((c: SlotCheck) => void) | null = null;
+let opener: ((c: SlotCheck, added: string | null) => void) | null = null;
 const listeners = new Set<() => void>();
 const emit = () => { for (const fn of listeners) fn(); };
 
@@ -88,13 +88,13 @@ export function closeSlotAsk(): void {
   emit();
 }
 
-/** The backlog feature's door into a slot-scoped assessment. */
-export function setSlotCheckOpener(fn: ((c: SlotCheck) => void) | null): void {
+/** The backlog feature's door to the page of the items that start together. */
+export function setSlotCheckOpener(fn: ((c: SlotCheck, added: string | null) => void) | null): void {
   opener = fn;
 }
-/** *check*: true when something opened it. */
-export function openSlotCheck(c: SlotCheck): boolean {
+/** *check*: true when something opened it. `added` is the item the send just made, marked on that page. */
+export function openSlotCheck(c: SlotCheck, added: string | null): boolean {
   if (!opener) return false;
-  opener(c);
+  opener(c, added);
   return true;
 }

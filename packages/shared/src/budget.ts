@@ -40,6 +40,7 @@
  * and `npm run test:unit` can pin the rule with no host to boot.
  */
 import type { UsageInfo } from "./index.js";
+import { clockText } from "./datefmt.js";
 import { fmtUsd } from "./pricing.js";
 import { cleanPeriods, periodBounds, ROLLING_30D_ID, SESSION_PERIOD_ID, WEEKLY_PERIOD_ID, type BudgetPeriod, type PeriodId, type PeriodUnit } from "./period.js";
 
@@ -346,7 +347,7 @@ export function budgetVerdict(cfg: UsageBudget, usage: UsageInfo | null | undefi
 }
 
 /**
- * One sentence for a verdict. Lives here so the queue sheet, the backlog's
+ * One sentence for a verdict. Lives here so the Backlog, the backlog's
  * `waiting()` and the usage sheet all say the same thing about the same fact —
  * the rule this file exists to keep (see `blockedReasonText`).
  */
@@ -385,7 +386,7 @@ export function budgetReasonText(v: BudgetVerdict): string {
 export function budgetResumesText(resetAt: number | null | undefined, now: number): string {
   if (resetAt == null || !Number.isFinite(resetAt)) return "";
   const at = new Date(resetAt);
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = clockText(resetAt);
   const sameDay = at.toDateString() === new Date(now).toDateString();
   return sameDay ? ` — resumes ${time}` : ` — resumes ${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }

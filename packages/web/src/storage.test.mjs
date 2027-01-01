@@ -48,11 +48,11 @@ test("the plan's device keys are device keys", () => {
 
 test("the plan's host keys — and every store of words in flight — are host keys", () => {
   const host = [
-    "outbox", "compose", "composeDrafts", "composeOutbox", "composeSheets", "deadUploads", "dictations",
+    "outbox", "compose", "composeDrafts", "composeOutbox", "composeSheets", "sheetCopies", "startBox", "startChoices", "deadUploads", "dictations",
     "pendingStars", "pullState", "slashCache", "fileMtimes", "artMarks", "filesDir", "newImages", "syncTs", "cmdHistory",
     "sessionOrder", "collapsedRepos", "backlogDraft", "fanoutText", "sendMemory", "launchLast", "notifSeen",
     "costNoticed", "agentNoticed", "pluginList", "localRt", "tabOpens", "tabOpensShared", "tabOrderShared", "routeLast", "routeResume", "usage",
-    "netlog", "netTraffic", "netSync", "upKbps", "webUpdateStaged", "pad",
+    "netlog", "netTraffic", "netSync", "upKbps", "webUpdateStaged", "pad", "padRaw", "padMoved", "padAsk", "padUnread", "padStuck",
   ];
   for (const k of host) assert.equal(DEVICE_KEYS.has(LS[k]), false, k);
 });

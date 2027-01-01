@@ -4,5 +4,17 @@
       "const DAY = 24 * HOUR",
       "demo fixture: offsets for fake timestamps"
     ]
+  ],
+  "packages/extensions/android-apps/web/appList.ts": [
+    [
+      "now - at > 60 * 86_400_000",
+      "a length of time: a phone not seen for about two months is left out"
+    ]
+  ],
+  "packages/extensions/android-apps/web/appRun.ts": [
+    [
+      "now - b.at > 24 * 3_600_000",
+      "a length of time: a failed build's sentence is kept for a day's hours"
+    ]
   ]
 }

@@ -27,7 +27,7 @@ const fakeStorage = {
 // two are redirected to flushStubs.mjs (registered after lib-tsload's hooks, so it runs first).
 registerHooks({
   resolve(spec, ctx, next) {
-    if (ctx.parentURL?.endsWith("/core/queue/send.ts") && (spec === "../../idb" || spec === "../../api")) {
+    if (/\/core\/queue\/(send|uploadBytes)\.ts$/.test(ctx.parentURL ?? "") && /^\.\.\/\.\.\/(idb|api)(\.ts)?$/.test(spec)) {
       return { url: new URL("./flushStubs.mjs", import.meta.url).href, shortCircuit: true };
     }
     return next(spec, ctx);

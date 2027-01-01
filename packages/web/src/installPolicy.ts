@@ -49,9 +49,9 @@ export {
 } from "@waterplane/shared";
 export type { InstallCaps } from "@waterplane/shared";
 
-// The apps screen's half (`appRows`, `readyApps`, the quiet-update words) moved into the android-apps
-// extension (`packages/extensions/android-apps/web/appRows.ts`); only the shape the shell reports
-// stays, because core's install hooks (`useInstallCaps.ts`, `sdk/install.ts`) hand it over.
+// What an app's own row and page say is the android-apps extension's
+// (`packages/extensions/android-apps/web/appList.ts`, `appWords.ts`); only the shape the shell reports
+// is here, because core's install hooks (`useInstallCaps.ts`, `sdk/install.ts`) hand it over.
 
 /** What the phone records about who installed each package (`Installs.source`
  *  on the shell). `byPkg` leaves out a package it could not read. */
@@ -59,5 +59,5 @@ export interface InstallSources {
   /** waterplane's own package — the name an owner is compared against. */
   self: string;
   sdk?: number;
-  byPkg: Record<string, { installer?: string; updateOwner?: string }>;
+  byPkg: Record<string, { installer?: string; updateOwner?: string; version?: string; code?: number }>;
 }

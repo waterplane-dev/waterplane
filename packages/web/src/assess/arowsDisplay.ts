@@ -3,7 +3,7 @@
  * Pure, and its imports carry `.ts` because `node --test` loads it straight off the source.
  * Map of the slices: docs/notes/assess-architecture.md.
  */
-import type { AssessDowngrade, AssessRow, AssessSource, AssessVerdict, ItemCategory } from "@waterplane/shared";
+import type { AssessDowngrade, AssessRow, AssessVerdict, ItemCategory } from "@waterplane/shared";
 
 /** How many of the real prompts a confirmation shows. `activityRows.ts`'s
  *  number, for its reason: three is enough to recognise the set, and few enough
@@ -33,8 +33,6 @@ export function assessRetires(v: AssessVerdict): boolean {
 export interface AssessDisplayRow {
   id: string;
   verdict: AssessVerdict;
-  /** Which store the words live in. Decides what applying can even mean. */
-  source: AssessSource;
   /** The user's own words, in FULL. Empty only when `missing`. */
   text: string;
   /**
@@ -62,7 +60,7 @@ export interface AssessDisplayRow {
    * `requeue`, which is why this is read off the ITEM and never inferred here:
    * the phone must not word a fact differently from the host.
    *
-   * False for a pad note (a note carries no lifecycle), false for a row whose
+   * False for a row whose
    * words this device does not hold, and false on every host that predates the
    * field — which is the behaviour every apply had before a failed row could be
    * put back at all.
@@ -103,7 +101,7 @@ export interface AssessDisplayRow {
    * greyed out without saying why, and all four cases here are surprising
    * enough to need the sentence (the words are not on this phone and neither end
    * would apply them; a merge is one decision about all N; `unclear` decided
-   * nothing; a pad note has no place in an order).
+   * nothing).
    */
   acceptBlocked: string | null;
   /** The proposal's own row, untouched, for anything that needs the raw fields. */

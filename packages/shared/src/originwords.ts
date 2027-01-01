@@ -12,7 +12,7 @@
  *   hand, resume           → "resumed an earlier conversation"
  *   fork                   → "fork of <title>" / "fork"
  *   backlog                → "backlog item · run by you" | "· after another item" | "· started by the queue"
- *   schedule               → "scheduled · run by you" | "scheduled item"
+ *   schedule               → "from the backlog · started by you" | "from the backlog"
  *   agent                  → "posted by an agent · run by you" | "· started by the queue"
  *   fanout                 → "fan-out" | "fan-out lead"
  *   resurrect              → "reopened after the usage limit"
@@ -67,18 +67,18 @@ export function sessionOriginWords(o: SessionOrigin | undefined | null, ctx: Ori
         : { text: "fork", title: "you forked another session" };
     }
     case "backlog": {
-      const how = o.byHand ? "run by you" : o.chained ? "after another item" : "started by the queue";
-      const long = o.byHand ? "you tapped run on it" : o.chained ? "it was chained behind another item and started when that finished" : "the queue started it when the repo was free";
+      const how = o.byHand ? "started by you" : o.chained ? "after another item" : "started by itself";
+      const long = o.byHand ? "you started it" : o.chained ? "it was chained behind another item and started when that finished" : "it started by itself when the repo was free";
       return { text: `backlog item · ${how}`, title: `opened for the backlog item${item}; ${long}` };
     }
     case "schedule":
       // Not "started by its clock": a recurring rule run by hand posts a child
       // row the queue then starts, and that child cannot tell the two apart.
       return o.byHand
-        ? { text: "scheduled · run by you", title: `opened for the scheduled item${item}; you tapped run on it` }
-        : { text: "scheduled item", title: `opened for the scheduled item${item}` };
+        ? { text: "from the backlog · started by you", title: `opened for an item of the backlog${item}; you started it` }
+        : { text: "from the backlog", title: `opened for an item of the backlog that started by itself${item}` };
     case "agent":
-      return { text: `posted by an agent · ${o.byHand ? "run by you" : "started by the queue"}`, title: `an agent in another session posted${item || " this work"} for later; ${o.byHand ? "you tapped run on it" : "the queue started it"}` };
+      return { text: `posted by an agent · ${o.byHand ? "started by you" : "started by itself"}`, title: `an agent in another session posted${item || " this work"} for later; ${o.byHand ? "you started it" : "it started by itself"}` };
     case "fanout":
       if (o.lead) return { text: "fan-out lead", title: "opened beside a fan-out's repos to read and steer their sessions for you" };
       return { text: "fan-out", title: `opened by a fan-out that sent one prompt to several repos${item ? `:${item}` : ""}` };

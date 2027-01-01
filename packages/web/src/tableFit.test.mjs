@@ -5,7 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { columnFits, visibleText, KEEP_MAX_CH, WRAP_MAX_CH, WRAP_MIN_CH } from "./tableFit.ts";
+import { cellParts, columnFits, visibleText, KEEP_MAX_CH, WRAP_MAX_CH, WRAP_MIN_CH } from "./tableFit.ts";
 
 // The table from the owner's screenshot (11-12): round, change, price.
 const body = [
@@ -44,4 +44,33 @@ test("markdown markers and link targets do not count as width", () => {
 
 test("a ragged row (fewer cells) is an empty cell, not a crash", () => {
   assert.deepEqual(columnFits([["a"], ["b", "c"]], 2).map((f) => f.kind), ["keep", "keep"]);
+});
+
+test("a list written as HTML in a cell is a list, and <br> a line break", () => {
+  assert.deepEqual(cellParts("<ul><li>The new questions</li><li>Answers are **kept**</li></ul>"),
+    [{ kind: "list", ordered: false, items: ["The new questions", "Answers are **kept**"] }]);
+  assert.deepEqual(cellParts("Two: <ol> <li>one<br>more</li> <li>two</li> </ol> done"), [
+    { kind: "text", text: "Two:" }, { kind: "list", ordered: true, items: ["one\nmore", "two"] }, { kind: "text", text: "done" }]);
+  assert.deepEqual(cellParts("a<br/>b<BR />c"), [{ kind: "text", text: "a\nb\nc" }]);
+  assert.deepEqual(cellParts("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>"), [{ kind: "list", ordered: false, items: ["a", "b", "c"] }]);
+});
+
+test("a row still streaming in draws what is there", () => {
+  assert.deepEqual(cellParts("<ul><li>one</li><li>tw"), [{ kind: "list", ordered: false, items: ["one", "tw"] }]);
+});
+
+test("a tag in a code span, a lone list tag and any other tag stay as written", () => {
+  for (const s of ["use `<br>` or `<ul><li>`", "the <ul> tag", "Map<string, <b>x</b>>", "a < b"])
+    assert.deepEqual(cellParts(s), [{ kind: "text", text: s }]);
+});
+
+test("a column is judged by the lines its cells are drawn as", () => {
+  assert.equal(columnFits([["<ul><li>short one</li><li>short two</li></ul>"]], 1)[0].kind, "keep");
+  assert.deepEqual(columnFits([["<ul><li>a much longer line here</li><li>x</li></ul>"]], 1)[0], { kind: "wrap", minCh: WRAP_MIN_CH });
+});
+
+test("a cell of openings that never close is read in linear time", () => {
+  const t0 = performance.now();
+  for (const s of ["<ul ", "<li>", "`<br", "<br "]) cellParts(s.repeat(20_000));
+  assert.ok(performance.now() - t0 < 1000);
 });

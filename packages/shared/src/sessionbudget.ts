@@ -389,7 +389,7 @@ export function sessionBudgetText(v: SessionBudgetVerdict): string {
  *  and the phone's sheet and chip, so the two cannot describe the cap apart. */
 export function sessionBudgetHoldText(cfg: Pick<SessionBudget, "hard">): string {
   return cfg.hard
-    ? "Hard budget: queued and scheduled sends to this session are held, a send you make yourself asks you first, and every turn you did not send yourself is stopped with one Esc — until you raise or clear the budget."
+    ? "Hard budget: whatever would start by itself in this session waits, a send you make yourself asks you first, and every turn you did not send yourself is stopped with one Esc — until you raise or clear the budget."
     : "Sends to this session are held until you raise or clear the budget — an explicit send, an answer to a question and an upload still go.";
 }
 

@@ -16,6 +16,7 @@ import type { MeterEvent, MeterSummary, MeterModelStat } from "@waterplane/share
 import { env } from "./env.js";
 import { hostStateDir } from "./branddirs.js";
 import { readJsonGuarded, writeJsonAtomic } from "./jsonstore.js";
+import { OwnSpend } from "./ownspend.js";
 
 /** Per-1M-token prices (input, output) in USD, matched by model-id prefix. */
 const PRICES: { prefix: string; in: number; out: number }[] = [
@@ -48,6 +49,8 @@ export class Meter {
   private path: string;
   /** Off switch: WATERPLANE_METER=0 makes record() a no-op (existing history still readable). */
   readonly enabled = env("METER") !== "0";
+  /** The same calls and every other feature's, by hour and feature (`ownspend.ts`). */
+  readonly own: OwnSpend;
 
   constructor(root: string, private onChange?: (s: MeterSummary) => void) {
     this.path = join(hostStateDir(root), "usage-meter.json");
@@ -57,10 +60,11 @@ export class Meter {
         if (Array.isArray(data?.events)) this.events = data.events;
       }
     } catch { /* start empty */ }
+    this.own = new OwnSpend(root, this.enabled, this.events);
   }
 
-  /** Record one call. Cost is computed from the price table. */
-  record(e: { service: string; model: string; kind: string; inTok: number; outTok: number; ts: number }): void {
+  /** Record one call. Cost is computed from the price table; `inTok` holds the cached tokens too, `cacheRead`/`cacheWrite` say how many. */
+  record(e: { service: string; model: string; kind: string; inTok: number; outTok: number; cacheRead?: number; cacheWrite?: number; usd?: number; ts: number }): void {
     if (!this.enabled) return;
     const ev: MeterEvent = {
       ts: e.ts,
@@ -72,6 +76,7 @@ export class Meter {
       costUsd: priceCall(e.model, e.inTok, e.outTok),
     };
     this.events.push(ev);
+    this.own.meter(ev, e);
     if (this.events.length > MAX_EVENTS) this.events = this.events.slice(-MAX_EVENTS);
     this.save();
     this.onChange?.(this.summary());

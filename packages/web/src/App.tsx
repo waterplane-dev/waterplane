@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@waterplane/shared";
 import { setDocTitle } from "./themeOverlay";
-import { loadSheetDraft, seedSheetDraft, appendSheetDraft, newAckId, removePadNotes } from "./outbox";
+import { loadSheetDraft, seedSheetDraft, appendSheetDraft, rewriteSheetDraft, newAckId } from "./outbox";
 import { useTransportIndex } from "./transportIndex";
 import { FOLLOWUP_MARK, STAR_MARK, applyPendingMarks } from "./pendingMarks";
-import { clearTokensOn, readingsNow, tokensOpenOnNow, useBilling, useUsage } from "./features/tokens";
+import { clearTokensOn, readingsNow, tokensOpenOnNow, useBilling, useUsage, weekUsdPerPctNow } from "./features/tokens";
 import { askConfirm } from "./Confirm";
 import { useCostNotices } from "./core/session/useCostNotices";
 import { startLinkReporting } from "./link";
@@ -16,12 +16,11 @@ import { useRepoColors } from "./repoColors";
 import { openRepoHealth, openSetup } from "./features/setup"; import { openSetupCheck } from "./features/setupCheck"; import { openSkillsFor } from "./skillsDoor"; import { askNewTab } from "./newSheetTab"; import { openContextById } from "./features/context"; import { openBuildFor } from "./features/build";
 import { useUsedOrderSnapshot } from "./features/toolbarCfg";
 import { usePullRecords } from "./features/pull";
-import { openScheduleCut, useSchedules } from "./features/schedule";
-import { openAssessResult, openBacklogCut, useBacklog } from "./features/backlog";
-import { openActivity, useActivityConfirmedDone, useActivityFiled } from "./features/activity";
-import { openPadAt } from "./features/pad";
+import { useSchedules } from "./features/schedule";
+import { openAssessResult, useBacklog } from "./features/backlog";
+import { openBacklogCut, openOldWaiting, openScheduleCut } from "./waitingWork";
 import {
-  annotate, annotateUrl, attachForInbox, routeFiles, backlogEditImage, downloadArtifact, openArtifact, openBrowseAt, openSweep, seedFromRoute, viewImage,
+  annotate, annotateUrl, attachForInbox, routeFiles, downloadArtifact, openArtifact, openBrowseAt, openSweep, seedFromRoute, viewImage,
 } from "./features/images";
 import { track } from "./usage";
 import { bindCore } from "./core/api";
@@ -121,10 +120,8 @@ export function App() {
   const schedules = useSchedules();
   // Auto-download: the per-device transfer state, as `features/pull` mirrors it.
   const pullRecords = usePullRecords();
-  // This phone's own marks on Activity rows (features/activity): the waiting
+  // This phone's own marks on Backlog items (features/activity): the waiting
   // chips and the stuck counts leave out what has already been dealt with.
-  const activityFiled = useActivityFiled();
-  const activityConfirmedDone = useActivityConfirmedDone();
   const sessionsRef = useLatest(sessions); // the verbs' dead-target check, from callbacks
   const reposRef = useLatest(repos); // the download rows' repo namer
 
@@ -173,9 +170,8 @@ export function App() {
   const outbox = q.entries;
   const {
     outboxRef, writeOutbox, flushOutbox, idleReason, goneLanes, submitInput, queueOp, queueBacklog, queueImageUpload,
-    pendingSession, answerPrompt, holdQueueRef, laneLabel, sendQueuedNow, toggleHoldQueued, toggleSerialQueued,
-    removeQueued, editQueued, retargetQueued, restoreQueued, retryFailedQueued, moveQueued, addPromptToQueuedCreate,
-    scheduleQueueRows, dropScheduleQueue, repoIdOfEntry,
+    pendingSession, answerPrompt, holdQueueRef, laneLabel, sendQueuedNow, toggleHoldQueued,
+    removeQueued, retryFailedQueued, moveQueued, scheduleQueueRows, dropScheduleQueue, repoIdOfEntry,
   } = q;
   const { allBufsRef } = q.uploads;
   const active = useMemo(
@@ -209,11 +205,11 @@ export function App() {
    * paths), the seeds other screens hand it, and the per-repo send memory.
    */
   const sendCore = useSend({
-    connRef, liveSend, liveSendAll, queue: q, sessions, getVisibleRepos: () => visibleRepos, intents, usage,
+    connRef, liveSendAll, queue: q, sessions, getVisibleRepos: () => visibleRepos, intents, usage,
     launch, wireLaunch, geomRef, repoForCwd: (cwd) => repoForCwd(cwd), startSessionWithPrompt, setOverlay, attach,
   });
   const {
-    sendSeed, sendSeedRef, openSend, seedFromIntent, seedFromSchedule,
+    sendSeed, sendSeedRef, openSend, seedFromIntent, seedFromUnsent,
     sendTargetFor, renderRetime,
   } = sendCore;
   /**
@@ -244,8 +240,7 @@ export function App() {
   // The launcher's cuts: hidden repos, focus, what is visible, opens in flight (`core/launcher`).
   const {
     setHiddenRepoIds, toggleHideRepo, visibleRepos, hiddenRepos, hiddenRepoPaths, openingCwds, cwdInFocus, cwdVisible,
-    visibleBacklogItems,
-  } = useLauncherView({ repos, focusRepo, outbox, bl });
+  } = useLauncherView({ repos, focusRepo, outbox });
   // Which repo a session is in — `core/launcher/model.ts`'s rule, the one the
   // launcher's headers use, so the session accent and title cannot drift.
   const repoForCwd = (cwd: string) => repoOfCwd(repos, cwd);
@@ -264,7 +259,7 @@ export function App() {
   // One effect covers all of them (setOverlay is called from ~40 places).
   useEffect(() => { if (overlay) track(`overlay:${overlay}`); }, [overlay]);
   // The toolbar's command switch (`core/session/runToolbar.ts`).
-  const runToolbar = (id: string) => runToolbarCommand(id, { setOverlay, activeRepoId, active, readMode, fireReader, send, geomRef, submitInput, openCompanionShell: launchCore.openCompanionShell });
+  const runToolbar = (id: string) => runToolbarCommand(id, { setOverlay, activeRepoId, active, readMode, fireReader, refreshTerminal: term.refreshTerminal, openCompanionShell: launchCore.openCompanionShell });
   // The socket's frame switch and its one subscription (`core/conn`).
   useHostFrames({ conn, term, verbs, q, focusSession }, {
     connRef, setBackends, setSessions, setRecent, setClosed, setUpdate, setMeter, setIntents, updateResultSeenRef, wantNavRef,
@@ -302,7 +297,7 @@ export function App() {
   /** Open the git diff view for a repo (untracked count tap). */
   function openGitFor(repoId: string) { openGitPlain(repoId, () => setOverlay("git")); }
   // The stuck-sends count and the reload veto (`core/queue`).
-  useQueueSignals({ outbox, activityFiled, activityConfirmedDone, allBufsRef });
+  useQueueSignals({ allBufsRef });
   // The feature contract (`sdk/types.ts`): App's own functions, rebound every
   // render so a feature reads this render's state. Hooks below stay above the
   // `authGate` return.
@@ -319,38 +314,36 @@ export function App() {
       // The flusher reads `prefRef("serialSessions")`, moved in the same call.
       serial: { on: serialSessions, set: (on) => setPref("serialSessions", on) },
       verbs: {
-        sendQueuedNow, toggleHoldQueued, toggleSerialQueued, removeQueued, editQueued, retargetQueued,
-        restoreQueued, retryFailedQueued, moveQueued, addPromptToQueuedCreate, scheduleQueueRows, dropScheduleQueue,
+        sendQueuedNow, toggleHoldQueued, removeQueued, retryFailedQueued, moveQueued, scheduleQueueRows, dropScheduleQueue,
       },
       uploads: q.uploads, queueImageUpload,
     },
     nav: {
-      overlay, open: setOverlay, close: closeSheet, attach, openRepo: (t) => openRepo(t, false), openSend, startSessionWithPrompt, openBacklogCut,
+      overlay, open: (o) => { if (!openOldWaiting(o)) setOverlay(o); }, close: closeSheet, attach, openRepo: (t) => openRepo(t, false), openSend, startSessionWithPrompt, openBacklogCut,
       openScheduleCut, closeSession, openPlugin: (id) => openPluginFromNotification(id), openRepoHealth, openSetup: (id, aim) => (aim?.region && aim.region !== "setup" ? openSetup(id, { region: aim.region, ...(aim.focus ? { focus: aim.focus } : {}) }) : openSetupCheck(id, aim?.focus === "findings" ? { weight: "finding" } : {})), openSetupCheck, openSkills: (id, target) => openSkillsFor(id, CLAUDE, target), openContext: openContextById, openNew: (tab) => { askNewTab(tab); setOverlay("new"); },
       followFire: (id) => { wantNavRef.current = true; firedIdRef.current = id; },
-      openPadAt,
       sendSeeded: () => sendSeedRef.current != null,
-      openActivity, openGit: openGitFor, openReader: term.openReader, openBuild: openBuildFor, openAssess: openAssessResult,
+      openGit: openGitFor, openReader: term.openReader, openBuild: openBuildFor, openAssess: openAssessResult,
     },
     launch: { setOpt: setLaunchOpt, wire: wireLaunch, openCwd, relaunch, focusShell: launchCore.focusShell, shellCant: launchCore.shellCant, openCompanionShell: launchCore.openCompanionShell },
     term: { snapshot: term.snapshot, geom: () => geomRef.current },
     compose: {
-      draft: compose, insert: insertCompose, seedDraft: composeCore.seedDraft, typeOn: composeCore.typeOn, send: composeCore.sendNow, pushHistory, removePadNotes: (ids) => { const no = removePadNotes(ids); if (no) showToast(no); },
-      loadSheetDraft, seedSheetDraft, appendSheetDraft, gridText: () => termRef.current?.getText() ?? "",
+      draft: compose, insert: insertCompose, seedDraft: composeCore.seedDraft, typeOn: composeCore.typeOn, send: composeCore.sendNow, pushHistory,
+      loadSheetDraft, seedSheetDraft, appendSheetDraft, rewriteSheetDraft, gridText: () => termRef.current?.getText() ?? "",
     },
     world: {
-      sessions, repos, reposAt, visibleRepos, active, activeRepo, backends, recent, closed, intents, launches: q.launches, budget: q.budget, billing, meter, usage, get usageReadings() { return readingsNow(); }, get tokensOpenOn() { return tokensOpenOnNow(); }, clearTokensOn, launch, update,
+      sessions, repos, reposAt, visibleRepos, active, activeRepo, backends, recent, closed, intents, launches: q.launches, budget: q.budget, billing, meter, usage, get usageReadings() { return readingsNow(); }, get tokensOpenOn() { return tokensOpenOnNow(); }, clearTokensOn, get weekUsdPerPct() { return weekUsdPerPctNow(); }, launch, update,
       sessionRepo, sessionRowTitle, sessionCan, sessionCant, repoForCwd, refreshRepos,
       schedules, pending, backlog: bl.items, backlogAuto: bl.auto,
       cwdVisible,
     },
     files: {
       downloadArtifact, openArtifact: (f) => openArtifact(f), viewImage, attachForInbox, annotate,
-      openSweep, editBacklogImage: backlogEditImage, annotateUrl, attachFiles: routeFiles, browseTo: openBrowseAt,
+      openSweep, annotateUrl, attachFiles: routeFiles, browseTo: openBrowseAt,
       // Named return ⇒ not a notification tap (no `notif:open-file` count).
       openFileFrom: (f, back) => openArtifact(f, back),
     },
-    send: { renderRetime, seedFromSchedule, seedFromIntent, targetFor: sendTargetFor },
+    send: { renderRetime, seedFromIntent, seedFromUnsent, targetFor: sendTargetFor },
     say: { toast: showToast, track, confirm: askConfirm },
   });
   useEffect(() => bootFeatures(), []);
@@ -371,14 +364,14 @@ export function App() {
     <SessionScreen active={active} pending={pending} conn={conn} term={term} q={q} compose={composeCore}
       launch={launchCore} chrome={chrome} backends={backends} sessions={sessions} update={update}
       readerShown={readerShown} activeRepo={activeRepo} transportKnown={transportKnown}
-      visibleBacklogItems={visibleBacklogItems} intents={intents} verbs={verbs} repoForCwd={repoForCwd}
+      intents={intents} verbs={verbs} repoForCwd={repoForCwd}
       sessionRepoName={sessionRepoName} setActiveId={setActiveId} setOverlay={setOverlay} runToolbar={runToolbar} />
   ) : null} launcher={
     <LauncherScreen sessions={sessions} recent={recent} closed={closed} repos={repos} reposAt={reposAt} reposFailAt={reposFailAt} backends={backends}
       intents={intents} outbox={outbox} nowTick={nowTick} launch={launch} conn={conn}
       route={{ focusRepo, setFocusRepo, setOverlay, lastVisitedId }}
       view={{ visibleRepos, hiddenRepos, hiddenRepoPaths, cwdInFocus, cwdVisible, toggleHideRepo, openingCwds }}
-      launchCore={launchCore} term={term} queue={q} openSend={openSend} verbs={verbs} openGitFor={openGitFor}
+      launchCore={launchCore} term={term} queue={q} sender={sendCore} verbs={verbs} openGitFor={openGitFor}
       banners={<>
         <QueueBars q={q} status={status} reconnectAsk={reconnectAsk} setReconnectAsk={setReconnectAsk}
           autoSend={autoSend} confirmQueue={confirmQueue} pullRecords={pullRecords} setOverlay={setOverlay} />

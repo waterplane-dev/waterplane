@@ -49,7 +49,7 @@ function Card({ c, onOpen }: { c: OverviewCard; onOpen?: () => void }) {
               <div className="ts-hero-wrap">
                 <div className="ts-hero" title={`${fmtExact(c.total)} ${c.unit}`}>{fmtCount(c.total)}</div>
                 <div className="ts-hero-sub">
-                  {c.unit}{c.turns != null ? ` over ${c.turns.toLocaleString()} turns` : ""}, in {c.label}’s own kinds — of which:
+                  {c.unit}{c.turns != null ? ` over ${c.turns.toLocaleString()} turns` : ""}, in {c.label}’s own kinds
                 </div>
               </div>
               <KindBars rows={c.rows} name={(k) => KIND_NAME[k] ?? k} />

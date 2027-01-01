@@ -70,9 +70,8 @@ const files = walk(SRC).map((p) => ({ rel: rel(p), text: readFileSync(p, "utf8")
 const QUEUE_SITES = 10;
 
 /**
- * Everywhere else an id is minted, by file. `outbox.ts` mints two that are not
- * ack ids at all (an inbox filename's suffix, and `padNoteId()` — the one pad
- * note id every *keep it on the pad* site takes, `useCompose.ts` included).
+ * Everywhere else an id is minted, by file. `outbox.ts` mints one that is
+ * no ack id at all (an inbox filename's suffix).
  * `App.tsx` holds ONE: `mintAckId: newAckId` in `bindCore`, the by-reference
  * bind that is `core().queue.mintAckId` — no call of its own, but the reason a
  * feature can mint at all. `core/send/useSend.tsx` mints the send sheet's
@@ -96,12 +95,13 @@ const ELSEWHERE = {
   "App.tsx": 1,
   "core/launch/useLaunch.ts": 3,
   "core/pluginCalls.ts": 1,
+  "core/send/editItem.ts": 1, // an edit of an item: its receipt is remembered under this name before it is sent
   "core/send/useSend.tsx": 1,
   "features/backlog/actions.ts": 2,
   "features/build/actions.ts": 1,
   "features/fanout/actions.ts": 1,
   "features/repoSetup/actions.ts": 1,
-  "outbox.ts": 2,
+  "outbox.ts": 1,
 };
 
 test(`core/queue mints exactly ${QUEUE_SITES} ackIds`, () => {
@@ -135,7 +135,7 @@ test("nothing outside core/queue mints an ackId except the named files", () => {
  * create before it is sent. A feature passing an id it did not just mint is a
  * RE-SEND under an old ack, which the host re-acks and never runs.
  */
-const QUEUE_OP_WITH_ACK = { "core/launch/useLaunch.ts": 3, "features/build/actions.ts": 1, "features/fanout/actions.ts": 1, "features/repoSetup/actions.ts": 1 };
+const QUEUE_OP_WITH_ACK = { "core/launch/useLaunch.ts": 3, "core/send/editItem.ts": 1, "features/build/actions.ts": 1, "features/fanout/actions.ts": 1, "features/repoSetup/actions.ts": 1 };
 
 /** Every `queueOp(` call's balanced argument text (not its declarations). */
 function queueOpArgs(text) {

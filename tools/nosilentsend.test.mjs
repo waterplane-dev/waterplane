@@ -70,7 +70,7 @@ test("outside features/ the feature half is off; the JSX half still holds everyw
   // In a feature the inline handler is reported once, not by both halves.
   assert.equal(lint(`const v = <button onClick={() => { core().conn.send({ t: "x" }); }} />;`, tsx).length, 1);
   clean(`const v = <button onClick={() => { core().conn.send({ t: "x" }); core().say.toast("ok"); }} />;`, tsx);
-  flagged(`const v = <button onClick={() => { ws.send({ t: "x" }); }} />;`, "packages/web/src/Backlog.tsx");
+  flagged(`const v = <button onClick={() => { ws.send({ t: "x" }); }} />;`, "packages/web/src/BuildSheet.tsx");
 });
 
 test("App.tsx and core/** bind the socket by PATH: a bare send() in a tap is flagged with no `.send.bind(` in the file", () => {

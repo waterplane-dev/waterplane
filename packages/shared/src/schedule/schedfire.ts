@@ -116,7 +116,7 @@ export function isStandingSchedule(
 /**
  * What every surface says about a spent one-off, in ONE place.
  *
- * The schedule sheet and Activity each wrote their own, and they disagreed on
+ * Two screens each wrote their own, and they disagreed on
  * the one thing that matters: whether *now* still works. It does — the host
  * revives the row in place and fires it (`IntentManager.runNow`), and a
  * schedule missed while the desktop slept is precisely the one you want to fire
