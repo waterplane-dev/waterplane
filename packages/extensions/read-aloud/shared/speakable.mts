@@ -105,7 +105,7 @@ const TIGHT_UNITS: Readonly<Record<string, readonly [string, string]>> = {
 };
 /** Only apart: "512 B" is bytes, "8B" is a model's size. */
 const LOOSE_UNITS: Readonly<Record<string, readonly [string, string]>> = { B: pair("byte") };
-const alternation = (keys: string[]): string => keys.sort((a, b) => b.length - a.length).map((k) => k.replace(/[.]/g, "\\.")).join("|");
+const alternation = (keys: string[]): string => keys.sort((a, b) => b.length - a.length).map((k) => k.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|");
 
 const NUM = String.raw`(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?`;
 const END = String.raw`(?![\p{L}\p{N}])`;

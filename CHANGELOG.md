@@ -5,6 +5,16 @@ version — so entries are grouped by the release they shipped in. A fixed secur
 vulnerability in what ships is listed under a **Security:** bullet of the release that
 fixed it, with its CVE or GHSA id when one exists.
 
+## 0.1.51
+
+A security release: 0.1.50 with the fixes below and nothing else. Please update, above all if other people can reach your desktop over a shared Wi-Fi or tailnet.
+
+### Fixed
+
+- **Security: four ways to freeze or overload the desktop are closed.** The WebSocket library `ws` is now 8.23.4. Before, a device that could reach waterplane's port might do this without signing in (CVE-2026-162250, CVE-2026-162251, CVE-2026-162252, CVE-2026-162253). None of them gives access to your data or your sessions.
+- **Security:** unit names are fully escaped before read aloud searches for them (found by CodeQL). Nobody could make use of it, and what is read aloud stays the same.
+- **Security:** for people who build the Android app, the build tooling uses `tar` 8.1.12, which fixes six advisories. The app itself does not contain it.
+
 ## 0.1.50
 
 ### New

@@ -68,7 +68,7 @@ bootWait(PORT, 900, async () => {
   ws.send(JSON.stringify({ t: "backlog.openRepoSession", repoDir: repo.path }));
 
   // Wait for the session to exist and expose its (minted) claude session id.
-  for (let i = 0; i < 60 && !(sid && cid && cwd); i++) { await sleep(100); if (!sid) ws.send(JSON.stringify({ t: "session.list" })); }
+  for (let i = 0; i < 250 && !(sid && cid && cwd); i++) { await sleep(100); /* 25 s: a loaded machine needs more than 6 for a session */ if (!sid) ws.send(JSON.stringify({ t: "session.list" })); }
   if (!(sid && cid && cwd)) return fail("never learned session id/cwd");
 
   // 1. A hook arriving marks the pipe live.
